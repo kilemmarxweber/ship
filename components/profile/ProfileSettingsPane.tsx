@@ -506,6 +506,12 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   {(
                     [
                       {
+                        href: "/profile/shipconnect",
+                        label: "Mes comptes connectés",
+                        hint: "ShipConnect — Google, TikTok, Meta",
+                        icon: "link-outline",
+                      },
+                      {
                         href: "/seller/products",
                         label: t("myProducts"),
                         hint: t("myProductsHint"),
@@ -705,6 +711,14 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         <AppearanceSettings />
 
         <Text style={[styles.section, { color: c.text }]}>{t("settings")}</Text>
+        {token ? (
+          <ProfileMenuRow
+            icon="link-outline"
+            label="Mes comptes connectés"
+            hint="Lier Google, TikTok ou Facebook"
+            onPress={() => router.push("/profile/shipconnect" as Href)}
+          />
+        ) : null}
         {(
           [
             ["/legal/confidentialite", "privacy", "shield-outline"],

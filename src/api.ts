@@ -324,6 +324,7 @@ export async function apiPayment<T>(
 
 export async function authRequest(path: string, body: Record<string, unknown>) {
   const sec = await securityHeaders();
+  const token = useSession.getState().token;
   const response = await fetch(`${apiOrigin()}${path}`, {
     method: "POST",
     headers: {
@@ -331,6 +332,7 @@ export async function authRequest(path: string, body: Record<string, unknown>) {
       "Content-Type": "application/json",
       Origin: "shipshop://app",
       ...sec,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
   });

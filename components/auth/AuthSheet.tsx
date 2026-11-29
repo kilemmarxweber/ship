@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ToastHost } from "@/components/Toast";
-import { authRequest } from "@/src/api";
+import { ApiError, authRequest } from "@/src/api";
 import {
   countries,
   defaultCountry,
@@ -24,6 +24,10 @@ import {
   type CountryDial,
 } from "@/src/countries";
 import { useSession } from "@/src/session";
+import {
+  signInWithSocial,
+  type SocialProvider,
+} from "@/src/social-auth";
 import { colors } from "@/src/theme";
 import { showToast, useToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -68,6 +72,7 @@ function AuthSheetContent({
   const [hidePass, setHidePass] = useState(true);
   const [pending, setPending] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
+  const [linkHint, setLinkHint] = useState<SocialProvider | null>(null);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -225,9 +230,45 @@ function AuthSheetContent({
         throw new Error("Le serveur n'a pas renvoyé de jeton de session.");
       }
       await setToken(result.token);
+      if (linkHint) {
+        showToast(
+          "Compte connecté. Va dans Mes comptes connectés pour lier le réseau social.",
+          "success",
+        );
+        setLinkHint(null);
+      }
     } catch (cause) {
       showToast(
         cause instanceof Error ? cause.message : "Connexion impossible",
+        "error",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function social(provider: SocialProvider) {
+    setPending(true);
+    hideToast();
+    try {
+      const { token } = await signInWithSocial(provider);
+      await setToken(token);
+      setLinkHint(null);
+    } catch (cause) {
+      if (
+        cause instanceof ApiError &&
+        (cause.body.code === "ACCOUNT_NOT_LINKED" ||
+          /account_not_linked/i.test(cause.message))
+      ) {
+        setLinkHint(provider);
+        showToast(
+          "Ce compte social existe déjà ailleurs. Connecte-toi d’abord avec e-mail ou téléphone, puis lie le compte dans Paramètres.",
+          "error",
+        );
+        return;
+      }
+      showToast(
+        cause instanceof Error ? cause.message : "Connexion sociale impossible",
         "error",
       );
     } finally {
@@ -287,6 +328,37 @@ function AuthSheetContent({
                     ? "Numéro avec l'indicatif du pays"
                     : "Connexion avec ton e-mail"}
             </Text>
+
+            {step === "auth" ? (
+              <View style={styles.socialStack}>
+                {(
+                  [
+                    { id: "google" as const, label: "Continuer avec Google", icon: "logo-google" as const },
+                    { id: "facebook" as const, label: "Continuer avec Facebook", icon: "logo-facebook" as const },
+                    { id: "tiktok" as const, label: "Continuer avec TikTok", icon: "logo-tiktok" as const },
+                  ] as const
+                ).map((item) => (
+                  <Pressable
+                    key={item.id}
+                    style={[styles.socialBtn, { borderColor: c.cardBorder }]}
+                    onPress={() => void social(item.id)}
+                    disabled={pending}
+                  >
+                    <Ionicons name={item.icon} size={18} color={c.text} />
+                    <Text style={[styles.socialText, { color: c.text }]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                ))}
+                {linkHint ? (
+                  <Text style={[styles.linkHint, { color: "#F59E0B" }]}>
+                    Lie {linkHint} après connexion e-mail/téléphone (pas de fusion
+                    automatique).
+                  </Text>
+                ) : null}
+                <Text style={[styles.orLine, { color: c.textMuted }]}>ou</Text>
+              </View>
+            ) : null}
 
             <View style={styles.tabs}>
               <Pressable
@@ -610,6 +682,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   hint: { color: colors.muted, fontSize: 13 },
+  socialStack: { gap: 8, marginBottom: 4 },
+  socialBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    paddingHorizontal: 14,
+  },
+  socialText: { fontSize: 15, fontWeight: "700" },
+  linkHint: { fontSize: 12, lineHeight: 16, textAlign: "center" },
+  orLine: {
+    textAlign: "center",
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
   tabs: {
     flexDirection: "row",
     backgroundColor: "rgba(255,255,255,0.08)",

@@ -165,6 +165,11 @@ function RootLayout() {
           <Stack.Screen name="events/[id]" />
           <Stack.Screen name="tickets" />
           <Stack.Screen name="profile/ticket-scan" />
+          <Stack.Screen name="profile/shipconnect" />
+          <Stack.Screen name="profile/shipconnect-history" />
+          <Stack.Screen name="profile/shipconnect-import" />
+          <Stack.Screen name="profile/shipconnect-media" />
+          <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" />
           <Stack.Screen name="live" />
           <Stack.Screen name="kyc" />

@@ -523,6 +523,66 @@ function MontageSlides({
   );
 }
 
+/** Lecture de fond hors sheet — images seules, son déjà choisi. */
+function StudioBedPlayer({
+  uri,
+  startMs,
+  durationMs,
+}: {
+  uri: string;
+  startMs: number;
+  durationMs: number;
+}) {
+  const player = useAudioPlayer(playableFileUri(uri), {
+    updateInterval: 250,
+    downloadFirst: !uri.startsWith("http"),
+  });
+  const status = useAudioPlayerStatus(player);
+  const loadedMs = Math.round((status.duration || 0) * 1000);
+  const total = Math.max(1000, loadedMs > 400 ? loadedMs : durationMs);
+  const clipMs = Math.min(MONTAGE_MAX_MS, total);
+  const start = clampSoundtrackStartMs(startMs, total);
+  const end = start + clipMs;
+  const ready = status.isLoaded && (loadedMs > 400 || durationMs > 400);
+  const gen = useRef(0);
+
+  useEffect(() => {
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      interruptionMode: "mixWithOthers",
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const token = gen.current + 1;
+    gen.current = token;
+    // eslint-disable-next-line react-hooks/immutability
+    player.volume = 0.75;
+    void player.seekTo(start / 1000).then(() => {
+      if (gen.current !== token) return;
+      player.play();
+    });
+    return () => {
+      gen.current += 1;
+      try {
+        player.pause();
+      } catch {
+        /* released */
+      }
+    };
+  }, [player, ready, start, uri]);
+
+  useEffect(() => {
+    if (!status.playing) return;
+    if (status.currentTime >= end / 1000 - 0.05) {
+      void player.seekTo(start / 1000);
+    }
+  }, [end, player, start, status.currentTime, status.playing]);
+
+  return null;
+}
+
 export type MusicStudioHandle = {
   open: () => void;
   close: () => void;
@@ -546,6 +606,8 @@ export const MusicStudio = forwardRef<
     hideEntry?: boolean;
     storyChrome?: boolean;
     onTrackLabel?: (label: string | null) => void;
+    /** Autoplay hors sheet quand le studio n’a que des images. */
+    bedAutoPlay?: boolean;
   }
 >(function MusicStudio(
   {
@@ -564,6 +626,7 @@ export const MusicStudio = forwardRef<
     hideEntry = false,
     storyChrome = false,
     onTrackLabel,
+    bedAutoPlay = false,
   },
   ref,
 ) {
@@ -607,7 +670,7 @@ export const MusicStudio = forwardRef<
   openRef.current = open;
 
   function requestPlay() {
-    if (!openRef.current) return;
+    if (!openRef.current && !bedAutoPlay) return;
     setPlayNonce((n) => n + 1);
   }
   const searchQ =
@@ -633,22 +696,18 @@ export const MusicStudio = forwardRef<
     }).catch(() => undefined);
   }, [open]);
 
+  /** Détection auto du son (cache + refresh) dès qu’il y a des médias. */
   useEffect(() => {
     const cached = readPopular();
     setPopular(cached);
     setFavorites(readFavorites());
     setRecents(readRecents());
-    if (autoApplied.current || soundtrackRef.current || !cached[0]) return;
-    autoApplied.current = true;
-    adoptLibraryRef.current(cached[0]);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    setPopular(readPopular());
-    setFavorites(readFavorites());
-    setRecents(readRecents());
-    if (readPopular().length) return;
+    if (autoApplied.current || soundtrackRef.current) return;
+    if (cached[0]) {
+      autoApplied.current = true;
+      adoptLibraryRef.current(cached[0]);
+      return;
+    }
     let alive = true;
     void refreshPopularSounds()
       .then(() => {
@@ -663,6 +722,13 @@ export const MusicStudio = forwardRef<
     return () => {
       alive = false;
     };
+  }, [images.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    setPopular(readPopular());
+    setFavorites(readFavorites());
+    setRecents(readRecents());
   }, [open]);
 
   useEffect(() => {
@@ -912,8 +978,20 @@ export const MusicStudio = forwardRef<
     requestPlay();
   }
 
+  const bedUri =
+    bedAutoPlay && !open && previewUri && selectedTrack ? previewUri : null;
+
   return (
     <>
+      {bedUri && selectedTrack ? (
+        <StudioBedPlayer
+          key={`bed-${selectedTrack.id}-${bedUri}`}
+          uri={bedUri}
+          startMs={startMs}
+          durationMs={selectedTrack.durationMs}
+        />
+      ) : null}
+
       {hideEntry ? null : (
         <Pressable style={styles.entry} onPress={() => setOpen(true)}>
           <View style={styles.entryIcon}>

@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Platform,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,6 +36,7 @@ export default function PublishScreen() {
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;
   const sellStudio = mode === "sell" && hasShop && !shops.isLoading;
+  const immersive = mode === "sell" || mode === "wanted" || mode === "onboard";
 
   function goChooser() {
     router.replace("/publish");
@@ -65,7 +66,9 @@ export default function PublishScreen() {
           {
             backgroundColor: c.background,
             paddingTop: insets.top + 16,
-            paddingBottom: insets.bottom + 88,
+            paddingBottom: immersive
+              ? Math.max(insets.bottom, 16) + 16
+              : insets.bottom + 88,
           },
         ]}
       >
@@ -107,8 +110,8 @@ export default function PublishScreen() {
               <Text
                 style={[styles.text, { color: c.textMuted, textAlign: "left" }]}
               >
-                Publie un article, ou demande ce que tu cherches — tout le
-                monde voit les demandes.
+                Publie un article, ou demande ce que tu cherches — tout le monde
+                voit les demandes.
               </Text>
             </Animated.View>
             <ChoiceCard
@@ -120,6 +123,7 @@ export default function PublishScreen() {
             />
             <ChoiceCard
               icon="search"
+              tint={c.emerald}
               title="Je cherche"
               subtitle="Budget, neuf ou occasion — les Business te répondent"
               delay={110}

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { Tabs } from "expo-router";
-import { useEffect, useState } from "react";
+import { Tabs, useGlobalSearchParams, usePathname } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
     Easing,
@@ -21,9 +21,9 @@ import { compactCount } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
-import { colors } from "@/src/theme";
+import { BRAND, colors } from "@/src/theme";
 
-const LOGO_ORANGE = colors.primary;
+const LOGO_ORANGE = BRAND.orange;
 
 function PublishFab() {
   const { fab, cy, plus } = useTabBarMetrics();
@@ -153,12 +153,50 @@ function TabBarShape() {
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const metrics = useTabBarMetrics();
+  const pathname = usePathname();
+  const params = useGlobalSearchParams<{ mode?: string | string[] }>();
+  const modeRaw = params.mode;
+  const mode = Array.isArray(modeRaw) ? modeRaw[0] : modeRaw;
+  /** Studio / flux immersifs : pas de tab bar sous « Publier un article ». */
+  const hideTabBar =
+    (pathname === "/publish" || pathname.endsWith("/publish")) &&
+    (mode === "sell" || mode === "wanted" || mode === "onboard");
   const cartCount = useCart((state) => state.count);
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const inbox = useInbox();
   const messageBadge = inbox.data?.unreadMessages ?? 0;
   const barHeight = metrics.barBody + insets.bottom;
+
+  const tabBarStyle = useMemo(
+    () =>
+      hideTabBar
+        ? {
+            display: "none" as const,
+            height: 0,
+            overflow: "hidden" as const,
+            position: "absolute" as const,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderTopWidth: 0,
+            elevation: 0,
+          }
+        : {
+            position: "absolute" as const,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: barHeight,
+            paddingTop: 0,
+            paddingBottom: Math.max(insets.bottom, 8),
+            backgroundColor: "transparent",
+            borderTopWidth: 0,
+            elevation: 0,
+            overflow: "visible" as const,
+          },
+    [hideTabBar, barHeight, insets.bottom],
+  );
 
   return (
     <Tabs
@@ -167,20 +205,8 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: "rgba(255,255,255,0.48)",
         tabBarShowLabel: true,
-        tabBarBackground: () => <TabBarShape />,
-        tabBarStyle: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: barHeight,
-          paddingTop: 0,
-          paddingBottom: Math.max(insets.bottom, 8),
-          backgroundColor: "transparent",
-          borderTopWidth: 0,
-          elevation: 0,
-          overflow: "visible",
-        },
+        tabBarBackground: hideTabBar ? undefined : () => <TabBarShape />,
+        tabBarStyle,
         tabBarLabelStyle: {
           fontSize: metrics.label,
           fontWeight: "700",

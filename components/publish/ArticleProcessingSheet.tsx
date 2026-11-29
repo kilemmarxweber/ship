@@ -8,16 +8,20 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 
+import { BRAND } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const SIZE = 88;
-const STROKE = 5;
+const STROKE = 6;
 const R = (SIZE - STROKE) / 2;
 const C = 2 * Math.PI * R;
 
+/**
+ * Loader « split » : anneau orange → vert (thème ShipShop 3 couleurs).
+ */
 export function ArticleProcessingSheet({
   visible,
   progress,
@@ -61,7 +65,7 @@ export function ArticleProcessingSheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: "#1C1C1E",
+              backgroundColor: c.sheet,
               paddingBottom: Math.max(insets.bottom, 24) + 28,
             },
           ]}
@@ -85,11 +89,18 @@ export function ArticleProcessingSheet({
               style={styles.ring}
               viewBox={`0 0 ${SIZE} ${SIZE}`}
             >
+              <Defs>
+                <LinearGradient id="shipSplit" x1="0" y1="0" x2="1" y2="1">
+                  <Stop offset="0%" stopColor={BRAND.orange} />
+                  <Stop offset="55%" stopColor={BRAND.orangeHot} />
+                  <Stop offset="100%" stopColor={BRAND.green} />
+                </LinearGradient>
+              </Defs>
               <Circle
                 cx={SIZE / 2}
                 cy={SIZE / 2}
                 r={R}
-                stroke="rgba(255,255,255,0.18)"
+                stroke="rgba(255,255,255,0.12)"
                 strokeWidth={STROKE}
                 fill="none"
               />
@@ -97,7 +108,7 @@ export function ArticleProcessingSheet({
                 cx={SIZE / 2}
                 cy={SIZE / 2}
                 r={R}
-                stroke="#F2F2F7"
+                stroke="url(#shipSplit)"
                 strokeWidth={STROKE}
                 fill="none"
                 strokeLinecap="round"
@@ -110,6 +121,18 @@ export function ArticleProcessingSheet({
 
           <Text style={styles.title}>{title}</Text>
           <Text style={[styles.sub, { color: c.textMuted }]}>{subtitle}</Text>
+
+          <View style={styles.splitBar}>
+            <View
+              style={[
+                styles.splitFill,
+                {
+                  width: `${pct}%`,
+                  backgroundColor: pct >= 100 ? BRAND.green : BRAND.orange,
+                },
+              ]}
+            />
+          </View>
         </View>
       </View>
     </Modal>
@@ -120,7 +143,7 @@ const styles = StyleSheet.create({
   frame: { flex: 1, justifyContent: "flex-end" },
   dim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "rgba(0,0,0,0.55)",
   },
   sheet: {
     borderTopLeftRadius: 30,
@@ -146,7 +169,9 @@ const styles = StyleSheet.create({
     height: 120,
     borderRadius: 28,
     borderCurve: "continuous",
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: BRAND.black,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.1)",
     alignItems: "center",
     justifyContent: "center",
     marginTop: 12,
@@ -172,6 +197,18 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     paddingHorizontal: 12,
+  },
+  splitBar: {
+    alignSelf: "stretch",
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    overflow: "hidden",
+    marginTop: 8,
     marginBottom: 8,
+  },
+  splitFill: {
+    height: "100%",
+    borderRadius: 999,
   },
 });

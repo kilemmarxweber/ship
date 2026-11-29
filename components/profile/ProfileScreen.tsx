@@ -1,45 +1,38 @@
-import { IconBackButton } from "@/components/ui/IconBackButton";
-import { safeBack } from "@/src/nav";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, type Href } from "expo-router";
-import {
-    useEffect,
-    useState,
-    type ComponentProps,
-    type ReactNode,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    FlatList,
     Modal,
     Pressable,
-    ScrollView,
     StyleSheet,
     Text,
-    TextInput,
+    useWindowDimensions,
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AppearanceSettings } from "@/components/profile/AppearanceSettings";
-import { CisConsentSettings } from "@/components/profile/CisConsentSettings";
-import { EventTicketSettings } from "@/components/profile/EventTicketSettings";
-import { FlashPubSettings } from "@/components/profile/FlashPubSettings";
-import { ProfileMenuRow } from "@/components/profile/ProfileMenuRow";
-import { ShopHoursSettings } from "@/components/profile/ShopHoursSettings";
-import { MediaStrip } from "@/components/publish/MediaStrip";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { ProfileSettingsPane } from "@/components/profile/ProfileSettingsPane";
+import {
+    ShopPicker,
+    type ShopPickerShop,
+} from "@/components/profile/ShopPicker";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api, mediaUrl } from "@/src/api";
-import { formatMoney } from "@/src/format";
-import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
-import { useT, type MsgKey } from "@/src/i18n";
-import { useMe } from "@/src/me";
-import { usePrefs } from "@/src/prefs";
+import { compactCount, formatMoney } from "@/src/format";
+import { coverOf } from "@/src/media";
+import { kvGet, kvSet } from "@/src/offline/db";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
-import { HAIRLINE } from "@/src/theme";
+import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import {
     parseWalletCurrency,
@@ -47,63 +40,57 @@ import {
     type WalletBalances,
 } from "@/src/wallet";
 
-type SellerLink = {
-  href: Href;
-  label: string;
-  hint?: string;
-  icon: ComponentProps<typeof Ionicons>["name"];
-};
-
-function SellerSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  const c = useColors();
-  return (
-    <View style={styles.sellerSection}>
-      <Text style={[styles.sellerSectionTitle, { color: c.textMuted }]}>
-        {title}
-      </Text>
-      <View style={styles.sellerSectionBody}>{children}</View>
-    </View>
-  );
-}
-
 type ProfileUser = {
   name: string;
   email: string;
   phone: string | null;
   image: string | null;
-  locale?: string | null;
-  theme?: string | null;
 };
 
-function isPhoneBackedEmail(email: string) {
-  return /@phone\.shipshop$/i.test(email) || /@users\.phone$/i.test(email);
+type ShopRow = ShopPickerShop & {
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  followersCount?: number;
+};
+
+type CatalogProduct = Product & {
+  location?: string | null;
+};
+
+const PROFILE_SHOP_KEY = "profile.catalogShopId";
+
+function handleOf(user?: ProfileUser | null) {
+  const phone = user?.phone?.replace(/\D/g, "") ?? "";
+  if (phone.length >= 4) return `@user${phone.slice(-6)}`;
+  const mail = user?.email?.split("@")[0]?.replace(/[^a-zA-Z0-9]/g, "") ?? "";
+  if (mail) return `@${mail.slice(0, 16).toLowerCase()}`;
+  return "@shipshop";
 }
 
+/**
+ * Profil catalogue (type TikTok) — catalogues boutique / membre connecté.
+ * ⚙ sous logout ouvre les paramètres existants.
+ */
 export function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const t = useT();
   const c = useColors();
+  const { width } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { token, allowed } = useRequireSession();
-  const openAuth = useSession((state) => state.openAuth);
   const logout = useSession((state) => state.logout);
-  const applyRemote = usePrefs((state) => state.applyRemote);
-  const me = useMe();
-  const [mode, setMode] = useState<"buyer" | "seller">("buyer");
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [avatar, setAvatar] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [mediaBusy, setMediaBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [shopId, setShopId] = useState(() => kvGet(PROFILE_SHOP_KEY) ?? "");
+
+  const gap = 2;
+  const cols = 3;
+  const cell = Math.floor((width - gap * (cols - 1)) / cols);
+  const cellH = Math.round(cell * (16 / 9));
 
   const profile = useQuery({
     queryKey: ["profile", token ?? "guest"],
@@ -116,623 +103,585 @@ export function ProfileScreen() {
     queryFn: () =>
       api<{ wallet?: WalletBalances; displayCurrency?: string }>("/api/wallet"),
   });
-  const kyc = useQuery({
-    queryKey: ["kyc", token ?? "guest"],
+  const shopsQ = useQuery({
+    queryKey: ["seller-shops", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{
-        kyc?: { status?: string; rejectReason?: string | null } | null;
-        isOwner?: boolean;
-      }>("/api/kyc").catch(() => ({ kyc: null, isOwner: false })),
+    queryFn: async () => {
+      const mine = await api<{
+        shops?: ShopRow[];
+        isPlatformOwner?: boolean;
+      }>("/api/shops?mine=1");
+      let isOwner = Boolean(mine.isPlatformOwner);
+      try {
+        const org = await api<{ isOwner?: boolean }>("/api/org/members");
+        isOwner = isOwner || Boolean(org.isOwner);
+      } catch {
+        /* pas d’org */
+      }
+      return { shops: mine.shops ?? [], isOwner };
+    },
   });
-  const growth = useQuery({
-    queryKey: ["growth-me", token ?? "guest"],
+
+  const shops = useMemo(() => shopsQ.data?.shops ?? [], [shopsQ.data?.shops]);
+  const isOwner = Boolean(shopsQ.data?.isOwner);
+
+  useEffect(() => {
+    if (!shopsQ.isSuccess || !shops.length) return;
+    const valid = shopId ? shops.some((shop) => shop.id === shopId) : false;
+    if (valid) return;
+    const next = isOwner ? "" : (shops[0]?.id ?? "");
+    if (next === shopId) return;
+    const timer = setTimeout(() => {
+      setShopId(next);
+      kvSet(PROFILE_SHOP_KEY, next);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [shops, shopsQ.isSuccess, isOwner, shopId]);
+
+  const selectedShop = useMemo(
+    () => shops.find((shop) => shop.id === shopId) ?? null,
+    [shops, shopId],
+  );
+
+  const catalogQ = useQuery({
+    queryKey: ["profile-catalog", token ?? "guest", shopId || "all"],
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ badges?: GrowthBadge[] }>("/api/growth/me").catch(() => ({
-        badges: [] as GrowthBadge[],
-      })),
+    queryFn: () => {
+      const params = new URLSearchParams({ mine: "1" });
+      if (shopId) params.set("shopId", shopId);
+      return api<{ products?: CatalogProduct[] }>(
+        `/api/products?${params.toString()}`,
+      );
+    },
+  });
+
+  /** Followers réels via détail boutique (1 shop ou toutes si owner). */
+  const followersQ = useQuery({
+    queryKey: [
+      "profile-followers",
+      token ?? "guest",
+      shopId || "all",
+      shops.map((s) => s.slug).join("|"),
+    ],
+    enabled: Boolean(token && shops.length),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const targets = shopId
+        ? shops.filter((shop) => shop.id === shopId)
+        : isOwner
+          ? shops
+          : shops.slice(0, 1);
+      const counts = await Promise.all(
+        targets.slice(0, 100).map(async (shop) => {
+          try {
+            const data = await api<{
+              shop?: { followersCount?: number; description?: string | null };
+            }>(`/api/shops/${encodeURIComponent(shop.slug)}`);
+            return {
+              id: shop.id,
+              followers: data.shop?.followersCount ?? shop.followersCount ?? 0,
+              description: data.shop?.description ?? shop.description ?? null,
+            };
+          } catch {
+            return {
+              id: shop.id,
+              followers: shop.followersCount ?? 0,
+              description: shop.description ?? null,
+            };
+          }
+        }),
+      );
+      return {
+        followers: counts.reduce((sum, row) => sum + row.followers, 0),
+        descriptions: counts,
+      };
+    },
   });
 
   const user = profile.data?.user;
-  const displayName = user?.name || "Utilisateur";
-  const rawEmail = user?.email ?? "";
-  const displayEmail = isPhoneBackedEmail(rawEmail) ? "" : rawEmail;
-  const displayPhone = user?.phone ?? "";
-  const displayImage = user?.image ?? null;
+  const products = useMemo(
+    () =>
+      (catalogQ.data?.products ?? []).filter(
+        (p) => p.status !== "HIDDEN" && p.status !== "DRAFT",
+      ),
+    [catalogQ.data?.products],
+  );
+  const displayName =
+    selectedShop?.name || user?.name || shops[0]?.name || "Utilisateur";
+  const displayImage =
+    user?.image ?? selectedShop?.logoUrl ?? shops[0]?.logoUrl ?? null;
+  const shopBio =
+    followersQ.data?.descriptions
+      ?.find((row) =>
+        selectedShop ? row.id === selectedShop.id : Boolean(row.description),
+      )
+      ?.description?.trim() ||
+    selectedShop?.description?.trim() ||
+    shops.map((s) => s.description?.trim()).find(Boolean) ||
+    null;
+  const bio =
+    shopBio ||
+    (selectedShop
+      ? `Boutique ${selectedShop.name}`
+      : isOwner
+        ? "Toutes les boutiques"
+        : "Mon catalogue ShipShop");
+  const handle = handleOf(user);
+  const followers = followersQ.data?.followers ?? 0;
+  const likes = products.reduce((sum, p) => sum + (p.likesCount ?? 0), 0);
+  const boutiquesCount = shopId ? 1 : shops.length;
   const currency = parseWalletCurrency(
     wallet.data?.displayCurrency ?? wallet.data?.wallet?.currency,
   );
-  const balance = walletCents(wallet.data?.wallet, currency);
-  const kycStatus = kyc.data?.kyc?.status ?? "NONE";
-  const isPro = kycStatus === "APPROVED";
-  const isOwner = Boolean(kyc.data?.isOwner);
-  const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
-  const isSeller = (me.data?.shopIds.length ?? 0) > 0 || isPro || isOwner;
+  const budget = walletCents(wallet.data?.wallet, currency);
 
-  useEffect(() => {
-    if (!user) return;
-    void applyRemote({ locale: user.locale, theme: user.theme });
-  }, [applyRemote, user]);
-
-  function startEdit() {
-    setName(user?.name ?? "");
-    setEmail(isPhoneBackedEmail(user?.email ?? "") ? "" : (user?.email ?? ""));
-    setPhone(user?.phone ?? "");
-    setAvatar(user?.image ? [user.image] : []);
-    setEditing(true);
-  }
-
-  async function save() {
-    if (name.trim().length < 2) {
-      showToast("Nom trop court", "error");
-      return;
-    }
-    setSaving(true);
-    try {
-      const data = await api<{ user?: ProfileUser }>("/api/profile", {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: name.trim(),
-          ...(email.trim() ? { email: email.trim().toLowerCase() } : {}),
-          phone: phone.trim() || null,
-          ...(avatar[0] ? { image: avatar[0] } : {}),
-        }),
-      });
-      if (!data.user) throw new Error("Échec enregistrement");
-      await queryClient.invalidateQueries({
-        queryKey: ["profile", token ?? "guest"],
-      });
-      setEditing(false);
-      showToast("Profil mis à jour", "success");
-    } catch (cause) {
-      showToast(
-        cause instanceof Error ? cause.message : "Échec enregistrement",
-        "error",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function confirmLogout() {
-    setLogoutOpen(false);
-    void logout().then(() => {
-      safeBack();
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
     });
   }
 
+  function exitSelect() {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }
+
+  function onShopChange(id: string) {
+    setShopId(id);
+    kvSet(PROFILE_SHOP_KEY, id);
+    exitSelect();
+  }
+
+  async function refreshCatalog() {
+    await queryClient.invalidateQueries({ queryKey: ["profile-catalog"] });
+    await queryClient.invalidateQueries({ queryKey: ["seller-products"] });
+  }
+
+  async function removeSelected() {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    setBusy(true);
+    try {
+      let hard = 0;
+      let soft = 0;
+      for (const id of ids) {
+        const item = products.find((p) => p.id === id);
+        if (!item) continue;
+        // canDelete=true → pas de paiement → suppression définitive.
+        // sinon → retrait boutique (HIDDEN) pour garder les traces de paiement.
+        if (item.canDelete) {
+          await api(`/api/products/${id}`, { method: "DELETE" });
+          hard += 1;
+        } else {
+          await api(`/api/products/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "HIDDEN" }),
+          });
+          soft += 1;
+        }
+      }
+      const parts: string[] = [];
+      if (hard) parts.push(`${hard} supprimé(s)`);
+      if (soft) parts.push(`${soft} retiré(s) de la boutique`);
+      showToast(parts.join(" · ") || "Catalogue mis à jour", "success");
+      exitSelect();
+      await refreshCatalog();
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? cause.message : "Suppression impossible",
+        "error",
+      );
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  }
+
+  function editSelected() {
+    const ids = Array.from(selectedIds);
+    if (ids.length !== 1) {
+      showToast("Sélectionne un seul article pour modifier", "info");
+      return;
+    }
+    const id = ids[0]!;
+    exitSelect();
+    router.push({ pathname: "/seller/products", params: { edit: id } });
+  }
+
+  if (settingsOpen) {
+    return <ProfileSettingsPane onBack={() => setSettingsOpen(false)} />;
+  }
+
   return (
-    <>
-      <ScrollView
-        style={[styles.wrap, { backgroundColor: c.background }]}
-        contentContainerStyle={{
-          paddingTop: insets.top + 12,
-          paddingBottom: insets.bottom + 32,
-          paddingHorizontal: 20,
-          gap: 14,
-        }}
-        keyboardShouldPersistTaps="handled"
+    <View style={[styles.root, { backgroundColor: c.background }]}>
+      <View
+        style={[
+          styles.topBar,
+          { paddingTop: insets.top + 6, borderBottomColor: HAIRLINE },
+        ]}
       >
-        <View style={styles.topRow}>
-          <IconBackButton color={c.text} />
+        <IconBackButton color={c.text} />
+        <View style={styles.topActions}>
           {token ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Se déconnecter"
-              hitSlop={8}
-              style={[
-                styles.logoutBtn,
-                {
-                  borderColor: `${c.primary}73`,
-                  backgroundColor: `${c.primary}26`,
-                },
-              ]}
-              onPress={() => setLogoutOpen(true)}
-            >
-              <Ionicons name="log-out-outline" size={20} color={c.primary} />
-            </Pressable>
+            <View style={styles.rail}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Se déconnecter"
+                hitSlop={6}
+                style={[
+                  styles.railBtn,
+                  {
+                    borderColor: `${c.primary}73`,
+                    backgroundColor: `${c.primary}26`,
+                  },
+                ]}
+                onPress={() => setLogoutOpen(true)}
+              >
+                <Ionicons name="log-out-outline" size={20} color={c.primary} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Paramètres"
+                hitSlop={6}
+                style={[
+                  styles.railBtn,
+                  {
+                    borderColor: HAIRLINE,
+                    backgroundColor: c.card,
+                  },
+                ]}
+                onPress={() => setSettingsOpen(true)}
+              >
+                <Ionicons name="settings-outline" size={20} color={c.text} />
+              </Pressable>
+            </View>
           ) : null}
         </View>
+      </View>
 
-        {!allowed ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={c.primary} />
-          </View>
-        ) : profile.isLoading ? (
-          <ActivityIndicator color={c.emerald} />
-        ) : (
-          <>
-            <View style={styles.hero}>
-              {displayImage ? (
-                <Image
-                  source={{ uri: mediaUrl(displayImage) ?? displayImage }}
-                  style={styles.avatar}
-                  contentFit="cover"
-                />
-              ) : (
-                <LinearGradient
-                  colors={["#FF7A00", "#7C5CFF"]}
-                  style={styles.avatar}
-                >
-                  <Text style={styles.letter}>
-                    {displayName.slice(0, 1).toUpperCase()}
+      {!allowed ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={c.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={products}
+          keyExtractor={(item) => item.id}
+          numColumns={cols}
+          columnWrapperStyle={{ gap }}
+          contentContainerStyle={{
+            paddingBottom: insets.bottom + 88,
+          }}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <View style={styles.identity}>
+                <View style={styles.identityText}>
+                  <Text
+                    style={[styles.name, { color: c.text }]}
+                    numberOfLines={1}
+                  >
+                    {displayName}
                   </Text>
-                </LinearGradient>
-              )}
-              <View style={styles.nameRow}>
-                <Text style={[styles.title, { color: c.text }]}>
-                  {displayName}
-                </Text>
-                {isPro ? (
-                  <View style={styles.pro}>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={12}
-                      color="#04281c"
-                    />
-                    <Text style={styles.proText}>PRO</Text>
+                  <Text style={[styles.handle, { color: c.textMuted }]}>
+                    {handle}
+                  </Text>
+                  <View style={styles.stats}>
+                    <View style={styles.stat}>
+                      <Text style={[styles.statN, { color: c.text }]}>
+                        {compactCount(boutiquesCount)}
+                      </Text>
+                      <Text style={[styles.statL, { color: c.textMuted }]}>
+                        Boutique{boutiquesCount > 1 ? "s" : ""}
+                      </Text>
+                    </View>
+                    <View style={styles.stat}>
+                      <Text style={[styles.statN, { color: c.text }]}>
+                        {followersQ.isFetching && followers === 0
+                          ? "…"
+                          : compactCount(followers)}
+                      </Text>
+                      <Text style={[styles.statL, { color: c.textMuted }]}>
+                        Followers
+                      </Text>
+                    </View>
+                    <View style={styles.stat}>
+                      <Text style={[styles.statN, { color: c.text }]}>
+                        {catalogQ.isFetching && likes === 0
+                          ? "…"
+                          : compactCount(likes)}
+                      </Text>
+                      <Text style={[styles.statL, { color: c.textMuted }]}>
+                        J{"'"}aime
+                      </Text>
+                    </View>
                   </View>
-                ) : null}
-                <Pressable onPress={startEdit} hitSlop={8}>
-                  <Ionicons name="pencil" size={16} color={c.textMuted} />
+                </View>
+                <Pressable
+                  onPress={() => setSettingsOpen(true)}
+                  accessibilityLabel="Photo de profil"
+                >
+                  {displayImage ? (
+                    <Image
+                      source={{ uri: mediaUrl(displayImage) ?? displayImage }}
+                      style={styles.avatar}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <LinearGradient
+                      colors={[BRAND.orange, BRAND.green]}
+                      style={styles.avatar}
+                    >
+                      <Text style={styles.letter}>
+                        {displayName.slice(0, 1).toUpperCase()}
+                      </Text>
+                    </LinearGradient>
+                  )}
                 </Pressable>
               </View>
-              {displayEmail ? (
-                <Text style={[styles.lead, { color: c.textMuted }]}>
-                  {displayEmail}
-                </Text>
+
+              <Text style={[styles.bio, { color: c.text }]}>{bio}</Text>
+
+              {shops.length > 0 ? (
+                <ShopPicker
+                  shops={shops}
+                  value={shopId}
+                  onChange={onShopChange}
+                  placeholder="Boutique connectée"
+                  allLabel={isOwner ? "Toutes les boutiques" : undefined}
+                />
               ) : null}
-              <Text style={[styles.lead, { color: c.textMuted }]}>
-                {displayPhone || "Aucun téléphone"}
-              </Text>
-            </View>
 
-            {editing ? (
-              <View style={styles.edit}>
-                <Text style={[styles.section, { color: c.text }]}>
-                  Modifier le profil
-                </Text>
-                <MediaStrip
-                  urls={avatar}
-                  onChange={(next) => setAvatar(next.slice(0, 1))}
-                  max={1}
-                  kind="images"
-                  variant="avatar"
-                  busy={mediaBusy}
-                  setBusy={setMediaBusy}
-                />
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Nom"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  style={styles.input}
-                />
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="E-mail (optionnel)"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="Téléphone"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="phone-pad"
-                  style={styles.input}
-                />
-                <View style={styles.editRow}>
-                  <Pressable
-                    style={styles.ghost}
-                    onPress={() => setEditing(false)}
-                  >
-                    <Text style={styles.ghostText}>Annuler</Text>
-                  </Pressable>
-                  <Pressable
-                    style={[
-                      styles.primary,
-                      { flex: 1 },
-                      saving && { opacity: 0.6 },
-                    ]}
-                    disabled={saving || mediaBusy}
-                    onPress={() => void save()}
-                  >
-                    <Text style={styles.primaryText}>
-                      {saving ? "…" : "Enregistrer"}
-                    </Text>
-                  </Pressable>
+              <Pressable
+                onPress={() => router.push("/wallet" as Href)}
+                style={[
+                  styles.budget,
+                  {
+                    backgroundColor: `${c.emerald}18`,
+                    borderColor: `${c.emerald}44`,
+                  },
+                ]}
+              >
+                <View>
+                  <Text style={[styles.budgetLabel, { color: c.textMuted }]}>
+                    Budget des achats
+                  </Text>
+                  <Text style={[styles.budgetValue, { color: c.emerald }]}>
+                    {formatMoney(budget, currency)}
+                  </Text>
                 </View>
-              </View>
-            ) : null}
+                <Ionicons name="wallet-outline" size={22} color={c.emerald} />
+              </Pressable>
 
-            <Pressable
-              onPress={() => router.push("/wallet" as Href)}
-              style={styles.wallet}
-            >
-              <View>
-                <Text style={[styles.walletLabel, { color: c.textMuted }]}>
-                  Portefeuille
-                </Text>
-                <Text style={[styles.walletValue, { color: c.emerald }]}>
-                  {formatMoney(balance, currency)}
-                </Text>
-                <Text style={[styles.lead, { color: c.textMuted }]}>
-                  Recharger ou retirer via CinetPay
-                </Text>
+              <View style={styles.tabs}>
+                <View style={[styles.tabOn, { borderBottomColor: c.text }]}>
+                  <Ionicons name="grid-outline" size={20} color={c.text} />
+                </View>
+                <Pressable
+                  style={styles.tab}
+                  onPress={() =>
+                    router.push(
+                      selectedShop?.slug || shops[0]?.slug
+                        ? (`/shop/${selectedShop?.slug || shops[0]?.slug}` as Href)
+                        : ("/shops" as Href),
+                    )
+                  }
+                  accessibilityLabel="Voir la boutique"
+                >
+                  <Ionicons
+                    name="storefront-outline"
+                    size={20}
+                    color={c.textMuted}
+                  />
+                </Pressable>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </Pressable>
-
-            {badges.length > 0 ? (
-              <View style={styles.badgeRow}>
-                {badges.slice(0, 6).map((badge, index) => (
-                  <View
-                    key={badgeKey(badge, index)}
+            </View>
+          }
+          ListEmptyComponent={
+            catalogQ.isLoading ? (
+              <ActivityIndicator color={c.emerald} style={{ marginTop: 32 }} />
+            ) : (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { color: c.text }]}>
+                  Aucun article
+                </Text>
+                <Text style={[styles.emptyText, { color: c.textMuted }]}>
+                  Publie un article pour remplir ton catalogue.
+                </Text>
+                <Pressable
+                  style={[styles.publishCta, { backgroundColor: c.primary }]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/(tabs)/publish",
+                      params: { mode: "sell" },
+                    })
+                  }
+                >
+                  <Text
                     style={[
-                      styles.badge,
-                      {
-                        backgroundColor: badge?.active
-                          ? badge.kind === "INFLUENCER"
-                            ? "rgba(251,191,36,0.12)"
-                            : "rgba(0,214,143,0.12)"
-                          : "rgba(127,127,140,0.14)",
+                      styles.publishCtaText,
+                      { color: c.primaryForeground },
+                    ]}
+                  >
+                    Publier un article
+                  </Text>
+                </Pressable>
+              </View>
+            )
+          }
+          renderItem={({ item, index }) => {
+            const cover = coverOf(item.images ?? []);
+            const selected = selectedIds.has(item.id);
+            const views = item.viewsCount ?? item.likesCount ?? 0;
+            return (
+              <Pressable
+                onPress={() => {
+                  if (selectMode) {
+                    toggleSelect(item.id);
+                    return;
+                  }
+                  router.push({
+                    pathname: "/product/[id]",
+                    params: { id: item.id },
+                  });
+                }}
+                onLongPress={() => {
+                  setSelectMode(true);
+                  setSelectedIds(new Set([item.id]));
+                }}
+                style={[
+                  styles.cell,
+                  {
+                    width: cell,
+                    height: cellH,
+                    marginBottom: gap,
+                    marginRight: index % cols === cols - 1 ? 0 : 0,
+                  },
+                ]}
+              >
+                {cover ? (
+                  <ProductWallImage
+                    uri={cover}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      StyleSheet.absoluteFill,
+                      { backgroundColor: "#1a1a1a" },
+                    ]}
+                  />
+                )}
+                <LinearGradient
+                  colors={["transparent", "rgba(0,0,0,0.65)"]}
+                  style={styles.cellShade}
+                />
+                <View style={styles.views}>
+                  <Ionicons name="play" size={11} color="#fff" />
+                  <Text style={styles.viewsText}>{compactCount(views)}</Text>
+                </View>
+                {selectMode ? (
+                  <View
+                    style={[
+                      styles.check,
+                      selected && {
+                        backgroundColor: BRAND.orange,
+                        borderColor: BRAND.orange,
                       },
                     ]}
                   >
-                    <Ionicons
-                      name={badge?.kind === "INFLUENCER" ? "star" : "flame"}
-                      size={12}
-                      color={
-                        badge?.kind === "INFLUENCER" ? "#FBBF24" : c.emerald
-                      }
-                    />
-                    <Text style={[styles.badgeText, { color: c.text }]}>
-                      {badgeLabel(badge)}
-                    </Text>
+                    {selected ? (
+                      <Ionicons name="checkmark" size={14} color="#000" />
+                    ) : null}
                   </View>
-                ))}
-              </View>
-            ) : null}
+                ) : null}
+              </Pressable>
+            );
+          }}
+        />
+      )}
 
-            <View
+      {selectMode ? (
+        <View
+          style={[
+            styles.selectBar,
+            {
+              paddingBottom: Math.max(insets.bottom, 12),
+              backgroundColor: c.sheet,
+              borderTopColor: HAIRLINE,
+            },
+          ]}
+        >
+          <Pressable onPress={exitSelect} hitSlop={8}>
+            <Text style={{ color: c.textMuted, fontWeight: "700" }}>
+              Annuler
+            </Text>
+          </Pressable>
+          <Text style={{ color: c.text, fontWeight: "800" }}>
+            {selectedIds.size} sélectionné{selectedIds.size > 1 ? "s" : ""}
+          </Text>
+          <View style={styles.selectActions}>
+            <Pressable
+              disabled={busy || selectedIds.size !== 1}
+              onPress={editSelected}
               style={[
-                styles.modeSwitch,
-                { backgroundColor: "rgba(127,127,140,0.12)" },
+                styles.selectBtn,
+                { opacity: selectedIds.size === 1 ? 1 : 0.4 },
               ]}
             >
-              {(["buyer", "seller"] as const).map((key) => {
-                const on = mode === key;
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setMode(key)}
-                    style={[
-                      styles.modeBtn,
-                      on && { backgroundColor: c.buyStart },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.modeText,
-                        { color: on ? "#fff" : c.textMuted },
-                      ]}
-                    >
-                      {key === "buyer" ? t("buyer") : t("seller")}
-                      {"\u00A0"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.grid}>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/tickets" as Href)}
-              >
-                <Ionicons name="qr-code-outline" size={20} color="#2DD4BF" />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("myTickets")}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/orders")}
-              >
-                <Ionicons name="receipt-outline" size={20} color="#FF7A00" />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("orders")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Suivi, QR, livraison
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/courier")}
-              >
-                <Ionicons name="bicycle-outline" size={20} color={c.emerald} />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("courier")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Courses et pot
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() =>
-                  token ? router.push("/kyc" as Href) : openAuth()
-                }
-              >
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={20}
-                  color={isPro ? "#3B82F6" : c.textMuted}
-                />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  Vérification
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  {kycStatus === "APPROVED"
-                    ? "Compte PRO"
-                    : kycStatus === "PENDING"
-                      ? "En revue"
-                      : kycStatus === "REJECTED"
-                        ? "Refusé"
-                        : "KYC Business"}
-                </Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={[styles.missionCard, { backgroundColor: c.card }]}
-              onPress={() => router.push("/community" as Href)}
-            >
-              <Ionicons name="trophy-outline" size={22} color="#FBBF24" />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("missions")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  {t("missionsHint")}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={c.primary} />
+              <Ionicons name="pencil" size={18} color={c.text} />
+              <Text style={{ color: c.text, fontWeight: "700", fontSize: 12 }}>
+                Modifier
+              </Text>
             </Pressable>
+            <Pressable
+              disabled={busy || selectedIds.size === 0}
+              onPress={() => setConfirmDelete(true)}
+              style={[
+                styles.selectBtn,
+                { opacity: selectedIds.size ? 1 : 0.4 },
+              ]}
+            >
+              <Ionicons name="trash-outline" size={18} color="#FF453A" />
+              <Text
+                style={{ color: "#FF453A", fontWeight: "700", fontSize: 12 }}
+              >
+                Supprimer
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : products.length > 0 ? (
+        <Pressable
+          style={[
+            styles.fabSelect,
+            {
+              bottom: insets.bottom + 16,
+              backgroundColor: c.card,
+              borderColor: HAIRLINE,
+            },
+          ]}
+          onPress={() => setSelectMode(true)}
+          accessibilityLabel="Sélectionner des articles"
+        >
+          <Ionicons name="checkbox-outline" size={20} color={c.text} />
+        </Pressable>
+      ) : null}
 
-            {mode === "seller" ? (
-              <View style={styles.sellerStack}>
-                <SellerSection title={t("sellerHub")}>
-                  {(
-                    [
-                      {
-                        href: "/seller/products",
-                        label: t("myProducts"),
-                        hint: t("myProductsHint"),
-                        icon: "pricetag-outline",
-                      },
-                      {
-                        href: "/shops/orders",
-                        label: t("shopOrders"),
-                        hint: t("shopOrdersHint"),
-                        icon: "receipt-outline",
-                      },
-                      {
-                        href: "/shops/contacts",
-                        label: t("contacts"),
-                        hint: t("contactsHint"),
-                        icon: "people-outline",
-                      },
-                      {
-                        href: "/seller/reports",
-                        label: t("reports"),
-                        hint: t("reportsHint"),
-                        icon: "bar-chart-outline",
-                      },
-                      {
-                        href: "/shops",
-                        label: isOwner ? t("shopsAll") : t("shops"),
-                        hint: "Gérer boutiques et équipe",
-                        icon: "storefront-outline",
-                      },
-                      {
-                        href: "/publish?mode=sell",
-                        label: t("publish"),
-                        hint: "Ajouter un article en vente",
-                        icon: "add-circle-outline",
-                      },
-                      {
-                        href: "/publish?mode=onboard",
-                        label: t("onboard"),
-                        hint: "Ouvrir une nouvelle boutique",
-                        icon: "business-outline",
-                      },
-                    ] as SellerLink[]
-                  ).map((item) => (
-                    <ProfileMenuRow
-                      key={`${item.href}-${item.label}`}
-                      icon={item.icon}
-                      label={item.label}
-                      hint={item.hint}
-                      onPress={() => router.push(item.href)}
-                    />
-                  ))}
-                </SellerSection>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Supprimer la sélection ?"
+        message="Sans paiement : suppression définitive. Avec paiement : retrait de la boutique uniquement (traces conservées)."
+        confirmLabel={busy ? "…" : "Confirmer"}
+        cancelLabel="Annuler"
+        destructive
+        busy={busy}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void removeSelected()}
+      />
 
-                <SellerSection title={t("sellerCreate")}>
-                  {(
-                    [
-                      {
-                        href: "/community",
-                        label: t("community"),
-                        hint: t("communityHint"),
-                        icon: "trophy-outline",
-                      },
-                      {
-                        href: "/creator",
-                        label: t("creator"),
-                        hint: t("creatorHint"),
-                        icon: "color-wand-outline",
-                      },
-                      {
-                        href: "/live",
-                        label: t("lives"),
-                        hint: t("livesHint"),
-                        icon: "radio-outline",
-                      },
-                    ] as SellerLink[]
-                  ).map((item) => (
-                    <ProfileMenuRow
-                      key={`${item.href}-${item.label}`}
-                      icon={item.icon}
-                      label={item.label}
-                      hint={item.hint}
-                      onPress={() => router.push(item.href)}
-                    />
-                  ))}
-                </SellerSection>
-
-                {isOwner ? (
-                  <SellerSection title={t("sellerAdmin")}>
-                    {(
-                      [
-                        {
-                          href: "/shops/messaging",
-                          label: "Messagerie & SMS",
-                          hint: "Klambo, Infobip, templates",
-                          icon: "chatbubbles-outline",
-                        },
-                        {
-                          href: "/shops/admin/products",
-                          label: "Modération produits",
-                          hint: "Revue de tout le catalogue",
-                          icon: "shield-outline",
-                        },
-                        {
-                          href: "/shops/admin/vendors",
-                          label: "Vendeurs & clients",
-                          hint: "Comptes et rôles",
-                          icon: "people-circle-outline",
-                        },
-                        {
-                          href: "/shops/admin/ledger",
-                          label: "Paiements",
-                          hint: "Ledger et mouvements",
-                          icon: "cash-outline",
-                        },
-                        {
-                          href: "/shops/admin/revenue",
-                          label: "Bénéfices plateforme",
-                          hint: "Jour, mois, année · entrées / sorties",
-                          icon: "trending-up-outline",
-                        },
-                        {
-                          href: "/shops/admin/fee-settings",
-                          label: "Frais & pourcentages",
-                          hint: "ShipShop, CinetPay, livraison",
-                          icon: "options-outline",
-                        },
-                        {
-                          href: "/shops/admin/attention",
-                          label: "KPI attention",
-                          hint: "Performance feed et pubs",
-                          icon: "pulse-outline",
-                        },
-                        {
-                          href: "/shops/admin/campaigns",
-                          label: "Stories partenaires",
-                          hint: "Campagnes et placements",
-                          icon: "images-outline",
-                        },
-                        {
-                          href: "/shops/admin/challenges",
-                          label: "Challenges",
-                          hint: "Défis et récompenses",
-                          icon: "flag-outline",
-                        },
-                        {
-                          href: "/shops/admin/expansion",
-                          label: "Expansion",
-                          hint: "Playbook territoires",
-                          icon: "map-outline",
-                        },
-                        {
-                          href: "/shops/admin/content",
-                          label: "Contenu CMS",
-                          hint: "Système et Sanity",
-                          icon: "document-text-outline",
-                        },
-                        {
-                          href: "/shops/kyc",
-                          label: "Revue KYC",
-                          hint: "Dossiers vendeurs",
-                          icon: "shield-checkmark-outline",
-                        },
-                        {
-                          href: "/shops/admin/moderation",
-                          label: "Modération contenu",
-                          hint: "Filtres NSFW et signalements",
-                          icon: "eye-off-outline",
-                        },
-                      ] as SellerLink[]
-                    ).map((item) => (
-                      <ProfileMenuRow
-                        key={`${item.href}-${item.label}`}
-                        icon={item.icon}
-                        label={item.label}
-                        hint={item.hint}
-                        onPress={() => router.push(item.href)}
-                      />
-                    ))}
-                  </SellerSection>
-                ) : null}
-
-                {!isSeller ? (
-                  <Text style={[styles.lead, { color: c.textMuted }]}>
-                    {t("sellerEmpty")}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-
-            {mode === "seller" && isOwner ? <FlashPubSettings /> : null}
-            {mode === "seller" && isOwner ? <EventTicketSettings /> : null}
-            {mode === "seller" ? <ShopHoursSettings /> : null}
-          </>
-        )}
-
-        <CisConsentSettings />
-        <AppearanceSettings />
-
-        <Text style={[styles.section, { color: c.text }]}>{t("settings")}</Text>
-        {(
-          [
-            ["/legal/confidentialite", "privacy", "shield-outline"],
-            ["/legal/cgu", "terms", "document-text-outline"],
-            ["/legal/aide", "helpVendor", "help-circle-outline"],
-            ["/legal/shiprewards", "shiprewards", "gift-outline"],
-          ] as const satisfies readonly [
-            string,
-            MsgKey,
-            ComponentProps<typeof Ionicons>["name"],
-          ][]
-        ).map(([href, key, icon]) => (
-          <ProfileMenuRow
-            key={href}
-            icon={icon}
-            label={t(key)}
-            onPress={() => router.push(href as Href)}
-          />
-        ))}
-      </ScrollView>
       <Modal
         visible={logoutOpen}
         transparent
@@ -743,7 +692,6 @@ export function ProfileScreen() {
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setLogoutOpen(false)}
-            accessibilityLabel="Fermer"
           />
           <View
             style={[
@@ -751,43 +699,29 @@ export function ProfileScreen() {
               { backgroundColor: c.sheet, borderColor: HAIRLINE },
             ]}
           >
-            <View
-              style={[
-                styles.logoutIconWrap,
-                { backgroundColor: `${c.primary}22` },
-              ]}
-            >
-              <Ionicons name="log-out-outline" size={24} color={c.primary} />
-            </View>
             <Text style={[styles.logoutTitle, { color: c.text }]}>
               Se déconnecter ?
             </Text>
             <Text style={[styles.logoutBody, { color: c.textMuted }]}>
-              Tu quittes ton compte sur cet appareil. Tes achats et ton
-              portefeuille restent liés à ce compte.
+              Tes achats et ton portefeuille restent liés à ce compte.
             </Text>
             <View style={styles.logoutActions}>
               <Pressable
                 onPress={() => setLogoutOpen(false)}
-                style={[
-                  styles.logoutCancel,
-                  { borderColor: HAIRLINE, backgroundColor: c.card },
-                ]}
+                style={[styles.logoutCancel, { borderColor: HAIRLINE }]}
               >
-                <Text style={[styles.logoutCancelText, { color: c.text }]}>
+                <Text style={{ color: c.text, fontWeight: "700" }}>
                   Annuler
                 </Text>
               </Pressable>
               <Pressable
-                onPress={confirmLogout}
+                onPress={() => {
+                  setLogoutOpen(false);
+                  void logout();
+                }}
                 style={[styles.logoutConfirm, { backgroundColor: c.primary }]}
               >
-                <Text
-                  style={[
-                    styles.logoutConfirmText,
-                    { color: c.primaryForeground },
-                  ]}
-                >
+                <Text style={{ color: c.primaryForeground, fontWeight: "800" }}>
                   Se déconnecter
                 </Text>
               </Pressable>
@@ -795,34 +729,147 @@ export function ProfileScreen() {
           </View>
         </View>
       </Modal>
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1 },
-  topRow: {
+  root: { flex: 1 },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  topActions: { alignItems: "flex-end" },
+  rail: { gap: 8, alignItems: "center" },
+  railBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  header: { paddingHorizontal: 16, paddingBottom: 8, gap: 12 },
+  identity: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingTop: 4,
+  },
+  identityText: { flex: 1, gap: 4 },
+  name: { fontSize: 22, fontWeight: "800" },
+  handle: { fontSize: 14, fontWeight: "600" },
+  stats: { flexDirection: "row", gap: 18, marginTop: 10 },
+  stat: { gap: 2 },
+  statN: { fontSize: 17, fontWeight: "800" },
+  statL: { fontSize: 12, fontWeight: "600" },
+  avatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
+  bio: { fontSize: 14, lineHeight: 20 },
+  budget: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  back: {
+  budgetLabel: { fontSize: 12, fontWeight: "700" },
+  budgetValue: { fontSize: 22, fontWeight: "800", marginTop: 2 },
+  tabs: {
+    flexDirection: "row",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: HAIRLINE,
+    marginTop: 4,
+  },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  tabOn: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 2,
+  },
+  cell: { overflow: "hidden", backgroundColor: "#111" },
+  cellShade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 48,
+  },
+  views: {
+    position: "absolute",
+    left: 6,
+    bottom: 6,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingRight: 16,
-    overflow: "visible",
+    gap: 3,
   },
-  backText: {
-    fontWeight: "700",
-    includeFontPadding: false,
-    paddingRight: 12,
-    flexShrink: 0,
+  viewsText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  check: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: "#fff",
+    backgroundColor: "rgba(0,0,0,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  logoutBtn: {
-    minWidth: 44,
-    minHeight: 44,
-    borderRadius: 22,
+  empty: {
+    paddingHorizontal: 24,
+    paddingTop: 40,
+    alignItems: "center",
+    gap: 10,
+  },
+  emptyTitle: { fontSize: 18, fontWeight: "800" },
+  emptyText: { textAlign: "center", lineHeight: 20 },
+  publishCta: {
+    marginTop: 8,
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  publishCtaText: { fontWeight: "800" },
+  selectBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  selectActions: { flexDirection: "row", gap: 14 },
+  selectBtn: { alignItems: "center", gap: 2 },
+  fabSelect: {
+    position: "absolute",
+    right: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -839,13 +886,6 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
-  logoutIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   logoutTitle: { fontSize: 20, fontWeight: "800" },
   logoutBody: { fontSize: 14, lineHeight: 20 },
   logoutActions: { gap: 8, marginTop: 4 },
@@ -856,153 +896,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  logoutCancelText: { fontWeight: "700", fontSize: 16 },
   logoutConfirm: {
     minHeight: 48,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 12,
-  },
-  logoutConfirmText: { fontWeight: "800", fontSize: 16 },
-  center: { gap: 10, paddingTop: 24 },
-  hero: { alignItems: "center", gap: 6, paddingTop: 8 },
-  avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#222",
-  },
-  letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { color: "#fff", fontSize: 24, fontWeight: "800" },
-  lead: { textAlign: "center", lineHeight: 18 },
-  pro: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#00D68F",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  proText: { color: "#04281c", fontWeight: "800", fontSize: 10 },
-  edit: {
-    gap: 10,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderRadius: 20,
-    padding: 14,
-  },
-  section: { color: "#fff", fontWeight: "800" },
-  input: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 14,
-    color: "#fff",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  editRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  ghost: {
-    flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  ghostText: { color: "#fff", fontWeight: "800" },
-  primary: {
-    backgroundColor: "#FF7A00",
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    alignItems: "center",
-  },
-  primaryText: { color: "#fff", fontWeight: "800" },
-  wallet: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "rgba(0,214,143,0.1)",
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(0,214,143,0.25)",
-  },
-  walletLabel: {
-    color: "rgba(255,255,255,0.72)",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  walletValue: { color: "#00D68F", fontSize: 26, fontWeight: "800" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: {
-    width: "48%",
-    flexGrow: 1,
-    flexBasis: "46%",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 18,
-    padding: 14,
-    gap: 6,
-  },
-  tileTitle: { color: "#fff", fontWeight: "800" },
-  tileMeta: { fontSize: 12 },
-  missionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderRadius: 18,
-    padding: 14,
-    minHeight: 64,
-  },
-  sellerStack: { gap: 16 },
-  sellerSection: { gap: 8 },
-  sellerSectionTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    paddingHorizontal: 2,
-  },
-  sellerSectionBody: { gap: 8 },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-    includeFontPadding: false,
-    paddingRight: 8,
-    flexShrink: 0,
-  },
-  modeSwitch: {
-    flexDirection: "row",
-    borderRadius: 16,
-    padding: 4,
-  },
-  modeBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modeText: {
-    fontWeight: "800",
-    fontSize: 13,
-    includeFontPadding: false,
-    paddingHorizontal: 4,
-    paddingRight: 8,
-    flexShrink: 0,
   },
 });

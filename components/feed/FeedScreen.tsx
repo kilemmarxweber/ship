@@ -7,7 +7,12 @@ import {
 } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useIsFocused, type Href } from "expo-router";
+import {
+    router,
+    useIsFocused,
+    useLocalSearchParams,
+    type Href,
+} from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -34,7 +39,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
-import { ProductWallImage } from "@/components/media/ProductWallImage";
 import {
     BuySheet,
     CommentsSheet,
@@ -43,6 +47,7 @@ import {
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
 import { ChallengeCard } from "@/components/growth/ChallengeCard";
 import { NotificationsSheet } from "@/components/inbox/NotificationsSheet";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
 import { api, ApiError, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
 import {
@@ -147,11 +152,22 @@ export function FeedScreen() {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const focused = useIsFocused();
+  const params = useLocalSearchParams<{ focus?: string | string[] }>();
+  const focusRaw = params.focus;
+  const focusId = Array.isArray(focusRaw) ? focusRaw[0] : focusRaw;
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const queryClient = useQueryClient();
   const me = useMe();
   const [tab, setTab] = useState<FeedTab>(readLastTab);
+  const focusHandled = useRef<string | null>(null);
+  const profileAvatar = useQuery({
+    queryKey: ["profile", token ?? "guest"],
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    queryFn: () => api<{ user?: { image?: string | null } }>("/api/profile"),
+  });
+  const avatarUri = mediaUrl(profileAvatar.data?.user?.image ?? undefined);
   const online = useOnline();
   const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
   const listRef = useRef<FlashListRef<MixedRow<Product>>>(null);
@@ -289,6 +305,28 @@ export function FeedScreen() {
     const row = feedRows[active];
     if (row?.kind === "item") kvSet("lastProductId", row.item.id);
   }, [active, feedRows]);
+
+  /** Après publication : ouvrir Pour toi et scroller jusqu’à l’article. */
+  useEffect(() => {
+    if (!focusId || !focused) return;
+    if (focusHandled.current === focusId) return;
+    if (tab !== "foryou") {
+      const switchTab = setTimeout(() => setTab("foryou"), 0);
+      return () => clearTimeout(switchTab);
+    }
+    const index = feedRows.findIndex(
+      (row) => row.kind === "item" && row.item.id === focusId,
+    );
+    if (index < 0) return;
+    focusHandled.current = focusId;
+    const offset = index * height;
+    const timer = setTimeout(() => {
+      setActive(index);
+      listRef.current?.scrollToOffset({ offset, animated: true });
+      router.setParams({ focus: "" });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [focusId, focused, tab, feedRows, height, setActive]);
 
   useEffect(() => {
     const row = feedRows[active];
@@ -1343,8 +1381,22 @@ export function FeedScreen() {
                     token ? router.push("/profile" as Href) : openAuth()
                   }
                   style={styles.iconHit}
+                  accessibilityLabel="Profil"
                 >
-                  <Ionicons name="settings-outline" size={20} color="#fff" />
+                  {avatarUri ? (
+                    <Image
+                      source={{ uri: avatarUri }}
+                      style={styles.headerAvatar}
+                      contentFit="cover"
+                      recyclingKey={avatarUri}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="person-circle-outline"
+                      size={24}
+                      color="#fff"
+                    />
+                  )}
                 </Pressable>
               </>
             )}
@@ -1572,6 +1624,14 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: "center",
     justifyContent: "center",
+  },
+  headerAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.85)",
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   bellBadge: {
     position: "absolute",

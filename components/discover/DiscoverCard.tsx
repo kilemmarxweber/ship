@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { isVideoUrl, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, productHasAudio } from "@/src/media";
@@ -129,16 +130,7 @@ export function DiscoverCard({
             {promo ? <Text style={styles.promo}>-{promo}%</Text> : null}
           </View>
           {inStock ? (
-            <Pressable onPress={onBuy}>
-              <LinearGradient
-                colors={[colors.buyStart, colors.buyEnd]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.buy}
-              >
-                <Text style={styles.buyText}>Acheter</Text>
-              </LinearGradient>
-            </Pressable>
+            <ShipButton label="Acheter" onPress={onBuy} style={styles.buy} />
           ) : (
             <View style={styles.soldBtn}>
               <Text style={styles.soldBtnText}>Épuisé</Text>
@@ -154,7 +146,7 @@ const styles = StyleSheet.create({
   wrap: {
     overflow: "hidden",
     borderRadius: 24,
-    backgroundColor: "#17171C",
+    backgroundColor: colors.card,
   },
   shade: {
     position: "absolute",
@@ -217,11 +209,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   buy: {
-    borderRadius: 999,
+    minHeight: 36,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  buyText: { color: "#fff", fontWeight: "800", fontSize: 11 },
   soldBadge: {
     position: "absolute",
     top: 10,

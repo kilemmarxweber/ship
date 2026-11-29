@@ -17,6 +17,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDealCard";
+import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Face } from "@/components/ui/Face";
 import { IconBackButton } from "@/components/ui/IconBackButton";
@@ -30,7 +32,7 @@ import { requestOrQueue } from "@/src/offline/writes";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
-import { HAIRLINE } from "@/src/theme";
+import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 
@@ -109,6 +111,8 @@ type ChatMessage = {
   senderId: string;
   isUrgent?: boolean;
   requiresAck?: boolean;
+  kind?: string | null;
+  shipDeal?: ShipDealSnippet | null;
   sender: { id: string; name: string };
 };
 
@@ -128,7 +132,12 @@ type Conversation = {
     ownerUserId?: string | null;
     logoUrl?: string | null;
   };
-  product: { id: string; title: string } | null;
+  product: {
+    id: string;
+    title: string;
+    priceCents?: number;
+    images?: string[];
+  } | null;
   wantedRequest?: { id: string; title: string } | null;
   buyer: { id: string; name: string; image?: string | null };
 };
@@ -160,6 +169,7 @@ export function ThreadScreen({ id }: { id: string }) {
   const [localMessages, setLocalMessages] = useState<ChatMessage[] | null>(
     null,
   );
+  const [offerOpen, setOfferOpen] = useState(false);
 
   const thread = useQuery({
     queryKey: ["conversation", id, token ?? "guest"],
@@ -565,51 +575,78 @@ export function ThreadScreen({ id }: { id: string }) {
                       fallbackColor="#636366"
                     />
                   )}
-                  <Pressable
-                    disabled={!deletable}
-                    delayLongPress={380}
-                    onLongPress={
-                      deletable ? () => setMessageToDelete(row) : undefined
-                    }
-                    accessibilityHint={
-                      deletable ? "Appui long pour supprimer" : undefined
-                    }
-                    style={({ pressed }) => [
-                      styles.bubble,
-                      {
-                        backgroundColor: urgent
-                          ? "rgba(245,158,11,0.2)"
-                          : mine
-                            ? SENT
-                            : incomingBg,
-                        opacity: pressed && deletable ? 0.82 : 1,
-                      },
-                      urgent && styles.bubbleUrgent,
-                    ]}
-                  >
-                    {urgent ? (
-                      <Text style={styles.urgentFlag}>
-                        Urgence{row.requiresAck ? " · non lu" : ""}
-                      </Text>
-                    ) : null}
-                    <Text
-                      selectable
-                      style={[
-                        styles.body,
+                  {row.shipDeal || row.kind === "SHIPDEAL" ? (
+                    <View style={{ maxWidth: "82%" }}>
+                      {row.shipDeal ? (
+                        <ShipDealCard deal={row.shipDeal} isBuyer={Boolean(isBuyer)} />
+                      ) : (
+                        <Pressable
+                          disabled={!deletable}
+                          delayLongPress={380}
+                          onLongPress={
+                            deletable ? () => setMessageToDelete(row) : undefined
+                          }
+                          style={[
+                            styles.bubble,
+                            { backgroundColor: incomingBg, maxWidth: "100%" },
+                          ]}
+                        >
+                          <Text
+                            selectable
+                            style={[styles.body, { color: incomingText }]}
+                          >
+                            {row.body}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  ) : (
+                    <Pressable
+                      disabled={!deletable}
+                      delayLongPress={380}
+                      onLongPress={
+                        deletable ? () => setMessageToDelete(row) : undefined
+                      }
+                      accessibilityHint={
+                        deletable ? "Appui long pour supprimer" : undefined
+                      }
+                      style={({ pressed }) => [
+                        styles.bubble,
                         {
-                          color: urgent
-                            ? dark
-                              ? "#FFFFFF"
-                              : "#1C1C1E"
+                          backgroundColor: urgent
+                            ? "rgba(245,158,11,0.2)"
                             : mine
-                              ? "#FFFFFF"
-                              : incomingText,
+                              ? SENT
+                              : incomingBg,
+                          opacity: pressed && deletable ? 0.82 : 1,
                         },
+                        urgent && styles.bubbleUrgent,
                       ]}
                     >
-                      {row.body}
-                    </Text>
-                  </Pressable>
+                      {urgent ? (
+                        <Text style={styles.urgentFlag}>
+                          Urgence{row.requiresAck ? " · non lu" : ""}
+                        </Text>
+                      ) : null}
+                      <Text
+                        selectable
+                        style={[
+                          styles.body,
+                          {
+                            color: urgent
+                              ? dark
+                                ? "#FFFFFF"
+                                : "#1C1C1E"
+                              : mine
+                                ? "#FFFFFF"
+                                : incomingText,
+                          },
+                        ]}
+                      >
+                        {row.body}
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
             );
@@ -627,6 +664,17 @@ export function ThreadScreen({ id }: { id: string }) {
           },
         ]}
       >
+        {!isBuyer && conversation?.product?.id ? (
+          <Pressable
+            onPress={() => setOfferOpen(true)}
+            style={styles.offerBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Faire une offre ShipDeal"
+          >
+            <Ionicons name="pricetag" size={14} color={BRAND.orange} />
+            <Text style={styles.offerBtnText}>Faire une offre</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.composer}>
           <TextInput
             ref={inputRef}
@@ -671,6 +719,20 @@ export function ThreadScreen({ id }: { id: string }) {
           </Pressable>
         </View>
       </View>
+
+      {conversation?.product?.id && conversation.product.priceCents != null ? (
+        <ShipDealComposer
+          open={offerOpen}
+          onClose={() => setOfferOpen(false)}
+          conversationId={id}
+          productId={conversation.product.id}
+          publicPriceCents={conversation.product.priceCents}
+          onCreated={() => {
+            void thread.refetch();
+            setLocalMessages(null);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(messageToDelete)}
@@ -797,6 +859,24 @@ const styles = StyleSheet.create({
   dock: {
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  offerBtn: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,102,0,0.45)",
+    backgroundColor: "rgba(255,102,0,0.12)",
+  },
+  offerBtnText: {
+    color: BRAND.orange,
+    fontWeight: "700",
+    fontSize: 12,
   },
   composer: { flexDirection: "row", alignItems: "center", gap: 8 },
   input: {

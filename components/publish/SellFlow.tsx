@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     KeyboardAvoidingView,
@@ -14,14 +15,15 @@ import {
 import Animated, { FadeInRight } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { Href } from "expo-router";
-
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import { kvSet } from "@/src/offline/db";
+import { feedQueryKey } from "@/src/offline/keys";
 import {
     APP_CURRENCIES,
     CLOTHING_SIZES,
@@ -31,6 +33,7 @@ import {
     SHOE_SIZES,
     type AppCurrency,
 } from "@/src/product-options";
+import { useSession } from "@/src/session";
 import {
     LOCAL_SOUNDTRACK_ID,
     normalizeMotions,
@@ -44,7 +47,7 @@ import {
     type ThemeColors,
 } from "@/src/theme";
 import { showToast } from "@/src/toast";
-import type { Product } from "@/src/types";
+import type { FeedPage, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 
 export type SellShop = {
@@ -68,6 +71,8 @@ export function SellFlow({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeSellStyles(c), [c]);
+  const queryClient = useQueryClient();
+  const token = useSession((state) => state.token);
   const [step, setStep] = useState(1);
   const [shopId, setShopId] = useState(
     shops.some((shop) => shop.id === initialShopId)
@@ -96,7 +101,6 @@ export function SellFlow({
   const [soundtrackStartMs, setSoundtrackStartMs] = useState(0);
   const [localClip, setLocalClip] = useState<LocalSoundtrackClip | null>(null);
   const [imageMotions, setImageMotions] = useState<string[]>([]);
-  const queryClient = useQueryClient();
 
   const categoryOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -213,8 +217,32 @@ export function SellFlow({
       });
       setPublishProgress(100);
       await queryClient.invalidateQueries({ queryKey: ["seller-products"] });
-      const cover = posted.product?.images?.[0] ?? images[0] ?? null;
       const productId = posted.product?.id;
+      const published = posted.product;
+      if (published && status === "ACTIVE") {
+        queryClient.setQueryData<InfiniteData<FeedPage>>(
+          feedQueryKey(token, "foryou"),
+          (old) => {
+            if (!old?.pages?.length) {
+              return {
+                pages: [{ products: [published], nextCursor: null }],
+                pageParams: [""],
+              };
+            }
+            const pages = old.pages.map((page, index) => {
+              const without = page.products.filter(
+                (item) => item.id !== published.id,
+              );
+              if (index !== 0) return { ...page, products: without };
+              return { ...page, products: [published, ...without] };
+            });
+            return { ...old, pages };
+          },
+        );
+        void queryClient.invalidateQueries({
+          queryKey: feedQueryKey(token, "foryou"),
+        });
+      }
       setStep(1);
       setTitle("");
       setImages([]);
@@ -236,18 +264,16 @@ export function SellFlow({
         onBack();
         return;
       }
-      showToast(
-        "Produit publié — touche pour voir",
-        "success",
-        productId
-          ? {
-              href: `/product/${productId}` as Href,
-              image: cover,
-              label: "Voir la publication",
-            }
-          : undefined,
-      );
-      onBack();
+      showToast("Article publié", "success");
+      kvSet("lastTab", "foryou");
+      if (productId) {
+        router.replace({
+          pathname: "/",
+          params: { focus: productId },
+        });
+      } else {
+        router.replace("/");
+      }
     } catch (cause) {
       showToast(
         cause instanceof Error ? cause.message : "Publication impossible",
@@ -560,13 +586,10 @@ export function SellFlow({
               textAlignVertical="top"
             />
 
-            <Pressable
-              style={[
-                styles.cta,
-                (!price || title.trim().length < 2 || !category) && {
-                  opacity: 0.5,
-                },
-              ]}
+            <ShipButton
+              label="Suivant"
+              variant="orange"
+              icon="arrow-forward"
               disabled={!price || title.trim().length < 2}
               onPress={() => {
                 if (!category) {
@@ -576,11 +599,8 @@ export function SellFlow({
                 }
                 setStep(3);
               }}
-            >
-              <Text style={styles.ctaText} numberOfLines={1}>
-                Suivant{"\u00A0"}
-              </Text>
-            </Pressable>
+              style={styles.step3Publish}
+            />
           </Animated.View>
         ) : null}
 
@@ -633,39 +653,34 @@ export function SellFlow({
                 réception.
               </Text>
             </View>
-            <View style={styles.navRow}>
-              <Pressable
-                accessibilityLabel="Retour"
-                style={[styles.ghostCta, styles.iconCta]}
+            <View style={styles.step3Actions}>
+              <ShipButton
+                label="Retour"
+                variant="ghost"
+                icon="chevron-back"
+                disabled={busy}
                 onPress={() => setStep(2)}
-              >
-                <Ionicons name="chevron-back" size={22} color={c.text} />
-              </Pressable>
-              <Pressable
-                style={[
-                  styles.ghostCta,
-                  styles.ctaFlex,
-                  busy && { opacity: 0.6 },
-                ]}
+                style={styles.step3Side}
+                accessibilityLabel="Retour"
+              />
+              <ShipButton
+                label="Brouillon"
+                variant="ghost"
+                icon="document-outline"
                 disabled={busy}
                 onPress={() => void save("DRAFT")}
-              >
-                <Text style={styles.ghostCtaText} numberOfLines={1}>
-                  Brouillon
-                </Text>
-              </Pressable>
+                style={styles.step3Side}
+              />
             </View>
-            <Pressable
+            <ShipButton
+              label={busy ? "Publication…" : "Publier maintenant"}
+              variant="orange"
+              icon="rocket-outline"
+              busy={busy}
               disabled={busy}
               onPress={() => void save("ACTIVE")}
-              style={busy ? { opacity: 0.6 } : undefined}
-            >
-              <View style={[styles.publish, { backgroundColor: c.primary }]}>
-                <Text style={styles.publishText}>
-                  {busy ? "Publication…" : "Publier maintenant"}
-                </Text>
-              </View>
-            </Pressable>
+              style={styles.step3Publish}
+            />
           </Animated.View>
         ) : null}
 
@@ -873,58 +888,25 @@ function makeSellStyles(c: ThemeColors = colors) {
       borderColor: `${c.emerald}44`,
     },
     escrowText: { color: c.emerald, fontSize: 12, lineHeight: 18 },
-    navRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    cta: {
-      backgroundColor: c.primary,
-      borderRadius: 16,
-      paddingVertical: 14,
-      paddingHorizontal: 22,
+    step3Actions: {
+      flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      overflow: "visible",
+      gap: 10,
+      marginTop: 4,
     },
-    ctaFlex: { flex: 1, minWidth: 120 },
-    ctaText: {
-      color: c.primaryForeground,
-      fontWeight: "800",
-      flexShrink: 0,
-      includeFontPadding: false,
-      paddingHorizontal: 6,
+    step3Side: {
+      flex: 1,
+      height: 48,
+      minHeight: 48,
+      maxHeight: 48,
+      paddingVertical: 0,
     },
-    iconCta: {
-      width: 44,
-      minWidth: 44,
-      paddingHorizontal: 0,
-    },
-    ghostCta: {
-      flexGrow: 0,
-      flexShrink: 0,
-      minWidth: 110,
-      borderRadius: 16,
-      paddingVertical: 14,
-      paddingHorizontal: 22,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: HAIRLINE,
-      overflow: "visible",
-    },
-    ghostCtaText: {
-      color: c.text,
-      fontWeight: "800",
-      flexShrink: 0,
-      includeFontPadding: false,
-      paddingHorizontal: 6,
-    },
-    publish: {
-      borderRadius: 16,
-      paddingVertical: 15,
-      alignItems: "center",
-    },
-    publishText: {
-      color: c.primaryForeground,
-      fontWeight: "800",
-      fontSize: 16,
+    step3Publish: {
+      height: 48,
+      minHeight: 48,
+      maxHeight: 48,
+      paddingVertical: 0,
+      marginTop: 2,
     },
   });
 }

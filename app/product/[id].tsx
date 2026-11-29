@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -373,19 +372,14 @@ export default function PublishedProductScreen() {
             ]}
           >
             <Pressable
-              onPress={() => void addToBag()}
               disabled={pending || !inStock}
-              style={({ pressed }) => [
-                ui.ctaWrap,
-                pressed && { transform: [{ scale: 0.98 }] },
-                (pending || !inStock) && { opacity: 0.7 },
-              ]}
+              onPress={() => void addToBag()}
+              style={[ui.ctaWrap, (pending || !inStock) && { opacity: 0.45 }]}
+              accessibilityRole="button"
               accessibilityLabel="Ajouter au sac"
             >
               <LinearGradient
-                colors={
-                  !inStock ? ["#8d8d98", "#6b6b76"] : [c.buyStart, c.buyEnd]
-                }
+                colors={[c.buyStart, c.buyEnd]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={ui.cta}

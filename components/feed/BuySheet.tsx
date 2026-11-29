@@ -1,11 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
     FlatList,
     Modal,
     NativeScrollEvent,
@@ -27,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiOrigin, isVideoUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
@@ -105,11 +104,14 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
   const [pending, setPending] = useState(false);
   const [buying, setBuying] = useState(false);
+  const [chatting, setChatting] = useState(false);
+  const [reserving, setReserving] = useState(false);
   const [liked, setLiked] = useState(Boolean(product?.likedByMe));
   const [likesCount, setLikesCount] = useState(product?.likesCount ?? 0);
   const [heroH, setHeroH] = useState(Math.round(windowHeight * 0.55));
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomIndex, setZoomIndex] = useState(0);
+  const messagingLock = useRef(false);
 
   useEffect(() => {
     if (!product) return;
@@ -212,6 +214,89 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     }
   }
 
+  async function openShopChat(message: string) {
+    if (!product) return null;
+    if (!token) {
+      openAuth();
+      return null;
+    }
+    if (messagingLock.current) return null;
+    messagingLock.current = true;
+    try {
+      const data = await api<{ conversation?: { id: string } }>(
+        "/api/conversations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            shopId: product.shop.id,
+            productId: product.id,
+            message,
+          }),
+        },
+      );
+      if (!data.conversation?.id) {
+        throw new Error("Conversation introuvable.");
+      }
+      return data.conversation.id;
+    } finally {
+      messagingLock.current = false;
+    }
+  }
+
+  async function onDiscuss() {
+    if (!product) return;
+    setChatting(true);
+    try {
+      const id = await openShopChat(
+        `Bonjour, je souhaite discuter de « ${product.title} ».`,
+      );
+      if (!id) return;
+      onClose();
+      router.push({
+        pathname: "/(tabs)/messages/[id]",
+        params: { id },
+      });
+    } catch (cause) {
+      showToast(
+        cause instanceof Error
+          ? cause.message
+          : "Impossible d'ouvrir la discussion.",
+        "error",
+      );
+    } finally {
+      setChatting(false);
+    }
+  }
+
+  async function onReserve() {
+    if (!product) return;
+    setReserving(true);
+    try {
+      const ok = await addToBag();
+      if (!ok) return;
+      const id = await openShopChat(
+        `Bonjour, je souhaite réserver « ${product.title} » (qté ${qty}${
+          size ? `, taille ${size}` : ""
+        }${color ? `, couleur ${color}` : ""}).`,
+      ).catch(() => null);
+      showToast("Réservation demandée — le vendeur confirmera", "success");
+      onClose();
+      if (id) {
+        router.push({
+          pathname: "/(tabs)/messages/[id]",
+          params: { id },
+        });
+      }
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? cause.message : "Réservation impossible",
+        "error",
+      );
+    } finally {
+      setReserving(false);
+    }
+  }
+
   async function toggleLike() {
     if (!product) return;
     if (!token) {
@@ -293,7 +378,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     return `${score} (${compactCount(Math.max(1, reviews))} avis)`;
   }, [product, soldCount, likesCount]);
 
-  const busy = pending || buying;
+  const busy = pending || buying || chatting || reserving;
   const outOfStock = stock <= 0;
   const hasColors = Boolean(product?.colors?.length);
   const hasSizes = Boolean(product?.sizes?.length);
@@ -561,59 +646,48 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
           ) : null}
 
           <View style={styles.ctaStack}>
-            <Pressable
-              onPress={() => void onAddToBag()}
-              disabled={busy || outOfStock}
-              style={({ pressed }) => [
-                styles.ctaPrimaryWrap,
-                pressed && { opacity: 0.88 },
-                (busy || outOfStock) && { opacity: 0.55 },
-              ]}
-              accessibilityLabel="Ajouter au sac"
-            >
-              <View style={[styles.ctaPrimary, { backgroundColor: c.emerald }]}>
-                {pending ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <>
-                    <Ionicons name="bag-handle" size={16} color="#FFFFFF" />
-                    <Text style={styles.ctaPrimaryText}>
-                      {outOfStock ? "Rupture de stock" : "Ajouter au sac"}
-                    </Text>
-                  </>
-                )}
-              </View>
-            </Pressable>
-
-            <Pressable
+            <View style={styles.ctaRow}>
+              <ShipButton
+                label="Discuter"
+                icon="chatbubble-ellipses-outline"
+                variant="ghost"
+                onPress={() => void onDiscuss()}
+                busy={chatting}
+                disabled={busy}
+                style={styles.ctaThird}
+                accessibilityLabel="Discuter avec le vendeur"
+              />
+              <ShipButton
+                label="Réserver"
+                icon="time-outline"
+                variant="green"
+                onPress={() => void onReserve()}
+                busy={reserving}
+                disabled={busy || outOfStock}
+                style={styles.ctaThird}
+                accessibilityLabel="Réserver le produit"
+              />
+            </View>
+            <ShipButton
+              label={outOfStock ? "Rupture de stock" : "Acheter"}
+              icon="flash"
+              variant="orange"
               onPress={() => void onBuyNow()}
+              busy={buying}
               disabled={busy || outOfStock}
-              style={({ pressed }) => [
-                styles.ctaSecondary,
-                { backgroundColor: mutedSurface },
-                pressed && { opacity: 0.88 },
-                (busy || outOfStock) && { opacity: 0.55 },
-              ]}
+              style={styles.buyNow}
               accessibilityLabel="Acheter maintenant"
-            >
-              {buying ? (
-                <ActivityIndicator color={c.emerald} size="small" />
-              ) : (
-                <>
-                  <LinearGradient
-                    colors={[c.buyStart, c.buyEnd]}
-                    start={{ x: 0, y: 0.5 }}
-                    end={{ x: 1, y: 0.5 }}
-                    style={styles.boltBadge}
-                  >
-                    <Ionicons name="flash" size={12} color="#fff" />
-                  </LinearGradient>
-                  <Text style={[styles.ctaSecondaryText, { color: c.text }]}>
-                    Acheter maintenant
-                  </Text>
-                </>
-              )}
-            </Pressable>
+            />
+            <ShipButton
+              label="Ajouter au sac seulement"
+              icon="bag-handle"
+              variant="white"
+              onPress={() => void onAddToBag()}
+              busy={pending}
+              disabled={busy || outOfStock}
+              style={styles.bagOnly}
+              accessibilityLabel="Ajouter au sac seulement"
+            />
           </View>
         </View>
       </View>
@@ -921,38 +995,11 @@ const styles = StyleSheet.create({
   },
   chipText: { fontWeight: "700", fontSize: 12 },
   stockHint: { fontSize: 11, fontWeight: "600" },
-  ctaStack: { gap: 6, paddingTop: 4 },
-  ctaPrimaryWrap: { borderRadius: 999, overflow: "hidden" },
-  ctaPrimary: {
-    minHeight: 40,
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  ctaPrimaryText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-    fontSize: 14,
-  },
-  ctaSecondary: {
-    minHeight: 40,
-    borderRadius: 999,
-    borderCurve: "continuous",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  ctaSecondaryText: { fontWeight: "700", fontSize: 13 },
-  boltBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  ctaStack: { gap: 8, paddingTop: 4 },
+  ctaRow: { flexDirection: "row", gap: 8 },
+  ctaThird: { flex: 1, minHeight: 48 },
+  buyNow: { minHeight: 52 },
+  bagOnly: { minHeight: 48 },
   zoomRoot: {
     flex: 1,
     backgroundColor: "#000",

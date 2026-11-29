@@ -1,11 +1,20 @@
 export type UserTheme = "light" | "dark";
 
+/**
+ * Identité ShipShop — 3 couleurs de base (refs marketing) :
+ * Noir · Vert confiance · Orange action.
+ */
 export type ThemeColors = {
   background: string;
+  /** Vert confiance / prix / succès (sur fond sombre). */
   emerald: string;
+  /** Vert plus sombre pour texte sur fond clair. */
   emeraldDeep: string;
+  /** Orange action / CTA / Shop. */
   primary: string;
+  /** Texte sur bouton orange (noir — contraste AA). */
   primaryForeground: string;
+  /** CTA fill (orange unifié, plus de rose). */
   buyStart: string;
   buyEnd: string;
   live: string;
@@ -17,37 +26,52 @@ export type ThemeColors = {
   tabBar: string;
   text: string;
   textMuted: string;
+  /** Surface carte sombre (ShipNeed). */
+  cardElevated: string;
+  /** Bordure carte. */
+  cardBorder: string;
 };
 
 export const HAIRLINE = "rgba(127,127,140,0.22)";
 
+/** Hex canoniques des 3 bases. */
+export const BRAND = {
+  black: "#000000",
+  green: "#00C853",
+  greenDeep: "#00855A",
+  orange: "#FF6600",
+  orangeHot: "#FF7A00",
+} as const;
+
 export const darkColors: ThemeColors = {
-  background: "#0A0A0F",
-  emerald: "#00D68F",
-  emeraldDeep: "#00855A",
-  primary: "#FF5722",
-  primaryForeground: "#FFFFFF",
-  buyStart: "#FF4D8D",
-  buyEnd: "#FF8A3D",
+  background: BRAND.black,
+  emerald: BRAND.green,
+  emeraldDeep: BRAND.greenDeep,
+  primary: BRAND.orange,
+  primaryForeground: BRAND.black,
+  buyStart: BRAND.orange,
+  buyEnd: BRAND.orangeHot,
   live: "#FF453A",
   white: "#FFFFFF",
   muted: "rgba(255,255,255,0.72)",
-  card: "#13131A",
-  sheet: "#13131A",
+  card: "#121212",
+  sheet: "#121212",
   ink: "#141418",
-  tabBar: "#121218",
+  tabBar: "#0E0E0E",
   text: "#FFFFFF",
   textMuted: "rgba(160,160,176,1)",
+  cardElevated: "#121212",
+  cardBorder: "rgba(255,255,255,0.10)",
 };
 
 export const lightColors: ThemeColors = {
   background: "#F3F3F7",
-  emerald: "#00855A",
+  emerald: BRAND.greenDeep,
   emeraldDeep: "#006B48",
-  primary: "#E64A19",
-  primaryForeground: "#FFFFFF",
-  buyStart: "#FF4D8D",
-  buyEnd: "#FF8A3D",
+  primary: BRAND.orange,
+  primaryForeground: BRAND.black,
+  buyStart: BRAND.orange,
+  buyEnd: BRAND.orangeHot,
   live: "#FF3B30",
   white: "#FFFFFF",
   muted: "rgba(20,20,24,0.62)",
@@ -57,6 +81,8 @@ export const lightColors: ThemeColors = {
   tabBar: "#FFFFFF",
   text: "#0F0F16",
   textMuted: "#4A4A5C",
+  cardElevated: "#FFFFFF",
+  cardBorder: "rgba(0,0,0,0.08)",
 };
 
 export const palettes: Record<UserTheme, ThemeColors> = {
@@ -70,6 +96,14 @@ export const colors = darkColors;
 export function paletteOf(theme: UserTheme) {
   return palettes[theme];
 }
+
+export const radius = {
+  sm: 10,
+  md: 16,
+  lg: 22,
+  xl: 28,
+  pill: 999,
+} as const;
 
 export const categories = [
   "Tech",
@@ -101,14 +135,14 @@ export const categoryLooks: Record<
     colors: [string, string];
   }
 > = {
-  Tech: { icon: "phone-portrait", colors: ["#0A84FF", "#0A84FF"] },
-  Mode: { icon: "shirt", colors: ["#FF375F", "#FF375F"] },
-  Aliment: { icon: "fast-food", colors: ["#FF9500", "#FF9500"] },
-  Beauté: { icon: "sparkles", colors: ["#BF5AF2", "#BF5AF2"] },
-  Coiffure: { icon: "cut", colors: ["#FF6482", "#FF6482"] },
-  Maison: { icon: "home", colors: ["#64D2FF", "#64D2FF"] },
-  Gaming: { icon: "game-controller", colors: ["#5E5CE6", "#5E5CE6"] },
+  Tech: { icon: "phone-portrait", colors: [BRAND.green, BRAND.green] },
+  Mode: { icon: "shirt", colors: [BRAND.orange, BRAND.orange] },
+  Aliment: { icon: "fast-food", colors: [BRAND.orangeHot, BRAND.orangeHot] },
+  Beauté: { icon: "sparkles", colors: [BRAND.green, BRAND.orange] },
+  Coiffure: { icon: "cut", colors: [BRAND.orange, BRAND.orangeHot] },
+  Maison: { icon: "home", colors: [BRAND.greenDeep, BRAND.green] },
+  Gaming: { icon: "game-controller", colors: [BRAND.orange, BRAND.green] },
   Auto: { icon: "car-sport", colors: ["#636366", "#636366"] },
-  Livres: { icon: "book", colors: ["#FF9F0A", "#FF9F0A"] },
-  Sport: { icon: "barbell", colors: ["#30D158", "#30D158"] },
+  Livres: { icon: "book", colors: [BRAND.orangeHot, BRAND.orangeHot] },
+  Sport: { icon: "barbell", colors: [BRAND.green, BRAND.green] },
 };

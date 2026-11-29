@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
@@ -17,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CommentsSheet } from "@/components/feed/Sheets";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SheetReduce } from "@/components/ui/SheetReduce";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
 import { compactCount } from "@/src/format";
 import {
@@ -305,22 +305,15 @@ export function NotificationsSheet({
                 ))
               )}
             </ScrollView>
-            <Pressable
+            <ShipButton
+              label="Voir tous les messages"
+              icon="chatbubbles"
               onPress={() => {
                 onClose();
                 router.push("/messages");
               }}
-            >
-              <LinearGradient
-                colors={[colors.buyStart, colors.buyEnd]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.pay}
-              >
-                <Ionicons name="chatbubbles" size={18} color="#fff" />
-                <Text style={styles.payText}>Voir tous les messages</Text>
-              </LinearGradient>
-            </Pressable>
+              style={styles.pay}
+            />
           </View>
         </View>
       </Modal>

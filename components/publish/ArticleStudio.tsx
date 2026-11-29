@@ -40,6 +40,7 @@ import {
     PublishCameraScreen,
     type PublishCameraModeId,
 } from "@/components/publish/PublishCameraScreen";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import { VIDEO_STYLE_MODELS, type VideoStyleModel } from "@/src/image-style";
 import { pickFromCamera, pickMediaLibrary } from "@/src/pick-media";
@@ -49,11 +50,9 @@ import {
     LOCAL_SOUNDTRACK_ID,
     type LocalSoundtrackClip,
 } from "@/src/soundtrack";
-import { useTabBarMetrics } from "@/src/tab-bar-metrics";
-import { HAIRLINE } from "@/src/theme";
+import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
-import { useColors } from "@/src/use-colors";
 
 type StudioShop = {
   id: string;
@@ -145,9 +144,9 @@ function EmptyCaptureChip({
       >
         {upload ? (
           busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={BRAND.orange} />
           ) : (
-            <Ionicons name="add" size={36} color="#FFFFFF" />
+            <Ionicons name="add" size={36} color={BRAND.orange} />
           )
         ) : item.id === "photo" ? (
           <Ionicons name="camera" size={26} color="#FFFFFF" />
@@ -242,7 +241,8 @@ function EmptyCaptureStrip({
 }
 
 async function optimizeStill(uri: string): Promise<string> {
-  const { normalizeProductWallStill } = await import("@/src/product-wall-image");
+  const { normalizeProductWallStill } =
+    await import("@/src/product-wall-image");
   return normalizeProductWallStill(uri);
 }
 
@@ -339,13 +339,12 @@ export function ArticleStudio({
   onNext: () => void;
   onStory: () => void;
 }) {
-  const c = useColors();
   const insets = useSafeAreaInsets();
-  const tabBar = useTabBarMetrics();
   const musicRef = useRef<MusicStudioHandle>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
-  const bottomPad = tabBar.barBody + Math.max(insets.bottom, 8) + 10;
+  /** Tab bar masquée sur cet écran — padding safe-area uniquement. */
+  const bottomPad = Math.max(insets.bottom, 12) + 12;
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterSelection, setFilterSelection] =
@@ -356,6 +355,7 @@ export function ArticleStudio({
   const [editing, setEditing] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [trackTitle, setTrackTitle] = useState<string | null>(null);
+  const [imageReady, setImageReady] = useState(false);
   const urlsRef = useRef(images);
 
   useEffect(() => {
@@ -369,6 +369,13 @@ export function ArticleStudio({
   const activeUrl = images[safeIndex] ?? null;
   const activeUri = activeUrl ? (mediaUrl(activeUrl) ?? activeUrl) : null;
   const activeIsVideo = activeUrl ? isVideoUrl(activeUrl) : false;
+  /** Autoplay son uniquement s’il n’y a que des images (pas de vidéo). */
+  const stillsOnly =
+    images.length > 0 && images.every((url) => !isVideoUrl(url));
+
+  useEffect(() => {
+    setImageReady(false);
+  }, [activeUrl]);
 
   const selectedModelId = useMemo(() => {
     if (!imageMotions.length) return null;
@@ -644,6 +651,8 @@ export function ArticleStudio({
               source={{ uri: activeUri }}
               style={StyleSheet.absoluteFill}
               contentFit="contain"
+              onLoad={() => setImageReady(true)}
+              onError={() => setImageReady(false)}
             />
           )
         ) : (
@@ -794,13 +803,9 @@ export function ArticleStudio({
                     accessibilityLabel="Ajouter un média"
                   >
                     {mediaBusy ? (
-                      <ActivityIndicator color="#FFFFFF" />
+                      <ActivityIndicator color={BRAND.orange} />
                     ) : (
-                      <Ionicons
-                        name="add"
-                        size={26}
-                        color="rgba(255,255,255,0.7)"
-                      />
+                      <Ionicons name="add" size={26} color={BRAND.orange} />
                     )}
                   </Pressable>
                 ) : null}
@@ -809,21 +814,18 @@ export function ArticleStudio({
           )}
 
           <View style={styles.actions}>
-            <Pressable
-              style={[
-                styles.storyBtn,
-                { backgroundColor: c.white },
-                !canContinue && styles.disabled,
-              ]}
+            <ShipButton
+              label="Ma story"
+              variant="ghost"
               disabled={!canContinue}
               onPress={onStory}
-              accessibilityRole="button"
+              style={[styles.storyBtn, styles.storyBtnSurface]}
               accessibilityLabel="Ma story"
             >
               {shopLogoUrl ? (
                 <Image
                   source={{ uri: mediaUrl(shopLogoUrl) ?? shopLogoUrl }}
-                  style={[styles.avatar, { borderColor: c.primary }]}
+                  style={[styles.avatar, { borderColor: BRAND.orange }]}
                   contentFit="cover"
                 />
               ) : (
@@ -831,42 +833,32 @@ export function ArticleStudio({
                   style={[
                     styles.avatar,
                     styles.avatarFallback,
-                    { borderColor: c.primary },
+                    { borderColor: BRAND.orange },
                   ]}
                 >
-                  <Ionicons name="person" size={14} color={c.ink} />
+                  <Ionicons name="person" size={12} color="#FFFFFF" />
                 </View>
               )}
               <Text
-                style={[styles.storyText, { color: c.ink }]}
+                style={styles.storyText}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
               >
                 Ma story
               </Text>
-            </Pressable>
+            </ShipButton>
 
-            <Pressable
-              style={[
-                styles.nextBtn,
-                { backgroundColor: c.primary },
-                !canContinue && styles.disabled,
-              ]}
+            <ShipButton
+              label={mediaBusy ? "Upload…" : "Suivant"}
+              variant="orange"
+              icon="flash"
+              busy={mediaBusy}
               disabled={!canContinue}
               onPress={onNext}
-              accessibilityRole="button"
+              style={styles.nextBtn}
               accessibilityLabel="Suivant"
-            >
-              <Text
-                style={[styles.nextText, { color: c.primaryForeground }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-              >
-                {mediaBusy ? "Upload…" : "Suivant"}
-              </Text>
-            </Pressable>
+            />
           </View>
         </View>
       </View>
@@ -894,6 +886,7 @@ export function ArticleStudio({
         onImageMotions={onImageMotions}
         storyChrome
         onTrackLabel={setTrackTitle}
+        bedAutoPlay={stillsOnly && imageReady && !musicOpen}
       />
 
       {editing && images[0] ? (
@@ -1012,8 +1005,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 6,
     top: 96,
-    // Laisse la place aux miniatures + Ma Story / Suivant + tab bar.
-    bottom: 210,
+    // Place pour miniatures + Ma story / Suivant (tab bar absente).
+    bottom: 168,
     gap: 6,
     alignItems: "center",
     justifyContent: "flex-start",
@@ -1041,7 +1034,9 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 10,
     borderCurve: "continuous",
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: BRAND.black,
+    borderWidth: 1.5,
+    borderColor: BRAND.orange,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1072,55 +1067,45 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   storyBtn: {
-    flex: 1.15,
-    minHeight: 52,
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    overflow: "visible",
+    flex: 0.92,
+    height: 48,
+    minHeight: 48,
+    maxHeight: 48,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+  },
+  storyBtnSurface: {
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderColor: "rgba(255,255,255,0.28)",
   },
   storyText: {
     flexShrink: 1,
     fontWeight: "800",
-    fontSize: 15,
-    letterSpacing: 0.2,
+    fontSize: 14,
+    letterSpacing: 0.15,
     includeFontPadding: false,
     textAlign: "center",
+    color: "#FFFFFF",
   },
   avatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 2,
     flexShrink: 0,
   },
   avatarFallback: {
-    backgroundColor: "#E8E8ED",
+    backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
   },
   nextBtn: {
     flex: 1,
-    minHeight: 52,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    overflow: "visible",
+    height: 48,
+    minHeight: 48,
+    maxHeight: 48,
+    paddingVertical: 0,
   },
-  nextText: {
-    fontWeight: "800",
-    fontSize: 15,
-    letterSpacing: 0.2,
-    includeFontPadding: false,
-    textAlign: "center",
-  },
-  disabled: { opacity: 0.45 },
   empty: {
     flex: 1,
     alignItems: "center",
@@ -1139,9 +1124,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "rgba(255,255,255,0.22)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.55)",
+    backgroundColor: BRAND.black,
+    borderWidth: 2.5,
+    borderColor: BRAND.orange,
     alignItems: "center",
     justifyContent: "center",
   },

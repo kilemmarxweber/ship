@@ -18,6 +18,7 @@ import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type ConfigForm = {
   whatsappProvider: string;
@@ -81,7 +82,7 @@ export function SellerMessagingScreen() {
       await queryClient.invalidateQueries({ queryKey: ["messaging-config"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {

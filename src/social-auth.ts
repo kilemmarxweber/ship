@@ -2,6 +2,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 
 import { apiOrigin, authRequest, ApiError } from "@/src/api";
+import { errorText, UserFacingError } from "@/src/errors";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -13,25 +14,41 @@ function mobileCallbackUrl() {
   return `${apiOrigin()}/auth/mobile-callback`;
 }
 
+/**
+ * Code d'erreur OAuth (access_denied, account_not_linked, invalid_client…)
+ * → erreur lisible. Le code brut reste dans `rawMessage` pour le debug.
+ */
+function oauthError(raw: string): Error {
+  const code = decodeURIComponent(raw);
+  if (/account_not_linked|not_linked/i.test(code)) {
+    return new ApiError(409, errorText("socialLogin"), {
+      code: "ACCOUNT_NOT_LINKED",
+      rawMessage: code,
+    });
+  }
+  if (/access_denied|cancel/i.test(code)) {
+    return new UserFacingError("cancelled", code);
+  }
+  return new UserFacingError("socialLogin", code);
+}
+
 function tokenFromUrl(url: string): string | null {
+  let oauthErr: Error | null = null;
   try {
     const parsed = Linking.parse(url);
     const token = parsed.queryParams?.token;
     if (typeof token === "string" && token.length > 8) return token;
     const err = parsed.queryParams?.error;
-    if (typeof err === "string" && err) {
-      throw new Error(decodeURIComponent(err));
-    }
-  } catch (cause) {
-    if (cause instanceof Error) throw cause;
+    if (typeof err === "string" && err) oauthErr = oauthError(err);
+  } catch {
+    // URL illisible : on tente le parse manuel ci-dessous.
   }
+  if (oauthErr) throw oauthErr;
   // Fallback querystring parse
   const match = /[?&]token=([^&]+)/.exec(url);
   if (match?.[1]) return decodeURIComponent(match[1]);
   const errMatch = /[?&]error=([^&]+)/.exec(url);
-  if (errMatch?.[1]) {
-    throw new Error(decodeURIComponent(errMatch[1]));
-  }
+  if (errMatch?.[1]) throw oauthError(errMatch[1]);
   return null;
 }
 
@@ -61,25 +78,29 @@ export async function signInWithSocial(provider: SocialProvider): Promise<{
       result.data.code ?? result.data.error ?? "",
     ).toLowerCase();
     if (code.includes("account_not_linked") || code.includes("not_linked")) {
-      const err = new ApiError(409, "Compte non lié", {
+      const err = new ApiError(409, errorText("socialLogin"), {
         code: "ACCOUNT_NOT_LINKED",
         provider,
       });
       throw err;
     }
-    throw new Error("URL OAuth manquante. Vérifie la config provider.");
+    // Provider non configuré côté serveur (clé manquante…).
+    throw new UserFacingError("socialLogin", `no OAuth url for ${provider}`);
   }
 
   const browser = await WebBrowser.openAuthSessionAsync(url, REDIRECT);
   if (browser.type !== "success" || !browser.url) {
-    throw new Error(
-      browser.type === "cancel" ? "Connexion annulée" : "Connexion interrompue",
+    throw new UserFacingError(
+      browser.type === "cancel" || browser.type === "dismiss"
+        ? "cancelled"
+        : "socialLogin",
+      `auth session: ${browser.type}`,
     );
   }
 
   const token = tokenFromUrl(browser.url);
   if (!token) {
-    throw new Error("Jeton de session manquant après OAuth.");
+    throw new UserFacingError("socialLogin", "no token after OAuth");
   }
   return { token };
 }
@@ -97,13 +118,16 @@ export async function linkSocialProvider(provider: SocialProvider): Promise<{
   const url =
     typeof result.data.url === "string" ? result.data.url : null;
   if (!url) {
-    throw new Error("URL de liaison OAuth manquante.");
+    throw new UserFacingError("socialLogin", `no link url for ${provider}`);
   }
 
   const browser = await WebBrowser.openAuthSessionAsync(url, REDIRECT);
   if (browser.type !== "success" || !browser.url) {
-    throw new Error(
-      browser.type === "cancel" ? "Liaison annulée" : "Liaison interrompue",
+    throw new UserFacingError(
+      browser.type === "cancel" || browser.type === "dismiss"
+        ? "cancelled"
+        : "socialLogin",
+      `link session: ${browser.type}`,
     );
   }
 

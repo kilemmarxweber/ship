@@ -1,14 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState, type ComponentProps } from "react";
 import {
-    Platform,
-    Pressable,
-    StyleSheet,
-    TextInput,
-    View,
-    type StyleProp,
-    type TextInputProps,
-    type ViewStyle,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
 } from "react-native";
 
 import { usePrefs } from "@/src/prefs";
@@ -23,6 +23,8 @@ type SearchFieldProps = {
   returnKeyType?: TextInputProps["returnKeyType"];
   clearable?: boolean;
   icon?: ComponentProps<typeof Ionicons>["name"];
+  /** Force un rendu clair/sombre (sinon : thème utilisateur). */
+  tone?: "light" | "dark";
 } & Pick<
   TextInputProps,
   "onSubmitEditing" | "keyboardType" | "autoCapitalize" | "autoCorrect"
@@ -38,6 +40,7 @@ export function SearchField({
   returnKeyType = "search",
   clearable = true,
   icon = "search",
+  tone,
   onSubmitEditing,
   keyboardType,
   autoCapitalize = "none",
@@ -45,7 +48,7 @@ export function SearchField({
 }: SearchFieldProps) {
   const c = useColors();
   const theme = usePrefs((state) => state.theme);
-  const dark = theme === "dark";
+  const dark = tone ? tone === "dark" : theme === "dark";
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const active = focused || hovered;
@@ -88,7 +91,7 @@ export function SearchField({
         style={[
           styles.input,
           {
-            color: dark ? "#fff" : c.text,
+            color: dark ? "#fff" : tone === "light" ? "#0F0F16" : c.text,
             ...(Platform.OS === "web"
               ? ({ outlineStyle: "none", outlineWidth: 0 } as object)
               : null),

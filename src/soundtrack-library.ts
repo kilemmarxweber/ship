@@ -1,10 +1,10 @@
 import { api } from "@/src/api";
 import { kvGet, kvSet, snapshotGet, snapshotSet } from "@/src/offline/db";
 import {
-    archivePreviewUrl,
-    MONTAGE_MAX_MS,
-    type LocalSoundtrackClip,
-    type OnlineTrackHit,
+  archivePreviewUrl,
+  MONTAGE_MAX_MS,
+  type LocalSoundtrackClip,
+  type OnlineTrackHit,
 } from "@/src/soundtrack";
 import { Platform } from "react-native";
 
@@ -131,6 +131,91 @@ export function libraryFromClip(clip: LocalSoundtrackClip): LibrarySound {
   };
 }
 
+// ---------- Son automatique selon l'image ----------
+
+const AUTO_HISTORY_KEY = "soundtracks.autoHistory";
+const AUTO_HISTORY_CAP = 8;
+const CLASSIFY_TIMEOUT_MS = 3500;
+
+const suggestCache = new Map<string, Promise<OnlineTrackHit[]>>();
+
+/** Suggestions « Pour toi » mises en cache (une requête par ambiance). */
+export function suggestSounds(q: string, country: string) {
+  const query = q.trim() || "afrobeats";
+  const key = `${country}:${query.toLowerCase()}`;
+  const cached = suggestCache.get(key);
+  if (cached) return cached;
+  const next = api<{ tracks?: OnlineTrackHit[] }>(
+    `/api/soundtracks/suggest?q=${encodeURIComponent(query)}&country=${encodeURIComponent(country)}`,
+  )
+    .then((data) =>
+      (data.tracks ?? []).filter((item) => item.previewUrl || item.file),
+    )
+    .catch(() => {
+      suggestCache.delete(key);
+      return [] as OnlineTrackHit[];
+    });
+  suggestCache.set(key, next);
+  return next;
+}
+
+const moodCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Ambiance sonore lue sur la photo produit (catégorie + style, côté serveur).
+ * Réponse lente ou refusée : null, on se rabat sur les sons populaires.
+ */
+export function soundQueryForImage(url: string) {
+  const cached = moodCache.get(url);
+  if (cached) return cached;
+  const read = api<{ soundQuery?: string }>("/api/catalog/classify", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  })
+    .then((hit) => hit?.soundQuery?.trim() || null)
+    .catch(() => null);
+  const timeout = new Promise<null>((resolve) =>
+    setTimeout(() => resolve(null), CLASSIFY_TIMEOUT_MS),
+  );
+  const next = Promise.race([read, timeout]).then((query) => {
+    if (!query) moodCache.delete(url);
+    return query;
+  });
+  moodCache.set(url, next);
+  return next;
+}
+
+function readAutoHistory(): string[] {
+  try {
+    const raw = kvGet(AUTO_HISTORY_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((key): key is string => typeof key === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Retient le son posé automatiquement pour varier au prochain article. */
+export function rememberAutoSound(key: string) {
+  const next = [key, ...readAutoHistory().filter((item) => item !== key)];
+  kvSet(AUTO_HISTORY_KEY, JSON.stringify(next.slice(0, AUTO_HISTORY_CAP)));
+}
+
+/**
+ * Choisit un son parmi les meilleurs, en évitant ceux déjà posés
+ * automatiquement récemment : le son change d'un article à l'autre.
+ */
+export function pickFreshSound(list: LibrarySound[], top = 6) {
+  if (!list.length) return null;
+  const used = new Set(readAutoHistory());
+  const head = list.slice(0, Math.max(1, top));
+  const fresh = head.filter((sound) => !used.has(sound.key));
+  const pool = fresh.length ? fresh : head;
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
+}
+
 let inflight: Promise<void> | null = null;
 
 /** Une lecture réseau, puis le menu Populaire sert le cache SQLite. */
@@ -151,19 +236,17 @@ export function refreshPopularSounds(force = false) {
     }>("/api/soundtracks/popular");
     const tracks = (data.tracks ?? [])
       .filter((row) => row.id && row.audioUrl)
-      .map(
-        (row): LibrarySound => ({
-          key: `track:${row.id}`,
-          title: row.title,
-          artist: row.artist,
-          uri: row.audioUrl,
-          durationMs: row.durationMs || MONTAGE_MAX_MS,
-          hookMs: 0,
-          soundtrackId: row.id,
-          uses: row.uses ?? 0,
-          savedAt: Date.now(),
-        }),
-      );
+      .map((row): LibrarySound => ({
+        key: `track:${row.id}`,
+        title: row.title,
+        artist: row.artist,
+        uri: row.audioUrl,
+        durationMs: row.durationMs || MONTAGE_MAX_MS,
+        hookMs: 0,
+        soundtrackId: row.id,
+        uses: row.uses ?? 0,
+        savedAt: Date.now(),
+      }));
     writeList(POPULAR_KEY, tracks);
     kvSet(POPULAR_AT, String(Date.now()));
     if (Platform.OS === "web" && typeof localStorage !== "undefined") {

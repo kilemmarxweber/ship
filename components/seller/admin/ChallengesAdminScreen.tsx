@@ -28,6 +28,7 @@ import { categories, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type Focus = "none" | "catalog" | "teaser";
 
@@ -194,7 +195,7 @@ export function ChallengesAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["growth-surface"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Paramètre impossible",
+        cause instanceof Error ? friendlyError(cause) : "Paramètre impossible",
         "error",
       );
     } finally {
@@ -354,7 +355,7 @@ export function ChallengesAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-challenges"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {
@@ -375,7 +376,7 @@ export function ChallengesAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-challenges"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Action impossible",
+        cause instanceof Error ? friendlyError(cause) : "Action impossible",
         "error",
       );
     }
@@ -392,7 +393,7 @@ export function ChallengesAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-challenges"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Seed impossible",
+        cause instanceof Error ? friendlyError(cause) : "Seed impossible",
         "error",
       );
     } finally {
@@ -420,7 +421,7 @@ export function ChallengesAdminScreen() {
       });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {

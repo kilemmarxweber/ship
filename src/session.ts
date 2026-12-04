@@ -48,6 +48,13 @@ export const useSession = create<SessionState>((set) => ({
     set({ token, authOpen: false });
   },
   logout: async () => {
+    // Avant d'effacer le jeton : le serveur coupe le push sur cet appareil.
+    await import("@/src/push")
+      .then(({ unregisterPush }) => unregisterPush())
+      .catch(() => undefined);
+    await import("@/src/courier-tracking")
+      .then(({ stopCourierTracking }) => stopCourierTracking())
+      .catch(() => undefined);
     await writeToken(null);
     const { wipeUserCache } = await import("@/src/offline/db");
     wipeUserCache();

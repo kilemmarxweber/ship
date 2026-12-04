@@ -1,44 +1,65 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, type Href } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Modal,
-    Pressable,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProductWallImage } from "@/components/media/ProductWallImage";
+import {
+  CatalogListRow,
+  LIST_THUMB,
+} from "@/components/profile/CatalogListRow";
+import { CatalogToolbar } from "@/components/profile/CatalogToolbar";
 import { ProfileSettingsPane } from "@/components/profile/ProfileSettingsPane";
 import {
-    ShopPicker,
-    type ShopPickerShop,
+  ShopPicker,
+  type ShopPickerShop,
 } from "@/components/profile/ShopPicker";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
-import { api, mediaUrl } from "@/src/api";
+import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
+import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
-import { coverOf } from "@/src/media";
+import { stillOf } from "@/src/media";
+import { thumbUrl } from "@/src/media-thumb";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
-import type { Product } from "@/src/types";
-import { useColors } from "@/src/use-colors";
 import {
-    parseWalletCurrency,
-    walletCents,
-    type WalletBalances,
+  isLow,
+  type CatalogFilter,
+  type CatalogProduct,
+  type CatalogSort,
+  type CatalogView,
+} from "@/src/profile-catalog";
+import { useColors } from "@/src/use-colors";
+import { useWallPrefetch } from "@/src/use-wall-prefetch";
+import {
+  parseWalletCurrency,
+  walletCents,
+  type WalletBalances,
 } from "@/src/wallet";
+import { friendlyError } from "@/src/errors";
 
 type ProfileUser = {
   name: string;
@@ -54,11 +75,9 @@ type ShopRow = ShopPickerShop & {
   followersCount?: number;
 };
 
-type CatalogProduct = Product & {
-  location?: string | null;
-};
-
 const PROFILE_SHOP_KEY = "profile.catalogShopId";
+const PROFILE_VIEW_KEY = "profile.catalogView";
+const CATALOG_PAGE = 24;
 
 function handleOf(user?: ProfileUser | null) {
   const phone = user?.phone?.replace(/\D/g, "") ?? "";
@@ -86,6 +105,12 @@ export function ProfileScreen() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shopId, setShopId] = useState(() => kvGet(PROFILE_SHOP_KEY) ?? "");
+  const [view, setView] = useState<CatalogView>(() =>
+    kvGet(PROFILE_VIEW_KEY) === "list" ? "list" : "grid",
+  );
+  const [filter, setFilter] = useState<CatalogFilter>("all");
+  const [sort, setSort] = useState<CatalogSort>("recent");
+  const [refreshing, setRefreshing] = useState(false);
 
   const gap = 2;
   const cols = 3;
@@ -143,93 +168,87 @@ export function ProfileScreen() {
     [shops, shopId],
   );
 
-  const catalogQ = useQuery({
-    queryKey: ["profile-catalog", token ?? "guest", shopId || "all"],
+  // Tout le catalogue, page par page (avant : 24 articles max, le reste
+  // n'apparaissait jamais).
+  const catalogQ = useInfiniteQuery({
+    queryKey: ["profile-catalog", token ?? "guest", shopId || "all", filter, sort],
     enabled: Boolean(token),
-    queryFn: () => {
-      const params = new URLSearchParams({ mine: "1" });
+    placeholderData: keepPreviousData,
+    initialPageParam: "",
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({
+        mine: "1",
+        limit: String(CATALOG_PAGE),
+        filter,
+        sort,
+      });
       if (shopId) params.set("shopId", shopId);
-      return api<{ products?: CatalogProduct[] }>(
-        `/api/products?${params.toString()}`,
-      );
+      if (pageParam) params.set("cursor", pageParam);
+      return api<{
+        products?: CatalogProduct[];
+        likesTotal?: number;
+        stats?: { likes: number; shops: number; followers: number };
+        counts?: Record<CatalogFilter, number>;
+        nextCursor?: string | null;
+      }>(`/api/products?${params.toString()}`);
     },
-  });
-
-  /** Followers réels via détail boutique (1 shop ou toutes si owner). */
-  const followersQ = useQuery({
-    queryKey: [
-      "profile-followers",
-      token ?? "guest",
-      shopId || "all",
-      shops.map((s) => s.slug).join("|"),
-    ],
-    enabled: Boolean(token && shops.length),
-    staleTime: 30_000,
-    queryFn: async () => {
-      const targets = shopId
-        ? shops.filter((shop) => shop.id === shopId)
-        : isOwner
-          ? shops
-          : shops.slice(0, 1);
-      const counts = await Promise.all(
-        targets.slice(0, 100).map(async (shop) => {
-          try {
-            const data = await api<{
-              shop?: { followersCount?: number; description?: string | null };
-            }>(`/api/shops/${encodeURIComponent(shop.slug)}`);
-            return {
-              id: shop.id,
-              followers: data.shop?.followersCount ?? shop.followersCount ?? 0,
-              description: data.shop?.description ?? shop.description ?? null,
-            };
-          } catch {
-            return {
-              id: shop.id,
-              followers: shop.followersCount ?? 0,
-              description: shop.description ?? null,
-            };
-          }
-        }),
-      );
-      return {
-        followers: counts.reduce((sum, row) => sum + row.followers, 0),
-        descriptions: counts,
-      };
-    },
+    getNextPageParam: (last) => last.nextCursor || undefined,
   });
 
   const user = profile.data?.user;
-  const products = useMemo(
-    () =>
-      (catalogQ.data?.products ?? []).filter(
-        (p) => p.status !== "HIDDEN" && p.status !== "DRAFT",
-      ),
-    [catalogQ.data?.products],
-  );
+  const products = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: CatalogProduct[] = [];
+    for (const page of catalogQ.data?.pages ?? []) {
+      for (const p of page.products ?? []) {
+        if (p.status === "HIDDEN" || p.status === "DRAFT" || seen.has(p.id))
+          continue;
+        seen.add(p.id);
+        rows.push(p);
+      }
+    }
+    return rows;
+  }, [catalogQ.data?.pages]);
+  // Filtre et tri appliqués côté serveur : on ne charge que la page
+  // visible, la suite arrive au défilement (onEndReached).
+  const visible = products;
+  const firstPage = catalogQ.data?.pages[0];
+  const counts = firstPage?.counts ?? null;
+  const switching = catalogQ.isPlaceholderData;
   const displayName =
     selectedShop?.name || user?.name || shops[0]?.name || "Utilisateur";
   const displayImage =
     user?.image ?? selectedShop?.logoUrl ?? shops[0]?.logoUrl ?? null;
-  const shopBio =
-    followersQ.data?.descriptions
-      ?.find((row) =>
-        selectedShop ? row.id === selectedShop.id : Boolean(row.description),
-      )
-      ?.description?.trim() ||
-    selectedShop?.description?.trim() ||
-    shops.map((s) => s.description?.trim()).find(Boolean) ||
-    null;
-  const bio =
-    shopBio ||
-    (selectedShop
-      ? `Boutique ${selectedShop.name}`
-      : isOwner
-        ? "Toutes les boutiques"
-        : "Mon catalogue ShipShop");
+  const shopBio = selectedShop?.description?.trim() || null;
+  // Seulement la vraie description de la boutique choisie (pas de texte
+  // de remplissage ni la description d'une autre boutique).
+  const bio = shopBio;
+  // Miniature à la taille de la case (ou de la vignette en liste) + les
+  // suivantes préchargées dans le sens du défilement.
+  const cellCover = (item: CatalogProduct) =>
+    thumbUrl(stillOf(item.images ?? []), view === "grid" ? cell : LIST_THUMB);
+  const prefetchVisible = useWallPrefetch(
+    visible,
+    cellCover,
+    view === "grid" ? 9 : 6,
+  );
+  const onViewableItems = useCallback(
+    ({
+      viewableItems,
+    }: {
+      viewableItems: { index?: number | null; isViewable: boolean }[];
+    }) => prefetchVisible(viewableItems),
+    [prefetchVisible],
+  );
   const handle = handleOf(user);
-  const followers = followersQ.data?.followers ?? 0;
-  const likes = products.reduce((sum, p) => sum + (p.likesCount ?? 0), 0);
-  const boutiquesCount = shopId ? 1 : shops.length;
+  const followers = firstPage?.stats?.followers ?? 0;
+  // Total serveur (tout le catalogue) ; repli sur la page chargée.
+  const likes =
+    firstPage?.stats?.likes ??
+    firstPage?.likesTotal ??
+    products.reduce((sum, p) => sum + (p.likesCount ?? 0), 0);
+  const boutiquesCount =
+    firstPage?.stats?.shops ?? (shopId ? 1 : shops.length);
   const currency = parseWalletCurrency(
     wallet.data?.displayCurrency ?? wallet.data?.wallet?.currency,
   );
@@ -253,6 +272,34 @@ export function ProfileScreen() {
     setShopId(id);
     kvSet(PROFILE_SHOP_KEY, id);
     exitSelect();
+  }
+
+  function changeView(next: CatalogView) {
+    setView(next);
+    kvSet(PROFILE_VIEW_KEY, next);
+  }
+
+  function openShop() {
+    const slug = selectedShop?.slug || shops[0]?.slug;
+    router.push(slug ? (`/shop/${slug}` as Href) : ("/shops" as Href));
+  }
+
+  function openProduct(id: string) {
+    router.push({ pathname: "/product/[id]", params: { id } });
+  }
+
+  function startSelect(id: string) {
+    setSelectMode(true);
+    setSelectedIds(new Set([id]));
+  }
+
+  async function pullRefresh() {
+    setRefreshing(true);
+    try {
+      await catalogQ.refetch();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function refreshCatalog() {
@@ -291,7 +338,9 @@ export function ProfileScreen() {
       await refreshCatalog();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Suppression impossible",
         "error",
       );
     } finally {
@@ -368,10 +417,35 @@ export function ProfileScreen() {
         </View>
       ) : (
         <FlatList
-          data={products}
+          // numColumns ne peut pas changer à la volée : une liste par vue.
+          key={view}
+          data={visible}
           keyExtractor={(item) => item.id}
-          numColumns={cols}
-          columnWrapperStyle={{ gap }}
+          numColumns={view === "grid" ? cols : 1}
+          onViewableItemsChanged={onViewableItems}
+          windowSize={7}
+          columnWrapperStyle={view === "grid" ? { gap } : undefined}
+          onEndReachedThreshold={1.5}
+          onEndReached={() => {
+            if (catalogQ.hasNextPage && !catalogQ.isFetchingNextPage) {
+              void catalogQ.fetchNextPage();
+            }
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void pullRefresh()}
+              tintColor={c.textMuted}
+            />
+          }
+          ListFooterComponent={
+            catalogQ.isFetchingNextPage ? (
+              <ActivityIndicator
+                color={c.emerald}
+                style={{ marginVertical: 20 }}
+              />
+            ) : undefined
+          }
           contentContainerStyle={{
             paddingBottom: insets.bottom + 88,
           }}
@@ -399,7 +473,7 @@ export function ProfileScreen() {
                     </View>
                     <View style={styles.stat}>
                       <Text style={[styles.statN, { color: c.text }]}>
-                        {followersQ.isFetching && followers === 0
+                        {catalogQ.isLoading
                           ? "…"
                           : compactCount(followers)}
                       </Text>
@@ -409,7 +483,7 @@ export function ProfileScreen() {
                     </View>
                     <View style={styles.stat}>
                       <Text style={[styles.statN, { color: c.text }]}>
-                        {catalogQ.isFetching && likes === 0
+                        {catalogQ.isLoading
                           ? "…"
                           : compactCount(likes)}
                       </Text>
@@ -442,7 +516,11 @@ export function ProfileScreen() {
                 </Pressable>
               </View>
 
-              <Text style={[styles.bio, { color: c.text }]}>{bio}</Text>
+              {bio ? (
+                <Text style={[styles.bio, { color: c.text }]} numberOfLines={3}>
+                  {bio}
+                </Text>
+              ) : null}
 
               {shops.length > 0 ? (
                 <ShopPicker
@@ -475,33 +553,54 @@ export function ProfileScreen() {
                 <Ionicons name="wallet-outline" size={22} color={c.emerald} />
               </Pressable>
 
-              <View style={styles.tabs}>
-                <View style={[styles.tabOn, { borderBottomColor: c.text }]}>
-                  <Ionicons name="grid-outline" size={20} color={c.text} />
-                </View>
-                <Pressable
-                  style={styles.tab}
-                  onPress={() =>
-                    router.push(
-                      selectedShop?.slug || shops[0]?.slug
-                        ? (`/shop/${selectedShop?.slug || shops[0]?.slug}` as Href)
-                        : ("/shops" as Href),
-                    )
-                  }
-                  accessibilityLabel="Voir la boutique"
-                >
-                  <Ionicons
-                    name="storefront-outline"
-                    size={20}
-                    color={c.textMuted}
-                  />
-                </Pressable>
-              </View>
+              <CatalogToolbar
+                c={c}
+                total={
+                  catalogQ.isLoading
+                    ? "Chargement…"
+                    : counts
+                      ? `${compactCount(counts.all)} article${counts.all > 1 ? "s" : ""}`
+                      : `${products.length}${catalogQ.hasNextPage ? "+" : ""} articles`
+                }
+                counts={counts}
+                filter={filter}
+                onFilter={setFilter}
+                sort={sort}
+                onSort={setSort}
+                view={view}
+                onView={changeView}
+                onOpenShop={openShop}
+              />
             </View>
           }
           ListEmptyComponent={
             catalogQ.isLoading ? (
-              <ActivityIndicator color={c.emerald} style={{ marginTop: 32 }} />
+              <ProductGridSkeleton
+                columns={3}
+                rows={2}
+                gap={4}
+                aspect={1.3}
+                style={{ marginTop: 12 }}
+              />
+            ) : switching ? (
+              <View style={styles.empty}>
+                <ActivityIndicator color={c.emerald} />
+              </View>
+            ) : filter !== "all" ? (
+              <View style={styles.empty}>
+                <Ionicons name="filter-outline" size={28} color={c.textMuted} />
+                <Text style={[styles.emptyTitle, { color: c.text }]}>
+                  Aucun article pour ce filtre
+                </Text>
+                <Pressable
+                  style={[styles.publishCta, { backgroundColor: c.card }]}
+                  onPress={() => setFilter("all")}
+                >
+                  <Text style={[styles.publishCtaText, { color: c.text }]}>
+                    Voir tout le catalogue
+                  </Text>
+                </Pressable>
+              </View>
             ) : (
               <View style={styles.empty}>
                 <Text style={[styles.emptyTitle, { color: c.text }]}>
@@ -531,56 +630,122 @@ export function ProfileScreen() {
               </View>
             )
           }
-          renderItem={({ item, index }) => {
-            const cover = coverOf(item.images ?? []);
+          renderItem={({ item }) => {
+            // stillOf : photo, sinon la vignette .jpg de la vidéo (coverOf
+            // renvoyait le fichier vidéo → case noire).
+            const cover = cellCover(item);
+            if (view === "list") {
+              return (
+                <CatalogListRow
+                  item={item}
+                  cover={cover}
+                  c={c}
+                  selectMode={selectMode}
+                  selected={selectedIds.has(item.id)}
+                  onPress={() =>
+                    selectMode ? toggleSelect(item.id) : openProduct(item.id)
+                  }
+                  onLongPress={() => startSelect(item.id)}
+                  onEdit={() =>
+                    router.push({
+                      pathname: "/seller/products",
+                      params: { edit: item.id },
+                    })
+                  }
+                />
+              );
+            }
+            const hasVideo = (item.images ?? []).some((url) => isVideoUrl(url));
             const selected = selectedIds.has(item.id);
-            const views = item.viewsCount ?? item.likesCount ?? 0;
+            const soldOut =
+              item.status === "SOLD" ||
+              (typeof item.quantity === "number" && item.quantity <= 0);
+            const promo =
+              item.promoPercent && item.promoPercent > 0
+                ? item.promoPercent
+                : null;
+            const flag = soldOut
+              ? {
+                  label: item.status === "SOLD" ? "Vendu" : "Rupture",
+                  bg: "rgba(0,0,0,0.72)",
+                }
+              : promo
+                ? { label: `-${promo}%`, bg: BRAND.orange }
+                : isLow(item)
+                  ? { label: `Plus que ${item.quantity}`, bg: "#B25E00" }
+                  : null;
             return (
               <Pressable
-                onPress={() => {
-                  if (selectMode) {
-                    toggleSelect(item.id);
-                    return;
-                  }
-                  router.push({
-                    pathname: "/product/[id]",
-                    params: { id: item.id },
-                  });
-                }}
-                onLongPress={() => {
-                  setSelectMode(true);
-                  setSelectedIds(new Set([item.id]));
-                }}
+                onPress={() =>
+                  selectMode ? toggleSelect(item.id) : openProduct(item.id)
+                }
+                onLongPress={() => startSelect(item.id)}
+                accessibilityLabel={`${item.title}, ${formatMoney(item.priceCents, item.currency)}, ${compactCount(item.likesCount ?? 0)} j'aime`}
                 style={[
                   styles.cell,
-                  {
-                    width: cell,
-                    height: cellH,
-                    marginBottom: gap,
-                    marginRight: index % cols === cols - 1 ? 0 : 0,
-                  },
+                  { width: cell, height: cellH, marginBottom: gap },
+                  selected && styles.cellSelected,
                 ]}
               >
                 {cover ? (
                   <ProductWallImage
                     uri={cover}
                     style={StyleSheet.absoluteFill}
+                    recyclingKey={`profile-${item.id}`}
                   />
                 ) : (
-                  <View
-                    style={[
-                      StyleSheet.absoluteFill,
-                      { backgroundColor: "#1a1a1a" },
-                    ]}
-                  />
+                  <View style={[StyleSheet.absoluteFill, styles.cellEmpty]}>
+                    <Ionicons
+                      name="image-outline"
+                      size={26}
+                      color="rgba(255,255,255,0.35)"
+                    />
+                  </View>
                 )}
+                {soldOut ? <View style={styles.cellDim} /> : null}
                 <LinearGradient
-                  colors={["transparent", "rgba(0,0,0,0.65)"]}
+                  colors={["rgba(0,0,0,0.35)", "transparent"]}
+                  style={styles.cellShadeTop}
+                />
+                <LinearGradient
+                  colors={["transparent", "rgba(0,0,0,0.82)"]}
                   style={styles.cellShade}
                 />
-                <View style={styles.views}>
-                  <Ionicons name="play" size={11} color="#fff" />
-                  <Text style={styles.viewsText}>{compactCount(views)}</Text>
+                <View style={styles.cellTop}>
+                  {flag ? (
+                    <View style={[styles.flag, { backgroundColor: flag.bg }]}>
+                      <Text style={styles.flagText}>{flag.label}</Text>
+                    </View>
+                  ) : (
+                    <View />
+                  )}
+                  {hasVideo && !selectMode ? (
+                    <Ionicons
+                      name="videocam"
+                      size={14}
+                      color="#fff"
+                      style={styles.cellIcon}
+                    />
+                  ) : null}
+                </View>
+                <View style={styles.cellFoot}>
+                  <Text style={styles.price} numberOfLines={1}>
+                    {formatMoney(item.priceCents, item.currency)}
+                  </Text>
+                  <View style={styles.metaRow}>
+                    <View style={styles.meta}>
+                      <Ionicons name="heart" size={11} color="#fff" />
+                      <Text style={styles.metaText}>
+                        {compactCount(item.likesCount ?? 0)}
+                      </Text>
+                    </View>
+                    <View style={styles.meta}>
+                      <Ionicons name="eye" size={11} color="#fff" />
+                      <Text style={styles.metaText}>
+                        {compactCount(item.viewsCount ?? 0)}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
                 {selectMode ? (
                   <View
@@ -804,23 +969,61 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 2,
   },
-  cell: { overflow: "hidden", backgroundColor: "#111" },
+  cell: { overflow: "hidden", backgroundColor: "#111", borderRadius: 4 },
+  cellSelected: { borderWidth: 2, borderColor: BRAND.orange },
+  cellEmpty: {
+    backgroundColor: "#1a1a1a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cellDim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  cellShadeTop: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 40,
+  },
   cellShade: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    height: 48,
+    height: "42%",
   },
-  views: {
+  cellTop: {
     position: "absolute",
+    top: 6,
     left: 6,
-    bottom: 6,
+    right: 6,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cellIcon: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+  },
+  flag: {
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  flagText: { color: "#fff", fontSize: 10, fontWeight: "900" },
+  cellFoot: {
+    position: "absolute",
+    left: 6,
+    right: 6,
+    bottom: 6,
     gap: 3,
   },
-  viewsText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  price: { color: "#fff", fontSize: 13, fontWeight: "900" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 3 },
+  metaText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   check: {
     position: "absolute",
     top: 6,

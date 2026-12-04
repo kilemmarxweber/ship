@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "@/src/api";
 import { BRAND } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { friendlyError } from "@/src/errors";
 
 type Props = {
   open: boolean;
@@ -102,7 +103,7 @@ export function ShipDealComposer({
       onClose();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Création impossible",
+        cause instanceof Error ? friendlyError(cause) : "Création impossible",
         "error",
       );
     } finally {

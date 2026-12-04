@@ -15,6 +15,7 @@ import {
 } from "@/src/shop-hours";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type ShopRow = {
   id: string;
@@ -98,7 +99,7 @@ export function ShopHoursSettings() {
       showToast(t("hoursSaved"), "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : t("hoursFailed"),
+        cause instanceof Error ? friendlyError(cause) : t("hoursFailed"),
         "error",
       );
     } finally {

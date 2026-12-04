@@ -31,6 +31,7 @@ import type { PublicEvent } from "@/src/tickets";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type Sales = {
   gmv: number;
@@ -360,7 +361,7 @@ export function EventTicketSettings() {
       showToast("Événement enregistré");
       await load();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Impossible");
     } finally {
       setBusy(false);
     }
@@ -384,7 +385,7 @@ export function EventTicketSettings() {
       showToast("OK");
       await load();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Impossible");
     } finally {
       setBusy(false);
     }
@@ -399,7 +400,7 @@ export function EventTicketSettings() {
       showToast(action === "APPROVE" ? "Remboursé" : "Refusé");
       await load();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Impossible");
     }
   }
 
@@ -424,7 +425,7 @@ export function EventTicketSettings() {
       }
       showToast("Affiche ajoutée");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Import impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Import impossible");
     } finally {
       setBusy(false);
     }

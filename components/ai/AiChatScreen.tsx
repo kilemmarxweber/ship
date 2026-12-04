@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, type Href } from "expo-router";
-import { useRef, useState } from "react";
+import { router, useLocalSearchParams, type Href } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
+    Animated,
+    Easing,
     FlatList,
     KeyboardAvoidingView,
     Platform,
@@ -20,7 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { safeBack } from "@/src/nav";
+import { kvGet, kvSet } from "@/src/offline/db";
 import { useSession } from "@/src/session";
+import { friendlyError } from "@/src/errors";
 
 type ProductCard = {
   id: string;
@@ -53,7 +56,94 @@ type ChatMessage = {
   text: string;
   products?: ProductCard[];
   links?: AssistLink[];
+  /** Questions de relance proposées après la réponse. */
+  followUps?: string[];
 };
+
+/** Contexte de la conversation, renvoyé par le serveur à chaque réponse. */
+type Focus = {
+  shopSlug?: string | null;
+  productId?: string | null;
+  lastQuery?: string | null;
+};
+
+const HISTORY_KEY = "ai.chat.v1";
+const HISTORY_MAX = 40;
+
+/** Sujets « comment ça marche » proposés à l'accueil. */
+const QUICK_TOPICS = [
+  "C’est quoi ShipShop ?",
+  "Comment acheter ?",
+  "Quels moyens de paiement ?",
+  "Comment se passe la livraison ?",
+  "Comment vendre sur ShipShop ?",
+  "Comment fonctionne Je cherche ?",
+];
+
+/** Questions proposées quand on arrive depuis un produit. */
+const PRODUCT_TOPICS = [
+  "Ce produit est-il disponible ?",
+  "La boutique est-elle vérifiée ?",
+  "Est-elle ouverte maintenant ?",
+  "Puis-je négocier le prix ?",
+];
+
+function loadHistory(): ChatMessage[] {
+  try {
+    const raw = kvGet(HISTORY_KEY);
+    const rows = raw ? (JSON.parse(raw) as ChatMessage[]) : [];
+    return Array.isArray(rows) ? rows.slice(-HISTORY_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Trois points qui rebondissent pendant que l'assistant « écrit ». */
+function TypingDots() {
+  const [dots] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
+  useEffect(() => {
+    const loops = dots.map((v, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 140),
+          Animated.timing(v, {
+            toValue: 1,
+            duration: 280,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(v, {
+            toValue: 0,
+            duration: 280,
+            easing: Easing.in(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.delay((2 - i) * 140),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [dots]);
+  return (
+    <View style={[styles.bubble, styles.bubbleBot, styles.typingBubble]}>
+      {dots.map((v, i) => (
+        <Animated.View
+          key={i}
+          style={[
+            styles.typingDot,
+            {
+              opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+              transform: [
+                { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) },
+              ],
+            },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
 
 const ROBOT = require("@/assets/images/maquette/ia-robot.png");
 const ICON_PHONE = require("@/assets/images/maquette/ia-icon-0.png");
@@ -116,9 +206,28 @@ export function AiChatScreen() {
   const openAuth = useSession((s) => s.openAuth);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const params = useLocalSearchParams<{ product?: string; shop?: string }>();
+  const fromProduct = typeof params.product === "string" ? params.product : null;
+  const fromShop = typeof params.shop === "string" ? params.shop : null;
+  const [messages, setMessages] = useState<ChatMessage[]>(loadHistory);
+  const [focus, setFocus] = useState<Focus>(() => ({
+    productId: fromProduct,
+    shopSlug: fromShop,
+  }));
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const empty = messages.length === 0;
+  const lastBot = [...messages].reverse().find((m) => m.role === "assistant");
+
+  // Conversation conservée entre deux ouvertures (sans les fiches produits
+  // lourdes au-delà des 40 derniers messages).
+  useEffect(() => {
+    kvSet(HISTORY_KEY, JSON.stringify(messages.slice(-HISTORY_MAX)));
+  }, [messages]);
+
+  function resetConversation() {
+    setMessages([]);
+    setFocus({ productId: fromProduct, shopSlug: fromShop });
+  }
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -138,10 +247,13 @@ export function AiChatScreen() {
         reply?: string;
         products?: ProductCard[];
         links?: AssistLink[];
+        followUps?: string[];
+        focus?: Focus;
       }>("/api/ai/chat", {
         method: "POST",
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({ message: trimmed, focus }),
       });
+      if (data.focus) setFocus(data.focus);
       setMessages((prev) => [
         ...prev,
         {
@@ -152,6 +264,7 @@ export function AiChatScreen() {
             "Je n’ai pas trouvé de réponse. Reformulez ou ouvrez Découvrir.",
           products: data.products ?? [],
           links: data.links ?? [],
+          followUps: data.followUps ?? [],
         },
       ]);
     } catch (cause) {
@@ -162,7 +275,7 @@ export function AiChatScreen() {
           role: "assistant",
           text:
             cause instanceof Error
-              ? cause.message
+              ? friendlyError(cause)
               : "Assistant indisponible. Réessayez plus tard.",
         },
       ]);
@@ -189,14 +302,26 @@ export function AiChatScreen() {
         >
           <Ionicons name="chevron-back" size={24} color={TEXT} />
         </Pressable>
-        <Text style={styles.title}>IA Chat</Text>
+        <View style={styles.headerId}>
+          <View style={styles.headerAvatar}>
+            <Image source={ROBOT} style={styles.headerAvatarImg} contentFit="contain" />
+            <View style={styles.onlineDot} />
+          </View>
+          <View>
+            <Text style={styles.title}>Assistant ShipShop</Text>
+            <Text style={styles.status}>
+              {busy ? "écrit…" : "En ligne · réponse immédiate"}
+            </Text>
+          </View>
+        </View>
         <Pressable
-          onPress={() => router.push("/profile" as Href)}
+          onPress={resetConversation}
           hitSlop={10}
-          style={styles.iconHit}
-          accessibilityLabel="Réglages"
+          style={[styles.iconHit, empty && { opacity: 0 }]}
+          disabled={empty}
+          accessibilityLabel="Nouvelle conversation"
         >
-          <Ionicons name="settings-outline" size={22} color={MUTED} />
+          <Ionicons name="create-outline" size={22} color={TEXT} />
         </Pressable>
       </View>
 
@@ -228,6 +353,27 @@ export function AiChatScreen() {
                   Posez-moi une question, trouvez un produit{"\n"}ou demandez
                   conseil.
                 </Text>
+              </View>
+
+              {fromProduct || fromShop ? (
+                <View style={styles.contextCard}>
+                  <Ionicons name="pricetag" size={16} color={ORANGE} />
+                  <Text style={styles.contextText}>
+                    Pose-moi une question sur ce {fromProduct ? "produit" : "vendeur"} et sa boutique.
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.topicWrap}>
+                {(fromProduct || fromShop ? PRODUCT_TOPICS : QUICK_TOPICS).map((topic) => (
+                  <Pressable
+                    key={topic}
+                    onPress={() => void send(topic)}
+                    style={({ pressed }) => [styles.topicChip, pressed && { opacity: 0.8 }]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.topicText}>{topic}</Text>
+                  </Pressable>
+                ))}
               </View>
 
               <View style={styles.suggestions}>
@@ -280,6 +426,7 @@ export function AiChatScreen() {
             <View style={{ height: 8 }} />
           )
         }
+        ListFooterComponent={busy ? <TypingDots /> : undefined}
         renderItem={({ item }) => {
           const products = item.products ?? [];
           const extraLinks =
@@ -382,6 +529,21 @@ export function AiChatScreen() {
                 </View>
               ) : null}
 
+              {item.id === lastBot?.id && !busy && item.followUps?.length ? (
+                <View style={styles.followWrap}>
+                  {item.followUps.map((q) => (
+                    <Pressable
+                      key={q}
+                      onPress={() => void send(q)}
+                      style={({ pressed }) => [styles.followChip, pressed && { opacity: 0.8 }]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.followText}>{q}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
               {extraLinks.length > 0 ? (
                 <ScrollView
                   horizontal
@@ -426,12 +588,6 @@ export function AiChatScreen() {
         }}
       />
 
-      {busy ? (
-        <View style={styles.typing}>
-          <ActivityIndicator color={ORANGE} size="small" />
-          <Text style={styles.typingText}>Recherche…</Text>
-        </View>
-      ) : null}
 
       <View
         style={[
@@ -443,7 +599,7 @@ export function AiChatScreen() {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Écrivez votre message…"
+            placeholder="Pose ta question ou cherche un produit…"
             placeholderTextColor={MUTED}
             style={styles.input}
             editable={!busy}
@@ -737,6 +893,76 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
+  headerId: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  headerAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: SURFACE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerAvatarImg: { width: 32, height: 32 },
+  onlineDot: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#00D6A5",
+    borderWidth: 2,
+    borderColor: BG,
+  },
+  status: { color: "#00D6A5", fontSize: 11, fontWeight: "700", marginTop: 1 },
+  contextCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    alignSelf: "stretch",
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,90,31,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,90,31,0.3)",
+  },
+  contextText: { flex: 1, color: TEXT, fontSize: 13, fontWeight: "600" },
+  topicWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  topicChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: SURFACE,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  topicText: { color: TEXT, fontSize: 13, fontWeight: "700" },
+  followWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  followChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,90,31,0.45)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  followText: { color: ORANGE, fontSize: 13, fontWeight: "700" },
+  typingBubble: {
+    flexDirection: "row",
+    gap: 5,
+    alignItems: "center",
+    alignSelf: "flex-start",
+    paddingVertical: 14,
+    marginBottom: 12,
+  },
+  typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: MUTED },
   typing: {
     flexDirection: "row",
     alignItems: "center",

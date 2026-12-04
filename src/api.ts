@@ -6,6 +6,15 @@ import {
     retryAfterMs,
     securityHeaders,
 } from "@/src/security/security-client";
+import {
+    errorText,
+    friendlyError,
+    isTechnicalMessage,
+    kindFromStatus,
+    networkKind,
+    UserFacingError,
+    type ErrorKind,
+} from "@/src/errors";
 import { useSession } from "@/src/session";
 
 function devHost() {
@@ -89,24 +98,18 @@ export class ApiError extends Error {
   }
 }
 
-const ACCESS_LIMITED_FR =
-  "Plusieurs tentatives erronées ont été détectées. L'accès est temporairement limité. Réessaie dans quelques minutes.";
-
-function cleanApiMessage(raw: string, fallback: string) {
-  if (/<!DOCTYPE|<html|turbopack|__nextjs/i.test(raw)) return fallback;
+function cleanApiMessage(raw: string, status: number) {
+  const fromStatus = errorText(kindFromStatus(status));
+  if (/<!DOCTYPE|<html|turbopack|__nextjs/i.test(raw)) return fromStatus;
   const text = raw
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (
-    !text ||
-    /internal server error|unexpected token|JSON Parse/i.test(text)
-  ) {
-    return fallback;
-  }
   if (/too many requests|rate.?limit|trop de requ[eê]tes/i.test(text)) {
-    return ACCESS_LIMITED_FR;
+    return errorText("rateLimited");
   }
+  // Message technique, vide, ou erreur serveur : phrase explicative traduite.
+  if (!text || isTechnicalMessage(text) || status >= 500) return fromStatus;
   return text.slice(0, 220);
 }
 
@@ -123,17 +126,39 @@ function readApiBody(text: string): Record<string, unknown> {
   }
 }
 
-function failFromResponse(
-  status: number,
-  text: string,
-  fallback: string,
-): never {
+function failFromResponse(status: number, text: string): never {
   const data = readApiBody(text);
   const raw =
     (typeof data.error === "string" && data.error) ||
     (typeof data.message === "string" && data.message) ||
     text;
-  throw new ApiError(status, cleanApiMessage(raw, fallback), data);
+  const error = new ApiError(status, cleanApiMessage(raw, status), data);
+  (error as ApiError & { rawMessage?: string }).rawMessage = raw.slice(0, 500);
+  throw error;
+}
+
+/**
+ * fetch() qui ne laisse jamais remonter « Network request failed » /
+ * « Failed to fetch » : l'erreur devient un message clair (hors ligne,
+ * serveur injoignable, délai dépassé) dans la langue de l'utilisateur.
+ */
+async function safeFetch(
+  input: string,
+  init?: RequestInit,
+  kind?: ErrorKind,
+): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (cause) {
+    const raw = cause instanceof Error ? cause.message : String(cause);
+    let message = friendlyError(cause);
+    if (kind && networkKind() !== "offline" && message === errorText("unreachable")) {
+      message = errorText(kind);
+    }
+    const error = new ApiError(0, message, {});
+    (error as ApiError & { rawMessage?: string }).rawMessage = raw;
+    throw error;
+  }
 }
 
 async function requestHeaders(init?: RequestInit) {
@@ -168,17 +193,14 @@ export async function apiDownloadFile(
   const url = `${apiOrigin()}${path}`;
   const auth = await authHeaderMap();
   if (Platform.OS === "web") {
-    const response = await fetch(url, {
-      headers: { ...auth, Accept: "*/*" },
-    });
-    const textOrBlobOk = response.ok;
-    if (!textOrBlobOk) {
+    const response = await safeFetch(
+      url,
+      { headers: { ...auth, Accept: "*/*" } },
+      "download",
+    );
+    if (!response.ok) {
       const text = await response.text();
-      failFromResponse(
-        response.status,
-        text,
-        "Téléchargement du son impossible",
-      );
+      failFromResponse(response.status, text);
     }
     const blob = await response.blob();
     return {
@@ -190,15 +212,21 @@ export async function apiDownloadFile(
   const FileSystem = await import("expo-file-system/legacy");
   const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
   const dest = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
-  const result = await FileSystem.downloadAsync(url, dest, {
-    headers: auth,
-  });
+  let result: Awaited<ReturnType<typeof FileSystem.downloadAsync>>;
+  try {
+    result = await FileSystem.downloadAsync(url, dest, { headers: auth });
+  } catch (cause) {
+    throw new UserFacingError(
+      networkKind() === "offline" ? "offline" : "download",
+      cause instanceof Error ? cause.message : String(cause),
+    );
+  }
   if (result.status < 200 || result.status >= 300) {
-    throw new Error("Téléchargement du son impossible");
+    throw new ApiError(result.status, errorText(kindFromStatus(result.status)));
   }
   const info = await FileSystem.getInfoAsync(result.uri);
   if (!info.exists || (info.size ?? 0) < 256) {
-    throw new Error("Fichier audio illisible");
+    throw new UserFacingError("download", "Fichier audio illisible");
   }
   const mimeType =
     result.headers?.["Content-Type"] ||
@@ -211,7 +239,7 @@ export async function apiDownloadFile(
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiOrigin()}${path}`, {
+  const response = await safeFetch(`${apiOrigin()}${path}`, {
     ...init,
     headers: await requestHeaders(init),
   });
@@ -222,11 +250,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       const body = readApiBody(text);
       const msg = cleanApiMessage(
         String(body.error ?? body.message ?? text),
-        ACCESS_LIMITED_FR,
+        429,
       );
       throw new ApiError(429, msg, { ...body, retryAfterMs: wait });
     }
-    failFromResponse(response.status, text, "Requête impossible");
+    failFromResponse(response.status, text);
   }
   return readApiBody(text) as T;
 }
@@ -250,10 +278,14 @@ async function webUpload(url: string, form: FormData, token: string | null) {
   const sec = await securityHeaders();
   for (const [key, value] of Object.entries(sec)) headers.set(key, value);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(url, { method: "POST", headers, body: form });
+  const response = await safeFetch(
+    url,
+    { method: "POST", headers, body: form },
+    "upload",
+  );
   const text = await response.text();
   if (!response.ok) {
-    failFromResponse(response.status, text, "Envoi du média impossible");
+    failFromResponse(response.status, text);
   }
   return text;
 }
@@ -276,14 +308,20 @@ async function nativeUpload(url: string, form: FormData, token: string | null) {
         return;
       }
       try {
-        failFromResponse(xhr.status, text, "Envoi du média impossible");
+        failFromResponse(xhr.status, text);
       } catch (error) {
         reject(error);
       }
     };
     xhr.onerror = () =>
-      reject(new Error("Envoi du média impossible — vérifie le réseau"));
-    xhr.ontimeout = () => reject(new Error("Envoi du média trop long"));
+      reject(
+        new UserFacingError(
+          networkKind() === "offline" ? "offline" : "upload",
+          "xhr.onerror",
+        ),
+      );
+    xhr.ontimeout = () =>
+      reject(new UserFacingError("timeout", "xhr.ontimeout"));
     xhr.timeout = 120_000;
     xhr.send(form);
   });
@@ -306,26 +344,33 @@ export async function apiPayment<T>(
     });
     const text = await response.text();
     if (!response.ok) {
-      failFromResponse(response.status, text, "Paiement impossible");
+      failFromResponse(response.status, text);
     }
     return readApiBody(text) as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     const scope = replayScope ?? "CHECKOUT";
-    const replay = await fetch(
-      `${apiOrigin()}/api/payments/replay?scope=${encodeURIComponent(scope)}&key=${encodeURIComponent(idempotencyKey)}`,
-      { headers: await requestHeaders() },
+    try {
+      const replay = await fetch(
+        `${apiOrigin()}/api/payments/replay?scope=${encodeURIComponent(scope)}&key=${encodeURIComponent(idempotencyKey)}`,
+        { headers: await requestHeaders() },
+      );
+      const text = await replay.text();
+      if (replay.ok) return readApiBody(text) as T;
+    } catch {
+      // Toujours injoignable : message paiement ci-dessous.
+    }
+    throw new UserFacingError(
+      networkKind() === "offline" ? "offline" : "payment",
+      error instanceof Error ? error.message : String(error),
     );
-    const text = await replay.text();
-    if (replay.ok) return readApiBody(text) as T;
-    throw new Error("Connexion interrompue — vérifie tes commandes");
   }
 }
 
 export async function authRequest(path: string, body: Record<string, unknown>) {
   const sec = await securityHeaders();
   const token = useSession.getState().token;
-  const response = await fetch(`${apiOrigin()}${path}`, {
+  const response = await safeFetch(`${apiOrigin()}${path}`, {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -342,14 +387,11 @@ export async function authRequest(path: string, body: Record<string, unknown>) {
       const body = readApiBody(text);
       throw new ApiError(
         429,
-        cleanApiMessage(
-          String(body.error ?? body.message ?? text),
-          ACCESS_LIMITED_FR,
-        ),
+        cleanApiMessage(String(body.error ?? body.message ?? text), 429),
         body,
       );
     }
-    failFromResponse(response.status, text, "Connexion impossible");
+    failFromResponse(response.status, text);
   }
   const data = readApiBody(text);
   return {

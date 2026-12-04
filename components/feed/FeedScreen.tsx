@@ -1,88 +1,99 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import {
-    useInfiniteQuery,
-    useQuery,
-    useQueryClient,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-    router,
-    useIsFocused,
-    useLocalSearchParams,
-    type Href,
+  router,
+  useIsFocused,
+  useLocalSearchParams,
+  type Href,
 } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    Share,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
-    type NativeScrollEvent,
-    type NativeSyntheticEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import Animated, {
-    Easing,
-    FadeOut,
-    interpolate,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withTiming,
-    ZoomIn,
+  Easing,
+  FadeOut,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  ZoomIn,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
-import {
-    BuySheet,
-    CommentsSheet,
-    ShopProfileSheet,
-} from "@/components/feed/Sheets";
+import { BuySheet, CommentsSheet } from "@/components/feed/Sheets";
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
 import { ChallengeCard } from "@/components/growth/ChallengeCard";
 import { NotificationsSheet } from "@/components/inbox/NotificationsSheet";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
+import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import { PressableScale } from "@/components/motion/PressableScale";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
-import { api, ApiError, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
 import {
-    emptyWeaveMemory,
-    weaveChallenges,
-    type MixedRow,
+  emptyWeaveMemory,
+  weaveChallenges,
+  type MixedRow,
 } from "@/src/challenge-place";
 import { trackCisEvent } from "@/src/cis/events";
+import { openShopPage } from "@/src/shop-nav";
 import { colorHex } from "@/src/color";
 import { compactCount, formatMoney } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { matchOpenLive } from "@/src/live";
 import { isSellerOfShop, useMe } from "@/src/me";
 import { coverOf, mediaList, playableMediaUrl, stillOf } from "@/src/media";
+import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
 import { useOnline } from "@/src/offline/network";
 import { persistFeed } from "@/src/offline/persist";
 import {
-    flattenUniqueProducts,
-    isLocalFeedCursor,
-    normalizeFeedPage,
-    safeNextCursor,
+  flattenUniqueProducts,
+  isLocalFeedCursor,
+  normalizeFeedPage,
+  safeNextCursor,
 } from "@/src/product-normalize";
 import { useSession } from "@/src/session";
+import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
+import { useWheelPaging } from "@/src/use-wheel-paging";
 import { stockAlertColor, stockFraction } from "@/src/stock";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { FeedPage, GrowthSurface, LiveTeaser, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import {
-    fetchWantedFeed,
-    useWantedOfferSync,
-    WANTED_FEED_KEY,
+  fetchWantedFeed,
+  useWantedOfferSync,
+  WANTED_FEED_KEY,
 } from "@/src/wanted";
+import { friendlyError } from "@/src/errors";
 
 type FeedTab = "foryou" | "following" | "search";
 
@@ -171,6 +182,7 @@ export function FeedScreen() {
   const online = useOnline();
   const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
   const listRef = useRef<FlashListRef<MixedRow<Product>>>(null);
+  const reelRef = useRef<ComponentRef<typeof View>>(null);
   const weaveMemory = useMemo(() => emptyWeaveMemory(), []);
   const fetchingNextPage = useRef(false);
   const pendingFollowShopIds = useRef(new Set<string>());
@@ -179,7 +191,6 @@ export function FeedScreen() {
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [likeBurstId, setLikeBurstId] = useState<string | null>(null);
-  const [shopProduct, setShopProduct] = useState<Product | null>(null);
   const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
@@ -291,6 +302,8 @@ export function FeedScreen() {
     },
     [feedRows.length],
   );
+
+
   const remainingProductsByRow = useMemo(() => {
     const remaining = new Array<number>(feedRows.length);
     let productCount = 0;
@@ -341,21 +354,23 @@ export function FeedScreen() {
     });
   }, [active, feedRows, tab]);
 
-  // L'affiche d'à côté est déjà en mémoire avant le geste, donc pas d'écran noir.
+  // Comme TikTok : les 4 prochains produits dans le sens du geste (le plus
+  // proche d'abord) + le précédent sont déjà en mémoire avant le swipe.
+  // Vidéo : son affiche .jpg, pour ne jamais voir d'écran noir.
+  const lastActive = useRef(active);
   useEffect(() => {
-    const posters: string[] = [];
-    const from = Math.max(0, active - 1);
-    const last = Math.min(feedRows.length - 1, active + 2);
-    for (let index = from; index <= last; index += 1) {
-      const row = feedRows[index];
-      if (row?.kind !== "item") continue;
-      const cover = coverOf(row.item.images);
-      if (!cover || isVideoUrl(cover)) continue;
-      posters.push(cover);
-    }
-    if (posters.length) {
-      void Image.prefetch(posters, { cachePolicy: "memory-disk" });
-    }
+    const direction: 1 | -1 = active < lastActive.current ? -1 : 1;
+    lastActive.current = active;
+    const order = [
+      ...aheadIndexes(active, active, direction, 4, feedRows.length),
+      ...aheadIndexes(active, active, direction === 1 ? -1 : 1, 1, feedRows.length),
+    ];
+    prefetchImages(
+      order.map((index) => {
+        const row = feedRows[index];
+        return row?.kind === "item" ? stillOf(row.item.images) : null;
+      }),
+    );
   }, [active, feedRows]);
 
   function selectTab(next: FeedTab) {
@@ -382,6 +397,44 @@ export function FeedScreen() {
     },
     [settleCard],
   );
+  // Web : molette / trackpad → exactement une carte par geste.
+  const stepReel = useCallback(
+    (direction: 1 | -1) => {
+      const last = Math.max(0, feedRows.length - 1);
+      const next = Math.max(0, Math.min(last, active + direction));
+      if (next === active) return;
+      setActive(next);
+      setPaused(false);
+      listRef.current?.scrollToOffset({
+        offset: next * height,
+        animated: true,
+      });
+    },
+    [active, feedRows.length, height, setActive],
+  );
+
+  // Abonnements : chaque entrée (depuis un autre onglet) démarre au premier
+  // produit, remis hors écran. Une page ouverte par-dessus (boutique,
+  // produit) ne remonte rien : au retour, Pour toi comme Abonnements sont
+  // remis exactement sur le produit d'où l'on est parti.
+  useResetOnTabLeave(
+    () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      setActiveState((current) => ({ ...current, index: 0 }));
+    },
+    {
+      enabled: tab === "following",
+      onReturn: () => {
+        if (!isReelTab || height <= 0) return;
+        listRef.current?.scrollToOffset({
+          offset: active * height,
+          animated: false,
+        });
+      },
+    },
+  );
+  useWheelPaging(reelRef, stepReel, isReelTab && feedRows.length > 0);
+
   const { fetchNextPage, hasNextPage, isFetchingNextPage, isError } = feed;
   const fetchNextPageSilently = useCallback(() => {
     if (
@@ -568,6 +621,7 @@ export function FeedScreen() {
           : item,
       );
       if (cause instanceof ApiError && cause.status === 401) openAuth();
+      else showToast("J'aime non enregistré. Réessaie.", "error");
       return false;
     }
     return true;
@@ -624,7 +678,7 @@ export function FeedScreen() {
     } catch (cause) {
       showToast(
         cause instanceof Error
-          ? cause.message
+          ? friendlyError(cause)
           : "Impossible d'ouvrir la conversation.",
         "error",
       );
@@ -700,7 +754,7 @@ export function FeedScreen() {
         };
       });
       showToast(
-        cause instanceof Error ? cause.message : "Abonnement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Abonnement impossible",
         "error",
       );
     } finally {
@@ -768,7 +822,7 @@ export function FeedScreen() {
     } catch (cause) {
       showToast(
         cause instanceof Error
-          ? cause.message
+          ? friendlyError(cause)
           : "Impossible de lancer le live.",
         "error",
       );
@@ -817,7 +871,7 @@ export function FeedScreen() {
           </Pressable>
         </View>
       ) : (
-        <View style={[styles.reel, { height }]}>
+        <View ref={reelRef} style={[styles.reel, { height }]}>
           <FlashList
             ref={listRef}
             key={`${tab}:${token ?? "guest"}`}
@@ -826,7 +880,9 @@ export function FeedScreen() {
             pagingEnabled={false}
             snapToInterval={isReelTab ? height : undefined}
             snapToAlignment="start"
-            decelerationRate="normal"
+            // Un geste = un produit : pas d'inertie qui saute une carte.
+            disableIntervalMomentum={isReelTab}
+            decelerationRate={isReelTab ? "fast" : "normal"}
             drawDistance={isReelTab ? height : 280}
             maxItemsInRecyclePool={2}
             bounces={false}
@@ -939,10 +995,13 @@ export function FeedScreen() {
                   ) : null}
                   <LinearGradient
                     colors={[
-                      "rgba(0,0,0,0.45)",
+                      "rgba(0,0,0,0.5)",
                       "transparent",
-                      "rgba(0,0,0,0.72)",
+                      "transparent",
+                      "rgba(0,0,0,0.55)",
+                      "rgba(0,0,0,0.85)",
                     ]}
+                    locations={[0, 0.16, 0.5, 0.75, 1]}
                     style={StyleSheet.absoluteFill}
                     pointerEvents="none"
                   />
@@ -991,11 +1050,7 @@ export function FeedScreen() {
                           { backgroundColor: colors.live },
                         ]}
                       >
-                        <MaterialCommunityIcons
-                          name="access-point"
-                          size={13}
-                          color="#fff"
-                        />
+                        <Ionicons name="radio" size={13} color="#fff" />
                         <Text style={styles.liveText}>LIVE</Text>
                       </View>
                       <View style={styles.viewerPill}>
@@ -1009,7 +1064,11 @@ export function FeedScreen() {
                   <View style={[styles.rail, { bottom: bottom + 118 }]}>
                     <AiChatRailButton
                       onPress={() =>
-                        token ? router.push("/ai-chat" as Href) : openAuth()
+                        token
+                          ? router.push(
+                              `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
+                            )
+                          : openAuth()
                       }
                     />
                     <View style={styles.avatarWrap}>
@@ -1020,7 +1079,7 @@ export function FeedScreen() {
                         size={44}
                         accentColor={colors.buyEnd}
                         accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                        onPress={() => setShopProduct(item)}
+                        onPress={() => openShopPage(item.shop, item.id)}
                       />
                       <Pressable
                         style={[
@@ -1051,13 +1110,20 @@ export function FeedScreen() {
                         {compactCount(item.shop.followersCount ?? 0)}
                       </Text>
                     </View>
-                    <RailButton
-                      icon="heart"
-                      filled={item.likedByMe}
-                      color={item.likedByMe ? colors.buyStart : "#fff"}
-                      label={compactCount(item.likesCount)}
-                      onPress={() => void toggleLike(item)}
-                    />
+                    <View style={styles.railBtn}>
+                      <FavoriteButton
+                        liked={item.likedByMe}
+                        onToggle={() => toggleLike(item)}
+                        size={28}
+                        diameter={40}
+                        likedColor={colors.buyStart}
+                      />
+                      <AnimatedCounter
+                        value={item.likesCount}
+                        format={compactCount}
+                        style={styles.railLabel}
+                      />
+                    </View>
                     <RailButton
                       icon="chatbubble"
                       label={compactCount(item.commentsCount)}
@@ -1077,11 +1143,7 @@ export function FeedScreen() {
                         accessibilityLabel="Envoyer un cadeau en live"
                         onPress={() => void onLivePress(item, live)}
                       >
-                        <MaterialCommunityIcons
-                          name="gift"
-                          size={26}
-                          color="#ff8a3d"
-                        />
+                        <Ionicons name="gift" size={26} color="#ff8a3d" />
                       </Pressable>
                     ) : null}
                   </View>
@@ -1096,11 +1158,11 @@ export function FeedScreen() {
                             size={28}
                             accentColor={colors.buyEnd}
                             accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                            onPress={() => setShopProduct(item)}
+                            onPress={() => openShopPage(item.shop, item.id)}
                           />
                         </View>
                         <Pressable
-                          onPress={() => setShopProduct(item)}
+                          onPress={() => openShopPage(item.shop, item.id)}
                           style={styles.sellerHit}
                         >
                           <Text
@@ -1114,14 +1176,14 @@ export function FeedScreen() {
                             <Ionicons
                               name="checkmark-circle"
                               size={15}
-                              color="#3EC6FF"
+                              color={colors.emerald}
+                              style={styles.shadowIcon}
                             />
                           ) : null}
                         </Pressable>
                       </View>
                       <Text style={styles.viewsLine}>
-                        {compactCount(item.viewsCount ?? item.likesCount ?? 0)}{" "}
-                        vues
+                        {compactCount(item.viewsCount ?? 0)} vues
                       </Text>
                       {(item.colors?.length ?? 0) > 0 ||
                       (item.sizes?.length ?? 0) > 0 ? (
@@ -1195,7 +1257,13 @@ export function FeedScreen() {
                         recyclingKey={`feed-thumb-${item.id}`}
                       />
                     ) : (
-                      <View style={styles.thumb} />
+                      <View style={[styles.thumb, styles.thumbEmpty]}>
+                        <Ionicons
+                          name="bag-handle-outline"
+                          size={22}
+                          color="rgba(255,255,255,0.5)"
+                        />
+                      </View>
                     )}
                     <View style={styles.cardBody}>
                       <Text style={styles.cardTitle} numberOfLines={1}>
@@ -1203,14 +1271,14 @@ export function FeedScreen() {
                       </Text>
                       <Text style={styles.reviews} numberOfLines={1}>
                         {compactCount(item.commentsCount)} avis
-                        {"  "}
+                        {"  ·  "}
                         <Text
                           style={[
                             styles.cardStock,
                             { color: stockAlertColor(item) },
                           ]}
                         >
-                          stock {stockFraction(item)}
+                          Stock {stockFraction(item)}
                         </Text>
                       </Text>
                       <View style={styles.priceRow}>
@@ -1228,14 +1296,22 @@ export function FeedScreen() {
                         ) : null}
                       </View>
                     </View>
-                    <Pressable onPress={() => setBuyProduct(item)}>
+                    <Pressable
+                      onPress={() => setBuyProduct(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Acheter ${item.title}`}
+                      style={({ pressed }) => [
+                        styles.buyHit,
+                        pressed && styles.buyPressed,
+                      ]}
+                    >
                       <LinearGradient
                         colors={[colors.buyStart, colors.buyEnd]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
                         style={styles.buy}
                       >
-                        <Ionicons name="cart" size={16} color="#fff" />
+                        <Ionicons name="bag-handle" size={16} color="#000" />
                         <Text style={styles.buyText}>Acheter</Text>
                       </LinearGradient>
                     </Pressable>
@@ -1355,11 +1431,10 @@ export function FeedScreen() {
                   style={styles.iconHit}
                 >
                   <Ionicons
-                    name={
-                      token ? "notifications-outline" : "person-circle-outline"
-                    }
+                    name="notifications-outline"
                     size={22}
                     color="#fff"
+                    style={styles.shadowIcon}
                   />
                   {token && inboxBadge > 0 ? (
                     <View
@@ -1395,6 +1470,7 @@ export function FeedScreen() {
                       name="person-circle-outline"
                       size={24}
                       color="#fff"
+                      style={styles.shadowIcon}
                     />
                   )}
                 </Pressable>
@@ -1434,19 +1510,6 @@ export function FeedScreen() {
         onClose={() => setBuyProduct(null)}
         onAdded={() => undefined}
       />
-      <ShopProfileSheet
-        shop={
-          shopProduct
-            ? (products.find((item) => item.id === shopProduct.id)?.shop ??
-              shopProduct.shop)
-            : null
-        }
-        activeProduct={shopProduct}
-        onClose={() => setShopProduct(null)}
-        onFollow={() => {
-          if (shopProduct) void toggleFollow(shopProduct);
-        }}
-      />
     </View>
   );
 }
@@ -1465,19 +1528,31 @@ function RailButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable style={styles.railBtn} onPress={onPress}>
+    <PressableScale
+      style={styles.railBtn}
+      onPress={onPress}
+      scaleTo={0.88}
+      pressedOpacity={1}
+      accessibilityRole="button"
+    >
       <Ionicons
         name={filled ? icon : (`${icon}-outline` as typeof icon)}
         size={28}
         color={color}
+        style={styles.shadowIcon}
       />
-      <Text style={[styles.railLabel, { color }]}>{label}</Text>
-    </Pressable>
+      <Text style={styles.railLabel}>{label}</Text>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
+  shadowIcon: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   reel: {
     overflow: "hidden",
     position: "absolute",
@@ -1582,13 +1657,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   headerSide: {
-    width: 44,
+    width: 36,
     alignItems: "flex-start",
     justifyContent: "center",
     paddingLeft: 2,
   },
   headerActions: {
-    width: 78,
+    width: 72,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
@@ -1653,19 +1728,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "center",
-    gap: 10,
-    paddingHorizontal: 4,
+    gap: 12,
+    paddingHorizontal: 2,
   },
   tabSlot: {
-    flex: 1,
+    flexShrink: 1,
     alignItems: "center",
     paddingVertical: 6,
   },
   tab: {
-    color: "rgba(255,255,255,0.78)",
-    fontSize: 14,
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 13,
     fontWeight: "700",
     textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   tabCenter: {
     fontSize: 16,
@@ -1739,8 +1817,15 @@ const styles = StyleSheet.create({
     gap: 8,
     width: 52,
   },
-  railBtn: { alignItems: "center", width: 52 },
-  railLabel: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  railBtn: { alignItems: "center", width: 52, gap: 2 },
+  railLabel: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "800",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   aiRailHit: {
     width: 52,
     height: 52,
@@ -1790,8 +1875,8 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     zIndex: 2,
   },
-  avatarActionFollow: { backgroundColor: colors.live },
-  avatarActionSend: { backgroundColor: colors.buyStart },
+  avatarActionFollow: { backgroundColor: colors.buyStart },
+  avatarActionSend: { backgroundColor: colors.emeraldDeep },
   meta: { position: "absolute", left: 12, right: 58 },
   shopCopy: { minWidth: 0, gap: 3 },
   sellerRow: {
@@ -1821,18 +1906,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     flexShrink: 1,
-    minWidth: 90,
-    maxWidth: "58%",
+    maxWidth: "88%",
   },
   seller: {
     color: "#fff",
     fontWeight: "800",
     fontSize: 15,
     flexShrink: 1,
-    minWidth: 90,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   viewsLine: {
-    color: "rgba(255,255,255,0.72)",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    color: "rgba(255,255,255,0.85)",
     fontSize: 11,
     fontWeight: "600",
     marginLeft: 34,
@@ -1858,7 +1947,9 @@ const styles = StyleSheet.create({
   },
   sizeChip: {
     borderRadius: 6,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "rgba(0,0,0,0.55)",
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
@@ -1868,6 +1959,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   caption: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
     color: "#fff",
     fontSize: 13,
     lineHeight: 18,
@@ -1880,27 +1974,38 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 1,
   },
-  sound: { color: "rgba(255,255,255,0.88)", fontSize: 12, flex: 1 },
+  sound: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 12,
+    fontWeight: "600",
+    flex: 1,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   card: {
     position: "absolute",
     left: 10,
     right: 10,
-    backgroundColor: colors.card,
-    borderRadius: 16,
+    backgroundColor: "rgba(18,18,18,0.94)",
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
     padding: 8,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
   thumb: {
     width: 54,
     height: 54,
-    borderRadius: 27,
-    backgroundColor: "#333",
+    borderRadius: 12,
+    backgroundColor: "#262626",
     overflow: "hidden",
   },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
   cardBody: { flex: 1, minWidth: 0 },
-  cardTitle: { color: "#fff", fontWeight: "700" },
+  cardTitle: { color: "#fff", fontWeight: "800", fontSize: 14 },
   cardStock: { fontWeight: "800" },
   reviews: { color: "rgba(255,255,255,0.75)", fontSize: 11, marginTop: 2 },
   priceRow: {
@@ -1909,15 +2014,16 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 2,
   },
-  price: { color: colors.emerald, fontWeight: "800" },
+  price: { color: colors.emerald, fontWeight: "900", fontSize: 15 },
   compare: {
     color: "rgba(255,255,255,0.55)",
     textDecorationLine: "line-through",
     fontSize: 11,
   },
   badge: {
-    color: colors.emerald,
-    backgroundColor: "rgba(0,214,143,0.18)",
+    color: "#000",
+    backgroundColor: "#FFD600",
+    overflow: "hidden",
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1926,13 +2032,22 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     includeFontPadding: false,
   },
+  buyHit: {
+    borderRadius: 999,
+    shadowColor: colors.buyStart,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  buyPressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   buy: {
     borderRadius: 999,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  buyText: { color: "#fff", fontWeight: "800" },
+  buyText: { color: "#000", fontWeight: "900", fontSize: 14 },
 });

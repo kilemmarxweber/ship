@@ -33,6 +33,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type Shop = { id: string; name: string };
 const EMPTY_SHOPS: Shop[] = [];
@@ -135,7 +136,7 @@ export function SellerOrdersScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "QR / code non reconnu",
+        cause instanceof Error ? friendlyError(cause) : "QR / code non reconnu",
         "error",
       );
     } finally {
@@ -176,7 +177,7 @@ export function SellerOrdersScreen() {
       showToast(`Statut → ${status}`, "success");
       await refresh();
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Échec", "error");
+      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
     }
   }
 
@@ -199,7 +200,7 @@ export function SellerOrdersScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Assignation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Assignation impossible",
         "error",
       );
     }
@@ -229,7 +230,7 @@ export function SellerOrdersScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Annulation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Annulation impossible",
         "error",
       );
     } finally {

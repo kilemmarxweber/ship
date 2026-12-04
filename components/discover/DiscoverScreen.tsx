@@ -6,23 +6,29 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    NativeScrollEvent,
-    NativeSyntheticEvent,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DiscoverCard } from "@/components/discover/DiscoverCard";
+import {
+  DiscoverCard,
+  discoverCardCover,
+} from "@/components/discover/DiscoverCard";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
+import { StoryViewer } from "@/components/discover/StoryViewer";
 import { BuySheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
 import { SearchField } from "@/components/ui/SearchField";
+import { useEntranceAnimation } from "@/src/animations/useEntranceAnimation";
 import { api, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { convertCents, eventFxRates } from "@/src/fx";
@@ -30,20 +36,23 @@ import { coverOf, mediaList, productHasAudio } from "@/src/media";
 import { useOnline } from "@/src/offline/network";
 import { persistDiscover } from "@/src/offline/persist";
 import {
-    flattenUniqueProducts,
-    isLocalFeedCursor,
-    normalizeFeedPage,
-    safeNextCursor,
+  flattenUniqueProducts,
+  isLocalFeedCursor,
+  normalizeFeedPage,
+  safeNextCursor,
 } from "@/src/product-normalize";
 import { useSession } from "@/src/session";
+import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
+import { useWallPrefetch } from "@/src/use-wall-prefetch";
 import { categories, categoryLooks, colors } from "@/src/theme";
+import { openShopPage } from "@/src/shop-nav";
 import type { PublicEvent } from "@/src/tickets";
 import { showToast } from "@/src/toast";
 import type {
-    FeedPage,
-    GrowthChallenge,
-    GrowthSurface,
-    Product,
+  FeedPage,
+  GrowthChallenge,
+  GrowthSurface,
+  Product,
 } from "@/src/types";
 import { parseWalletCurrency } from "@/src/wallet";
 
@@ -193,7 +202,7 @@ function CategoryChip({
 
 export function DiscoverScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const focused = useIsFocused();
   const token = useSession((state) => state.token);
   const online = useOnline();
@@ -202,8 +211,13 @@ export function DiscoverScreen() {
   const [category, setCategory] = useState<string | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
+  // Découvrir démarre en muet : le son ne s'active qu'au tap sur l'icône.
+  const [muted, setMuted] = useState(true);
   const stripFocusLock = useRef(false);
+
+  function openShop(item: Product) {
+    openShopPage(item.shop, item.id);
+  }
   const fetchingNextPage = useRef(false);
   const listRef = useRef<FlashListRef<Product>>(null);
 
@@ -211,6 +225,35 @@ export function DiscoverScreen() {
     const timer = setTimeout(() => setDebounced(query.trim()), 220);
     return () => clearTimeout(timer);
   }, [query]);
+
+  // Chaque entrée dans Découvrir (depuis un autre onglet) démarre en haut,
+  // remis hors écran. Une page ouverte par-dessus (boutique, produit) ne
+  // remonte rien : au retour on remet la liste exactement où elle était.
+  const listOffset = useRef(0);
+  // Vrai tant qu'une page couvre Découvrir : la liste masquée (web) émet
+  // des positions parasites qui ne doivent pas écraser la position gardée.
+  const covered = useRef(false);
+  const rememberOffset = (y: number) => {
+    if (!covered.current) listOffset.current = y;
+  };
+  useResetOnTabLeave(
+    () => {
+      listOffset.current = 0;
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    {
+      onCover: () => {
+        covered.current = true;
+      },
+      onReturn: () => {
+        listRef.current?.scrollToOffset({
+          offset: listOffset.current,
+          animated: false,
+        });
+        covered.current = false;
+      },
+    },
+  );
 
   // New query/category => the result set is different, jump back to the top.
   useEffect(() => {
@@ -244,6 +287,8 @@ export function DiscoverScreen() {
       safeNextCursor(last, pageParams),
     retry: 1,
   });
+  // Cascade limitée au premier affichage de la grille.
+  const enterCard = useEntranceAnimation({ ready: !feed.isLoading });
 
   useEffect(() => {
     if (debounced || category || !feed.data?.pages) return;
@@ -344,6 +389,10 @@ export function DiscoverScreen() {
   const eventCardH = Math.round(eventCardW * (9 / 16));
   const colW = width / 2 - 12;
   const colH = colW * 1.42;
+  // 8 cases d'avance (4 rangées) dans le sens du défilement.
+  const prefetchVisible = useWallPrefetch(products, (item) =>
+    discoverCardCover(item, colW),
+  );
   const playing = Boolean(focused);
 
   const cardExtraData = useMemo(
@@ -353,6 +402,8 @@ export function DiscoverScreen() {
   const challenge = surface.data?.challenges?.find((row) => !row.done) ?? null;
   const highlights = surface.data?.highlights ?? [];
   const stories = surface.data?.stories ?? [];
+  /** Story ouverte en plein écran (null = fermé). */
+  const [storyIndex, setStoryIndex] = useState<number | null>(null);
 
   const focusStrip = useCallback(
     (prefix: string, items: Product[], offsetX: number) => {
@@ -374,8 +425,13 @@ export function DiscoverScreen() {
     ({
       viewableItems,
     }: {
-      viewableItems: { isViewable: boolean; item?: Product }[];
+      viewableItems: {
+        isViewable: boolean;
+        item?: Product;
+        index: number | null;
+      }[];
     }) => {
+      prefetchVisible(viewableItems);
       if (stripFocusLock.current) return;
       const visible = viewableItems
         .filter((row) => row.isViewable && row.item)
@@ -387,7 +443,7 @@ export function DiscoverScreen() {
       const key = `results:${pick.id}`;
       setFocusKey((current) => (current === key ? current : key));
     },
-    [],
+    [prefetchVisible],
   );
 
   async function joinChallenge(item: GrowthChallenge) {
@@ -467,6 +523,7 @@ export function DiscoverScreen() {
                   setMuted((value) => (activeFocus === key ? !value : false));
                 }}
                 onBuy={() => setBuyProduct(item)}
+                onOpen={() => openShop(item)}
               />
             );
           })}
@@ -606,31 +663,113 @@ export function DiscoverScreen() {
                     : [],
               );
               const cover = urls[0];
+              const creator = item.creator?.name?.trim() || "ShipShop";
+              const avatar = mediaUrl(item.creator?.image ?? undefined);
               return (
-                <View key={item.id} style={styles.highlight}>
+                <Pressable
+                  key={item.id}
+                  style={styles.highlight}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/product/[id]",
+                      params: { id: item.id },
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}, ${compactCount(item.viewsCount)} vues. Voir les détails`}
+                >
                   {cover ? (
                     <ProductWallImage
                       uri={cover}
                       style={StyleSheet.absoluteFill}
                       recyclingKey={`highlight-${item.id}`}
                     />
-                  ) : null}
+                  ) : (
+                    <LinearGradient
+                      colors={[colors.emerald, "#0B3D2A"]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
                   <LinearGradient
-                    colors={["transparent", "rgba(0,0,0,0.8)"]}
+                    colors={[
+                      "rgba(0,0,0,0.25)",
+                      "transparent",
+                      "rgba(0,0,0,0.88)",
+                    ]}
+                    locations={[0, 0.35, 1]}
                     style={styles.highlightShade}
                   />
-                  <Text style={styles.highlightTag}>
-                    {item.hasVideo && index === 0
-                      ? "Vidéo du moment"
-                      : item.category}
-                  </Text>
-                  <Text style={styles.highlightTitle} numberOfLines={1}>
+                  <View style={styles.highlightTop}>
+                    <View
+                      style={[
+                        styles.highlightTag,
+                        item.hasVideo && index === 0 && styles.highlightTagHot,
+                      ]}
+                    >
+                      {item.hasVideo ? (
+                        <Ionicons name="play" size={10} color="#fff" />
+                      ) : null}
+                      <Text style={styles.highlightTagText} numberOfLines={1}>
+                        {item.hasVideo && index === 0
+                          ? "Vidéo du moment"
+                          : item.category}
+                      </Text>
+                    </View>
+                    {item.soundtrack?.audioUrl ? (
+                      <View style={styles.highlightSound}>
+                        <Ionicons name="musical-notes" size={11} color="#fff" />
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.highlightTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text style={styles.highlightMeta}>
-                    {compactCount(item.viewsCount)} vues
-                  </Text>
-                </View>
+                  <View style={styles.highlightCreator}>
+                    {avatar ? (
+                      <Image
+                        source={{ uri: avatar }}
+                        style={styles.highlightAvatar}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.highlightAvatar,
+                          styles.highlightAvatarEmpty,
+                        ]}
+                      >
+                        <Text style={styles.highlightAvatarText}>
+                          {creator.slice(0, 1).toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+                    <Text style={styles.highlightMeta} numberOfLines={1}>
+                      {creator}
+                    </Text>
+                  </View>
+                  <View style={styles.highlightFoot}>
+                    <View style={styles.highlightStat}>
+                      <Ionicons name="eye" size={12} color="#fff" />
+                      <Text style={styles.highlightStatText}>
+                        {compactCount(item.viewsCount)}
+                      </Text>
+                    </View>
+                    <View style={styles.highlightStat}>
+                      <Ionicons name="heart" size={12} color="#fff" />
+                      <Text style={styles.highlightStatText}>
+                        {compactCount(item.likesCount)}
+                      </Text>
+                    </View>
+                    <View style={styles.highlightGo}>
+                      <Text style={styles.highlightGoText}>Voir</Text>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={12}
+                        color="#0B2A1E"
+                      />
+                    </View>
+                  </View>
+                </Pressable>
               );
             })}
           </View>
@@ -645,30 +784,49 @@ export function DiscoverScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.strip}
           >
-            {stories.map((story) => (
-              <View key={story.id} style={styles.story}>
-                {story.mediaUrl ? (
-                  <Image
-                    source={{ uri: mediaUrl(story.mediaUrl) ?? undefined }}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                  />
-                ) : (
-                  <View
-                    style={[
-                      StyleSheet.absoluteFill,
-                      { backgroundColor: colors.sheet },
+            {stories.map((story, storyIndex) => (
+              <Pressable
+                key={story.id}
+                style={styles.storyRing}
+                onPress={() => setStoryIndex(storyIndex)}
+                accessibilityRole="button"
+                accessibilityLabel={`Voir la story ${story.title}`}
+              >
+                <View style={styles.story}>
+                  {story.mediaUrl ? (
+                    <Image
+                      source={{ uri: mediaUrl(story.mediaUrl) ?? undefined }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <LinearGradient
+                      colors={[colors.emerald, "#0B3D2A"]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                  <LinearGradient
+                    colors={[
+                      "rgba(0,0,0,0.35)",
+                      "transparent",
+                      "rgba(0,0,0,0.85)",
                     ]}
+                    style={styles.storyShade}
                   />
-                )}
-                <LinearGradient
-                  colors={["transparent", "rgba(0,0,0,0.85)"]}
-                  style={styles.storyShade}
-                />
-                <Text style={styles.storyTitle} numberOfLines={2}>
-                  {story.title}
-                </Text>
-              </View>
+                  <View style={styles.storyTop}>
+                    <View style={styles.storyAvatar}>
+                      <Ionicons name="megaphone" size={12} color="#fff" />
+                    </View>
+                    <Text style={styles.storySponsor}>Sponsorisé</Text>
+                  </View>
+                  <View style={styles.storyPlay}>
+                    <Ionicons name="play" size={14} color="#fff" />
+                  </View>
+                  <Text style={styles.storyTitle} numberOfLines={2}>
+                    {story.title}
+                  </Text>
+                </View>
+              </Pressable>
             ))}
           </ScrollView>
         </View>
@@ -765,7 +923,10 @@ export function DiscoverScreen() {
         contentContainerStyle={{
           paddingBottom: 96 + insets.bottom,
         }}
-        onEndReachedThreshold={0.7}
+        // Page suivante demandée ~2 écrans avant la fin (pas au dernier moment).
+        onEndReachedThreshold={2}
+        // Cases rendues un écran à l'avance : leur image est déjà en place.
+        drawDistance={height}
         onEndReached={() => {
           if (
             !online ||
@@ -786,18 +947,23 @@ export function DiscoverScreen() {
             });
         }}
         onScroll={(event) => {
+          rememberOffset(event.nativeEvent.contentOffset.y);
           if (event.nativeEvent.contentOffset.y > 80) {
             stripFocusLock.current = false;
           }
+        }}
+        onScrollEndDrag={(event) => {
+          rememberOffset(event.nativeEvent.contentOffset.y);
+        }}
+        onMomentumScrollEnd={(event) => {
+          rememberOffset(event.nativeEvent.contentOffset.y);
         }}
         scrollEventThrottle={80}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={GRID_VIEWABILITY}
         ListEmptyComponent={
           feed.isLoading ? (
-            <View style={styles.emptyBox}>
-              <ActivityIndicator color={colors.emerald} />
-            </View>
+            <ProductGridSkeleton columns={2} rows={2} style={styles.skeleton} />
           ) : feed.isError ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>Découvrir indisponible</Text>
@@ -813,10 +979,10 @@ export function DiscoverScreen() {
           )
         }
         extraData={cardExtraData}
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const key = `results:${item.id}`;
           return (
-            <View style={styles.gridItem}>
+            <Animated.View style={styles.gridItem} entering={enterCard(index)}>
               <DiscoverCard
                 product={item}
                 width={colW}
@@ -829,8 +995,9 @@ export function DiscoverScreen() {
                   setMuted((value) => (activeFocus === key ? !value : false));
                 }}
                 onBuy={() => setBuyProduct(item)}
+                onOpen={() => openShop(item)}
               />
-            </View>
+            </Animated.View>
           );
         }}
       />
@@ -838,6 +1005,11 @@ export function DiscoverScreen() {
         product={buyProduct}
         onClose={() => setBuyProduct(null)}
         onAdded={() => undefined}
+      />
+      <StoryViewer
+        stories={stories}
+        startIndex={storyIndex}
+        onClose={() => setStoryIndex(null)}
       />
     </View>
   );
@@ -1034,33 +1206,136 @@ const styles = StyleSheet.create({
   },
   highlight: {
     width: "47.5%",
-    aspectRatio: 4 / 3,
+    aspectRatio: 3 / 4,
     borderRadius: 20,
     overflow: "hidden",
     backgroundColor: "#16161F",
     justifyContent: "flex-end",
     padding: 10,
+    gap: 5,
   },
   highlightShade: {
     ...StyleSheet.absoluteFill,
   },
-  highlightTag: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "700",
-    marginBottom: 4,
+  highlightTop: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    right: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
   },
-  highlightTitle: { color: "#fff", fontWeight: "800" },
-  highlightMeta: { color: "rgba(255,255,255,0.65)", fontSize: 11 },
+  highlightTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  highlightTagHot: { backgroundColor: colors.buyStart },
+  highlightTagText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  highlightSound: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  highlightTitle: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  highlightCreator: { flexDirection: "row", alignItems: "center", gap: 6 },
+  highlightAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: "#fff",
+  },
+  highlightAvatarEmpty: {
+    backgroundColor: colors.emerald,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  highlightAvatarText: { color: "#fff", fontSize: 9, fontWeight: "900" },
+  highlightMeta: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+    fontWeight: "600",
+    flexShrink: 1,
+  },
+  highlightFoot: { flexDirection: "row", alignItems: "center", gap: 8 },
+  highlightStat: { flexDirection: "row", alignItems: "center", gap: 3 },
+  highlightStatText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  highlightGo: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 1,
+    backgroundColor: "#fff",
+    borderRadius: 999,
+    paddingLeft: 8,
+    paddingRight: 5,
+    paddingVertical: 3,
+  },
+  highlightGoText: { color: "#0B2A1E", fontSize: 11, fontWeight: "900" },
+  storyRing: {
+    padding: 2.5,
+    borderRadius: 21,
+    borderWidth: 2.5,
+    borderColor: colors.emerald,
+  },
   story: {
-    width: 132,
-    height: 176,
-    borderRadius: 18,
+    width: 124,
+    height: 172,
+    borderRadius: 16,
     overflow: "hidden",
     justifyContent: "flex-end",
     padding: 10,
   },
   storyShade: { ...StyleSheet.absoluteFill },
+  storyTop: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    right: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  storyAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.emerald,
+    borderWidth: 1.5,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  storySponsor: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  storyPlay: {
+    position: "absolute",
+    top: "42%",
+    alignSelf: "center",
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.8)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   storyTitle: { color: "#fff", fontWeight: "800", fontSize: 13 },
   cats: { paddingHorizontal: 12, gap: 4, paddingTop: 10 },
   catWrap: {
@@ -1109,6 +1384,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   gridItem: { padding: 6 },
+  skeleton: { paddingHorizontal: 12, paddingTop: 12 },
   emptyBox: {
     alignItems: "center",
     justifyContent: "center",

@@ -2,14 +2,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,27 +21,26 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
 import { compactCount } from "@/src/format";
 import {
-    conversationAvatar,
-    conversationTitle,
-    inboxQueryKey,
-    markCommentsReadLocal,
-    markConversationSeenLocal,
-    removeCommentLocal,
-    useInbox,
-    type InboxComment,
-    type InboxConversation,
+  conversationAvatar,
+  conversationTitle,
+  inboxQueryKey,
+  markCommentsReadLocal,
+  markConversationSeenLocal,
+  removeCommentLocal,
+  useInbox,
+  type InboxComment,
+  type InboxConversation,
 } from "@/src/inbox";
+import { conversationIsUnread } from "@/src/inbox-totals";
 import { useMe } from "@/src/me";
+import { getPushPermission } from "@/src/push";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { friendlyError } from "@/src/errors";
 
 type MessageFilter = "all" | "unread";
-
-function conversationIsUnread(row: InboxConversation) {
-  return (row.unreadCount ?? 0) > 0 || Boolean(row.urgentPending);
-}
 
 function productFromInboxComment(row: InboxComment): Product {
   return {
@@ -86,20 +86,32 @@ export function NotificationsSheet({
     [inbox.data?.conversations],
   );
   const comments = inbox.data?.comments ?? [];
+  // Tous les compteurs viennent de inboxTotals : mêmes chiffres que la
+  // cloche, calculés sur les listes chargées ci-dessous.
   const unreadMessages = inbox.data?.unreadMessages ?? 0;
+  const readThreads = inbox.data?.readMessages ?? 0;
   const unreadComments = inbox.data?.unreadComments ?? 0;
-  const unreadThreads = useMemo(
-    () => conversations.filter((row) => conversationIsUnread(row)).length,
-    [conversations],
-  );
-  const readThreads = Math.max(0, conversations.length - unreadThreads);
-  const visibleConversations = useMemo(() => {
-    const list =
+  const visibleConversations = useMemo(
+    () =>
       messageFilter === "unread"
         ? conversations.filter((row) => conversationIsUnread(row))
-        : conversations;
-    return list.slice(0, 12);
-  }, [conversations, messageFilter]);
+        : conversations,
+    [conversations, messageFilter],
+  );
+  // Alertes coupées (refus, « Plus tard ») : bandeau pour les réactiver.
+  const [alertsOff, setAlertsOff] = useState(false);
+  useEffect(() => {
+    if (!open || Platform.OS === "web") return;
+    let alive = true;
+    void getPushPermission()
+      .then((permission) => {
+        if (alive) setAlertsOff(permission !== "granted" && permission !== "provisional");
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [open]);
   const roles = me.data?.roles ?? [];
   const isPlatformAdmin = roles.includes("ADMIN") || roles.includes("OWNER");
 
@@ -120,7 +132,9 @@ export function NotificationsSheet({
       showToast("Commentaire supprimé", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Suppression impossible",
         "error",
       );
     } finally {
@@ -156,7 +170,7 @@ export function NotificationsSheet({
     setCommentProduct(productFromInboxComment(row));
   }
 
-  const badge = unreadMessages + unreadComments;
+  const badge = inbox.data?.badge ?? 0;
 
   return (
     <>
@@ -191,6 +205,23 @@ export function NotificationsSheet({
                 ? `${compactCount(unreadMessages)} non lu${unreadMessages > 1 ? "s" : ""} · ${compactCount(readThreads)} lu${readThreads > 1 ? "s" : ""} — le compteur baisse dès qu’ils sont lus.`
                 : "Messages et commentaires — le compteur baisse dès qu’ils sont lus."}
             </Text>
+            {alertsOff ? (
+              <Pressable
+                style={styles.alertsOff}
+                onPress={() => {
+                  onClose();
+                  router.push("/notifications-onboarding" as Href);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Activer les alertes sur ce téléphone"
+              >
+                <Ionicons name="notifications-off-outline" size={20} color="#fbbf24" />
+                <Text style={styles.alertsOffText}>
+                  Alertes désactivées : vous ne serez pas prévenu app fermée.
+                </Text>
+                <Text style={styles.alertsOffCta}>Activer</Text>
+              </Pressable>
+            ) : null}
             <View style={styles.modeRow}>
               <Pressable
                 onPress={() => setTab("messages")}
@@ -266,7 +297,7 @@ export function NotificationsSheet({
                       messageFilter === "unread" && styles.filterTextOn,
                     ]}
                   >
-                    Non lus · {compactCount(unreadThreads)}
+                    Non lus · {compactCount(unreadMessages)}
                   </Text>
                 </Pressable>
               </View>
@@ -471,6 +502,19 @@ function CommentRow({
 }
 
 const styles = StyleSheet.create({
+  alertsOff: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: "rgba(251,191,36,0.12)",
+  },
+  alertsOffText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },
+  alertsOffCta: { color: "#fbbf24", fontWeight: "800" },
   frame: { flex: 1, justifyContent: "flex-end" },
   backdrop: {
     ...StyleSheet.absoluteFill,

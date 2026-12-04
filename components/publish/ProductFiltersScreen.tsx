@@ -18,12 +18,35 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MakeupFace } from "@/components/publish/MakeupFace";
 import { mediaUrl } from "@/src/api";
 import type { AvatarSource, WearMode } from "@/src/avatars";
+import {
+    makeupLayers,
+    sampleProductShade,
+    shadeFromHex,
+    shadeFromText,
+    SHADE_PRESETS,
+    zoneForItem,
+    type MakeupLayer,
+    type Shade,
+} from "@/src/makeup";
+import {
+    AGE_BANDS,
+    ageAllowed,
+    analyzeProduct,
+    smartMatch,
+    type AgeBand,
+    type LibraryModel,
+    type MatchFilter,
+} from "@/src/model-library";
+import { MODEL_LIBRARY } from "@/src/model-library-assets";
 import {
     AUDIENCE_CHIPS,
     CREATE_AI_ACCENT,
     CREATE_AI_BG,
+    CREATE_AI_ON_ACCENT,
+    CREATE_AI_YELLOW,
     CREATE_AI_SURFACE,
     FILTER_CATEGORIES,
     MAKEUP_PROMPTS_SURPRISE,
@@ -263,7 +286,7 @@ function MannequinThumbTryOn({
       />
       {selected ? (
         <View style={styles.checkBadge}>
-          <Ionicons name="checkmark" size={10} color="#fff" />
+          <Ionicons name="checkmark" size={10} color={CREATE_AI_ON_ACCENT} />
         </View>
       ) : null}
     </View>
@@ -305,6 +328,76 @@ export function ProductFiltersScreen({
   const [prompt, setPrompt] = useState(MAKEUP_STYLES[2]!.prompt);
   const [arEnabled, setArEnabled] = useState(true);
   const [styleStripId, setStyleStripId] = useState<string | null>(null);
+  /** Modèle de la bibliothèque affiché dans le hero (null = l'article seul). */
+  const [modelId, setModelId] = useState<string | null>(null);
+  const [shadeId, setShadeId] = useState<string | null>(null);
+  const [sampledHex, setSampledHex] = useState<string | null>(null);
+
+  // Analyse produit : l'onglet choisi (Mode / Beauté) prime sur la catégorie.
+  const profile = useMemo(
+    () =>
+      analyzeProduct({
+        title: productTitle,
+        category:
+          category === "beaute"
+            ? "beauté"
+            : category === "mode"
+              ? "mode"
+              : productCategory,
+      }),
+    [category, productTitle, productCategory],
+  );
+
+  const matchFilter = useMemo<MatchFilter>(() => {
+    if (audience === "homme" || audience === "femme") return { gender: audience };
+    if (audience === "tous") return {};
+    return { age: audience as AgeBand };
+  }, [audience]);
+
+  /** Les 4 meilleurs modèles pour ce produit (Smart Match). */
+  const matches = useMemo(
+    () => smartMatch(MODEL_LIBRARY, profile, matchFilter, 4),
+    [profile, matchFilter],
+  );
+  const selectedModel: LibraryModel | null =
+    matches.find((m) => m.model.id === modelId)?.model ?? null;
+  const ageBand = AGE_BANDS.find((b) => b.id === audience) ?? null;
+  const beautyBlocked =
+    category === "beaute" && ageBand !== null && !ageAllowed(ageBand.id, profile);
+
+  // Teinte : couleur lue sur la photo (web) > mot-clé du titre > préréglage.
+  useEffect(() => {
+    let cancelled = false;
+    if (category !== "beaute") return;
+    void sampleProductShade(productUri).then((hex) => {
+      if (!cancelled) setSampledHex(hex);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category, productUri]);
+
+  const shades = useMemo<Shade[]>(() => {
+    const list: Shade[] = [];
+    const fromText = shadeFromText(productTitle);
+    if (sampledHex) list.push(shadeFromHex(sampledHex));
+    if (fromText) list.push(fromText);
+    for (const s of SHADE_PRESETS) {
+      if (!list.some((x) => x.id === s.id)) list.push(s);
+    }
+    return list;
+  }, [productTitle, sampledHex]);
+  const activeShade = shades.find((s) => s.id === shadeId) ?? shades[0]!;
+
+  const faceModel: LibraryModel | null = beautyBlocked
+    ? null
+    : (selectedModel?.faceZones ? selectedModel : null) ??
+      matches.find((m) => m.model.faceZones)?.model ??
+      null;
+  const layers = useMemo(
+    () => makeupLayers(profile.beautyItem, activeShade, makeupStyleId),
+    [profile.beautyItem, activeShade, makeupStyleId],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -359,10 +452,8 @@ export function ProductFiltersScreen({
     });
   }, [activeMannequin, audience, productTitle, productCategory, imageRatio]);
 
-  function commitSelection(
-    patch: Partial<ProductFilterSelection>,
-    toastMsg: string,
-  ) {
+  /** Applique le filtre directement au clic (pas de toast). */
+  function commitSelection(patch: Partial<ProductFilterSelection>) {
     const selection: ProductFilterSelection = {
       category,
       audience,
@@ -375,7 +466,6 @@ export function ProductFiltersScreen({
       ...patch,
     };
     onApply?.(selection);
-    showToast(toastMsg, "success");
   }
 
   function selectAudience(next: AudienceId) {
@@ -387,11 +477,8 @@ export function ProductFiltersScreen({
     }
     setWearGarment(false);
     setFitting(false);
-    const label = AUDIENCE_CHIPS.find((c) => c.id === next)?.label ?? next;
-    commitSelection(
-      { audience: next, mannequinId: nextMannequinId },
-      `Filtre « ${label} » appliqué`,
-    );
+    setModelId(null);
+    commitSelection({ audience: next, mannequinId: nextMannequinId });
   }
 
   function selectMannequin(id: MannequinId) {
@@ -401,22 +488,18 @@ export function ProductFiltersScreen({
 
   function selectLook(id: ProductLookStyleId) {
     setLookStyleId(id);
-    const label = PRODUCT_LOOK_STYLES.find((s) => s.id === id)?.label ?? id;
-    commitSelection({ lookStyleId: id }, `Filtre « ${label} » appliqué`);
+    commitSelection({ lookStyleId: id });
   }
 
   function selectStrip(id: string) {
     setStyleStripId(id);
-    commitSelection({ styleStripId: id }, "Filtre appliqué");
+    commitSelection({ styleStripId: id });
   }
 
   function selectMakeup(style: (typeof MAKEUP_STYLES)[number]) {
     setMakeupStyleId(style.id);
     setPrompt(style.prompt);
-    commitSelection(
-      { makeupStyleId: style.id, prompt: style.prompt },
-      `Makeup « ${style.label} » appliqué`,
-    );
+    commitSelection({ makeupStyleId: style.id, prompt: style.prompt });
   }
 
   function surpriseMe() {
@@ -480,12 +563,7 @@ export function ProductFiltersScreen({
   }
 
   function apply() {
-    commitSelection(
-      {},
-      category === "beaute"
-        ? `Makeup « ${MAKEUP_STYLES.find((s) => s.id === makeupStyleId)?.label} » prêt`
-        : `Filtre « ${activeLook.label} » sur l’article`,
-    );
+    commitSelection({});
     onClose();
   }
 
@@ -527,10 +605,7 @@ export function ProductFiltersScreen({
               key={item.id}
               onPress={() => {
                 setCategory(item.id);
-                commitSelection(
-                  { category: item.id },
-                  `Filtre « ${item.label} » appliqué`,
-                );
+                commitSelection({ category: item.id });
               }}
               style={styles.catItem}
               accessibilityRole="button"
@@ -548,7 +623,7 @@ export function ProductFiltersScreen({
                 <Ionicons
                   name={item.icon}
                   size={22}
-                  color={on ? "#FFFFFF" : "rgba(255,255,255,0.75)"}
+                  color={on ? CREATE_AI_ON_ACCENT : "rgba(255,255,255,0.75)"}
                 />
               </View>
               <Text style={[styles.catLabel, on && styles.catLabelOn]}>
@@ -564,7 +639,7 @@ export function ProductFiltersScreen({
         </Pressable>
       </ScrollView>
 
-      {category === "mode" ? (
+      {category === "mode" || category === "beaute" ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -606,6 +681,23 @@ export function ProductFiltersScreen({
             onSelectStyle={selectMakeup}
             onSurprise={surpriseMe}
             onTry={apply}
+            faceModel={faceModel}
+            faceChoices={beautyBlocked ? [] : matches.map((m) => m.model)}
+            onSelectFace={setModelId}
+            layers={layers}
+            shades={shades}
+            activeShadeId={activeShade.id}
+            onSelectShade={setShadeId}
+            paintsProduct={
+              !beautyBlocked && zoneForItem(profile.beautyItem) !== null
+            }
+            notice={
+              beautyBlocked
+                ? `Pas de maquillage pour la tranche ${ageBand?.label} (${ageBand?.range}).`
+                : faceModel
+                  ? null
+                  : "Portraits de cette tranche en préparation."
+            }
           />
         ) : (
           <>
@@ -622,6 +714,13 @@ export function ProductFiltersScreen({
                   wearMode={activeMannequin.wearMode}
                   mannequinId={activeMannequin.id}
                 />
+              ) : selectedModel && selectedModel.source !== null ? (
+                <Image
+                  source={selectedModel.source}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  contentPosition="top"
+                />
               ) : (
                 <FilteredArticleImage
                   uri={productUri}
@@ -631,13 +730,36 @@ export function ProductFiltersScreen({
                 />
               )}
               <View style={styles.heroScrim} pointerEvents="none" />
+              {selectedModel ? (
+                <View style={styles.modelBadge} pointerEvents="none">
+                  <Ionicons name="sparkles" size={13} color={CREATE_AI_ON_ACCENT} />
+                  <Text style={styles.modelBadgeText} numberOfLines={2}>
+                    {`${AGE_BANDS.find((b) => b.id === selectedModel.age)?.label} · aperçu du modèle — essayage IA réaliste en préparation`}
+                  </Text>
+                </View>
+              ) : matches.length === 0 && ageBand ? (
+                <View style={styles.modelBadge} pointerEvents="none">
+                  <Ionicons name="time-outline" size={13} color={CREATE_AI_ON_ACCENT} />
+                  <Text style={styles.modelBadgeText} numberOfLines={2}>
+                    {`Modèles ${ageBand.label} (${ageBand.range}) en préparation`}
+                  </Text>
+                </View>
+              ) : null}
 
               <View style={styles.productBar}>
-                <Image
-                  source={{ uri: productUri }}
-                  style={styles.productThumb}
-                  contentFit="cover"
-                />
+                <Pressable
+                  onPress={() => setModelId(null)}
+                  accessibilityLabel="Voir l’article seul"
+                >
+                  <Image
+                    source={{ uri: productUri }}
+                    style={[
+                      styles.productThumb,
+                      !selectedModel && styles.productThumbOn,
+                    ]}
+                    contentFit="cover"
+                  />
+                </Pressable>
                 <View style={styles.productMeta}>
                   <Text style={styles.productTitle} numberOfLines={1}>
                     Article sélectionné
@@ -674,12 +796,52 @@ export function ProductFiltersScreen({
                         </Pressable>
                       );
                     })
-                  : PRODUCT_LOOK_STYLES.map((look) => {
-                      const on = look.id === lookStyleId;
+                  : null}
+                {!tryOnActive
+                  ? matches.map(({ model }) => {
+                      const on = model.id === selectedModel?.id;
+                      const band = AGE_BANDS.find((b) => b.id === model.age);
+                      return (
+                        <Pressable
+                          key={model.id}
+                          onPress={() => setModelId(on ? null : model.id)}
+                          style={[styles.modelHit, on && styles.mannequinOn]}
+                          accessibilityLabel={`Modèle ${band?.label} ${model.gender}`}
+                          accessibilityState={{ selected: on }}
+                        >
+                          {model.source !== null ? (
+                            <Image
+                              source={model.source}
+                              style={styles.mannequinImg}
+                              contentFit="cover"
+                              contentPosition="top"
+                            />
+                          ) : null}
+                          <View style={styles.modelAge} pointerEvents="none">
+                            <Text style={styles.modelAgeText}>{band?.label}</Text>
+                          </View>
+                          {on ? (
+                            <View style={styles.checkBadge}>
+                              <Ionicons name="checkmark" size={10} color={CREATE_AI_ON_ACCENT} />
+                            </View>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })
+                  : null}
+                {!tryOnActive && matches.length > 0 ? (
+                  <View style={styles.railDivider} />
+                ) : null}
+                {!tryOnActive
+                  ? PRODUCT_LOOK_STYLES.map((look) => {
+                      const on = look.id === lookStyleId && !selectedModel;
                       return (
                         <Pressable
                           key={look.id}
-                          onPress={() => selectLook(look.id)}
+                          onPress={() => {
+                            setModelId(null);
+                            selectLook(look.id);
+                          }}
                           style={[
                             styles.mannequinHit,
                             on && styles.mannequinOn,
@@ -697,13 +859,14 @@ export function ProductFiltersScreen({
                               <Ionicons
                                 name="checkmark"
                                 size={10}
-                                color="#fff"
+                                color={CREATE_AI_ON_ACCENT}
                               />
                             </View>
                           ) : null}
                         </Pressable>
                       );
-                    })}
+                    })
+                  : null}
                 <Pressable
                   style={styles.chooseOther}
                   onPress={() => showToast("Plus de styles bientôt", "info")}
@@ -813,6 +976,15 @@ function MakeupPanel({
   onSelectStyle,
   onSurprise,
   onTry,
+  faceModel,
+  faceChoices,
+  onSelectFace,
+  layers,
+  shades,
+  activeShadeId,
+  onSelectShade,
+  paintsProduct,
+  notice,
 }: {
   productUri: string;
   prompt: string;
@@ -821,6 +993,17 @@ function MakeupPanel({
   onSelectStyle: (style: (typeof MAKEUP_STYLES)[number]) => void;
   onSurprise: () => void;
   onTry: () => void;
+  /** Portrait de la bibliothèque (avec zones visage) ; null = pas encore dispo. */
+  faceModel: LibraryModel | null;
+  faceChoices: LibraryModel[];
+  onSelectFace: (id: string) => void;
+  layers: MakeupLayer[];
+  shades: Shade[];
+  activeShadeId: string;
+  onSelectShade: (id: string) => void;
+  /** false : produit de soin / parfum (pas de couleur peinte). */
+  paintsProduct: boolean;
+  notice: string | null;
 }) {
   const look =
     PRODUCT_LOOK_STYLES.find((s) => s.id === MAKEUP_LOOK_MAP[makeupStyleId]) ??
@@ -835,13 +1018,94 @@ function MakeupPanel({
       </View>
 
       <View style={styles.makeupHero}>
-        <FilteredArticleImage
-          uri={productUri}
-          look={look}
-          style={StyleSheet.absoluteFill}
-          contentFit="contain"
-        />
+        {faceModel ? (
+          <>
+            <MakeupFace
+              model={faceModel}
+              layers={layers}
+              style={StyleSheet.absoluteFill}
+            />
+            <Image
+              source={{ uri: productUri }}
+              style={styles.makeupProductInset}
+              contentFit="cover"
+            />
+          </>
+        ) : (
+          <FilteredArticleImage
+            uri={productUri}
+            look={look}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+          />
+        )}
+        {notice ? (
+          <View style={styles.modelBadge} pointerEvents="none">
+            <Ionicons name="information-circle" size={14} color={CREATE_AI_ON_ACCENT} />
+            <Text style={styles.modelBadgeText} numberOfLines={2}>
+              {notice}
+            </Text>
+          </View>
+        ) : null}
       </View>
+
+      {faceChoices.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.faceRow}
+        >
+          {faceChoices.map((m) => {
+            const on = m.id === faceModel?.id;
+            return (
+              <Pressable
+                key={m.id}
+                onPress={() => onSelectFace(m.id)}
+                style={[styles.faceThumb, on && styles.makeupStyleOn]}
+                accessibilityLabel={`Visage ${AGE_BANDS.find((b) => b.id === m.age)?.label}`}
+                accessibilityState={{ selected: on }}
+              >
+                <MakeupFace model={m} layers={layers} style={StyleSheet.absoluteFill} />
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      {paintsProduct ? (
+        <>
+          <Text style={styles.styleLabel}>Teinte du produit</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.shadeRow}
+          >
+            {shades.map((s) => {
+              const on = s.id === activeShadeId;
+              return (
+                <Pressable
+                  key={s.id}
+                  onPress={() => onSelectShade(s.id)}
+                  style={styles.shadeItem}
+                  accessibilityLabel={`Teinte ${s.label}`}
+                  accessibilityState={{ selected: on }}
+                >
+                  <View
+                    style={[
+                      styles.shadeDot,
+                      { backgroundColor: s.hex },
+                      on && styles.shadeDotOn,
+                    ]}
+                  />
+                  <Text style={styles.shadeLabel} numberOfLines={1}>
+                    {s.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </>
+      ) : null}
 
       <View style={styles.promptBox}>
         <TextInput
@@ -979,7 +1243,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
-  chipTextOn: { color: "#FFFFFF" },
+  chipTextOn: { color: CREATE_AI_ON_ACCENT },
   body: { flex: 1 },
   heroCard: {
     height: 420,
@@ -1053,7 +1317,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(138,92,245,0.9)",
+    backgroundColor: CREATE_AI_ACCENT,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
@@ -1128,7 +1392,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
-  lookChipTextOn: { color: "#FFFFFF" },
+  lookChipTextOn: { color: CREATE_AI_ON_ACCENT },
   heroScrim: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.15)",
@@ -1209,6 +1473,75 @@ const styles = StyleSheet.create({
   },
   mannequinOn: { borderColor: CREATE_AI_ACCENT },
   mannequinImg: { width: "100%", height: "100%" },
+  modelHit: {
+    width: 48,
+    height: 64,
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "transparent",
+    backgroundColor: "#222",
+  },
+  modelAge: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingVertical: 1,
+  },
+  modelAgeText: {
+    color: "#FFFFFF",
+    fontSize: 8,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  railDivider: {
+    width: 28,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    marginVertical: 2,
+  },
+  modelBadge: {
+    position: "absolute",
+    left: 12,
+    right: 72,
+    bottom: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: CREATE_AI_YELLOW,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  modelBadgeText: {
+    flex: 1,
+    color: CREATE_AI_ON_ACCENT,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  productThumbOn: { borderWidth: 2, borderColor: CREATE_AI_ACCENT },
+  faceRow: { gap: 10, paddingVertical: 2 },
+  faceThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  shadeRow: { gap: 12, paddingVertical: 4 },
+  shadeItem: { alignItems: "center", gap: 6, width: 52 },
+  shadeDot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+  shadeDotOn: { borderColor: "#FFFFFF", transform: [{ scale: 1.1 }] },
+  shadeLabel: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "600" },
   shotBadge: {
     position: "absolute",
     left: 2,
@@ -1271,7 +1604,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   seeAll: {
-    color: CREATE_AI_ACCENT,
+    color: CREATE_AI_YELLOW,
     fontSize: 13,
     fontWeight: "600",
   },

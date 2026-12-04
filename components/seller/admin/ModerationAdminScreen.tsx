@@ -19,6 +19,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type ModUser = {
   id: string;
@@ -86,7 +87,7 @@ export function ModerationAdminScreen() {
               } catch (cause) {
                 showToast(
                   cause instanceof Error
-                    ? cause.message
+                    ? friendlyError(cause)
                     : "Réactivation impossible",
                   "error",
                 );

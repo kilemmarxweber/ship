@@ -22,6 +22,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type ReviewRow = {
   id: string;
@@ -88,7 +89,7 @@ export function ContentAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-content"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {
@@ -127,7 +128,7 @@ export function ContentAdminScreen() {
       showToast("Brouillon créé", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Campagne impossible",
+        cause instanceof Error ? friendlyError(cause) : "Campagne impossible",
         "error",
       );
     }

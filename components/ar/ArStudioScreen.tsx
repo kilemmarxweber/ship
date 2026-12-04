@@ -17,6 +17,7 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { AR_FILTERS } from "@/src/live-ar-filters";
 import { showToast } from "@/src/toast";
 import { useLiveFacePose } from "@/src/use-live-face-pose";
+import { friendlyError } from "@/src/errors";
 
 /**
  * Studio AR autonome (caméra frontale + galerie filtres + photo).
@@ -66,7 +67,7 @@ export function ArStudioScreen() {
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Capture impossible",
+        cause instanceof Error ? friendlyError(cause) : "Capture impossible",
         "error",
       );
     } finally {
@@ -100,7 +101,7 @@ export function ArStudioScreen() {
     } catch (cause) {
       setRecording(false);
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {

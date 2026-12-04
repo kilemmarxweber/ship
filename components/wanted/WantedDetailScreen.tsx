@@ -27,7 +27,6 @@ import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
 import {
     countries,
-    defaultCountry,
     digitsOnly,
     type CountryDial,
 } from "@/src/countries";
@@ -39,6 +38,7 @@ import {
     clearPaymentIdempotencyKey,
     paymentIdempotencyKey,
 } from "@/src/pay-idempotency";
+import { useDeviceCountry } from "@/src/device-country";
 import { composePhone, splitPhone } from "@/src/phone";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
@@ -51,6 +51,7 @@ import {
     type WantedCheckoutResult,
     type WantedOffer,
 } from "@/src/wanted";
+import { friendlyError } from "@/src/errors";
 
 type Intent = "PICKUP" | "DELIVERY" | "SELLER_DROP";
 type Rail = "SHIPSHOP" | "OFF_PLATFORM";
@@ -101,7 +102,10 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const [rail, setRail] = useState<Rail>("SHIPSHOP");
   const [waiver, setWaiver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [country, setCountry] = useState(defaultCountry);
+  // Indicatif : pays choisi, sinon le pays de la position vérifiée.
+  const { country: hereCountry } = useDeviceCountry();
+  const [pickedCountry, setCountry] = useState<CountryDial | null>(null);
+  const country = pickedCountry ?? hereCountry;
   const [national, setNational] = useState("");
   const [pickingCountry, setPickingCountry] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
@@ -282,10 +286,10 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 402) {
         showToast(cause.message, "error");
-        router.push("/wallet" as Href);
+        router.push("/wallet?mode=deposit" as Href);
       } else {
         showToast(
-          cause instanceof Error ? cause.message : "Acceptation impossible",
+          cause instanceof Error ? friendlyError(cause) : "Acceptation impossible",
           "error",
         );
       }
@@ -319,7 +323,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Conversation indisponible",
+        cause instanceof Error ? friendlyError(cause) : "Conversation indisponible",
         "error",
       );
     }

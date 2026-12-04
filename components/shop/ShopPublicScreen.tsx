@@ -2,35 +2,50 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Linking,
-    Pressable,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  BackHandler,
+  FlatList,
+  Linking,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
+import { BuySheet } from "@/components/feed/BuySheet";
 import { ShopQrButton } from "@/components/shop/ShopQrButton";
+import { ShopReel } from "@/components/shop/ShopReel";
+import {
+  shopTrust,
+  UNVERIFIED,
+  VERIFIED,
+  VerifiedShopHero,
+} from "@/components/shop/VerifiedShopHero";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { SearchField } from "@/components/ui/SearchField";
+import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
 import { api, apiOrigin } from "@/src/api";
 import { trackCisEvent } from "@/src/cis/events";
 import { compactCount, formatMoney } from "@/src/format";
 import { matchOpenLive } from "@/src/live";
 import { coverOf } from "@/src/media";
+import { thumbUrl } from "@/src/media-thumb";
 import { useOnline } from "@/src/offline/network";
 import { useSession } from "@/src/session";
-import { HAIRLINE } from "@/src/theme";
+import { syncShopFollowInFeed, whatsAppUrl } from "@/src/shop-nav";
+import { HAIRLINE, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { LiveTeaser, Product, ShopCard } from "@/src/types";
 import { useColors } from "@/src/use-colors";
+import { useWallPrefetch } from "@/src/use-wall-prefetch";
 
 type ShopDetail = ShopCard & {
   description?: string | null;
@@ -50,6 +65,15 @@ type ShopDetail = ShopCard & {
   xUrl?: string | null;
 };
 
+/** Boutique vérifiée : fond blanc, vert confiance, accents jaunes. */
+const verifiedColors: ThemeColors = {
+  ...lightColors,
+  background: VERIFIED.white,
+  emerald: VERIFIED.green,
+  primary: VERIFIED.gold,
+  primaryForeground: "#14301F",
+};
+
 function hoursLabel(shop: ShopDetail) {
   if (shop.alwaysOpen) return "Toujours disponible";
   const start = shop.hoursStart?.trim();
@@ -60,15 +84,26 @@ function hoursLabel(shop: ShopDetail) {
 
 export function ShopPublicScreen() {
   const insets = useSafeAreaInsets();
-  const c = useColors();
+  const themeColors = useColors();
   const online = useOnline();
   const token = useSession((state) => state.token);
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ slug?: string; "#": string }>();
+  const params = useLocalSearchParams<{
+    slug?: string;
+    product?: string;
+    "#": string;
+  }>();
   const slug = String(params.slug ?? "");
+  const focusId = params.product ? String(params.product) : "";
   const hash = String(params["#"] ?? "");
   const scrollRef = useRef<FlatList<Product> | null>(null);
   const productsY = useRef(0);
+  const rowHeight = useRef(0);
+  const lastScrollY = useRef(0);
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  /** null = présentation + grille ; sinon index de la carte du mur. */
+  const [reelIndex, setReelIndex] = useState<number | null>(null);
+  const [buyProduct, setBuyProduct] = useState<Product | null>(null);
 
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -88,21 +123,40 @@ export function ShopPublicScreen() {
   });
 
   const shop = shopQ.data?.shop;
+  // Même règle que le feed : une boutique est vérifiée sauf refus explicite.
+  const verified = Boolean(shop) && shop?.verified !== false;
+  const c = verified ? verifiedColors : themeColors;
+
+  const fetchShopProducts = (q: string, cat: string | null) => {
+    const params = new URLSearchParams({
+      shopId: shop!.id,
+      limit: "48",
+      status: "ACTIVE",
+    });
+    if (q) params.set("q", q);
+    if (cat) params.set("category", cat);
+    return api<{ products: Product[] }>(`/api/products?${params}`);
+  };
 
   const productsQ = useQuery({
     queryKey: ["shop-products", shop?.id, debouncedQ, category],
     enabled: Boolean(shop?.id),
-    queryFn: async () => {
-      const params = new URLSearchParams({
-        shopId: shop!.id,
-        limit: "48",
-        status: "ACTIVE",
-      });
-      if (debouncedQ) params.set("q", debouncedQ);
-      if (category) params.set("category", category);
-      return api<{ products: Product[] }>(`/api/products?${params}`);
-    },
+    queryFn: () => fetchShopProducts(debouncedQ, category),
   });
+
+  // Catalogue complet (même clé de cache que la liste sans filtre) :
+  // sert au calcul des étoiles, indépendamment de la recherche en cours.
+  const allProductsQ = useQuery({
+    queryKey: ["shop-products", shop?.id, "", null],
+    enabled: Boolean(shop?.id),
+    queryFn: () => fetchShopProducts("", null),
+  });
+  const trust = useMemo(
+    () => shopTrust(verified, allProductsQ.data?.products ?? []),
+    [verified, allProductsQ.data?.products],
+  );
+  const headBg = verified ? VERIFIED.green : UNVERIFIED.slate;
+  const headBorder = verified ? VERIFIED.greenDark : UNVERIFIED.slateDark;
 
   const livesQ = useQuery({
     queryKey: ["lives"],
@@ -116,9 +170,42 @@ export function ShopPublicScreen() {
     },
   });
 
-  const products = useMemo(
-    () => productsQ.data?.products ?? [],
-    [productsQ.data?.products],
+  // L'article tapé dans Découvrir passe en tête du catalogue.
+  const focusQ = useQuery({
+    queryKey: ["product", focusId],
+    enabled: Boolean(focusId),
+    queryFn: () => api<{ product?: Product }>(`/api/products/${focusId}`),
+  });
+  const focusProduct = focusQ.data?.product;
+  const filtering = Boolean(debouncedQ || category);
+
+  const products = useMemo(() => {
+    const rows = productsQ.data?.products ?? [];
+    if (!focusId || filtering) return rows;
+    const inList = rows.find((row) => row.id === focusId);
+    const first =
+      inList ??
+      (focusProduct && (!shop || focusProduct.shop?.id === shop.id)
+        ? focusProduct
+        : null);
+    if (!first) return rows;
+    return [first, ...rows.filter((row) => row.id !== focusId)];
+  }, [productsQ.data?.products, focusId, focusProduct, filtering, shop]);
+  // Case du mur (2 colonnes, marges 16 + écart 10) : miniature à sa taille,
+  // et les 8 suivantes préchargées dans le sens du défilement.
+  const cardW = (screenW - 32 - 10) / 2;
+  const cardCover = (product: Product) =>
+    thumbUrl(coverOf(product.images ?? []), cardW);
+  const prefetchVisible = useWallPrefetch(products, cardCover);
+  // Doit rester la même fonction (FlatList refuse un changement à la volée).
+  const onViewableItems = useCallback(
+    ({
+      viewableItems,
+    }: {
+      viewableItems: { index?: number | null; isViewable: boolean }[];
+    }) =>
+      prefetchVisible(viewableItems),
+    [prefetchVisible],
   );
   const liveMatch = shop
     ? matchOpenLive(livesQ.data?.lives, { ownerUserId: shop.ownerUserId })
@@ -211,6 +298,15 @@ export function ShopPublicScreen() {
           payload: { source: "shop_public", slug: shop.slug },
         });
       }
+      // Le fil Pour toi affiche le même état d'abonnement au retour.
+      syncShopFollowInFeed(
+        queryClient,
+        shop.id,
+        typeof data.followedByMe === "boolean" ? data.followedByMe : !was,
+        typeof data.followersCount === "number"
+          ? data.followersCount
+          : undefined,
+      );
       queryClient.setQueryData(
         ["shop", slug],
         (prev: { shop: ShopDetail } | undefined) =>
@@ -261,17 +357,21 @@ export function ShopPublicScreen() {
     }
   }
 
+  /** Canal par défaut : WhatsApp sur le numéro de la boutique. */
   async function openWhatsApp(phone: string) {
-    const digits = phone.replace(/\D/g, "");
-    if (!digits) {
+    const about = focusProduct?.title
+      ? `l’article « ${focusProduct.title} »`
+      : (shop?.name ?? "votre boutique");
+    const url = whatsAppUrl(
+      phone,
+      `Bonjour, je vous contacte depuis ShipShop à propos de ${about}.
+${shopUrl}`,
+    );
+    if (!url) {
       showToast("Numéro WhatsApp invalide.", "info");
       return;
     }
-    await openUrl(
-      `https://wa.me/${digits}?text=${encodeURIComponent(
-        `Bonjour, je vous contacte depuis ShipShop à propos de ${shop?.name ?? "votre boutique"}.`,
-      )}`,
-    );
+    await openUrl(url);
   }
 
   async function shareShop() {
@@ -328,6 +428,48 @@ export function ShopPublicScreen() {
     }
   }
 
+  const reelOpen = reelIndex !== null && products.length > 0;
+
+  // Retour Android : quitte d'abord le mur pour revenir à la présentation.
+  useEffect(() => {
+    if (!reelOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      exitReel();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  /** Descendre dans le catalogue bascule en mur (une carte par geste). */
+  function onGridScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const y = contentOffset.y;
+    const goingDown = y > lastScrollY.current;
+    lastScrollY.current = y;
+    if (reelIndex !== null || !goingDown || products.length === 0) return;
+    const catalogTop = productsY.current;
+    if (catalogTop <= 0) return;
+    // Catalogue arrivé en haut… ou petit catalogue : bas de page atteint.
+    const reachedCatalog = y >= catalogTop + 8;
+    const reachedEnd =
+      y > 24 && y + layoutMeasurement.height >= contentSize.height - 4;
+    if (!reachedCatalog && !reachedEnd) return;
+    // Carte la plus haute encore visible dans la grille (2 par rangée).
+    const gridTop = catalogTop + 38;
+    const row =
+      rowHeight.current > 0
+        ? Math.max(0, Math.floor((y - gridTop) / rowHeight.current + 0.5))
+        : 0;
+    setReelIndex(Math.min(products.length - 1, row * 2));
+  }
+
+  /** Remonter au-dessus de la 1re carte : en-tête + grille comme au début. */
+  function exitReel() {
+    lastScrollY.current = 0;
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
+    setReelIndex(null);
+  }
+
   const followed = Boolean(shop?.followedByMe);
   const productsCount = shop?.productsCount ?? products.length;
   const followers = shop?.followersCount ?? 0;
@@ -339,12 +481,28 @@ export function ShopPublicScreen() {
           ui.head,
           {
             paddingTop: insets.top + 8,
-            borderBottomColor: HAIRLINE,
-            backgroundColor: c.background,
+            borderBottomColor: shop ? headBorder : HAIRLINE,
+            backgroundColor: shop ? headBg : c.background,
           },
         ]}
       >
-        <IconBackButton color={c.text} />
+        <IconBackButton color={shop ? VERIFIED.white : c.text} />
+        {shop ? (
+          <View style={ui.headTitleRow}>
+            <Text
+              style={[ui.headTitle, { color: VERIFIED.white }]}
+              numberOfLines={1}
+            >
+              {shop.name}
+            </Text>
+            <Ionicons
+              name={verified ? "checkmark-circle" : "alert-circle"}
+              size={16}
+              color={verified ? VERIFIED.gold : UNVERIFIED.orange}
+            />
+          </View>
+        ) : null}
+        <View style={ui.headSpacer} />
       </View>
 
       {shopQ.isPending && slug ? (
@@ -387,18 +545,33 @@ export function ShopPublicScreen() {
           numColumns={2}
           columnWrapperStyle={ui.gridRow}
           initialNumToRender={8}
-          maxToRenderPerBatch={6}
-          windowSize={5}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          onViewableItemsChanged={onViewableItems}
           contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item: product }) => {
-            const cover = coverOf(product.images ?? []);
+          onScroll={onGridScroll}
+          scrollEventThrottle={32}
+          renderItem={({ item: product, index: productIndex }) => {
+            const cover = cardCover(product);
+            const focused = product.id === focusId && !filtering;
             return (
               <Pressable
+                onLayout={
+                  productIndex === 0
+                    ? (event) => {
+                        rowHeight.current = event.nativeEvent.layout.height;
+                      }
+                    : undefined
+                }
                 style={[
                   ui.card,
                   { backgroundColor: c.card, borderColor: HAIRLINE },
+                  focused && {
+                    borderColor: c.emerald,
+                    borderWidth: 2,
+                  },
                 ]}
                 onPress={() =>
                   router.push({
@@ -407,7 +580,16 @@ export function ShopPublicScreen() {
                   })
                 }
               >
-                {product.category ? (
+                {focused ? (
+                  <View
+                    style={[
+                      ui.focusBadge,
+                      { backgroundColor: verified ? VERIFIED.gold : c.emerald },
+                    ]}
+                  >
+                    <Text style={ui.focusBadgeText}>Article choisi</Text>
+                  </View>
+                ) : product.category ? (
                   <View style={ui.catBadge}>
                     <Text style={ui.catBadgeText}>{product.category}</Text>
                   </View>
@@ -416,6 +598,9 @@ export function ShopPublicScreen() {
                   source={{ uri: cover ?? undefined }}
                   style={ui.cover}
                   contentFit="cover"
+                  cachePolicy="memory-disk"
+                  recyclingKey={product.id}
+                  transition={0}
                 />
                 <Text style={[ui.title, { color: c.text }]} numberOfLines={2}>
                   {product.title}
@@ -429,9 +614,12 @@ export function ShopPublicScreen() {
           ListEmptyComponent={
             productsQ.isPending ? (
               online ? (
-                <ActivityIndicator
-                  color={c.emerald}
-                  style={{ marginTop: 24 }}
+                <ProductGridSkeleton
+                  columns={3}
+                  rows={2}
+                  gap={4}
+                  aspect={1.3}
+                  style={{ marginTop: 12 }}
                 />
               ) : (
                 <View style={ui.emptyProducts}>
@@ -484,22 +672,16 @@ export function ShopPublicScreen() {
           }
           ListHeaderComponent={
             <>
+              <VerifiedShopHero
+                name={shop.name}
+                logoUrl={shop.logoUrl}
+                live={liveOn}
+                trust={trust}
+                onAvatarPress={openAvatar}
+              />
               <View style={[ui.headerBlock, { borderBottomColor: HAIRLINE }]}>
                 <View style={ui.brandRow}>
-                  <ShopLiveAvatar
-                    live={liveOn}
-                    logoUrl={shop.logoUrl}
-                    name={shop.name}
-                    size={56}
-                    onPress={openAvatar}
-                  />
                   <View style={ui.brandCopy}>
-                    <Text
-                      style={[ui.name, { color: c.text }]}
-                      numberOfLines={1}
-                    >
-                      {shop.name}
-                    </Text>
                     <Text
                       style={[ui.meta, { color: c.textMuted }]}
                       numberOfLines={2}
@@ -603,39 +785,67 @@ export function ShopPublicScreen() {
                   <ShopQrButton
                     shopUrl={shopUrl}
                     shopName={shop.name}
+                    logoUrl={shop.logoUrl}
+                    verified={shop.verified === true}
+                    description={shop.description}
+                    location={shop.addressHint}
                     style={ui.iconBtn}
                   />
+                </View>
+
+                <View style={ui.contactRow}>
+                  {shop.contactPhone ? (
+                    <Pressable
+                      style={[ui.contactBtn, ui.whatsAppBtn]}
+                      onPress={() => void openWhatsApp(shop.contactPhone!)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Écrire sur WhatsApp"
+                    >
+                      <Ionicons name="logo-whatsapp" size={20} color="#fff" />
+                      <Text style={[ui.contactText, { color: "#fff" }]}>
+                        WhatsApp
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     style={[
-                      ui.iconBtn,
-                      { backgroundColor: c.primary, borderColor: c.primary },
+                      ui.contactBtn,
+                      shop.contactPhone
+                        ? { backgroundColor: c.card, borderColor: HAIRLINE }
+                        : {
+                            backgroundColor: c.primary,
+                            borderColor: c.primary,
+                          },
                     ]}
                     onPress={() => void messageSeller()}
-                    accessibilityLabel="Message"
+                    accessibilityRole="button"
+                    accessibilityLabel="Message dans ShipShop"
                   >
                     <Ionicons
-                      name="chatbubble"
-                      size={16}
-                      color={c.primaryForeground}
+                      name="chatbubble-ellipses"
+                      size={18}
+                      color={shop.contactPhone ? c.text : c.primaryForeground}
                     />
+                    <Text
+                      style={[
+                        ui.contactText,
+                        {
+                          color: shop.contactPhone
+                            ? c.text
+                            : c.primaryForeground,
+                        },
+                      ]}
+                    >
+                      Message
+                    </Text>
                   </Pressable>
                 </View>
 
-                {shop.contactPhone ||
-                shop.tiktokUrl ||
+                {shop.tiktokUrl ||
                 shop.instagramUrl ||
                 shop.facebookUrl ||
                 shop.xUrl ? (
                   <View style={ui.socialRow}>
-                    {shop.contactPhone ? (
-                      <Pressable
-                        style={[ui.socialBtn, { backgroundColor: "#25D366" }]}
-                        onPress={() => void openWhatsApp(shop.contactPhone!)}
-                        accessibilityLabel="WhatsApp"
-                      >
-                        <Ionicons name="logo-whatsapp" size={22} color="#fff" />
-                      </Pressable>
-                    ) : null}
                     {shop.tiktokUrl ? (
                       <Pressable
                         style={[ui.socialBtn, { backgroundColor: "#111" }]}
@@ -706,6 +916,7 @@ export function ShopPublicScreen() {
                   value={q}
                   onChangeText={setQ}
                   placeholder="Rechercher un produit..."
+                  tone={verified ? "light" : undefined}
                 />
 
                 <ScrollView
@@ -773,11 +984,36 @@ export function ShopPublicScreen() {
                   productsY.current = event.nativeEvent.layout.y;
                 }}
                 style={ui.productsBlock}
-              />
+              >
+                <Text style={[ui.catalogTitle, { color: c.text }]}>
+                  Catalogue
+                </Text>
+              </View>
             </>
           }
         />
       )}
+
+      {reelOpen && shop ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ShopReel
+            products={products}
+            index={reelIndex ?? 0}
+            onIndexChange={setReelIndex}
+            onExit={exitReel}
+            onBuy={setBuyProduct}
+            shop={{ name: shop.name, logoUrl: shop.logoUrl, verified }}
+            focusId={filtering ? undefined : focusId}
+            width={screenW}
+            height={screenH}
+          />
+        </View>
+      ) : null}
+      <BuySheet
+        product={buyProduct}
+        onClose={() => setBuyProduct(null)}
+        onAdded={() => undefined}
+      />
     </View>
   );
 }
@@ -788,7 +1024,31 @@ const ui = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
+  headTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  headTitle: { fontSize: 17, fontWeight: "800", flexShrink: 1 },
+  headSpacer: { width: 36 },
+  catalogTitle: { fontSize: 18, fontWeight: "800", marginBottom: 10 },
+  focusBadge: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    zIndex: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  focusBadgeText: { color: "#14301F", fontSize: 10, fontWeight: "800" },
   empty: { textAlign: "center", marginTop: 40 },
   offlineState: { alignItems: "center", padding: 24, gap: 8 },
   retryBtn: { paddingHorizontal: 12, paddingVertical: 8 },
@@ -833,6 +1093,19 @@ const ui = StyleSheet.create({
     gap: 6,
   },
   phoneText: { fontSize: 12, fontWeight: "700", flexShrink: 1 },
+  contactRow: { flexDirection: "row", gap: 8 },
+  contactBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  whatsAppBtn: { backgroundColor: "#25D366", borderColor: "#1EBE5A" },
+  contactText: { fontSize: 14, fontWeight: "800" },
   socialRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -883,6 +1156,8 @@ const ui = StyleSheet.create({
   card: {
     flex: 1,
     minWidth: 0,
+    // Une carte seule sur sa ligne garde la largeur d'une colonne.
+    maxWidth: "48.6%",
     borderRadius: 14,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,

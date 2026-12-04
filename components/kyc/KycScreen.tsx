@@ -20,6 +20,7 @@ import { captureKycPhoto, pickKycFromLibrary } from "@/src/kyc-upload";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { friendlyError } from "@/src/errors";
 
 type SellerType = "INDIVIDUAL" | "BUSINESS";
 type KycStatus = "NONE" | "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
@@ -65,7 +66,7 @@ function DocSlot({
       if (next) await onUploaded(next);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Upload impossible",
+        cause instanceof Error ? friendlyError(cause) : "Upload impossible",
         "error",
       );
     } finally {
@@ -249,7 +250,7 @@ function KycForm({
       setStep(2);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {
@@ -288,7 +289,7 @@ function KycForm({
       showToast("Dossier envoyé pour revue", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Soumission impossible",
+        cause instanceof Error ? friendlyError(cause) : "Soumission impossible",
         "error",
       );
     } finally {

@@ -24,6 +24,7 @@ import { shopSocialPayload } from "@/src/shop-social";
 import { colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 export function OnboardFlow({
   onBack,
@@ -68,7 +69,7 @@ export function OnboardFlow({
       showToast("Position boutique enregistrée", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "GPS indisponible",
+        cause instanceof Error ? friendlyError(cause) : "GPS indisponible",
         "error",
       );
     }
@@ -109,7 +110,7 @@ export function OnboardFlow({
       onCreated();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Boutique impossible",
+        cause instanceof Error ? friendlyError(cause) : "Boutique impossible",
         "error",
       );
     } finally {

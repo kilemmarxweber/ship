@@ -25,7 +25,7 @@ export function tabBarMetrics(width: number) {
     label: Math.max(11, Math.round(11 * scale)),
     badge: Math.max(10, Math.round(10 * scale)),
     radius: Math.round(28 * scale),
-    padTop: Math.round(10 * scale),
+    padTop: Math.round(7 * scale),
   };
 }
 

@@ -1,0 +1,6 @@
+{
+  "_comment": "Photos provisoires (adultes existants) en attendant la bibliothèque générée. Une vraie photo assets/models/<id>.jpg remplace automatiquement l'alias.",
+  "adulte-homme-medium-half": "../mannequins/v3-homme-blanc-face.jpg",
+  "jeune-homme-clair-half": "../mannequins/v3-homme-blanc-studio.jpg",
+  "jeune-femme-clair-half": "../mannequins/v3-femme-tee-studio.jpg"
+}

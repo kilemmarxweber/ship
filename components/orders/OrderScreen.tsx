@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { safeBack } from "@/src/nav";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -14,30 +14,29 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ParcelMap } from "@/components/orders/ParcelMap";
-import { QrCard } from "@/components/orders/QrCard";
+import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
+import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
+import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import {
-    courierPoint,
-    destinationPoint,
     isAwaitingConfirm,
     isLiveTracking,
     isTransitStepActive,
-    liveEtaText,
     statusLabel,
     type OrderDetail,
 } from "@/src/orders";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { friendlyError } from "@/src/errors";
 
 export function OrderScreen({ orderId }: { orderId: string }) {
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   const orderQuery = useQuery({
     queryKey: ["order", orderId, token ?? "guest"],
@@ -46,20 +45,20 @@ export function OrderScreen({ orderId }: { orderId: string }) {
     refetchInterval: (query) => {
       const order = query.state.data?.order;
       if (!order) return false;
-      return isLiveTracking(order) || isAwaitingConfirm(order) ? 4000 : false;
+      // Livraison : le suivi temps réel a sa propre requête (/tracking).
+      if (order.fulfillmentType === "DELIVERY") {
+        if (["DELIVERED", "CANCELLED", "REFUNDED", "FAILED"].includes(order.status)) {
+          return false;
+        }
+        return isAwaitingConfirm(order) || isLiveTracking(order) ? 10_000 : 30_000;
+      }
+      return isAwaitingConfirm(order) ? 4000 : false;
     },
   });
 
   const order = orderQuery.data?.order;
-  const live = order ? isLiveTracking(order) : false;
   const awaiting = order ? isAwaitingConfirm(order) : false;
   const handedOver = Boolean(order?.pickupReceipt?.redeemedAt);
-
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [live]);
 
   async function confirmReceipt() {
     if (!order) return;
@@ -70,7 +69,7 @@ export function OrderScreen({ orderId }: { orderId: string }) {
       await orderQuery.refetch();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Confirmation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Confirmation impossible",
         "error",
       );
     } finally {
@@ -114,11 +113,36 @@ export function OrderScreen({ orderId }: { orderId: string }) {
     );
   }
 
+  const receiptSheet = (
+    <ReceiptSheet
+      visible={receiptOpen}
+      order={order}
+      confirmed={handedOver}
+      busy={busy}
+      onConfirm={() => void confirmReceipt()}
+      onClose={() => setReceiptOpen(false)}
+    />
+  );
+
+  if (order.fulfillmentType === "DELIVERY") {
+    return (
+      <>
+        <DeliveryTrackingScreen
+          orderId={order.id}
+          order={order}
+          awaitingConfirm={awaiting}
+          handedOver={handedOver}
+          onOpenReceipt={() => setReceiptOpen(true)}
+        />
+        {receiptSheet}
+      </>
+    );
+  }
+
   const total = order.totalCents || order.amountCents || 0;
   const pickup = order.fulfillmentType === "PICKUP";
   const qrPayload =
     order.handover?.qrPayload ?? order.pickupReceipt?.qrPayload ?? "";
-  const eta = liveEtaText(order, now);
   const cover = mediaUrl(order.product.images[0]);
 
   return (
@@ -195,40 +219,14 @@ export function OrderScreen({ orderId }: { orderId: string }) {
         </Text>
       ) : null}
 
-      {order.fulfillmentType === "DELIVERY" && order.courier ? (
-        <View style={{ gap: 8 }}>
-          <View style={styles.liveHead}>
-            <Text style={styles.liveTitle}>Suivi live</Text>
-            {live ? <Text style={styles.pulse}>● Temps réel</Text> : null}
-          </View>
-          <ParcelMap
-            courier={courierPoint(order.courier)}
-            destination={destinationPoint(order)}
-            etaText={eta}
-            distanceKm={order.courierDistanceKm}
-            live={live}
-            label={live ? "En route" : statusLabel(order.status)}
-          />
-          {order.proximityNotifiedAt ? (
-            <Text style={styles.warn}>Livreur signalé à moins de 100 m</Text>
-          ) : null}
-        </View>
-      ) : null}
-
       {awaiting && !handedOver ? (
         <View style={styles.scanBox}>
           <Text style={styles.scanTitle}>QR scanné par le vendeur</Text>
           <Text style={styles.hint}>
             Confirme que tu as bien reçu le colis pour libérer le paiement.
           </Text>
-          <Pressable
-            style={styles.cta}
-            disabled={busy}
-            onPress={() => void confirmReceipt()}
-          >
-            <Text style={styles.ctaText}>
-              {busy ? "…" : "Confirmer la réception"}
-            </Text>
+          <Pressable style={styles.cta} onPress={() => setReceiptOpen(true)}>
+            <Text style={styles.ctaText}>Confirmer la réception</Text>
           </Pressable>
         </View>
       ) : null}
@@ -238,12 +236,20 @@ export function OrderScreen({ orderId }: { orderId: string }) {
           payload={qrPayload}
           code={order.handover?.code ?? order.pickupReceipt?.code}
           hint={`Présente ce QR chez ${order.shop.name}. Une fois scanné et confirmé, ce produit est payé.`}
+          steps={PICKUP_STEPS}
         />
       ) : null}
 
       {handedOver ? (
         <View style={styles.done}>
           <Text style={styles.doneText}>Remise confirmée</Text>
+          <Pressable
+            onPress={() => setReceiptOpen(true)}
+            accessibilityRole="button"
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={styles.link}>Voir et télécharger le reçu</Text>
+          </Pressable>
         </View>
       ) : null}
 
@@ -271,6 +277,7 @@ export function OrderScreen({ orderId }: { orderId: string }) {
           ))}
         </View>
       ) : null}
+      {receiptSheet}
     </ScrollView>
   );
 }

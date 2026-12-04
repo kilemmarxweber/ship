@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
+import { compactCount } from "@/src/format";
 import { api } from "@/src/api";
 import {
     badgeKey,
@@ -84,7 +85,7 @@ export function CommunityScreen() {
         <Text style={[styles.lead, { color: c.textMuted }]}>
           {t("missionsHint")}
           {me.data?.subscribers != null
-            ? ` · ${me.data.subscribers} abonnés`
+            ? ` · ${compactCount(me.data.subscribers)} abonnés`
             : ""}
         </Text>
       </View>

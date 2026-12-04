@@ -1,8 +1,14 @@
+// Tâche GPS livreur : doit être définie au niveau module, au démarrage.
+import "@/src/courier-tracking";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
-  onlineManager,
-  QueryClient,
-  QueryClientProvider,
+    MutationCache,
+    onlineManager,
+    QueryCache,
+    QueryClient,
+    QueryClientProvider,
 } from "@tanstack/react-query";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -13,19 +19,24 @@ import { AuthSheet } from "@/components/auth/AuthSheet";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { ToastHost } from "@/components/Toast";
+import { useMotionEnabled } from "@/src/animations/motion.config";
+import { DURATION } from "@/src/animations/motion.tokens";
 import { api } from "@/src/api";
 import { useCart } from "@/src/cart-store";
+import { humanizeError } from "@/src/errors";
 import { initSentry, sentryWrap } from "@/src/monitoring/sentry";
 import { hydrateOffline } from "@/src/offline/hydrate";
 import { watchNetwork } from "@/src/offline/network";
 import { injectSnapshots } from "@/src/offline/persist";
 import { startSilentSync } from "@/src/offline/sync";
 import { usePrefs } from "@/src/prefs";
+import { usePushNotifications } from "@/src/push";
 import { useSession } from "@/src/session";
 import { paletteOf } from "@/src/theme";
 import { watchStoreUpdates } from "@/src/updates";
 
-export { ErrorBoundary } from "expo-router";
+// Écran d'erreur traduit — jamais de stack / message système en prod.
+export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
 
 initSentry();
 
@@ -51,6 +62,11 @@ onlineManager.setEventListener((setOnline) => {
 });
 
 const queryClient = new QueryClient({
+  // Avant que l'écran ne lise `error.message` : message système → phrase claire.
+  queryCache: new QueryCache({ onError: (error) => void humanizeError(error) }),
+  mutationCache: new MutationCache({
+    onError: (error) => void humanizeError(error),
+  }),
   defaultOptions: {
     queries: {
       staleTime: 45_000,
@@ -64,6 +80,10 @@ const queryClient = new QueryClient({
 });
 
 function RootLayout() {
+  // Police locale — évite le timeout CDN / CORS « material-community » sur web.
+  useFonts({
+    ...Ionicons.font,
+  });
   const hydrate = useSession((state) => state.hydrate);
   const token = useSession((state) => state.token);
   const refreshCart = useCart((state) => state.refresh);
@@ -71,7 +91,10 @@ function RootLayout() {
   const applyRemote = usePrefs((state) => state.applyRemote);
   const theme = usePrefs((state) => state.theme);
   const palette = paletteOf(theme);
+  // Transitions natives (thread UI) ; aucune si animations réduites.
+  const motionOn = useMotionEnabled();
   const [showLaunch, setShowLaunch] = useState(true);
+  usePushNotifications(queryClient);
   const bootReady = useRef(false);
   const splashPainted = useRef(false);
   const brandShownAt = useRef(0);
@@ -158,6 +181,10 @@ function RootLayout() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: palette.background },
+            // Navigation : glissement + fondu, retour natif au geste.
+            animation: motionOn ? "ios_from_right" : "none",
+            gestureEnabled: true,
+            animationDuration: DURATION.slow - 60,
           }}
         >
           <Stack.Screen name="(tabs)" />
@@ -173,13 +200,24 @@ function RootLayout() {
           <Stack.Screen name="community" />
           <Stack.Screen name="live" />
           <Stack.Screen name="kyc" />
-          <Stack.Screen name="modal" />
+          <Stack.Screen
+            name="modal"
+            options={{
+              presentation: "transparentModal",
+              animation: motionOn ? "fade" : "none",
+            }}
+          />
           <Stack.Screen name="wallet" />
           <Stack.Screen name="orders" />
           <Stack.Screen name="wanted/[id]" />
           <Stack.Screen name="ai-chat" />
-          <Stack.Screen name="product/[id]" />
+          {/* Détail produit : montée douce depuis la carte. */}
+          <Stack.Screen
+            name="product/[id]"
+            options={{ animation: motionOn ? "fade_from_bottom" : "none" }}
+          />
           <Stack.Screen name="courier" />
+          <Stack.Screen name="notifications-onboarding" />
           <Stack.Screen name="seller/products" />
           <Stack.Screen name="seller/reports" />
           <Stack.Screen name="shops/index" />

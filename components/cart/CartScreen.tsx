@@ -17,11 +17,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
 import { cartQueryKey, useCart } from "@/src/cart-store";
-import { countries, defaultCountry, digitsOnly } from "@/src/countries";
 import { formatMoney } from "@/src/format";
+import { isValidContactPhone } from "@/src/phone";
 import {
     geoErrorCode,
     getDeviceCoords,
@@ -50,17 +51,7 @@ import { refreshSoldProducts } from "@/src/shelf";
 import { productInStock, stockAlertColor, stockRemaining } from "@/src/stock";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
-
-function splitPhone(phone: string) {
-  const digits = digitsOnly(phone);
-  const match = [...countries]
-    .sort((a, b) => b.dial.length - a.dial.length)
-    .find((item) => digits.startsWith(item.dial));
-  if (match) {
-    return { country: match, national: digits.slice(match.dial.length) };
-  }
-  return { country: defaultCountry, national: digits };
-}
+import { friendlyError } from "@/src/errors";
 
 function composeAddress(parts: {
   city: string;
@@ -90,8 +81,8 @@ export default function CartScreen() {
   const [busy, setBusy] = useState(false);
   const [fulfillmentType, setFulfillmentType] =
     useState<FulfillmentType>("PICKUP");
-  const [country, setCountry] = useState(defaultCountry);
-  const [national, setNational] = useState("");
+  // Téléphone de contact en E.164 (indicatif pays inclus).
+  const [contactPhone, setContactPhone] = useState("");
   const [city, setCity] = useState("Kinshasa");
   const [commune, setCommune] = useState("");
   const [quartier, setQuartier] = useState("");
@@ -136,9 +127,7 @@ export default function CartScreen() {
       .then((data) => {
         const phone = data.user?.phone?.trim();
         if (!phone) return;
-        const parts = splitPhone(phone);
-        setCountry(parts.country);
-        setNational((current) => current || parts.national);
+        setContactPhone((current) => current || phone);
       })
       .catch(() => undefined);
   }, [token]);
@@ -222,7 +211,7 @@ export default function CartScreen() {
       );
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Quantité impossible",
+        cause instanceof Error ? friendlyError(cause) : "Quantité impossible",
         "error",
       );
     } finally {
@@ -237,7 +226,7 @@ export default function CartScreen() {
       showToast("Retiré du panier", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {
@@ -252,7 +241,7 @@ export default function CartScreen() {
       showToast("Panier annulé", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Annulation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Annulation impossible",
         "error",
       );
     } finally {
@@ -378,7 +367,7 @@ export default function CartScreen() {
       showToast("Paiement indisponible hors-ligne", "info");
       return;
     }
-    if (national.length < country.min || national.length > country.max) {
+    if (!isValidContactPhone(contactPhone)) {
       showToast(
         "Indique un téléphone de contact avec l’indicatif pays",
         "error",
@@ -429,7 +418,7 @@ export default function CartScreen() {
             typeof deliveryLng === "number" && Number.isFinite(deliveryLng)
               ? deliveryLng
               : null,
-          contactPhone: `+${country.dial}${digitsOnly(national)}`,
+          contactPhone,
           idempotencyKey,
         }),
       });
@@ -465,7 +454,7 @@ export default function CartScreen() {
         );
       } else {
         showToast(
-          cause instanceof Error ? cause.message : "Paiement impossible",
+          cause instanceof Error ? friendlyError(cause) : "Paiement impossible",
           "error",
         );
       }
@@ -664,24 +653,11 @@ export default function CartScreen() {
             )}
 
             <Text style={styles.section}>Téléphone de contact</Text>
-            <View style={styles.phoneRow}>
-              <View style={styles.dial}>
-                <Text style={styles.dialText}>
-                  {country.flag} +{country.dial}
-                </Text>
-              </View>
-              <TextInput
-                value={national}
-                onChangeText={(value) =>
-                  setNational(digitsOnly(value).slice(0, country.max))
-                }
-                keyboardType="phone-pad"
-                placeholder="Numéro"
-                placeholderTextColor="#8d8d98"
-                style={styles.phoneInput}
-                maxLength={country.max}
-              />
-            </View>
+            <PhoneField
+              value={contactPhone}
+              onChange={setContactPhone}
+              placeholder="Numéro de contact"
+            />
           </ScrollView>
           <View style={[styles.dock, { paddingBottom: dockPad }]}>
             <View style={styles.totals}>
@@ -1004,23 +980,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontSize: 15,
     flexShrink: 0,
-  },
-  phoneRow: { flexDirection: "row", gap: 8 },
-  dial: {
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    paddingHorizontal: 10,
-    justifyContent: "center",
-  },
-  dialText: { color: "#fff", fontWeight: "700" },
-  phoneInput: {
-    flex: 1,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    color: "#fff",
-    paddingHorizontal: 12,
-    fontSize: 16,
   },
   fieldLabel: { color: colors.muted, marginBottom: 4, fontSize: 12 },
   field: {

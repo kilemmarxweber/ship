@@ -5,7 +5,6 @@ import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    ActivityIndicator,
     Pressable,
     StyleSheet,
     Text,
@@ -14,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { api, mediaUrl } from "@/src/api";
 import { compactCount } from "@/src/format";
 import {
@@ -28,6 +28,7 @@ import { useMe } from "@/src/me";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { friendlyError } from "@/src/errors";
 
 type InboxFilter = "all" | "unread" | "read";
 
@@ -102,7 +103,7 @@ export function InboxScreen() {
       showToast("Conversation supprimée", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {
@@ -184,9 +185,7 @@ export function InboxScreen() {
           </Pressable>
         </View>
       ) : inbox.isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.emerald} />
-        </View>
+        <ListSkeleton rows={7} style={{ paddingHorizontal: 16 }} />
       ) : rows.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="chatbubbles-outline" size={36} color={colors.muted} />

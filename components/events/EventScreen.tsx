@@ -20,6 +20,7 @@ import type { PublicEvent } from "@/src/tickets";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { parseWalletCurrency } from "@/src/wallet";
+import { friendlyError } from "@/src/errors";
 
 export function EventScreen({ eventId }: { eventId: string }) {
   const insets = useSafeAreaInsets();
@@ -90,7 +91,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
       showToast("Billet acheté");
       router.push((first ? `/tickets/${first}` : "/tickets") as Href);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Achat impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Achat impossible");
     } finally {
       setBusy(false);
     }

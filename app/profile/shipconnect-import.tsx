@@ -18,6 +18,7 @@ import { useRequireSession } from "@/src/require-session";
 import { previewImport, runImport } from "@/src/shipconnect";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 export default function ShipConnectImportScreen() {
   const insets = useSafeAreaInsets();
@@ -78,7 +79,7 @@ export default function ShipConnectImportScreen() {
       await preview.refetch();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Import impossible",
+        cause instanceof Error ? friendlyError(cause) : "Import impossible",
         "error",
       );
     } finally {

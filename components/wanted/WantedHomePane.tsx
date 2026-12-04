@@ -24,8 +24,6 @@ import {
     type WantedOffer,
 } from "@/src/wanted";
 
-const FALLBACK_COVER = require("@/assets/images/maquette/wanted-headphones-cover.jpg");
-const FALLBACK_AIRPODS = require("@/assets/images/maquette/wanted-airpods.png");
 
 /** Tokens maquette « Je cherche » (alignés design system dark ShipShop). */
 const T = {
@@ -38,7 +36,7 @@ const T = {
   border: "rgba(255,255,255,0.06)",
   activeBg: "rgba(0,214,165,0.16)",
   activeFg: "#00D6A5",
-  hero: ["#FF5A1F", "#E11D8F", "#3B82F6"] as const,
+  hero: ["#FF7A3D", "#FF5A1F", "#9A3412"] as const,
 } as const;
 
 type OfferRow = {
@@ -58,6 +56,45 @@ type Props = {
   paddingTop: number;
 };
 
+/** Statut lisible d'une demande. */
+function statusLabel(status?: string | null) {
+  switch (status) {
+    case undefined:
+    case null:
+    case "OPEN":
+      return "Ouverte";
+    case "FULFILLED":
+    case "ACCEPTED":
+      return "Trouvée";
+    case "EXPIRED":
+      return "Expirée";
+    case "CANCELLED":
+    case "CLOSED":
+      return "Fermée";
+    default:
+      return "Fermée";
+  }
+}
+
+/** Comment ça marche : 3 étapes simples. */
+const HOW_IT_WORKS = [
+  {
+    icon: "create-outline" as const,
+    title: "Publie",
+    text: "Photo, budget et quartier",
+  },
+  {
+    icon: "pricetags-outline" as const,
+    title: "Reçois des offres",
+    text: "Les vendeurs te répondent",
+  },
+  {
+    icon: "shield-checkmark-outline" as const,
+    title: "Choisis",
+    text: "Paiement protégé dans l’app",
+  },
+];
+
 function conditionLabel(condition?: string | null) {
   if (condition === "NEW_SHOP") return "Neuf";
   if (condition === "USED") return "En bon état";
@@ -67,14 +104,30 @@ function conditionLabel(condition?: string | null) {
 function Cover({
   uri,
   size = 64,
-  fallback = FALLBACK_AIRPODS,
+  icon = "image-outline",
   radius = 16,
 }: {
   uri?: string | null;
   size?: number;
-  fallback?: number;
+  icon?: keyof typeof Ionicons.glyphMap;
   radius?: number;
 }) {
+  if (!uri) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: T.cardSoft,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Ionicons name={icon} size={Math.round(size * 0.4)} color={T.muted} />
+      </View>
+    );
+  }
   return (
     <View
       style={{
@@ -86,11 +139,11 @@ function Cover({
       }}
     >
       <Image
-        source={uri ? { uri: mediaUrl(uri) ?? uri } : fallback}
+        source={{ uri: mediaUrl(uri) ?? uri }}
         style={{ width: size, height: size }}
         contentFit="cover"
         contentPosition="center"
-        recyclingKey={uri ?? String(fallback)}
+        recyclingKey={uri}
         transition={120}
       />
     </View>
@@ -219,10 +272,10 @@ export function WantedHomePane({
           style={styles.heroIcon}
         />
         <Text style={styles.heroTitle}>
-          Publiez ce que vous{"\n"}recherchez
+          Tu ne trouves pas{"\n"}ce que tu veux ?
         </Text>
         <Text style={styles.heroSub}>
-          Décrivez votre besoin, ajoutez un budget{"\n"}et recevez des offres.
+          Publie ton besoin : les vendeurs{"\n"}te font des offres. C’est gratuit.
         </Text>
         <Pressable
           style={({ pressed }) => [
@@ -231,14 +284,32 @@ export function WantedHomePane({
           ]}
           onPress={createWanted}
           accessibilityRole="button"
-          accessibilityLabel="Créer une demande"
+          accessibilityLabel="Publier un besoin"
         >
+          <Ionicons name="add-circle" size={18} color={T.orange} />
           <Text style={styles.heroCtaText} numberOfLines={2}>
-            Créer une demande
+            Publier un besoin
           </Text>
           <Ionicons name="arrow-forward" size={16} color="#111722" />
         </Pressable>
       </LinearGradient>
+
+      {mine.length === 0 ? (
+        <View style={styles.howRow}>
+          {HOW_IT_WORKS.map((step, index) => (
+            <View key={step.title} style={styles.howStep}>
+              <View style={styles.howIcon}>
+                <Ionicons name={step.icon} size={18} color={T.orange} />
+                <View style={styles.howNum}>
+                  <Text style={styles.howNumText}>{index + 1}</Text>
+                </View>
+              </View>
+              <Text style={styles.howTitle}>{step.title}</Text>
+              <Text style={styles.howText}>{step.text}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* Mes demandes */}
       <View style={styles.sectionRow}>
@@ -254,12 +325,11 @@ export function WantedHomePane({
 
       {mine.length === 0 ? (
         <View style={styles.requestCard}>
-          <Cover uri={null} fallback={FALLBACK_AIRPODS} />
+          <Cover uri={null} icon="search-outline" />
           <View style={styles.cardBody}>
-            <Text style={styles.cardTitle}>Aucune demande ouverte</Text>
+            <Text style={styles.cardTitle}>Aucune demande pour l’instant</Text>
             <Text style={styles.meta}>
-              Publiez ce que vous cherchez — les vendeurs vous envoient des
-              offres.
+              Ta première demande apparaîtra ici, avec les offres reçues.
             </Text>
           </View>
         </View>
@@ -278,13 +348,13 @@ export function WantedHomePane({
                 pressed && { opacity: 0.9 },
               ]}
             >
-              <Cover uri={cover} fallback={FALLBACK_AIRPODS} />
+              <Cover uri={cover} icon="search-outline" />
               <View style={styles.cardBody}>
                 <Text style={styles.cardTitle} numberOfLines={1}>
                   {item.title}
                 </Text>
                 <Text style={styles.meta} numberOfLines={1}>
-                  {conditionLabel(item.condition)} • Max {maxLabel}
+                  {conditionLabel(item.condition)} • Budget max {maxLabel}
                 </Text>
                 <View style={styles.cardFooter}>
                   <View
@@ -299,17 +369,13 @@ export function WantedHomePane({
                         { color: active ? T.activeFg : T.muted },
                       ]}
                     >
-                      {active ? "Active" : (item.status ?? "Fermée")}
+                      {statusLabel(item.status)}
                       {active
                         ? ` • ${offers} offre${offers > 1 ? "s" : ""}`
                         : ""}
                     </Text>
                   </View>
-                  <Ionicons
-                    name="ellipsis-horizontal"
-                    size={18}
-                    color={T.muted}
-                  />
+                  <Ionicons name="chevron-forward" size={18} color={T.muted} />
                 </View>
               </View>
             </Pressable>
@@ -319,7 +385,12 @@ export function WantedHomePane({
 
       {/* Offres reçues */}
       <View style={[styles.sectionRow, { marginTop: 18 }]}>
-        <Text style={styles.section}>Offres reçues</Text>
+        <Text style={styles.section}>
+          Offres reçues
+          {offerRows.length ? (
+            <Text style={styles.sectionCount}> · {offerRows.length}</Text>
+          ) : null}
+        </Text>
         {offerRows.length > 3 ? (
           <Pressable onPress={() => setShowAllOffers((value) => !value)}>
             <Text style={styles.seeAll}>
@@ -330,17 +401,19 @@ export function WantedHomePane({
       </View>
       {offerRows.length === 0 ? (
         <View style={styles.requestCard}>
-          <Cover uri={null} fallback={FALLBACK_COVER} />
+          <Cover uri={null} icon="pricetags-outline" />
           <View style={styles.cardBody}>
+            <Text style={styles.cardTitle}>Pas encore d’offre</Text>
             <Text style={styles.meta}>
-              Les offres des vendeurs apparaîtront ici.
+              Quand un vendeur répond à ta demande, son offre arrive ici et tu
+              reçois une notification.
             </Text>
           </View>
         </View>
       ) : (
         (showAllOffers ? offerRows : offerRows.slice(0, 3)).map((row) => (
           <View key={row.key} style={styles.requestCard}>
-            <Cover uri={row.cover} fallback={FALLBACK_COVER} />
+            <Cover uri={row.cover} icon="pricetag-outline" />
             <View style={styles.cardBody}>
               <Text style={styles.meta} numberOfLines={1}>
                 Proposé par{" "}
@@ -364,11 +437,14 @@ export function WantedHomePane({
                 >
                   <Text style={styles.contactText}>Contacter</Text>
                 </Pressable>
-                <Ionicons
-                  name="ellipsis-horizontal"
-                  size={18}
-                  color={T.muted}
-                />
+                <Pressable
+                  onPress={() => router.push(`/wanted/${row.requestId}` as Href)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voir l’offre"
+                >
+                  <Text style={styles.seeAll}>Voir ›</Text>
+                </Pressable>
               </View>
             </View>
           </View>
@@ -378,7 +454,10 @@ export function WantedHomePane({
       {others.length > 0 ? (
         <>
           <Text style={[styles.section, { marginTop: 18 }]}>
-            Demandes près de vous
+            Demandes des acheteurs
+          </Text>
+          <Text style={[styles.meta, { marginTop: -8 }]}>
+            Tu vends ? Réponds avec une offre et gagne un client.
           </Text>
           <View style={styles.filterRow}>
             {publicCategories.map((filter) => (
@@ -421,13 +500,13 @@ export function WantedHomePane({
               onPress={() => router.push(`/wanted/${item.id}` as Href)}
               style={styles.requestCard}
             >
-              <Cover uri={cover} size={58} fallback={FALLBACK_AIRPODS} />
+              <Cover uri={cover} size={58} icon="search-outline" />
               <View style={styles.cardBody}>
                 <Text style={styles.cardTitle} numberOfLines={1}>
                   {item.title}
                 </Text>
                 <Text style={styles.meta}>
-                  {conditionLabel(item.condition)} • Max{" "}
+                  {conditionLabel(item.condition)} • Budget max{" "}
                   {formatMoney(item.budgetCents, item.currency)}
                 </Text>
                 <Text style={styles.meta}>
@@ -530,6 +609,40 @@ const styles = StyleSheet.create({
     textAlign: "center",
     includeFontPadding: false,
   },
+  sectionCount: { color: T.orange, fontWeight: "800" },
+  howRow: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: T.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: T.border,
+    padding: 12,
+  },
+  howStep: { flex: 1, alignItems: "center", gap: 4 },
+  howIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,90,31,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  howNum: {
+    position: "absolute",
+    top: -3,
+    right: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: T.orange,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  howNumText: { color: "#fff", fontSize: 10, fontWeight: "900" },
+  howTitle: { color: T.text, fontSize: 12.5, fontWeight: "800", textAlign: "center" },
+  howText: { color: T.muted, fontSize: 11, lineHeight: 14, textAlign: "center" },
   sectionRow: {
     flexDirection: "row",
     alignItems: "center",

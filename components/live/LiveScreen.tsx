@@ -67,6 +67,7 @@ import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { friendlyError } from "@/src/errors";
 
 function LiveKeepAwake() {
   useKeepAwake("shipshop-live");
@@ -416,7 +417,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       await liveQuery.refetch();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Message impossible",
+        cause instanceof Error ? friendlyError(cause) : "Message impossible",
         "error",
       );
     } finally {
@@ -449,7 +450,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "J’aime impossible",
+        cause instanceof Error ? friendlyError(cause) : "J’aime impossible",
         "error",
       );
     }
@@ -481,7 +482,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       await liveQuery.refetch();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Cadeau impossible",
+        cause instanceof Error ? friendlyError(cause) : "Cadeau impossible",
         "error",
       );
     } finally {
@@ -501,7 +502,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       router.replace("/");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Fin du live impossible",
+        cause instanceof Error ? friendlyError(cause) : "Fin du live impossible",
         "error",
       );
     } finally {

@@ -49,6 +49,7 @@ import {
 import { showToast } from "@/src/toast";
 import type { FeedPage, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 export type SellShop = {
   id: string;
@@ -276,7 +277,7 @@ export function SellFlow({
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Publication impossible",
+        cause instanceof Error ? friendlyError(cause) : "Publication impossible",
         "error",
       );
     } finally {

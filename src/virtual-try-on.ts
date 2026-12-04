@@ -478,8 +478,11 @@ const AUDIENCE_MORPH: Record<AudienceId, AudienceMorph> = {
   tous: { scale: 1, dy: 0, scaleX: 1, label: "standard" },
   homme: { scale: 1.04, dy: 0.01, scaleX: 1.08, label: "épaule homme" },
   femme: { scale: 0.96, dy: 0, scaleX: 0.94, label: "silhouette femme" },
+  bebe: { scale: 0.6, dy: -0.03, scaleX: 0.9, label: "proportion bébé" },
   enfant: { scale: 0.78, dy: -0.02, scaleX: 0.92, label: "proportion enfant" },
+  ado: { scale: 0.92, dy: -0.01, scaleX: 0.96, label: "proportion ado" },
   adulte: { scale: 1, dy: 0, scaleX: 1, label: "adulte" },
+  adulte_plus: { scale: 1.01, dy: 0.01, scaleX: 1.02, label: "adulte+" },
   jeune: { scale: 0.97, dy: 0, scaleX: 1, label: "jeune" },
   senior: { scale: 1.02, dy: 0.015, scaleX: 1.04, label: "senior" },
 };

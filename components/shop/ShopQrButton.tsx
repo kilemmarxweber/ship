@@ -1,100 +1,74 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    Platform,
-    Pressable,
-    Share,
-    StyleSheet,
-    Text,
-    View,
-    type StyleProp,
-    type ViewStyle,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { qrImageUrl } from "@/src/handover";
-import { showToast } from "@/src/toast";
+import { ShopQrPoster } from "@/components/shop/ShopQrPoster";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { mediaUrl } from "@/src/api";
+import type { ViewInstance } from "@/src/export-doc";
+import { shopPosterHtml, type ShopPosterData } from "@/src/shop-poster";
 import { useColors } from "@/src/use-colors";
 
-function fileSlug(url: string) {
-  const part = url.split("/shop/")[1]?.split(/[?#]/)[0] ?? "boutique";
-  return part.replace(/[^\w.-]+/g, "-").slice(0, 48) || "boutique";
-}
-
-async function shareOnWeb(imageUrl: string, name: string, pageUrl: string) {
-  const response = await fetch(imageUrl);
-  if (!response.ok) throw new Error("qr");
-  const blob = await response.blob();
-  const file = new File([blob], "boutique-qr.png", { type: "image/png" });
-  if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: name, text: pageUrl });
-    return;
-  }
-  if (navigator.share) {
-    await navigator.share({ title: name, text: pageUrl, url: pageUrl });
-    return;
-  }
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = "boutique-qr.png";
-  link.click();
-  URL.revokeObjectURL(href);
-}
-
+/**
+ * Bouton QR de la boutique : ouvre l'affiche « Scanne-moi » prête à
+ * imprimer (PDF A4) ou à partager (image).
+ */
 export function ShopQrButton({
   shopUrl,
   shopName,
+  logoUrl,
+  verified = false,
+  description,
+  location,
   iconColor,
   bare = false,
   style,
 }: {
   shopUrl: string;
   shopName: string;
+  logoUrl?: string | null;
+  verified?: boolean;
+  description?: string | null;
+  location?: string | null;
   iconColor?: string;
   bare?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
-  const imageUrl = qrImageUrl(shopUrl, 720, 28);
+  const posterRef = useRef<ViewInstance>(null);
   const color = iconColor ?? c.text;
+  const posterWidth = Math.min(width - 32, 420);
 
-  async function shareCode() {
-    if (sharing) return;
-    setSharing(true);
-    try {
-      if (Platform.OS === "web") {
-        await shareOnWeb(imageUrl, shopName, shopUrl);
-        return;
-      }
-      const FileSystem = await import("expo-file-system/legacy");
-      const dest = `${FileSystem.cacheDirectory ?? ""}shop-qr-${fileSlug(shopUrl)}.png`;
-      const file = await FileSystem.downloadAsync(imageUrl, dest);
-      await Share.share(
-        Platform.OS === "ios"
-          ? { url: file.uri, message: `${shopName}\n${shopUrl}` }
-          : { title: shopName, message: `${shopName}\n${shopUrl}` },
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (/cancel|dismiss|abort/i.test(message)) return;
-      showToast("Partage impossible pour le moment.", "error");
-    } finally {
-      setSharing(false);
-    }
-  }
+  const data: ShopPosterData = {
+    name: shopName,
+    url: shopUrl,
+    logoUrl,
+    verified,
+    description,
+    location,
+  };
+  const fileName = `affiche-${shopName}`;
 
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Code QR de la boutique"
+        accessibilityLabel="Affiche QR de la boutique"
         hitSlop={8}
         onPress={() => setOpen(true)}
         style={[
@@ -111,26 +85,13 @@ export function ShopQrButton({
 
       <Modal
         visible={open}
-        transparent
-        animationType="fade"
+        animationType="slide"
+        presentationStyle="fullScreen"
         onRequestClose={() => setOpen(false)}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Fermer"
-          style={styles.backdrop}
-          onPress={() => setOpen(false)}
-        >
-          <Pressable
-            style={[
-              styles.card,
-              {
-                backgroundColor: c.sheet,
-                marginBottom: insets.bottom,
-              },
-            ]}
-            onPress={() => undefined}
-          >
+        <View style={[styles.root, { paddingTop: insets.top }]}>
+          <View style={styles.top}>
+            <Text style={styles.topTitle}>Affiche de la boutique</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fermer"
@@ -138,48 +99,48 @@ export function ShopQrButton({
               onPress={() => setOpen(false)}
               style={styles.close}
             >
-              <Ionicons name="close" size={22} color={c.text} />
+              <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
-            <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
-              {shopName}
-            </Text>
-            <View style={styles.frame}>
-              <Image
-                source={{ uri: imageUrl }}
-                style={styles.qr}
-                contentFit="contain"
-                accessibilityLabel={`Code QR de ${shopName}`}
+          </View>
+          <ScrollView
+            contentContainerStyle={{
+              alignItems: "center",
+              paddingHorizontal: 16,
+              paddingBottom: insets.bottom + 24,
+              gap: 16,
+            }}
+          >
+            <View style={styles.paper}>
+              <ShopQrPoster
+                ref={posterRef}
+                data={data}
+                width={posterWidth}
+                actions={
+                  <ExportActions
+                    compact
+                    viewRef={posterRef}
+                    fileName={fileName}
+                    pdfFromView
+                    buildHtml={() => shopPosterHtml(data, mediaUrl(logoUrl))}
+                    extra={[
+                      {
+                        key: "link",
+                        icon: "link-variant",
+                        label: "Partager le lien",
+                        run: async () => {
+                          await Share.share({
+                            title: shopName,
+                            message: `${shopName}\n${shopUrl}`,
+                          });
+                        },
+                      },
+                    ]}
+                  />
+                }
               />
             </View>
-            <Text style={[styles.hint, { color: c.textMuted }]}>
-              Colle ce code au mur. Un scan ouvre la boutique et son catalogue.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Partager le code QR"
-              disabled={sharing}
-              onPress={() => void shareCode()}
-              style={[styles.share, { backgroundColor: c.primary }]}
-            >
-              {sharing ? (
-                <ActivityIndicator color={c.primaryForeground} />
-              ) : (
-                <>
-                  <Ionicons
-                    name="share-outline"
-                    size={18}
-                    color={c.primaryForeground}
-                  />
-                  <Text
-                    style={[styles.shareText, { color: c.primaryForeground }]}
-                  >
-                    Partager le code
-                  </Text>
-                </>
-              )}
-            </Pressable>
-          </Pressable>
-        </Pressable>
+          </ScrollView>
+        </View>
       </Modal>
     </>
   );
@@ -200,59 +161,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
+  root: { flex: 1, backgroundColor: "#0E0E10" },
+  top: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
+    justifyContent: "space-between",
+    paddingLeft: 20,
+    paddingRight: 8,
+    minHeight: 56,
   },
-  card: {
-    width: "100%",
-    maxWidth: 360,
-    borderRadius: 20,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
-    alignItems: "center",
-    gap: 12,
-  },
+  topTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
   close: {
-    position: "absolute",
-    top: 8,
-    right: 8,
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  title: {
-    fontSize: 20,
-    fontWeight: "800",
-    textAlign: "center",
-    paddingHorizontal: 36,
+  paper: {
+    borderRadius: 6,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.5,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
-  frame: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(127,127,140,0.22)",
-  },
-  qr: { width: 240, height: 240 },
-  hint: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  share: {
-    alignSelf: "stretch",
-    minHeight: 48,
-    borderRadius: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  shareText: { fontSize: 16, fontWeight: "800" },
 });

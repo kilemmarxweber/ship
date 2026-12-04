@@ -1,7 +1,27 @@
+/**
+ * Compteur court façon réseaux sociaux : 950 · 1,2k · 10k · 1,5M · 2,3Md.
+ * Une décimale sous 100 (1,2k), aucune au-delà (125k), jamais de « ,0 ».
+ */
 export function compactCount(value: number) {
-  const n = Number.isFinite(value) ? value : 0;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  const n = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+  if (n < 1000) return String(n);
+  const units = [
+    { v: 1e9, s: "Md" },
+    { v: 1e6, s: "M" },
+    { v: 1e3, s: "k" },
+  ];
+  for (let i = 0; i < units.length; i += 1) {
+    const { v, s } = units[i];
+    if (n < v) continue;
+    const x = n / v;
+    const digits = x < 100 ? 1 : 0;
+    const factor = 10 ** digits;
+    const rounded = Math.floor(x * factor) / factor; // 999 999 → 999k, pas 1000k
+    if (rounded >= 1000 && i > 0) {
+      return compactCount(units[i - 1].v * Math.floor(rounded / 1000));
+    }
+    return `${rounded.toFixed(digits).replace(/\.0$/, "").replace(".", ",")}${s}`;
+  }
   return String(n);
 }
 

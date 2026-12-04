@@ -1,29 +1,49 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { safeBack } from "@/src/nav";
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    AppState,
+    Linking,
+    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
     Text,
+    TextInput,
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
-import { api } from "@/src/api";
+import { ApiError, api } from "@/src/api";
+import {
+    courierLocationPermissions,
+    flushCourierPoints,
+    pendingPointCount,
+    profileForStage,
+    requestCourierLocationPermissions,
+    startCourierTracking,
+    stopCourierTracking,
+    watchCourierForeground,
+    type TrackingMode,
+} from "@/src/courier-tracking";
 import { formatMoney } from "@/src/format";
-import { watchDeviceCoords } from "@/src/geo";
-import { statusLabel } from "@/src/orders";
+import { openDeviceLocationSettings } from "@/src/geo";
+import { captureKycPhoto } from "@/src/kyc-upload";
+import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { BRAND, colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { friendlyError } from "@/src/errors";
 
 type Job = {
   id: string;
   status: string;
+  stage: string;
+  stageLabel: string;
+  gpsActive: boolean;
+  courierAtStoreAt?: string | null;
   shippingCents: number;
   shippingFeeCents?: number;
   deliveryAddress: string | null;
@@ -31,7 +51,7 @@ type Job = {
   deliveryLat: number | null;
   deliveryLng: number | null;
   product: { title: string; images: string[] };
-  shop: { name: string };
+  shop: { name: string; lat?: number | null; lng?: number | null };
   buyer?: { name?: string | null; phone?: string | null };
 };
 
@@ -48,42 +68,139 @@ type CourierMe = {
   wallet?: { currency?: string; courierCents?: number };
 };
 
+type Action =
+  | "accept"
+  | "arrive_store"
+  | "pickup"
+  | "start"
+  | "arrive"
+  | "deliver"
+  | "fail"
+  | "return";
+
+const INCIDENTS: { key: string; label: string }[] = [
+  { key: "CUSTOMER_ABSENT", label: "Client absent / injoignable" },
+  { key: "WRONG_ADDRESS", label: "Adresse introuvable" },
+  { key: "REFUSED", label: "Colis refusé" },
+  { key: "PACKAGE_DAMAGED", label: "Colis endommagé" },
+  { key: "VEHICLE", label: "Panne de la moto" },
+  { key: "SAFETY", label: "Problème de sécurité" },
+  { key: "OTHER", label: "Autre" },
+];
+
+const STAGE_ORDER = [
+  "ASSIGNED",
+  "COURIER_ARRIVING_AT_STORE",
+  "PICKED_UP",
+  "IN_TRANSIT",
+  "NEAR_DESTINATION",
+  "ARRIVED",
+];
+
+function primaryActions(job: Job): { action: Action; label: string; icon: string }[] {
+  switch (job.stage) {
+    case "ASSIGNED":
+      return [
+        { action: "accept", label: "Accepter la course", icon: "check-circle-outline" },
+        { action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" },
+      ];
+    case "COURIER_ARRIVING_AT_STORE":
+      return job.courierAtStoreAt
+        ? [{ action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" }]
+        : [
+            { action: "arrive_store", label: "Je suis à la boutique", icon: "storefront-outline" },
+            { action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" },
+          ];
+    case "PICKED_UP":
+      return [{ action: "start", label: "Démarrer le trajet", icon: "moped" }];
+    case "IN_TRANSIT":
+    case "NEAR_DESTINATION":
+      return [{ action: "arrive", label: "Je suis chez le client", icon: "home-map-marker" }];
+    case "ARRIVED":
+      return [{ action: "deliver", label: "Confirmer la livraison", icon: "qrcode-scan" }];
+    case "DELIVERY_FAILED":
+      return [{ action: "return", label: "Colis rendu à la boutique", icon: "keyboard-return" }];
+    default:
+      return [];
+  }
+}
+
 export function CourierScreen() {
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [mode, setMode] = useState<TrackingMode>("off");
+  const [needsAlways, setNeedsAlways] = useState(false);
+  const [deliverJob, setDeliverJob] = useState<Job | null>(null);
+  const [incidentJob, setIncidentJob] = useState<Job | null>(null);
+  const [pending, setPending] = useState(0);
 
   const me = useQuery({
     queryKey: ["courier-me", token ?? "guest"],
     enabled: Boolean(token),
     queryFn: () => api<CourierMe>("/api/courier/me"),
-    refetchInterval: 4000,
+    refetchInterval: 6000,
     retry: false,
   });
 
   const courier = me.data?.courier;
-  const jobs = me.data?.jobs ?? [];
+  const jobs = useMemo(() => me.data?.jobs ?? [], [me.data?.jobs]);
   const open = jobs.find((job) => job.id === openId) ?? jobs[0] ?? null;
-  const onTheWay = jobs.some((job) => job.status === "OUT_FOR_DELIVERY");
 
+  // Course qui pilote la fréquence GPS : la plus avancée parmi les actives.
+  const trackedStage = useMemo(() => {
+    const active = jobs.filter((job) => job.gpsActive);
+    if (!active.length) return null;
+    return active.reduce((best, job) =>
+      STAGE_ORDER.indexOf(job.stage) > STAGE_ORDER.indexOf(best.stage) ? job : best,
+    ).stage;
+  }, [jobs]);
+
+  // Suivi GPS limité aux courses actives ; arrêt automatique sinon.
   useEffect(() => {
-    if (!courier?.id || !onTheWay) return;
-    return watchDeviceCoords((coords) => {
-      void api(`/api/couriers/${courier.id}/location`, {
-        method: "POST",
-        body: JSON.stringify({ lat: coords.latitude, lng: coords.longitude }),
-      }).catch(() => undefined);
+    if (!courier?.id) return;
+    if (!trackedStage) {
+      void stopCourierTracking();
+      return;
+    }
+    let stopForeground: (() => void) | null = null;
+    let cancelled = false;
+    void (async () => {
+      const perms = await courierLocationPermissions();
+      setNeedsAlways(perms.foreground && !perms.background);
+      const next = await startCourierTracking(courier.id, profileForStage(trackedStage)).catch(
+        () => "foreground" as TrackingMode,
+      );
+      if (cancelled) return;
+      setMode(next);
+      if (next === "foreground") stopForeground = watchCourierForeground(courier.id);
+    })();
+    return () => {
+      cancelled = true;
+      stopForeground?.();
+    };
+  }, [courier?.id, trackedStage]);
+
+  // Renvoi du tampon hors ligne pendant que l'écran est ouvert.
+  useEffect(() => {
+    if (!trackedStage) return;
+    const timer = setInterval(() => {
+      void flushCourierPoints().finally(() => setPending(pendingPointCount()));
+    }, 15_000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void flushCourierPoints();
     });
-  }, [courier?.id, onTheWay]);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [trackedStage]);
 
   const here = useMemo(() => {
     if (!courier) return null;
-    if (
-      typeof courier.lastLat === "number" &&
-      typeof courier.lastLng === "number"
-    ) {
+    if (typeof courier.lastLat === "number" && typeof courier.lastLng === "number") {
       return { lat: courier.lastLat, lng: courier.lastLng };
     }
     if (typeof courier.lat === "number" && typeof courier.lng === "number") {
@@ -92,19 +209,37 @@ export function CourierScreen() {
     return null;
   }, [courier]);
 
-  async function depart(orderId: string) {
-    setBusyId(orderId);
+  async function run(
+    job: Job,
+    action: Action,
+    extra: Record<string, unknown> = {},
+  ): Promise<boolean> {
+    setBusy(`${job.id}:${action}`);
     try {
-      await api(`/api/courier/jobs/${orderId}/depart`, { method: "POST" });
-      showToast("En route", "success");
+      await flushCourierPoints();
+      await api(`/api/courier/jobs/${job.id}/stage`, {
+        method: "POST",
+        body: JSON.stringify({ action, ...extra }),
+      });
       await me.refetch();
+      return true;
     } catch (cause) {
-      showToast(
-        cause instanceof Error ? cause.message : "Impossible de partir",
-        "error",
-      );
+      showToast(cause instanceof Error ? friendlyError(cause) : "Action impossible", "error");
+      return false;
     } finally {
-      setBusyId(null);
+      setBusy(null);
+    }
+  }
+
+  async function enableAlways() {
+    const perms = await requestCourierLocationPermissions();
+    if (!perms.servicesEnabled) {
+      await openDeviceLocationSettings();
+      return;
+    }
+    setNeedsAlways(perms.foreground && !perms.background);
+    if (courier?.id && trackedStage) {
+      setMode(await startCourierTracking(courier.id, profileForStage(trackedStage)));
     }
   }
 
@@ -132,95 +267,435 @@ export function CourierScreen() {
       <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
         <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
           <Ionicons name="chevron-back" size={22} color="#fff" />
-          
         </Pressable>
         <Text style={styles.title}>Courses</Text>
-        <Text style={styles.empty}>
-          Aucun compte livreur lié à cet utilisateur.
-        </Text>
+        <Text style={styles.empty}>Aucun compte livreur lié à cet utilisateur.</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={{
-        paddingTop: insets.top + 8,
-        paddingBottom: insets.bottom + 32,
-        paddingHorizontal: 16,
-        gap: 12,
-      }}
-    >
-      <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
-        <Ionicons name="chevron-back" size={22} color="#fff" />
-        
-      </Pressable>
-      <Text style={styles.title}>Courses</Text>
-      <View style={styles.wallet}>
-        <Text style={styles.walletLabel}>Pot courses</Text>
-        <Text style={styles.walletValue}>
-          {formatMoney(me.data?.wallet?.courierCents ?? 0)}
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + 32,
+          paddingHorizontal: 16,
+          gap: 12,
+        }}
+      >
+        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
+          <Ionicons name="chevron-back" size={22} color="#fff" />
+        </Pressable>
+        <Text style={styles.title}>Courses</Text>
+
+        <View style={styles.wallet}>
+          <Text style={styles.walletLabel}>Pot courses</Text>
+          <Text style={styles.walletValue}>
+            {formatMoney(me.data?.wallet?.courierCents ?? 0)}
+          </Text>
+        </View>
+
+        {trackedStage ? (
+          <GpsBanner
+            mode={mode}
+            needsAlways={needsAlways}
+            pending={pending}
+            onEnable={() => void enableAlways()}
+          />
+        ) : null}
+
+        {jobs.map((job) => {
+          const net = Math.max(0, job.shippingCents - (job.shippingFeeCents || 50));
+          const selected = open?.id === job.id;
+          const actions = primaryActions(job);
+          const canReport = STAGE_ORDER.includes(job.stage);
+          return (
+            <Pressable
+              key={job.id}
+              style={[styles.job, selected && styles.jobOn]}
+              onPress={() => setOpenId(job.id)}
+            >
+              <View style={styles.jobHead}>
+                <Text style={styles.jobTitle} numberOfLines={1}>
+                  {job.product.title}
+                </Text>
+                <View style={styles.stagePill}>
+                  <Text style={styles.stagePillText}>{job.stageLabel}</Text>
+                </View>
+              </View>
+              <Row icon="storefront-outline" text={job.shop.name} />
+              {job.deliveryAddress ? (
+                <Row
+                  icon="map-marker-outline"
+                  text={`${job.deliveryAddress}${job.deliveryCommune ? ` · ${job.deliveryCommune}` : ""}`}
+                />
+              ) : null}
+              {job.buyer?.name ? (
+                <Row icon="account-outline" text={job.buyer.name} />
+              ) : null}
+              <Text style={styles.meta}>Net {formatMoney(net)}</Text>
+
+              <View style={styles.quick}>
+                {job.buyer?.phone ? (
+                  <QuickBtn
+                    icon="phone"
+                    label="Client"
+                    onPress={() => void Linking.openURL(`tel:${job.buyer?.phone}`)}
+                  />
+                ) : null}
+                {job.deliveryLat != null && job.deliveryLng != null ? (
+                  <QuickBtn
+                    icon="navigation-variant"
+                    label="Itinéraire"
+                    onPress={() => {
+                      const target =
+                        ["ASSIGNED", "COURIER_ARRIVING_AT_STORE"].includes(job.stage) &&
+                        job.shop.lat != null &&
+                        job.shop.lng != null
+                          ? `${job.shop.lat},${job.shop.lng}`
+                          : `${job.deliveryLat},${job.deliveryLng}`;
+                      void Linking.openURL(
+                        `https://www.google.com/maps/dir/?api=1&destination=${target}&travelmode=driving`,
+                      );
+                    }}
+                  />
+                ) : null}
+                {canReport ? (
+                  <QuickBtn
+                    icon="alert-outline"
+                    label="Incident"
+                    onPress={() => setIncidentJob(job)}
+                  />
+                ) : null}
+              </View>
+
+              {actions.map((item) => {
+                const key = `${job.id}:${item.action}`;
+                return (
+                  <Pressable
+                    key={item.action}
+                    style={[styles.go, busy === key && { opacity: 0.6 }]}
+                    disabled={Boolean(busy)}
+                    onPress={() =>
+                      item.action === "deliver" ? setDeliverJob(job) : void run(job, item.action)
+                    }
+                    accessibilityRole="button"
+                  >
+                    <MaterialCommunityIcons
+                      name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap}
+                      size={20}
+                      color="#04281c"
+                    />
+                    <Text style={styles.goText}>{busy === key ? "…" : item.label}</Text>
+                  </Pressable>
+                );
+              })}
+              {job.stage === "DELIVERED" ? (
+                <Text style={styles.meta}>Remis · en attente de la confirmation du client</Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+
+        {jobs.length === 0 ? <Text style={styles.empty}>Aucune course en cours</Text> : null}
+
+        {open && open.deliveryLat != null && open.deliveryLng != null ? (
+          <ParcelMap
+            mode="courier"
+            live={open.gpsActive}
+            courier={here}
+            destination={{ lat: open.deliveryLat, lng: open.deliveryLng }}
+            label={open.stageLabel}
+          />
+        ) : null}
+      </ScrollView>
+
+      <DeliverSheet
+        key={deliverJob?.id ?? "deliver"}
+        job={deliverJob}
+        onClose={() => setDeliverJob(null)}
+        onDone={async (job, proofUrl) => {
+          const ok = await run(job, "deliver", proofUrl ? { proofUrl } : {});
+          if (ok) {
+            showToast("Livraison confirmée", "success");
+            setDeliverJob(null);
+          }
+        }}
+      />
+      <IncidentSheet
+        key={incidentJob?.id ?? "incident"}
+        job={incidentJob}
+        onClose={() => setIncidentJob(null)}
+        onSubmit={async (job, type, note, stop) => {
+          if (stop) {
+            const ok = await run(job, "fail", { incidentType: type, note });
+            if (ok) setIncidentJob(null);
+            return;
+          }
+          try {
+            await api(`/api/courier/jobs/${job.id}/incident`, {
+              method: "POST",
+              body: JSON.stringify({ type, note }),
+            });
+            showToast("Incident signalé", "success");
+            setIncidentJob(null);
+          } catch (cause) {
+            showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
+          }
+        }}
+      />
+    </View>
+  );
+}
+
+function GpsBanner({
+  mode,
+  needsAlways,
+  pending,
+  onEnable,
+}: {
+  mode: TrackingMode;
+  needsAlways: boolean;
+  pending: number;
+  onEnable: () => void;
+}) {
+  const ok = mode === "background";
+  return (
+    <View style={[styles.gps, ok ? styles.gpsOk : styles.gpsWarn]}>
+      <MaterialCommunityIcons
+        name={ok ? "crosshairs-gps" : "crosshairs-question"}
+        size={20}
+        color={ok ? BRAND.green : "#fbbf24"}
+      />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.gpsTitle}>
+          {ok
+            ? "Position partagée avec le client"
+            : mode === "foreground"
+              ? "Position partagée seulement écran ouvert"
+              : "Position non partagée"}
+        </Text>
+        <Text style={styles.gpsText}>
+          {ok
+            ? "Le suivi continue écran éteint et s’arrête à la fin de la course."
+            : needsAlways
+              ? "Autorise la position « Toujours » pour que le client te suive écran éteint."
+              : "Active la localisation pour que le client suive la course."}
+          {pending > 0 ? ` · ${pending} point(s) en attente de réseau` : ""}
         </Text>
       </View>
-
-      {jobs.map((job) => {
-        const net = Math.max(
-          0,
-          job.shippingCents - (job.shippingFeeCents || 50),
-        );
-        const selected = open?.id === job.id;
-        const canGo = ["ASSIGNED", "FULFILLING"].includes(job.status);
-        return (
-          <Pressable
-            key={job.id}
-            style={[styles.job, selected && styles.jobOn]}
-            onPress={() => setOpenId(job.id)}
-          >
-            <Text style={styles.jobTitle}>{job.product.title}</Text>
-            <Text style={styles.meta}>
-              {job.shop.name} · {statusLabel(job.status)}
-            </Text>
-            <Text style={styles.meta}>Net {formatMoney(net)}</Text>
-            {job.deliveryAddress ? (
-              <Text style={styles.meta}>{job.deliveryAddress}</Text>
-            ) : null}
-            {canGo ? (
-              <Pressable
-                style={styles.go}
-                disabled={busyId === job.id}
-                onPress={() => void depart(job.id)}
-              >
-                <Ionicons name="bicycle" size={18} color="#04281c" />
-                <Text style={styles.goText}>
-                  {busyId === job.id ? "…" : "Je pars"}
-                </Text>
-              </Pressable>
-            ) : null}
-          </Pressable>
-        );
-      })}
-
-      {jobs.length === 0 ? (
-        <Text style={styles.empty}>Aucune course en cours</Text>
+      {!ok ? (
+        <Pressable onPress={onEnable} style={styles.gpsBtn} accessibilityRole="button">
+          <Text style={styles.gpsBtnText}>Activer</Text>
+        </Pressable>
       ) : null}
+    </View>
+  );
+}
 
-      {open && open.deliveryLat != null && open.deliveryLng != null ? (
-        <ParcelMap
-          mode="courier"
-          live={open.status === "OUT_FOR_DELIVERY"}
-          courier={here}
-          destination={{ lat: open.deliveryLat, lng: open.deliveryLng }}
-          label={open.status === "OUT_FOR_DELIVERY" ? "En route" : "Trajet"}
+function Row({ icon, text }: { icon: string; text: string }) {
+  return (
+    <View style={styles.row}>
+      <MaterialCommunityIcons
+        name={icon as keyof typeof MaterialCommunityIcons.glyphMap}
+        size={15}
+        color={colors.muted}
+      />
+      <Text style={styles.meta} numberOfLines={2}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function QuickBtn({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.quickBtn} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <MaterialCommunityIcons
+        name={icon as keyof typeof MaterialCommunityIcons.glyphMap}
+        size={18}
+        color={BRAND.green}
+      />
+      <Text style={styles.quickText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Remise au client : code / QR du client (preuve fiable, route handover
+ * existante) puis photo facultative.
+ */
+function DeliverSheet({
+  job,
+  onClose,
+  onDone,
+}: {
+  job: Job | null;
+  onClose: () => void;
+  onDone: (job: Job, proofUrl: string | null) => Promise<void>;
+}) {
+  const [code, setCode] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [step, setStep] = useState<"idle" | "code" | "photo" | "send">("idle");
+
+  if (!job) return null;
+  const current = job;
+
+  async function submit() {
+    const raw = code.trim();
+    if (!raw) {
+      showToast("Saisis le code affiché sous le QR du client", "error");
+      return;
+    }
+    setStep("code");
+    try {
+      await api("/api/orders/handover/confirm", {
+        method: "POST",
+        body: JSON.stringify(
+          raw.startsWith("{") ? { qrPayload: raw } : { orderId: current.id, code: raw },
+        ),
+      });
+    } catch (cause) {
+      // Déjà scanné : on continue vers la confirmation.
+      if (!(cause instanceof ApiError && cause.status === 409)) {
+        showToast(cause instanceof Error ? friendlyError(cause) : "Code non reconnu", "error");
+        setStep("idle");
+        return;
+      }
+    }
+    setStep("send");
+    await onDone(current, photo);
+    setStep("idle");
+  }
+
+  async function takePhoto() {
+    setStep("photo");
+    try {
+      const url = await captureKycPhoto("back");
+      if (url) setPhoto(url);
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Photo impossible", "error");
+    } finally {
+      setStep("idle");
+    }
+  }
+
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={styles.modal}>
+        <Text style={styles.modalTitle}>Remettre le colis</Text>
+        <Text style={styles.modalHint}>
+          Demande au client d’ouvrir sa commande et saisis le code affiché sous son QR.
+        </Text>
+        <TextInput
+          value={code}
+          onChangeText={setCode}
+          placeholder="Code de remise"
+          placeholderTextColor="rgba(255,255,255,0.4)"
+          autoCapitalize="characters"
+          style={styles.input}
         />
-      ) : null}
-    </ScrollView>
+        <Pressable style={styles.secondary} onPress={() => void takePhoto()} disabled={step !== "idle"}>
+          <MaterialCommunityIcons name="camera-outline" size={18} color="#fff" />
+          <Text style={styles.secondaryText}>
+            {step === "photo" ? "…" : photo ? "Photo ajoutée ✓" : "Photo du colis remis (facultatif)"}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.go, step !== "idle" && { opacity: 0.6 }]}
+          disabled={step !== "idle"}
+          onPress={() => void submit()}
+        >
+          <Text style={styles.goText}>
+            {step === "code" || step === "send" ? "…" : "Confirmer la livraison"}
+          </Text>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
+
+function IncidentSheet({
+  job,
+  onClose,
+  onSubmit,
+}: {
+  job: Job | null;
+  onClose: () => void;
+  onSubmit: (job: Job, type: string, note: string, stop: boolean) => Promise<void>;
+}) {
+  const [type, setType] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+
+  if (!job) return null;
+  const current = job;
+
+  async function send(stop: boolean) {
+    if (!type) {
+      showToast("Choisis un motif", "error");
+      return;
+    }
+    setSending(true);
+    await onSubmit(current, type, note.trim(), stop);
+    setSending(false);
+  }
+
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={styles.modal}>
+        <Text style={styles.modalTitle}>Signaler un incident</Text>
+        <View style={styles.chips}>
+          {INCIDENTS.map((item) => (
+            <Pressable
+              key={item.key}
+              onPress={() => setType(item.key)}
+              style={[styles.chip, type === item.key && styles.chipOn]}
+            >
+              <Text style={[styles.chipText, type === item.key && styles.chipTextOn]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder="Détails (facultatif)"
+          placeholderTextColor="rgba(255,255,255,0.4)"
+          multiline
+          style={[styles.input, { minHeight: 70 }]}
+        />
+        <Pressable style={styles.secondary} disabled={sending} onPress={() => void send(false)}>
+          <Text style={styles.secondaryText}>Signaler et continuer la course</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.danger, sending && { opacity: 0.6 }]}
+          disabled={sending}
+          onPress={() => void send(true)}
+        >
+          <Text style={styles.dangerText}>{sending ? "…" : "Livraison impossible"}</Text>
+        </Pressable>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1, backgroundColor: colors.background },
-  root: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16 },
   center: {
     flex: 1,
     backgroundColor: colors.background,
@@ -233,36 +708,65 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingRight: 16,
-    overflow: "visible",
     minWidth: 44,
     minHeight: 44,
-
   },
   title: { color: "#fff", fontSize: 26, fontWeight: "800" },
   empty: { color: colors.muted, marginTop: 12, lineHeight: 20 },
-  wallet: {
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderRadius: 18,
-    padding: 16,
-  },
+  wallet: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 18, padding: 16 },
   walletLabel: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   walletValue: { color: colors.emerald, fontSize: 28, fontWeight: "800" },
+  gps: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+  },
+  gpsOk: { borderColor: "rgba(0,200,83,0.35)", backgroundColor: "rgba(0,200,83,0.08)" },
+  gpsWarn: { borderColor: "rgba(251,191,36,0.4)", backgroundColor: "rgba(251,191,36,0.08)" },
+  gpsTitle: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  gpsText: { color: colors.muted, fontSize: 12, marginTop: 2, lineHeight: 17 },
+  gpsBtn: { backgroundColor: "#fbbf24", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  gpsBtnText: { color: "#1f1300", fontWeight: "800", fontSize: 12 },
   job: {
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
     backgroundColor: "rgba(255,255,255,0.04)",
     padding: 14,
-    gap: 4,
+    gap: 6,
   },
-  jobOn: { borderColor: "rgba(0,214,143,0.45)" },
-  jobTitle: { color: "#fff", fontWeight: "800" },
-  meta: { color: colors.muted, fontSize: 12 },
+  jobOn: { borderColor: "rgba(0,200,83,0.45)" },
+  jobHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  jobTitle: { color: "#fff", fontWeight: "800", flex: 1 },
+  stagePill: {
+    backgroundColor: "rgba(0,200,83,0.14)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  stagePillText: { color: BRAND.green, fontSize: 11, fontWeight: "800" },
+  row: { flexDirection: "row", alignItems: "center", gap: 6 },
+  meta: { color: colors.muted, fontSize: 12, flexShrink: 1 },
+  quick: { flexDirection: "row", gap: 8, marginTop: 4 },
+  quickBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    paddingHorizontal: 10,
+    minHeight: 40,
+  },
+  quickText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   go: {
     marginTop: 8,
     backgroundColor: colors.emerald,
     borderRadius: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -276,4 +780,53 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   ctaText: { color: "#04281c", fontWeight: "800" },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+  modal: {
+    backgroundColor: "#141418",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
+    paddingBottom: 34,
+    gap: 12,
+  },
+  modalTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  modalHint: { color: colors.muted, lineHeight: 19 },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
+    color: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+  },
+  secondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    paddingVertical: 12,
+  },
+  secondaryText: { color: "#fff", fontWeight: "700" },
+  danger: {
+    backgroundColor: "#DC2626",
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  dangerText: { color: "#fff", fontWeight: "800" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  chipOn: { borderColor: BRAND.green, backgroundColor: "rgba(0,200,83,0.14)" },
+  chipText: { color: "#fff", fontSize: 13 },
+  chipTextOn: { color: BRAND.green, fontWeight: "800" },
 });

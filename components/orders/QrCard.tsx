@@ -1,31 +1,96 @@
-import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
-import { qrImageUrl } from "@/src/handover";
+import { QrCode } from "@/components/ui/QrCode";
+import { BRAND } from "@/src/theme";
 
+const DELIVERY_STEPS = [
+  "Le livreur scanne ce QR",
+  "Tu vérifies ton colis",
+  "Tu confirmes la réception",
+];
+
+export const PICKUP_STEPS = [
+  "Présente ce QR en boutique",
+  "Le vendeur le scanne",
+  "Tu confirmes la réception",
+];
+
+/** « AB12CD » → « AB1 2CD » : plus facile à dicter ou à saisir. */
+function groupCode(code: string) {
+  const clean = code.replace(/\s+/g, "").toUpperCase();
+  if (clean.length <= 4) return clean;
+  const half = Math.ceil(clean.length / 2);
+  return `${clean.slice(0, half)} ${clean.slice(half)}`;
+}
+
+/**
+ * Code de remise. Volontairement sans export ni partage : ce code libère
+ * le paiement, il ne doit être montré qu'en personne.
+ */
 export function QrCard({
   payload,
   code,
   hint,
+  steps = DELIVERY_STEPS,
 }: {
   payload: string;
   code?: string | null;
   hint?: string;
+  steps?: string[];
 }) {
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Ionicons name="qr-code" size={16} color="#00D68F" />
-        <Text style={styles.code}>{(code ?? "QR remise").toUpperCase()}</Text>
+        <View style={styles.headIcon}>
+          <MaterialCommunityIcons name="shield-lock" size={18} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Code de remise</Text>
+          {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+        </View>
       </View>
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-      <View style={styles.frame}>
-        <Image
-          source={{ uri: qrImageUrl(payload, 280) }}
-          style={styles.qr}
-          contentFit="contain"
+
+      <View style={styles.qrFrame}>
+        <QrCode
+          value={payload}
+          size={212}
+          margin={1}
+          accessibilityLabel="QR de remise du colis"
+          center={
+            <View style={styles.dot}>
+              <Text style={styles.dotText}>S</Text>
+            </View>
+          }
         />
+      </View>
+
+      {code ? (
+        <View style={styles.codeBox}>
+          <Text style={styles.codeLabel}>CODE</Text>
+          <Text style={styles.code} selectable={false}>
+            {groupCode(code)}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.steps}>
+        {steps.map((step, index) => (
+          <View key={step} style={styles.step}>
+            <View style={[styles.num, index === 1 && { backgroundColor: BRAND.orange }]}>
+              <Text style={styles.numText}>{index + 1}</Text>
+            </View>
+            <Text style={styles.stepText}>{step}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.warn}>
+        <MaterialCommunityIcons name="alert-circle-outline" size={16} color="#9A5B00" />
+        <Text style={styles.warnText}>
+          Montre ce code seulement en face à face. ShipShop ne te le demandera jamais par
+          message ou par appel.
+        </Text>
       </View>
     </View>
   );
@@ -33,31 +98,86 @@ export function QrCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "rgba(0,214,143,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(0,214,143,0.28)",
+    backgroundColor: "#FFFFFF",
     borderRadius: 22,
-    padding: 18,
+    padding: 16,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: "rgba(0,133,90,0.18)",
+  },
+  head: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: BRAND.greenDeep,
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
   },
-  head: { flexDirection: "row", alignItems: "center", gap: 6 },
-  code: {
-    color: "#00D68F",
-    fontWeight: "800",
-    fontSize: 12,
-    letterSpacing: 1.2,
-  },
-  hint: {
-    color: "rgba(255,255,255,0.62)",
-    fontSize: 12,
-    textAlign: "center",
-    lineHeight: 18,
-  },
-  frame: {
-    backgroundColor: "#fff",
+  title: { color: "#0B2A1E", fontSize: 16, fontWeight: "900" },
+  hint: { color: "#4A5A52", fontSize: 12, lineHeight: 17, marginTop: 1 },
+  qrFrame: {
+    alignSelf: "center",
+    padding: 10,
     borderRadius: 18,
-    padding: 12,
+    borderWidth: 3,
+    borderColor: BRAND.green,
+    backgroundColor: "#fff",
   },
-  qr: { width: 220, height: 220 },
+  dot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: BRAND.green,
+    borderWidth: 3,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dotText: {
+    width: 28,
+    lineHeight: 28,
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 16,
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+  },
+  codeBox: {
+    alignSelf: "center",
+    alignItems: "center",
+    backgroundColor: "#F2FBF6",
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  codeLabel: { color: BRAND.greenDeep, fontSize: 10, fontWeight: "800", letterSpacing: 2 },
+  code: {
+    color: "#0B2A1E",
+    fontSize: 28,
+    fontWeight: "900",
+    letterSpacing: 5,
+    fontVariant: ["tabular-nums"],
+  },
+  steps: { gap: 8 },
+  step: { flexDirection: "row", alignItems: "center", gap: 10 },
+  num: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: BRAND.green,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  numText: { color: "#fff", fontWeight: "900", fontSize: 12 },
+  stepText: { color: "#1F2D27", fontSize: 13, fontWeight: "600" },
+  warn: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "#FFF6E5",
+    borderRadius: 12,
+    padding: 10,
+  },
+  warnText: { flex: 1, color: "#7A4A00", fontSize: 12, lineHeight: 17 },
 });

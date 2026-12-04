@@ -3,16 +3,23 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps, ReactNode } from "react";
 import {
     ActivityIndicator,
-    Pressable,
     StyleSheet,
     Text,
     View,
     type StyleProp,
     type ViewStyle,
 } from "react-native";
+import Animated from "react-native-reanimated";
 
+import { PressableScale } from "@/components/motion/PressableScale";
+import type { HapticKind } from "@/src/animations/haptics";
+import { motion } from "@/src/animations/motion.presets";
+import { SCALE } from "@/src/animations/motion.tokens";
 import { radius } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+
+/** Texte d'un CTA orange désactivé (fond gris neutre, plus de brun). */
+const DISABLED_INK = "rgba(255,255,255,0.42)";
 
 type Variant = "orange" | "green" | "ghost" | "ink" | "white";
 
@@ -22,7 +29,11 @@ type Props = {
   variant?: Variant;
   icon?: ComponentProps<typeof Ionicons>["name"];
   busy?: boolean;
+  /** Confirmation brève après une action réussie (coche animée). */
+  success?: boolean;
   disabled?: boolean;
+  /** Retour tactile au tap (désactivé par défaut). */
+  haptic?: HapticKind | false;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   children?: ReactNode;
@@ -38,7 +49,9 @@ export function ShipButton({
   variant = "orange",
   icon,
   busy,
+  success,
   disabled,
+  haptic = false,
   style,
   accessibilityLabel,
   children,
@@ -48,40 +61,53 @@ export function ShipButton({
 
   if (variant === "orange") {
     return (
-      <Pressable
+      <PressableScale
         onPress={onPress}
         disabled={blocked}
+        haptic={haptic}
+        scaleTo={SCALE.button}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
-        style={({ pressed }) => [
-          styles.hit,
-          blocked && styles.disabled,
-          pressed && !blocked && styles.pressed,
-          style,
-        ]}
+        accessibilityState={{ disabled: blocked, busy: Boolean(busy) }}
+        style={[styles.hit, busy && styles.disabled, style]}
       >
         <LinearGradient
-          colors={[c.buyStart, c.buyEnd]}
+          colors={
+            disabled && !busy
+              ? ["#2A2A2E", "#2A2A2E"]
+              : [c.buyStart, c.buyEnd]
+          }
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={[styles.pill, styles.pillFill]}
         >
           {busy ? (
             <ActivityIndicator color={c.primaryForeground} />
+          ) : success ? (
+            <SuccessMark color={c.primaryForeground} />
           ) : (
             <>
               {icon ? (
-                <Ionicons name={icon} size={16} color={c.primaryForeground} />
+                <Ionicons
+                  name={icon}
+                  size={16}
+                  color={disabled ? DISABLED_INK : c.primaryForeground}
+                />
               ) : null}
               {children ?? (
-                <Text style={[styles.label, { color: c.primaryForeground }]}>
+                <Text
+                  style={[
+                    styles.label,
+                    { color: disabled ? DISABLED_INK : c.primaryForeground },
+                  ]}
+                >
                   {label}
                 </Text>
               )}
             </>
           )}
         </LinearGradient>
-      </Pressable>
+      </PressableScale>
     );
   }
 
@@ -108,12 +134,15 @@ export function ShipButton({
         : c.text;
 
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={blocked}
+      haptic={haptic}
+      scaleTo={SCALE.button}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      style={({ pressed }) => [
+      accessibilityState={{ disabled: blocked, busy: Boolean(busy) }}
+      style={[
         styles.pill,
         {
           backgroundColor: fill,
@@ -124,12 +153,13 @@ export function ShipButton({
               : 0,
         },
         blocked && styles.disabled,
-        pressed && !blocked && styles.pressed,
         style,
       ]}
     >
       {busy ? (
         <ActivityIndicator color={textColor} />
+      ) : success ? (
+        <SuccessMark color={textColor} />
       ) : (
         <>
           {icon ? <Ionicons name={icon} size={16} color={textColor} /> : null}
@@ -138,7 +168,16 @@ export function ShipButton({
           )}
         </>
       )}
-    </Pressable>
+    </PressableScale>
+  );
+}
+
+/** Coche qui apparaît avec un léger zoom (état « succès »). */
+function SuccessMark({ color }: { color: string }) {
+  return (
+    <Animated.View entering={motion.zoomIn()} accessibilityLabel="Terminé">
+      <Ionicons name="checkmark-circle" size={20} color={color} />
+    </Animated.View>
   );
 }
 
@@ -166,7 +205,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.1,
   },
-  pressed: { opacity: 0.88 },
   disabled: { opacity: 0.45 },
 });
 

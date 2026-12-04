@@ -32,6 +32,7 @@ import {
 } from "@/src/social-auth";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 function PlatformRow({
   item,
@@ -236,7 +237,7 @@ export function ShipConnectScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Connexion impossible",
+        cause instanceof Error ? friendlyError(cause) : "Connexion impossible",
         "error",
       );
     } finally {
@@ -256,7 +257,7 @@ export function ShipConnectScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Déconnexion impossible",
+        cause instanceof Error ? friendlyError(cause) : "Déconnexion impossible",
         "error",
       );
     } finally {
@@ -273,7 +274,7 @@ export function ShipConnectScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Sync impossible",
+        cause instanceof Error ? friendlyError(cause) : "Sync impossible",
         "error",
       );
     } finally {

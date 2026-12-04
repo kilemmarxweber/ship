@@ -5,6 +5,7 @@ import type {
     InboxConversation,
     InboxSnapshot,
 } from "@/src/inbox";
+import { inboxTotals } from "@/src/inbox-totals";
 import { resolveCachedMedia } from "@/src/offline/media-cache";
 import type { CommentItem, FeedPage, Product } from "@/src/types";
 
@@ -296,19 +297,10 @@ export function expandInbox(
         shop: { id: "cached", name: "", logoUrl: null },
       },
     }));
-  const unreadComments = compact.unreadComments ?? 0;
-  const unreadMessages = conversations.reduce(
-    (sum, row) => sum + (row.unreadCount ?? 0),
-    0,
-  );
-  const urgentCount = conversations.filter((row) => row.urgentPending).length;
   return {
     conversations,
     comments,
-    unreadComments,
-    unreadMessages,
-    urgentCount,
-    badge: unreadMessages + unreadComments,
+    ...inboxTotals(conversations, comments),
   };
 }
 

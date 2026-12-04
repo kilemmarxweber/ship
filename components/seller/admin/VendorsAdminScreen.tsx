@@ -24,6 +24,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type ShopProduct = {
   id: string;
@@ -240,7 +241,7 @@ export function VendorsAdminScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Action impossible",
+        cause instanceof Error ? friendlyError(cause) : "Action impossible",
         "error",
       );
     } finally {
@@ -259,7 +260,7 @@ export function VendorsAdminScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Archivage impossible",
+        cause instanceof Error ? friendlyError(cause) : "Archivage impossible",
         "error",
       );
     } finally {
@@ -278,7 +279,7 @@ export function VendorsAdminScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Réactivation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Réactivation impossible",
         "error",
       );
     } finally {
@@ -304,7 +305,7 @@ export function VendorsAdminScreen() {
                 showToast("Mot de passe réinitialisé", "success");
               } catch (cause) {
                 showToast(
-                  cause instanceof Error ? cause.message : "Reset impossible",
+                  cause instanceof Error ? friendlyError(cause) : "Reset impossible",
                   "error",
                 );
               } finally {
@@ -354,7 +355,7 @@ export function VendorsAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["org-members-role"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {
@@ -374,7 +375,7 @@ export function VendorsAdminScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Rôle non modifié",
+        cause instanceof Error ? friendlyError(cause) : "Rôle non modifié",
         "error",
       );
     } finally {
@@ -409,7 +410,7 @@ export function VendorsAdminScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Accès live non modifié",
+        cause instanceof Error ? friendlyError(cause) : "Accès live non modifié",
         "error",
       );
     } finally {

@@ -20,6 +20,7 @@ import { useSession } from "@/src/session";
 import { BRAND } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type Deal = {
   id: string;
@@ -102,7 +103,7 @@ export default function DealPayScreen() {
       router.replace(`/orders/${result.orderId}` as Href);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Paiement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Paiement impossible",
         "error",
       );
       void dealQuery.refetch();

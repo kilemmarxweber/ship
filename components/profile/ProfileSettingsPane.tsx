@@ -46,6 +46,7 @@ import {
     walletCents,
     type WalletBalances,
 } from "@/src/wallet";
+import { friendlyError } from "@/src/errors";
 
 type SellerLink = {
   href: Href;
@@ -68,6 +69,30 @@ function SellerSection({
         {title}
       </Text>
       <View style={styles.sellerSectionBody}>{children}</View>
+    </View>
+  );
+}
+
+/** Section de réglages : petit titre + lignes regroupées dans une carte. */
+function SettingsGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.group}>
+      <Text style={[styles.groupTitle, { color: c.textMuted }]}>{title}</Text>
+      <View
+        style={[
+          styles.groupCard,
+          { backgroundColor: c.card, borderColor: HAIRLINE },
+        ]}
+      >
+        {children}
+      </View>
     </View>
   );
 }
@@ -188,7 +213,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       showToast("Profil mis à jour", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Échec enregistrement",
+        cause instanceof Error ? friendlyError(cause) : "Échec enregistrement",
         "error",
       );
     } finally {
@@ -235,7 +260,12 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
           <ActivityIndicator color={c.emerald} />
         ) : (
           <>
-            <View style={styles.hero}>
+            <View
+              style={[
+                styles.account,
+                { backgroundColor: c.card, borderColor: HAIRLINE },
+              ]}
+            >
               {displayImage ? (
                 <Image
                   source={{ uri: mediaUrl(displayImage) ?? displayImage }}
@@ -244,7 +274,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 />
               ) : (
                 <LinearGradient
-                  colors={["#FF7A00", "#7C5CFF"]}
+                  colors={[c.buyStart, c.buyEnd]}
                   style={styles.avatar}
                 >
                   <Text style={styles.letter}>
@@ -252,32 +282,50 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   </Text>
                 </LinearGradient>
               )}
-              <View style={styles.nameRow}>
-                <Text style={[styles.title, { color: c.text }]}>
-                  {displayName}
-                </Text>
-                {isPro ? (
-                  <View style={styles.pro}>
+              <View style={styles.accountCopy}>
+                <View style={styles.nameRow}>
+                  <Text
+                    style={[styles.title, { color: c.text }]}
+                    numberOfLines={1}
+                  >
+                    {displayName}
+                  </Text>
+                  {isPro ? (
                     <Ionicons
                       name="checkmark-circle"
-                      size={12}
-                      color="#04281c"
+                      size={16}
+                      color={c.emerald}
+                      accessibilityLabel="Compte vérifié"
                     />
-                    <Text style={styles.proText}>PRO</Text>
-                  </View>
+                  ) : null}
+                </View>
+                {displayEmail ? (
+                  <Text
+                    style={[styles.lead, { color: c.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    {displayEmail}
+                  </Text>
                 ) : null}
-                <Pressable onPress={startEdit} hitSlop={8}>
-                  <Ionicons name="pencil" size={16} color={c.textMuted} />
-                </Pressable>
-              </View>
-              {displayEmail ? (
-                <Text style={[styles.lead, { color: c.textMuted }]}>
-                  {displayEmail}
+                <Text
+                  style={[styles.lead, { color: c.textMuted }]}
+                  numberOfLines={1}
+                >
+                  {displayPhone || "Aucun téléphone"}
                 </Text>
-              ) : null}
-              <Text style={[styles.lead, { color: c.textMuted }]}>
-                {displayPhone || "Aucun téléphone"}
-              </Text>
+              </View>
+              <Pressable
+                onPress={startEdit}
+                hitSlop={8}
+                style={[styles.editBtn, { borderColor: HAIRLINE }]}
+                accessibilityRole="button"
+                accessibilityLabel="Modifier le profil"
+              >
+                <Ionicons name="pencil" size={14} color={c.text} />
+                <Text style={[styles.editBtnText, { color: c.text }]}>
+                  Modifier
+                </Text>
+              </Pressable>
             </View>
 
             {editing ? (
@@ -344,9 +392,17 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
 
             <Pressable
               onPress={() => router.push("/wallet" as Href)}
-              style={styles.wallet}
+              style={[
+                styles.wallet,
+                { backgroundColor: c.card, borderColor: HAIRLINE },
+              ]}
             >
-              <View>
+              <View
+                style={[styles.walletIcon, { backgroundColor: `${c.emerald}1F` }]}
+              >
+                <Ionicons name="wallet-outline" size={20} color={c.emerald} />
+              </View>
+              <View style={{ flex: 1 }}>
                 <Text style={[styles.walletLabel, { color: c.textMuted }]}>
                   Portefeuille
                 </Text>
@@ -354,7 +410,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   {formatMoney(balance, currency)}
                 </Text>
                 <Text style={[styles.lead, { color: c.textMuted }]}>
-                  Recharger ou retirer via CinetPay
+                  Déposer ou retirer de l’argent
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
@@ -429,16 +485,19 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 style={[styles.tile, { backgroundColor: c.card }]}
                 onPress={() => router.push("/tickets" as Href)}
               >
-                <Ionicons name="qr-code-outline" size={20} color="#2DD4BF" />
+                <Ionicons name="qr-code-outline" size={20} color={c.primary} />
                 <Text style={[styles.tileTitle, { color: c.text }]}>
                   {t("myTickets")}
+                </Text>
+                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
+                  Concerts et événements
                 </Text>
               </Pressable>
               <Pressable
                 style={[styles.tile, { backgroundColor: c.card }]}
                 onPress={() => router.push("/orders")}
               >
-                <Ionicons name="receipt-outline" size={20} color="#FF7A00" />
+                <Ionicons name="receipt-outline" size={20} color={c.primary} />
                 <Text style={[styles.tileTitle, { color: c.text }]}>
                   {t("orders")}
                 </Text>
@@ -450,12 +509,12 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 style={[styles.tile, { backgroundColor: c.card }]}
                 onPress={() => router.push("/courier")}
               >
-                <Ionicons name="bicycle-outline" size={20} color={c.emerald} />
+                <Ionicons name="bicycle-outline" size={20} color={c.primary} />
                 <Text style={[styles.tileTitle, { color: c.text }]}>
                   {t("courier")}
                 </Text>
                 <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Courses et pot
+                  Mes livraisons et gains
                 </Text>
               </Pressable>
               <Pressable
@@ -467,7 +526,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={20}
-                  color={isPro ? "#3B82F6" : c.textMuted}
+                  color={isPro ? c.emerald : c.primary}
                 />
                 <Text style={[styles.tileTitle, { color: c.text }]}>
                   Vérification
@@ -479,7 +538,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                       ? "En revue"
                       : kycStatus === "REJECTED"
                         ? "Refusé"
-                        : "KYC Business"}
+                        : "Vérifier mon identité"}
                 </Text>
               </Pressable>
             </View>
@@ -488,7 +547,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               style={[styles.missionCard, { backgroundColor: c.card }]}
               onPress={() => router.push("/community" as Href)}
             >
-              <Ionicons name="trophy-outline" size={22} color="#FBBF24" />
+              <Ionicons name="trophy-outline" size={22} color={c.primary} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[styles.tileTitle, { color: c.text }]}>
                   {t("missions")}
@@ -497,7 +556,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   {t("missionsHint")}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color={c.primary} />
+              <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
             </Pressable>
 
             {mode === "seller" ? (
@@ -505,12 +564,6 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 <SellerSection title={t("sellerHub")}>
                   {(
                     [
-                      {
-                        href: "/profile/shipconnect",
-                        label: "Mes comptes connectés",
-                        hint: "ShipConnect — Google, TikTok, Meta",
-                        icon: "link-outline",
-                      },
                       {
                         href: "/seller/products",
                         label: t("myProducts"),
@@ -707,46 +760,69 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
           </>
         )}
 
-        <CisConsentSettings />
+        <SettingsGroup title="Préférences">
+          <CisConsentSettings />
+        </SettingsGroup>
         <AppearanceSettings />
 
-        <Text style={[styles.section, { color: c.text }]}>{t("settings")}</Text>
         {token ? (
-          <ProfileMenuRow
-            icon="link-outline"
-            label="Mes comptes connectés"
-            hint="Lier Google, TikTok ou Facebook"
-            onPress={() => router.push("/profile/shipconnect" as Href)}
-          />
+          <SettingsGroup title="Compte et sécurité">
+            <ProfileMenuRow
+              grouped
+              last
+              icon="link-outline"
+              label="Comptes connectés"
+              hint="Google, TikTok ou Facebook"
+              onPress={() => router.push("/profile/shipconnect" as Href)}
+            />
+          </SettingsGroup>
         ) : null}
-        {(
-          [
-            ["/legal/confidentialite", "privacy", "shield-outline"],
-            ["/legal/cgu", "terms", "document-text-outline"],
-            ["/legal/aide", "helpVendor", "help-circle-outline"],
-            ["/legal/shiprewards", "shiprewards", "gift-outline"],
-          ] as const satisfies readonly [
-            string,
-            MsgKey,
-            ComponentProps<typeof Ionicons>["name"],
-          ][]
-        ).map(([href, key, icon]) => (
-          <ProfileMenuRow
-            key={href}
-            icon={icon}
-            label={t(key)}
-            onPress={() => router.push(href as Href)}
-          />
-        ))}
+
+        <SettingsGroup title="Aide et informations">
+          {(
+            [
+              ["/legal/aide", "helpVendor", "help-circle-outline"],
+              ["/legal/shiprewards", "shiprewards", "gift-outline"],
+              ["/legal/confidentialite", "privacy", "shield-outline"],
+              ["/legal/cgu", "terms", "document-text-outline"],
+            ] as const satisfies readonly [
+              string,
+              MsgKey,
+              ComponentProps<typeof Ionicons>["name"],
+            ][]
+          ).map(([href, key, icon], index, rows) => (
+            <ProfileMenuRow
+              key={href}
+              grouped
+              last={index === rows.length - 1}
+              icon={icon}
+              label={t(key)}
+              onPress={() => router.push(href as Href)}
+            />
+          ))}
+        </SettingsGroup>
 
         {token ? (
-          <ProfileMenuRow
-            icon="log-out-outline"
-            label="Se déconnecter"
-            hint="Quitter ce compte sur l’appareil"
-            onPress={() => setLogoutOpen(true)}
-          />
+          <View
+            style={[
+              styles.groupCard,
+              { backgroundColor: c.card, borderColor: HAIRLINE },
+            ]}
+          >
+            <ProfileMenuRow
+              grouped
+              last
+              destructive
+              icon="log-out-outline"
+              label="Se déconnecter"
+              hint="Quitter ce compte sur cet appareil"
+              onPress={() => setLogoutOpen(true)}
+            />
+          </View>
         ) : null}
+        <Text style={[styles.footer, { color: c.textMuted }]}>
+          ShipShop · Kinshasa
+        </Text>
       </ScrollView>
       <Modal
         visible={logoutOpen}
@@ -816,6 +892,46 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
+  account: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  accountCopy: { flex: 1, gap: 2, minWidth: 0 },
+  editBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  editBtnText: { fontSize: 12, fontWeight: "800" },
+  walletIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  group: { gap: 8 },
+  groupTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    marginLeft: 4,
+  },
+  groupCard: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  footer: { textAlign: "center", fontSize: 11, marginTop: 4 },
   topRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -885,29 +1001,18 @@ const styles = StyleSheet.create({
   },
   logoutConfirmText: { fontWeight: "800", fontSize: 16 },
   center: { gap: 10, paddingTop: 24 },
-  hero: { alignItems: "center", gap: 6, paddingTop: 8 },
   avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#222",
   },
-  letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
+  letter: { color: "#fff", fontSize: 22, fontWeight: "800" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { color: "#fff", fontSize: 24, fontWeight: "800" },
-  lead: { textAlign: "center", lineHeight: 18 },
-  pro: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#00D68F",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  proText: { color: "#04281c", fontWeight: "800", fontSize: 10 },
+  title: { fontSize: 18, fontWeight: "800", flexShrink: 1 },
+  lead: { fontSize: 13, lineHeight: 18 },
   edit: {
     gap: 10,
     backgroundColor: "rgba(255,255,255,0.04)",
@@ -943,12 +1048,10 @@ const styles = StyleSheet.create({
   wallet: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "rgba(0,214,143,0.1)",
+    gap: 12,
     borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(0,214,143,0.25)",
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   walletLabel: {
     color: "rgba(255,255,255,0.72)",

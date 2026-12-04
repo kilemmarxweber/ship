@@ -22,6 +22,7 @@ import { SheetReduce } from "@/components/ui/SheetReduce";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type StickerPosition =
   | "top-left"
@@ -427,7 +428,7 @@ export function ProductImageEditorSheet({
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Retouche impossible",
+        cause instanceof Error ? friendlyError(cause) : "Retouche impossible",
         "error",
       );
     } finally {

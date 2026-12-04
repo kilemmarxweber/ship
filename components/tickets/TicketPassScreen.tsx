@@ -19,6 +19,7 @@ import { useT } from "@/src/i18n";
 import type { PublicTicket } from "@/src/tickets";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 export function TicketPassScreen({ ticketId }: { ticketId: string }) {
   const insets = useSafeAreaInsets();
@@ -40,7 +41,7 @@ export function TicketPassScreen({ ticketId }: { ticketId: string }) {
       showToast("Demande envoyée");
       void ticket.refetch();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Impossible");
+      showToast(error instanceof Error ? friendlyError(error) : "Impossible");
     }
   }
 

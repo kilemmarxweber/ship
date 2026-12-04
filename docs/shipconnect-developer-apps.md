@@ -5,11 +5,11 @@ Les secrets restent **uniquement** dans le backend `shop` (`.env`). Jamais dans 
 
 ## Architecture
 
-| Couche | Rôle |
-|--------|------|
-| Mobile Expo (`ShipShop`) | Boutons social, deep link `shipshop://auth/callback` |
+| Couche                   | Rôle                                                          |
+| ------------------------ | ------------------------------------------------------------- |
+| Mobile Expo (`ShipShop`) | Boutons social, deep link `shipshop://auth/callback`          |
 | Backend Next.js (`shop`) | Better Auth OAuth, tokens chiffrés, APIs `/api/shipconnect/*` |
-| Prod API | `https://shipshop.klambocore.com` |
+| Prod API                 | `https://shipshop.klambocore.com`                             |
 
 **Login social ≠ commerce.** Google Login n’ouvre pas Merchant Center. TikTok Login Kit n’ouvre pas TikTok Shop. Facebook Login n’ouvre pas les catalogues Meta Business.
 
@@ -23,13 +23,17 @@ https://shipshop.klambocore.com/api/auth/callback/facebook
 https://shipshop.klambocore.com/api/auth/callback/tiktok
 ```
 
-Local :
+Local (Google / Facebook) :
 
 ```
 http://localhost:3000/api/auth/callback/google
 http://localhost:3000/api/auth/callback/facebook
-http://localhost:3000/api/auth/callback/tiktok
 ```
+
+TikTok local : `http://localhost:3000/api/auth/callback/tiktok` est traité comme
+**Login Kit Desktop** (PKCE hex auto côté shop). Enregistrer l’URI exacte
+(port inclus) dans le portail + Target Users sandbox. Pour le mode Web TikTok,
+utiliser une URI **HTTPS** (ngrok ou prod) via `TIKTOK_REDIRECT_URI`.
 
 Callback mobile (pont deep link) :
 
@@ -92,13 +96,20 @@ Mettre à `1` uniquement après approbation.
 ## TikTok Developer Portal (Login Kit)
 
 1. Créer une app Login Kit.
-2. Redirect URI = callback Better Auth TikTok.
-3. Variables :
+2. Redirect URI = callback Better Auth TikTok (exact match, port inclus).
+3. Sandbox → Target Users : ajouter le compte TikTok de test.
+4. Variables :
 
 ```env
 TIKTOK_CLIENT_KEY=
 TIKTOK_CLIENT_SECRET=
+# Optionnel Web HTTPS (ngrok / prod) :
+# TIKTOK_REDIRECT_URI=https://xxxx.ngrok-free.app/api/auth/callback/tiktok
 ```
+
+Si TikTok renvoie `error_type=code_challenge` sur localhost : le shop injecte
+déjà le PKCE hex (Desktop). Vérifier aussi que le `redirect_uri` de la requête
+correspond à celui enregistré (ex. `:3000` vs `:3011`).
 
 Scopes login / Display : profil et vidéos selon l’app TikTok (ex. `user.info.basic`, `video.list` si autorisés).
 
@@ -146,13 +157,13 @@ Appeler `POST /api/shipconnect/cron` avec header `x-shipconnect-cron-secret`.
 
 ## Statut fonctionnalités
 
-| Fonctionnalité | Prérequis | Flag |
-|----------------|-----------|------|
-| Google Login | Client OAuth | toujours si keys présentes |
-| Facebook Login | App Meta + Login | keys présentes |
-| TikTok Login | Login Kit | keys présentes |
-| TikTok Display vidéos | scopes Display | keys + scopes |
-| Meta Catalog import | App Review | `SHIPCONNECT_META_CATALOG_ENABLED=1` |
-| Instagram Business | App Review | `SHIPCONNECT_INSTAGRAM_BUSINESS_ENABLED=1` |
-| TikTok Shop import | Partner Center | `SHIPCONNECT_TIKTOK_SHOP_ENABLED=1` |
-| Google Merchant | Merchant API | `SHIPCONNECT_GOOGLE_MERCHANT_ENABLED=1` |
+| Fonctionnalité        | Prérequis        | Flag                                       |
+| --------------------- | ---------------- | ------------------------------------------ |
+| Google Login          | Client OAuth     | toujours si keys présentes                 |
+| Facebook Login        | App Meta + Login | keys présentes                             |
+| TikTok Login          | Login Kit        | keys présentes                             |
+| TikTok Display vidéos | scopes Display   | keys + scopes                              |
+| Meta Catalog import   | App Review       | `SHIPCONNECT_META_CATALOG_ENABLED=1`       |
+| Instagram Business    | App Review       | `SHIPCONNECT_INSTAGRAM_BUSINESS_ENABLED=1` |
+| TikTok Shop import    | Partner Center   | `SHIPCONNECT_TIKTOK_SHOP_ENABLED=1`        |
+| Google Merchant       | Merchant API     | `SHIPCONNECT_GOOGLE_MERCHANT_ENABLED=1`    |

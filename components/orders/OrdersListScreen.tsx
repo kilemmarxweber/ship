@@ -2,10 +2,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { safeBack } from "@/src/nav";
 import { useState } from "react";
 import {
-    ActivityIndicator,
     FlatList,
     Pressable,
     StyleSheet,
@@ -77,7 +77,7 @@ export function OrdersListScreen() {
         })}
       </View>
       {orders.isLoading ? (
-        <ActivityIndicator color={colors.emerald} style={{ marginTop: 24 }} />
+        <ListSkeleton rows={6} avatar={52} style={{ paddingHorizontal: 16, marginTop: 16 }} />
       ) : (
         <FlatList
           data={rows}

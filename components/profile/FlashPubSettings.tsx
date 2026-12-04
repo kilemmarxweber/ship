@@ -33,6 +33,7 @@ import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type Payload = {
   scrollAdEnabled?: boolean;
@@ -100,7 +101,7 @@ export function FlashPubSettings() {
       return true;
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : t("hoursFailed"),
+        cause instanceof Error ? friendlyError(cause) : t("hoursFailed"),
         "error",
       );
       return false;
@@ -127,7 +128,7 @@ export function FlashPubSettings() {
       if (ok) showToast(t("flashSaved"), "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : t("hoursFailed"),
+        cause instanceof Error ? friendlyError(cause) : t("hoursFailed"),
         "error",
       );
     }
@@ -158,7 +159,7 @@ export function FlashPubSettings() {
       showToast("Média ajouté — enregistre pour publier", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Import impossible",
+        cause instanceof Error ? friendlyError(cause) : "Import impossible",
         "error",
       );
     } finally {

@@ -38,6 +38,7 @@ import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
 import type { ImagePickerAsset } from "expo-image-picker";
+import { friendlyError } from "@/src/errors";
 
 type Kind = PickKind;
 
@@ -190,7 +191,7 @@ export function MediaStrip({
       onChange(next);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Import impossible",
+        cause instanceof Error ? friendlyError(cause) : "Import impossible",
         "error",
       );
     } finally {
@@ -250,7 +251,7 @@ export function MediaStrip({
       setBusy(false);
       setPhase("idle");
       showToast(
-        cause instanceof Error ? cause.message : "Import impossible",
+        cause instanceof Error ? friendlyError(cause) : "Import impossible",
         "error",
       );
     }
@@ -287,7 +288,7 @@ export function MediaStrip({
       onChange(urls.map((item) => (item === url ? replacement : item)));
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Remplacement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Remplacement impossible",
         "error",
       );
     } finally {
@@ -323,7 +324,7 @@ export function MediaStrip({
       );
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Recadrage impossible",
+        cause instanceof Error ? friendlyError(cause) : "Recadrage impossible",
         "error",
       );
     } finally {
@@ -601,7 +602,7 @@ export function MediaStrip({
               return true;
             } catch (cause) {
               showToast(
-                cause instanceof Error ? cause.message : "Retouche impossible",
+                cause instanceof Error ? friendlyError(cause) : "Retouche impossible",
                 "error",
               );
               return false;

@@ -290,12 +290,8 @@ export function mannequinsForAudience(audience: AudienceId): Mannequin[] {
     }
     return picks;
   }
-  if (
-    audience === "jeune" ||
-    audience === "adulte" ||
-    audience === "enfant" ||
-    audience === "senior"
-  ) {
+  if (audience !== "homme" && audience !== "femme") {
+    // Tranches d'âge : la bibliothèque `model-library` prend le relais.
     return active.filter(
       (m) => m.audience === "homme" || m.audience === "femme",
     );

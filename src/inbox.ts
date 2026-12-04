@@ -1,6 +1,7 @@
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/src/api";
+import { inboxTotals } from "@/src/inbox-totals";
 import { snapshotGet } from "@/src/offline/db";
 import { commentsSnapKey, inboxQueryKey } from "@/src/offline/keys";
 import { useSession } from "@/src/session";
@@ -48,7 +49,10 @@ export type InboxComment = {
 export type InboxSnapshot = {
   conversations: InboxConversation[];
   comments: InboxComment[];
+  /** Conversations non lues parmi celles chargées (voir inbox-totals). */
   unreadMessages: number;
+  readMessages: number;
+  /** Commentaires non lus parmi ceux chargés. */
   unreadComments: number;
   urgentCount: number;
   badge: number;
@@ -63,18 +67,7 @@ export function sortInbox(list: InboxConversation[]) {
   });
 }
 
-function totals(conversations: InboxConversation[], unreadComments: number) {
-  const unreadMessages = conversations.reduce(
-    (sum, row) => sum + (row.unreadCount ?? 0),
-    0,
-  );
-  const urgentCount = conversations.filter((row) => row.urgentPending).length;
-  return {
-    unreadMessages,
-    urgentCount,
-    badge: unreadMessages + unreadComments,
-  };
-}
+const totals = inboxTotals;
 
 /** Empêche un refetch serveur de restaurer un compteur déjà lu localement. */
 const recentlySeen = new Map<string, number>();
@@ -107,12 +100,11 @@ export async function fetchInbox(): Promise<InboxSnapshot> {
     ).catch(() => ({ unreadComments: 0, comments: [] })),
   ]);
   const conversations = sortInbox(applySeenShield(conv.conversations ?? []));
-  const unreadComments = summary.unreadComments ?? 0;
+  const comments = summary.comments ?? [];
   const snapshot = {
     conversations,
-    comments: summary.comments ?? [],
-    unreadComments,
-    ...totals(conversations, unreadComments),
+    comments,
+    ...totals(conversations, comments),
   };
   const token = useSession.getState().token;
   void import("@/src/offline/persist").then(({ persistInbox }) => {
@@ -150,7 +142,7 @@ export function markConversationSeenLocal(
     const next = {
       ...current,
       conversations,
-      ...totals(conversations, current.unreadComments),
+      ...totals(conversations, current.comments),
     };
     void import("@/src/offline/persist").then(({ persistInbox }) => {
       persistInbox(token, next);
@@ -189,18 +181,13 @@ export function markCommentsReadLocal(
   const ids = new Set(commentIds);
   queryClient.setQueryData<InboxSnapshot>(inboxQueryKey(token), (current) => {
     if (!current) return current;
-    let dropped = 0;
-    const comments = current.comments.map((row) => {
-      if (!ids.has(row.id) || !row.unread) return row;
-      dropped += 1;
-      return { ...row, unread: false };
-    });
-    const unreadComments = Math.max(0, current.unreadComments - dropped);
+    const comments = current.comments.map((row) =>
+      ids.has(row.id) && row.unread ? { ...row, unread: false } : row,
+    );
     return {
       ...current,
       comments,
-      unreadComments,
-      ...totals(current.conversations, unreadComments),
+      ...totals(current.conversations, comments),
     };
   });
 }
@@ -219,7 +206,7 @@ export function removeConversationLocal(
     const next = {
       ...current,
       conversations,
-      ...totals(conversations, current.unreadComments),
+      ...totals(conversations, current.comments),
     };
     void import("@/src/offline/persist").then(({ persistInbox }) => {
       persistInbox(token, next);
@@ -237,18 +224,11 @@ export function removeCommentLocal(
 ) {
   queryClient.setQueryData<InboxSnapshot>(inboxQueryKey(token), (current) => {
     if (!current) return current;
-    let dropped = 0;
-    const comments = current.comments.filter((row) => {
-      if (row.id !== commentId) return true;
-      if (row.unread) dropped += 1;
-      return false;
-    });
-    const unreadComments = Math.max(0, current.unreadComments - dropped);
+    const comments = current.comments.filter((row) => row.id !== commentId);
     const next = {
       ...current,
       comments,
-      unreadComments,
-      ...totals(current.conversations, unreadComments),
+      ...totals(current.conversations, comments),
     };
     void import("@/src/offline/persist").then(({ persistInbox }) => {
       persistInbox(token, next);

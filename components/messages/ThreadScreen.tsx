@@ -15,13 +15,19 @@ import {
     View,
     type TextInput as TextInputType,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDealCard";
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
+import { PressableScale } from "@/components/motion/PressableScale";
+import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Face } from "@/components/ui/Face";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { useMotionEnabled } from "@/src/animations/motion.config";
+import { motion } from "@/src/animations/motion.presets";
+import { SCALE } from "@/src/animations/motion.tokens";
 import { api } from "@/src/api";
 import { markConversationRead, removeConversationLocal } from "@/src/inbox";
 import { useMe } from "@/src/me";
@@ -29,12 +35,14 @@ import { snapshotGet } from "@/src/offline/db";
 import { threadSnapKey } from "@/src/offline/keys";
 import { persistThread } from "@/src/offline/persist";
 import { requestOrQueue } from "@/src/offline/writes";
+import { dismissConversationNotifications, setActiveConversation } from "@/src/push";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 const SENT = "#0A84FF";
 const INCOMING_DARK = "#3A3A3C";
@@ -193,6 +201,16 @@ export function ThreadScreen({ id }: { id: string }) {
     },
   });
 
+  // Conversation à l'écran : pas de bannière pour elle, et ses
+  // notifications déjà affichées disparaissent de la barre système.
+  useFocusEffect(
+    useCallback(() => {
+      setActiveConversation(id);
+      void dismissConversationNotifications(id);
+      return () => setActiveConversation(null);
+    }, [id]),
+  );
+
   useFocusEffect(
     useCallback(() => {
       if (!token) return;
@@ -233,6 +251,13 @@ export function ThreadScreen({ id }: { id: string }) {
   const conversation = thread.data?.conversation ?? null;
   const remoteMessages = thread.data?.messages ?? [];
   const messages = localMessages ?? remoteMessages;
+  // Messages présents au chargement : affichés sans animation. Seuls les
+  // nouveaux (envoyés ou reçus ensuite) apparaissent en douceur.
+  const motionOn = useMotionEnabled();
+  const [baseline, setBaseline] = useState<Set<string> | null>(null);
+  if (baseline === null && !thread.isLoading) {
+    setBaseline(new Set(messages.map((row) => row.id)));
+  }
   const issues = thread.data?.openIssues ?? [];
 
   useEffect(() => {
@@ -296,7 +321,7 @@ export function ThreadScreen({ id }: { id: string }) {
       showToast("Message supprimé", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {
@@ -317,7 +342,7 @@ export function ThreadScreen({ id }: { id: string }) {
       router.replace("/messages" as Href);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {
@@ -369,7 +394,7 @@ export function ThreadScreen({ id }: { id: string }) {
       );
       setDraft(text);
       showToast(
-        cause instanceof Error ? cause.message : "Envoi impossible",
+        cause instanceof Error ? friendlyError(cause) : "Envoi impossible",
         "error",
       );
     } finally {
@@ -402,7 +427,7 @@ export function ThreadScreen({ id }: { id: string }) {
       await thread.refetch();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Action impossible",
+        cause instanceof Error ? friendlyError(cause) : "Action impossible",
         "error",
       );
     } finally {
@@ -538,9 +563,7 @@ export function ThreadScreen({ id }: { id: string }) {
       ) : null}
 
       {thread.isLoading && !messages.length ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={c.emerald} />
-        </View>
+        <ListSkeleton rows={5} avatar={30} style={styles.skeleton} />
       ) : (
         <ScrollView
           ref={scrollRef}
@@ -559,8 +582,18 @@ export function ThreadScreen({ id }: { id: string }) {
             const previous = messages[index - 1]?.createdAt;
             const stamped = showChatStamp(row.createdAt, previous);
             const deletable = canDeleteMessage(row);
+            // Le message confirmé remplace le brouillon : pas de 2e animation.
+            const fresh =
+              motionOn &&
+              baseline !== null &&
+              !baseline.has(row.id) &&
+              (row.id.startsWith("temp:") || !mine);
             return (
-              <View key={row.id} style={{ marginTop: stamped ? 18 : 6 }}>
+              <Animated.View
+                key={row.id}
+                entering={fresh ? motion.bubbleIn() : undefined}
+                style={{ marginTop: stamped ? 18 : 6 }}
+              >
                 {stamped ? (
                   <Text style={styles.stamp} selectable>
                     {chatStamp(row.createdAt)}
@@ -648,7 +681,7 @@ export function ThreadScreen({ id }: { id: string }) {
                     </Pressable>
                   )}
                 </View>
-              </View>
+              </Animated.View>
             );
           })}
         </ScrollView>
@@ -701,9 +734,12 @@ export function ThreadScreen({ id }: { id: string }) {
             autoFocus
             blurOnSubmit={false}
           />
-          <Pressable
+          <PressableScale
             onPress={() => void send()}
             disabled={sending || !draft.trim()}
+            haptic="tap"
+            scaleTo={SCALE.icon}
+            pressedOpacity={1}
             accessibilityRole="button"
             accessibilityLabel="Envoyer"
             style={[
@@ -716,7 +752,7 @@ export function ThreadScreen({ id }: { id: string }) {
             ) : (
               <Ionicons name="send" size={18} color="#fff" />
             )}
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
@@ -798,6 +834,7 @@ const styles = StyleSheet.create({
   issueAct: { fontWeight: "800" },
   issueGhost: { color: "#ff8a8a", fontWeight: "700" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  skeleton: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
   threadScroll: { flex: 1 },
   guestCenter: {
     flex: 1,

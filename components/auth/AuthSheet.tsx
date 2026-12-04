@@ -19,10 +19,10 @@ import { ToastHost } from "@/components/Toast";
 import { ApiError, authRequest } from "@/src/api";
 import {
   countries,
-  defaultCountry,
   digitsOnly,
   type CountryDial,
 } from "@/src/countries";
+import { useDeviceCountry } from "@/src/device-country";
 import { useSession } from "@/src/session";
 import {
   signInWithSocial,
@@ -31,6 +31,7 @@ import {
 import { colors } from "@/src/theme";
 import { showToast, useToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 export function AuthSheet() {
   const open = useSession((state) => state.authOpen);
@@ -62,7 +63,10 @@ function AuthSheetContent({
   const [code, setCode] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [via, setVia] = useState<"phone" | "email">("phone");
-  const [country, setCountry] = useState(defaultCountry);
+  // Indicatif : pays choisi, sinon le pays de la position vérifiée.
+  const { country: hereCountry } = useDeviceCountry();
+  const [pickedCountry, setCountry] = useState<CountryDial | null>(null);
+  const country = pickedCountry ?? hereCountry;
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState("");
   const [phone, setPhone] = useState("");
@@ -144,7 +148,7 @@ function AuthSheetContent({
       setStep("code");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Envoi impossible",
+        cause instanceof Error ? friendlyError(cause) : "Envoi impossible",
         "error",
       );
     } finally {
@@ -185,7 +189,7 @@ function AuthSheetContent({
       showToast("Mot de passe mis à jour. Connecte-toi.", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Réinitialisation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Réinitialisation impossible",
         "error",
       );
     } finally {
@@ -239,7 +243,7 @@ function AuthSheetContent({
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Connexion impossible",
+        cause instanceof Error ? friendlyError(cause) : "Connexion impossible",
         "error",
       );
     } finally {
@@ -268,7 +272,7 @@ function AuthSheetContent({
         return;
       }
       showToast(
-        cause instanceof Error ? cause.message : "Connexion sociale impossible",
+        cause instanceof Error ? friendlyError(cause) : "Connexion sociale impossible",
         "error",
       );
     } finally {

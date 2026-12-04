@@ -20,6 +20,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { usePaged } from "@/src/use-paged";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type Dossier = {
   id: string;
@@ -81,7 +82,7 @@ export function SellerKycAdminScreen() {
       await queryClient.invalidateQueries({ queryKey: ["kyc-admin"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Action impossible",
+        cause instanceof Error ? friendlyError(cause) : "Action impossible",
         "error",
       );
     } finally {

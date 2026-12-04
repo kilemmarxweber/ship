@@ -1,10 +1,15 @@
 /**
  * Catalogue CREATE AI — filtres produits / mannequins / makeup.
- * Accents violet des maquettes : locaux à cet écran (PRD CREATE AI).
+ * Couleurs : système ShipShop (vert, jaune, blanc) — plus de violet.
  * Mannequins / avatars : voir src/avatars.ts (bodyProfile calibré).
  */
+import { BRAND } from "@/src/theme";
 
-export const CREATE_AI_ACCENT = "#8A5CF5";
+/** Couleurs système ShipShop : vert (sélection), jaune (infos), blanc. */
+export const CREATE_AI_ACCENT = BRAND.green;
+/** Texte / icône posé sur le vert ou le jaune (lisible). */
+export const CREATE_AI_ON_ACCENT = "#000000";
+export const CREATE_AI_YELLOW = "#FFD600";
 export const CREATE_AI_SURFACE = "#1A1A1A";
 export const CREATE_AI_BG = "#000000";
 
@@ -19,9 +24,12 @@ export type AudienceId =
   | "tous"
   | "homme"
   | "femme"
+  | "bebe"
   | "enfant"
-  | "adulte"
+  | "ado"
   | "jeune"
+  | "adulte"
+  | "adulte_plus"
   | "senior";
 
 export type MannequinId = string;
@@ -90,9 +98,12 @@ export const AUDIENCE_CHIPS: { id: AudienceId; label: string }[] = [
   { id: "tous", label: "Tous" },
   { id: "homme", label: "Homme" },
   { id: "femme", label: "Femme" },
+  { id: "bebe", label: "Bébé" },
   { id: "enfant", label: "Enfant" },
-  { id: "adulte", label: "Adulte+" },
+  { id: "ado", label: "Ado" },
   { id: "jeune", label: "Jeune" },
+  { id: "adulte", label: "Adulte" },
+  { id: "adulte_plus", label: "Adulte+" },
   { id: "senior", label: "Senior" },
 ];
 

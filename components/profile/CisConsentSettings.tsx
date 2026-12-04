@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { StyleSheet, Switch, Text, View } from "react-native";
 
 import {
     fetchRemoteCisConsent,
@@ -56,110 +57,63 @@ export function CisConsentSettings() {
   }
 
   const status = consent?.status ?? null;
+  const on = status === "accepted";
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: c.card, borderColor: "rgba(127,127,140,0.22)" },
-      ]}
-    >
-      <Text style={[styles.title, { color: c.text }]}>
-        Personnalisation (CIS)
-      </Text>
-      <Text style={[styles.hint, { color: c.textMuted }]}>
-        Autorise ShipShop à utiliser vos interactions dans l’app (vues, likes,
-        panier, achats) pour améliorer Pour toi et la recherche. Aucune lecture
-        SMS, WhatsApp ou apps tierces. Version {CIS_POLICY_VERSION}.
-      </Text>
-      <Text style={[styles.status, { color: c.text }]}>
-        État :{" "}
-        {status === "accepted"
-          ? "accepté"
-          : status === "refused"
-            ? "refusé"
-            : status === "withdrawn"
-              ? "retiré"
-              : "non décidé"}
-      </Text>
-      <View style={styles.row}>
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          onPress={() => void choose("accepted")}
-          style={[
-            styles.btn,
-            {
-              backgroundColor: c.emerald,
-              borderColor: c.emerald,
-              opacity: busy ? 0.6 : 1,
-            },
-          ]}
-        >
-          <Text style={styles.acceptText}>Accepter</Text>
-        </Pressable>
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          onPress={() => void choose("refused")}
-          style={[
-            styles.btn,
-            {
-              backgroundColor: "rgba(127,127,140,0.12)",
-              borderColor: "rgba(127,127,140,0.35)",
-              opacity: busy ? 0.6 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.ghostText, { color: c.text }]}>Refuser</Text>
-        </Pressable>
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          onPress={() => void choose("withdrawn")}
-          style={[
-            styles.btn,
-            {
-              backgroundColor: "rgba(127,127,140,0.12)",
-              borderColor: "rgba(127,127,140,0.35)",
-              opacity: busy ? 0.6 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.ghostText, { color: c.text }]}>Retirer</Text>
-        </Pressable>
+    <View style={styles.row}>
+      <View style={[styles.iconWrap, { backgroundColor: `${c.primary}18` }]}>
+        <Ionicons name="sparkles-outline" size={18} color={c.primary} />
       </View>
+      <View style={styles.copy}>
+        <Text style={[styles.title, { color: c.text }]}>
+          Recommandations personnalisées
+        </Text>
+        <Text style={[styles.hint, { color: c.textMuted }]}>
+          Utilise tes vues, likes et achats dans ShipShop pour mieux te
+          proposer. Jamais tes SMS ni tes autres apps.
+        </Text>
+        {status === null ? (
+          <Text style={[styles.pending, { color: c.primary }]}>
+            À choisir · active ou laisse désactivé
+          </Text>
+        ) : (
+          <Text style={[styles.version, { color: c.textMuted }]}>
+            {on ? "Activé" : "Désactivé"} · politique {CIS_POLICY_VERSION}
+          </Text>
+        )}
+      </View>
+      <Switch
+        value={on}
+        disabled={busy}
+        onValueChange={(next) =>
+          void choose(next ? "accepted" : status === "accepted" ? "withdrawn" : "refused")
+        }
+        trackColor={{ false: "rgba(127,127,140,0.35)", true: c.emerald }}
+        thumbColor="#fff"
+        accessibilityLabel="Recommandations personnalisées"
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    padding: 14,
-    gap: 8,
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
-  title: { fontSize: 16, fontWeight: "800" },
-  hint: { fontSize: 13, lineHeight: 18 },
-  status: { fontSize: 13, fontWeight: "700", marginTop: 2 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  btn: {
-    borderWidth: StyleSheet.hairlineWidth,
+  iconWrap: {
+    width: 36,
+    height: 36,
     borderRadius: 12,
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  acceptText: {
-    color: "#04281c",
-    fontWeight: "800",
-    fontSize: 13,
-  },
-  ghostText: {
-    fontWeight: "700",
-    fontSize: 13,
-  },
+  copy: { flex: 1, gap: 3 },
+  title: { fontSize: 15, fontWeight: "700" },
+  hint: { fontSize: 12, lineHeight: 16 },
+  pending: { fontSize: 11, fontWeight: "800" },
+  version: { fontSize: 11 },
 });

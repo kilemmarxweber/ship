@@ -62,6 +62,10 @@ export type GrowthStory = {
   body: string | null;
   mediaUrl: string | null;
   productId: string | null;
+  /** Lien d'action du partenaire (route interne « /… » ou URL https). */
+  ctaUrl?: string | null;
+  category?: string | null;
+  objective?: string | null;
 };
 
 export type GrowthChallenge = {

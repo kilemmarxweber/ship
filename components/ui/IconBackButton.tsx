@@ -1,6 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { Href } from "expo-router";
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+
+import { PressableScale } from "@/components/motion/PressableScale";
+import { SCALE } from "@/src/animations/motion.tokens";
 
 import { safeBack } from "@/src/nav";
 
@@ -21,7 +24,9 @@ export function IconBackButton({
   style,
 }: Props) {
   return (
-    <Pressable
+    <PressableScale
+      scaleTo={SCALE.icon}
+      pressedOpacity={1}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
@@ -29,7 +34,7 @@ export function IconBackButton({
       style={[styles.hit, style]}
     >
       <Ionicons name="chevron-back" size={22} color={color} />
-    </Pressable>
+    </PressableScale>
   );
 }
 

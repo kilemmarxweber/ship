@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import {
-    Pressable,
     StyleSheet,
     View,
     type StyleProp,
     type ViewStyle,
 } from "react-native";
 
+import { PressableScale } from "@/components/motion/PressableScale";
+import { SCALE } from "@/src/animations/motion.tokens";
 import { radius } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
@@ -66,12 +67,9 @@ export function ShipCard({
 
   if (!onPress) return body;
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [pressed && { opacity: 0.92 }]}
-    >
+    <PressableScale onPress={onPress} scaleTo={SCALE.card} pressedOpacity={0.94}>
       {body}
-    </Pressable>
+    </PressableScale>
   );
 }
 

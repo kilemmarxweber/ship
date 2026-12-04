@@ -60,11 +60,15 @@ import {
 import {
     libraryFromClip,
     libraryFromHit,
+    pickFreshSound,
     pushRecent,
     readFavorites,
     readPopular,
     readRecents,
     refreshPopularSounds,
+    rememberAutoSound,
+    soundQueryForImage,
+    suggestSounds,
     toggleFavorite,
     type LibrarySound,
 } from "@/src/soundtrack-library";
@@ -72,6 +76,7 @@ import { colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 const SOUND_TABS = ["Populaire", "Pour toi", "Favoris", "Récents"] as const;
 type SoundTab = (typeof SOUND_TABS)[number];
@@ -682,11 +687,15 @@ export const MusicStudio = forwardRef<
     setSearchDraft({ title: productTitle ?? "", value });
   }
 
-  const autoApplied = useRef(false);
-  const soundtrackRef = useRef(soundtrackId);
-  soundtrackRef.current = soundtrackId;
-
   const adoptLibraryRef = useRef<(sound: LibrarySound) => void>(() => {});
+  /** Un son déjà présent (article existant) ou choisi à la main : pas d'auto. */
+  const userPicked = useRef(Boolean(soundtrackId));
+  /** Vrai pendant une pose automatique (ne compte pas comme choix manuel). */
+  const autoAdopting = useRef(false);
+  /** Photo pour laquelle le son automatique a été posé. */
+  const autoFor = useRef<string | null>(null);
+  const country = viewerCountry();
+  const tasteQ = productTitle?.trim() || "afrobeats";
 
   useEffect(() => {
     if (!open) return;
@@ -696,33 +705,70 @@ export const MusicStudio = forwardRef<
     }).catch(() => undefined);
   }, [open]);
 
-  /** Détection auto du son (cache + refresh) dès qu’il y a des médias. */
+  /**
+   * Dès que la page d'upload est visible : Populaire rafraîchi et
+   * « Pour toi » préchargé, la feuille des sons s'ouvre déjà remplie.
+   */
   useEffect(() => {
-    const cached = readPopular();
-    setPopular(cached);
-    setFavorites(readFavorites());
-    setRecents(readRecents());
-    if (autoApplied.current || soundtrackRef.current) return;
-    if (cached[0]) {
-      autoApplied.current = true;
-      adoptLibraryRef.current(cached[0]);
-      return;
-    }
     let alive = true;
     void refreshPopularSounds()
       .then(() => {
-        if (!alive) return;
-        const next = readPopular();
-        setPopular(next);
-        if (autoApplied.current || soundtrackRef.current || !next[0]) return;
-        autoApplied.current = true;
-        adoptLibraryRef.current(next[0]);
+        if (alive) setPopular(readPopular());
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [images.length]);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void suggestSounds(tasteQ, country).then((hits) => {
+      if (alive) setSuggestions(hits);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [country, tasteQ]);
+
+  /** L'utilisateur retire le son posé automatiquement : on respecte. */
+  useEffect(() => {
+    if (soundtrackId === null && autoFor.current) userPicked.current = true;
+  }, [soundtrackId]);
+
+  /**
+   * Son automatique selon la photo principale (upload ou capture) :
+   * ambiance lue sur l'image, puis un son qui change d'un article à l'autre.
+   * Vidéo en couverture : elle garde son propre son.
+   */
+  const coverStill = images[0] && !isVideoUrl(images[0]) ? images[0] : null;
+  useEffect(() => {
+    if (!coverStill || userPicked.current) return;
+    if (autoFor.current === coverStill) return;
+    let alive = true;
+    void (async () => {
+      const mood = await soundQueryForImage(coverStill);
+      const hits = await suggestSounds(mood ?? tasteQ, country);
+      if (!alive || userPicked.current) return;
+      if (!mood) await refreshPopularSounds().catch(() => undefined);
+      if (!alive || userPicked.current) return;
+      const choice =
+        pickFreshSound(hits.map(libraryFromHit)) ??
+        pickFreshSound(readPopular());
+      if (!choice) return;
+      autoFor.current = coverStill;
+      rememberAutoSound(choice.key);
+      autoAdopting.current = true;
+      try {
+        adoptLibraryRef.current(choice);
+      } finally {
+        autoAdopting.current = false;
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [country, coverStill, tasteQ]);
 
   useEffect(() => {
     if (!open) return;
@@ -734,19 +780,10 @@ export const MusicStudio = forwardRef<
   useEffect(() => {
     if (!open || soundTab !== "Pour toi") return;
     let alive = true;
-    const q = productTitle?.trim() || "afrobeats";
     setSuggesting(true);
-    void api<{ tracks?: OnlineTrackHit[] }>(
-      `/api/soundtracks/suggest?q=${encodeURIComponent(q)}&country=${encodeURIComponent(viewerCountry())}`,
-    )
-      .then((data) => {
-        if (!alive) return;
-        setSuggestions(
-          (data.tracks ?? []).filter((item) => item.previewUrl || item.file),
-        );
-      })
-      .catch(() => {
-        if (alive) setSuggestions([]);
+    void suggestSounds(tasteQ, country)
+      .then((hits) => {
+        if (alive) setSuggestions(hits);
       })
       .finally(() => {
         if (alive) setSuggesting(false);
@@ -754,7 +791,7 @@ export const MusicStudio = forwardRef<
     return () => {
       alive = false;
     };
-  }, [open, productTitle, soundTab]);
+  }, [country, open, soundTab, tasteQ]);
 
   const selectedTrack = useMemo(() => {
     if (soundtrackId === LOCAL_SOUNDTRACK_ID && localClip) {
@@ -792,16 +829,18 @@ export const MusicStudio = forwardRef<
     : null;
 
   function adoptLocal(clip: LocalSoundtrackClip) {
+    if (!autoAdopting.current) userPicked.current = true;
     setLibrarySound(null);
     setPreviewKey(null);
     onLocalClip(clip);
     onSoundtrackId(LOCAL_SOUNDTRACK_ID);
     onStartMs(0);
-    setRecents(pushRecent(libraryFromClip(clip)));
+    if (!autoAdopting.current) setRecents(pushRecent(libraryFromClip(clip)));
     requestPlay();
   }
 
   function adoptOnline(hit: OnlineTrackHit) {
+    if (!autoAdopting.current) userPicked.current = true;
     const hook = hit.hookMs ?? 0;
     setLibrarySound(null);
     setPreviewKey(null);
@@ -817,11 +856,12 @@ export const MusicStudio = forwardRef<
     });
     onSoundtrackId(LOCAL_SOUNDTRACK_ID);
     onStartMs(hook);
-    setRecents(pushRecent(libraryFromHit(hit)));
+    if (!autoAdopting.current) setRecents(pushRecent(libraryFromHit(hit)));
     requestPlay();
   }
 
   function adoptLibrary(sound: LibrarySound) {
+    if (!autoAdopting.current) userPicked.current = true;
     if (sound.remote && !sound.soundtrackId) {
       adoptOnline({
         identifier: sound.remote.identifier,
@@ -850,7 +890,7 @@ export const MusicStudio = forwardRef<
     onLocalClip(null);
     onSoundtrackId(sound.soundtrackId);
     onStartMs(sound.hookMs);
-    setRecents(pushRecent(sound));
+    if (!autoAdopting.current) setRecents(pushRecent(sound));
     requestPlay();
   }
   adoptLibraryRef.current = adoptLibrary;
@@ -892,7 +932,7 @@ export const MusicStudio = forwardRef<
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Recherche impossible",
+        cause instanceof Error ? friendlyError(cause) : "Recherche impossible",
         "error",
       );
     } finally {
@@ -907,7 +947,7 @@ export const MusicStudio = forwardRef<
       showToast("Extrait prêt — la minute part du passage choisi", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Téléchargement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Téléchargement impossible",
         "error",
       );
     } finally {
@@ -952,7 +992,7 @@ export const MusicStudio = forwardRef<
       showToast("Son importé — coupe la minute voulue", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Import impossible",
+        cause instanceof Error ? friendlyError(cause) : "Import impossible",
         "error",
       );
     } finally {

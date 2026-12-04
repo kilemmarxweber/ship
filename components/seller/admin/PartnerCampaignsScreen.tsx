@@ -31,6 +31,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type Pack = {
   objective: "DISCOVERY" | "ENGAGEMENT" | "CONVERSION";
@@ -204,7 +205,7 @@ export function PartnerCampaignsScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-campaigns"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Story impossible",
+        cause instanceof Error ? friendlyError(cause) : "Story impossible",
         "error",
       );
     } finally {
@@ -221,7 +222,7 @@ export function PartnerCampaignsScreen() {
       await queryClient.invalidateQueries({ queryKey: ["admin-campaigns"] });
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Mise à jour impossible",
+        cause instanceof Error ? friendlyError(cause) : "Mise à jour impossible",
         "error",
       );
     }

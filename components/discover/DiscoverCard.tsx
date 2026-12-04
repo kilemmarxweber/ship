@@ -1,16 +1,42 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import { useEffect, type ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
-import { ShipButton } from "@/components/ui/ShipButton";
+import { PressableScale } from "@/components/motion/PressableScale";
+import { SCALE } from "@/src/animations/motion.tokens";
+import { usePressAnimation } from "@/src/animations/usePressAnimation";
 import { isVideoUrl, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, productHasAudio } from "@/src/media";
-import { productInStock, stockAlertColor, stockFraction } from "@/src/stock";
+import {
+  productInStock,
+  stockAlertColor,
+  stockFraction,
+  stockOriginal,
+  stockRemaining,
+} from "@/src/stock";
+import { prefetchImages } from "@/src/media-prefetch";
+import { thumbUrl } from "@/src/media-thumb";
 import { colors } from "@/src/theme";
 import type { Product } from "@/src/types";
+
+const PROMO_YELLOW = "#FFD600";
+
+/**
+ * Image de la carte au repos : miniature à la taille de la case (et non la
+ * photo 1080 px). Même URL pour l'affichage et le préchargement du mur.
+ */
+export function discoverCardCover(product: Product, width: number) {
+  const urls = mediaList(product.images);
+  const cover = urls.find((url) => !isVideoUrl(url));
+  return cover ? thumbUrl(cover, width) : null;
+}
 
 export function DiscoverCard({
   product,
@@ -22,6 +48,7 @@ export function DiscoverCard({
   onFocus,
   onMute,
   onBuy,
+  onOpen,
 }: {
   product: Product;
   width: number;
@@ -32,43 +59,67 @@ export function DiscoverCard({
   onFocus: () => void;
   onMute: () => void;
   onBuy: () => void;
+  /** Tap sur la carte : ouvre le catalogue de la boutique. */
+  onOpen: () => void;
 }) {
   const urls = mediaList(product.images);
   const cover = urls.find((url) => !isVideoUrl(url)) ?? urls[0];
+  const wallCover = discoverCardCover(product, width);
+  // Carte du mur : photos à la taille de la case (vidéos inchangées).
+  const galleryUrls = urls.map((url) => thumbUrl(url, width) ?? url);
+  const galleryKey = galleryUrls.join("|");
+  // Dès que la carte joue, les photos suivantes de sa galerie partent.
+  useEffect(() => {
+    if (playing) prefetchImages(galleryKey.split("|"));
+  }, [playing, galleryKey]);
   const audio = productHasAudio(product);
   const inStock = productInStock(product);
+  const compare =
+    product.compareAtCents && product.compareAtCents > product.priceCents
+      ? product.compareAtCents
+      : null;
   const promo =
     product.promoPercent && product.promoPercent > 0
       ? product.promoPercent
-      : product.compareAtCents && product.compareAtCents > product.priceCents
-        ? Math.round((1 - product.priceCents / product.compareAtCents) * 100)
+      : compare
+        ? Math.round((1 - product.priceCents / compare) * 100)
         : null;
+  const remaining = stockRemaining(product);
+  const stockPct = Math.max(
+    6,
+    Math.min(100, Math.round((remaining / stockOriginal(product)) * 100)),
+  );
+  const stockTint = stockAlertColor(product);
+  const logo = mediaUrl(product.shop.logoUrl);
+  // Toute la carte réagit au toucher (scale léger + ressort).
+  const press = usePressAnimation({ scaleTo: SCALE.card });
+  const openArticle = () =>
+    router.push({ pathname: "/product/[id]", params: { id: product.id } });
 
   return (
-    <View style={[styles.wrap, { width, height }]}>
+    <Animated.View style={[styles.wrap, { width, height }, press.style]}>
       <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={() => {
-          onFocus();
-          if (audio) onMute();
-        }}
+        style={[StyleSheet.absoluteFill, !inStock && styles.soldOut]}
+        onPress={onOpen}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        accessibilityRole="button"
+        accessibilityLabel={`Voir ${product.title} dans la boutique ${product.shop.name}`}
       >
-        {cover && !isVideoUrl(cover) ? <ReelCover uri={cover} /> : null}
+        {wallCover ? <ReelCover uri={wallCover} /> : null}
       </Pressable>
       {playing && urls.length > 0 ? (
         <ReelGallery
-          urls={urls}
+          // Carte du mur : photos à la taille de la case (vidéos inchangées).
+          urls={galleryUrls}
           playing
           muted={muted || Boolean(product.soundtrack?.audioUrl)}
           width={width}
           height={height}
-          onTap={() => {
-            onFocus();
-            if (audio) onMute();
-          }}
+          onTap={onOpen}
           dotsBottom={12}
           restartToken={product.id}
-          poster={cover}
+          poster={wallCover ?? cover}
         />
       ) : null}
       {product.soundtrack?.audioUrl && playing ? (
@@ -81,20 +132,39 @@ export function DiscoverCard({
         />
       ) : null}
       <LinearGradient
-        colors={["transparent", "rgba(0,0,0,0.88)"]}
+        colors={["rgba(0,0,0,0.45)", "transparent"]}
+        style={styles.topShade}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={["transparent", "rgba(0,0,0,0.78)", "rgba(0,0,0,0.96)"]}
+        locations={[0, 0.4, 1]}
         style={styles.shade}
         pointerEvents="none"
       />
-      {!inStock ? (
-        <View style={styles.soldBadge}>
-          <Text style={styles.soldBadgeText}>Rupture · plus en stock</Text>
-        </View>
-      ) : videoBadge || audio ? (
-        <View style={styles.badge}>
-          <Ionicons name="play" size={10} color="#fff" />
-          <Text style={styles.badgeText}>Vidéo</Text>
-        </View>
-      ) : null}
+
+      <View style={styles.badges} pointerEvents="none">
+        {!inStock ? (
+          <View style={[styles.pill, styles.pillSold]}>
+            <Ionicons name="close-circle" size={11} color="#fff" />
+            <Text style={styles.pillText}>Rupture</Text>
+          </View>
+        ) : promo ? (
+          <View style={[styles.pill, styles.pillPromo]}>
+            <Ionicons name="flash" size={11} color="#000" />
+            <Text style={[styles.pillText, styles.pillPromoText]}>
+              -{promo}%
+            </Text>
+          </View>
+        ) : null}
+        {videoBadge || audio ? (
+          <View style={styles.pill}>
+            <Ionicons name="play" size={10} color="#fff" />
+            <Text style={styles.pillText}>Vidéo</Text>
+          </View>
+        ) : null}
+      </View>
+
       {audio ? (
         <Pressable
           onPress={() => {
@@ -103,6 +173,10 @@ export function DiscoverCard({
           }}
           hitSlop={8}
           style={styles.sound}
+          accessibilityRole="button"
+          accessibilityLabel={
+            muted || !playing ? "Activer le son" : "Couper le son"
+          }
         >
           <Ionicons
             name={muted || !playing ? "volume-mute" : "volume-high"}
@@ -111,33 +185,135 @@ export function DiscoverCard({
           />
         </Pressable>
       ) : null}
-      <View style={styles.meta}>
-        <Text style={styles.title} numberOfLines={2}>
+
+      <View style={styles.meta} pointerEvents="box-none">
+        <View style={styles.shopRow} pointerEvents="none">
+          {logo ? (
+            <Image source={{ uri: logo }} style={styles.logo} />
+          ) : (
+            <View style={[styles.logo, styles.logoEmpty]}>
+              <Text style={styles.logoText}>
+                {product.shop.name.slice(0, 1).toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <Text style={styles.shopName} numberOfLines={1}>
+            {product.shop.name}
+          </Text>
+          {product.shop.verified ? (
+            <Ionicons
+              name="checkmark-circle"
+              size={13}
+              color={colors.emerald}
+            />
+          ) : null}
+        </View>
+
+        <Text style={styles.title} numberOfLines={2} pointerEvents="none">
           {product.title}
         </Text>
-        <Text style={styles.shop} numberOfLines={1}>
-          {compactCount(product.commentsCount)} avis
-          {"  "}
-          <Text style={[styles.stockFrac, { color: stockAlertColor(product) }]}>
-            stock {stockFraction(product)}
-          </Text>
-        </Text>
-        <View style={styles.row}>
-          <View style={styles.priceCol}>
-            <Text style={styles.price}>
-              {formatMoney(product.priceCents, product.currency)}
+
+        <View style={styles.stats} pointerEvents="none">
+          <Stat
+            icon={product.likedByMe ? "heart" : "heart-outline"}
+            tint={product.likedByMe ? colors.buyStart : undefined}
+            value={compactCount(product.likesCount)}
+          />
+          <Stat
+            icon="chatbubble-outline"
+            value={compactCount(product.commentsCount)}
+          />
+          {typeof product.viewsCount === "number" ? (
+            <Stat icon="eye-outline" value={compactCount(product.viewsCount)} />
+          ) : null}
+        </View>
+
+        {inStock ? (
+          <View style={styles.stockRow} pointerEvents="none">
+            <View style={styles.stockTrack}>
+              <View
+                style={[
+                  styles.stockFill,
+                  { width: `${stockPct}%`, backgroundColor: stockTint },
+                ]}
+              />
+            </View>
+            <Text style={[styles.stockText, { color: stockTint }]}>
+              {remaining <= 3
+                ? `Plus que ${remaining}`
+                : `Stock ${stockFraction(product)}`}
             </Text>
-            {promo ? <Text style={styles.promo}>-{promo}%</Text> : null}
           </View>
+        ) : null}
+
+        <View style={styles.priceRow} pointerEvents="none">
+          <Text style={styles.price} numberOfLines={1}>
+            {formatMoney(product.priceCents, product.currency)}
+          </Text>
+          {compare ? (
+            <Text style={styles.compare} numberOfLines={1}>
+              {formatMoney(compare, product.currency)}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.actions}>
+          <PressableScale
+            onPress={openArticle}
+            style={styles.view}
+            accessibilityRole="button"
+            accessibilityLabel={`Voir l'article ${product.title}`}
+          >
+            <Ionicons name="eye-outline" size={15} color="#fff" />
+            <Text style={styles.viewText}>Voir</Text>
+          </PressableScale>
           {inStock ? (
-            <ShipButton label="Acheter" onPress={onBuy} style={styles.buy} />
+            <PressableScale
+              onPress={onBuy}
+              haptic="tap"
+              style={styles.buy}
+              accessibilityRole="button"
+              accessibilityLabel={`Acheter ${product.title}`}
+            >
+              <LinearGradient
+                colors={[colors.buyStart, colors.buyEnd]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={styles.buyFill}
+              >
+                <Ionicons name="bag-handle" size={15} color="#000" />
+                <Text style={styles.buyText}>Acheter</Text>
+              </LinearGradient>
+            </PressableScale>
           ) : (
             <View style={styles.soldBtn}>
+              <Ionicons
+                name="time-outline"
+                size={14}
+                color="rgba(255,255,255,0.7)"
+              />
               <Text style={styles.soldBtnText}>Épuisé</Text>
             </View>
           )}
         </View>
       </View>
+    </Animated.View>
+  );
+}
+
+function Stat({
+  icon,
+  value,
+  tint,
+}: {
+  icon: ComponentProps<typeof Ionicons>["name"];
+  value: string;
+  tint?: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <Ionicons name={icon} size={12} color={tint ?? "rgba(255,255,255,0.8)"} />
+      <Text style={styles.statText}>{value}</Text>
     </View>
   );
 }
@@ -145,93 +321,168 @@ export function DiscoverCard({
 const styles = StyleSheet.create({
   wrap: {
     overflow: "hidden",
-    borderRadius: 24,
+    borderRadius: 22,
     backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  topShade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 70,
   },
   shade: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    height: 150,
+    height: 250,
   },
-  badge: {
+  badges: {
     position: "absolute",
     top: 10,
     left: 10,
     flexDirection: "row",
+    gap: 6,
+  },
+  pill: {
+    flexDirection: "row",
     alignItems: "center",
     gap: 4,
     backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
+    borderRadius: 999,
+    paddingHorizontal: 9,
     paddingVertical: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.18)",
   },
-  badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  pillText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  pillPromo: { backgroundColor: PROMO_YELLOW, borderColor: PROMO_YELLOW },
+  pillPromoText: { color: "#000" },
+  pillSold: {
+    backgroundColor: "rgba(200,16,46,0.92)",
+    borderColor: "rgba(200,16,46,0.92)",
+  },
   sound: {
     position: "absolute",
     top: 10,
     right: 10,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: "rgba(0,0,0,0.5)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
   },
   meta: {
     position: "absolute",
-    left: 10,
-    right: 10,
-    bottom: 10,
-    gap: 4,
+    left: 12,
+    right: 12,
+    bottom: 12,
+    gap: 5,
   },
-  title: { color: "#fff", fontWeight: "800", fontSize: 14 },
-  stockFrac: { fontWeight: "800", fontSize: 13 },
-  shop: { color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "600" },
-  row: {
-    marginTop: 4,
+  shopRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  logo: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.6)",
+  },
+  logoEmpty: {
+    backgroundColor: colors.emeraldDeep,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoText: { color: "#fff", fontSize: 10, fontWeight: "900" },
+  shopName: {
+    flexShrink: 1,
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  title: { color: "#fff", fontWeight: "800", fontSize: 15, lineHeight: 19 },
+  stats: { flexDirection: "row", alignItems: "center", gap: 12 },
+  stat: { flexDirection: "row", alignItems: "center", gap: 4 },
+  statText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  stockRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  stockTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    overflow: "hidden",
+  },
+  stockFill: { height: 4, borderRadius: 2 },
+  stockText: { fontSize: 10, fontWeight: "800" },
+  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 7 },
+  price: { color: colors.emerald, fontWeight: "900", fontSize: 18 },
+  compare: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 12,
+    fontWeight: "600",
+    textDecorationLine: "line-through",
+  },
+  actions: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 8,
+    marginTop: 3,
   },
-  priceCol: { flexDirection: "row", alignItems: "center", gap: 6, flex: 1 },
-  price: { color: colors.emerald, fontWeight: "800", fontSize: 13 },
-  promo: {
-    color: colors.emerald,
-    fontWeight: "800",
-    fontSize: 11,
-    backgroundColor: "rgba(0,214,143,0.16)",
-    overflow: "hidden",
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  buy: {
-    minHeight: 36,
+  view: {
+    height: 40,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  soldBadge: {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    backgroundColor: "rgba(200, 16, 46, 0.92)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  soldBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
-  soldBtn: {
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.3)",
+  },
+  viewText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  /** Produit indisponible : visuel atténué. */
+  soldOut: { opacity: 0.72 },
+  buy: {
+    flex: 1,
+    height: 40,
+    borderRadius: 999,
+    overflow: "hidden",
+    shadowColor: "#FF6600",
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  buyFill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  buyText: { color: "#000", fontSize: 13, fontWeight: "900" },
+  soldBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.1)",
   },
   soldBtnText: {
-    color: "rgba(255,255,255,0.8)",
+    color: "rgba(255,255,255,0.75)",
     fontWeight: "800",
-    fontSize: 11,
+    fontSize: 12,
   },
 });

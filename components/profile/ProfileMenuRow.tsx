@@ -20,6 +20,14 @@ type ProfileMenuRowProps = {
   hint?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Ligne dans un groupe (carte commune, séparateur fin, pas de bordure). */
+  grouped?: boolean;
+  /** Dernière ligne du groupe : pas de séparateur. */
+  last?: boolean;
+  /** Action sensible (déconnexion…) : rouge. */
+  destructive?: boolean;
+  /** Valeur courte à droite (ex. « Français », « Vérifié »). */
+  value?: string;
 };
 
 export function ProfileMenuRow({
@@ -28,8 +36,13 @@ export function ProfileMenuRow({
   hint,
   onPress,
   style,
+  grouped,
+  last,
+  destructive,
+  value,
 }: ProfileMenuRowProps) {
   const c = useColors();
+  const tint = destructive ? "#FF453A" : c.primary;
 
   return (
     <Pressable
@@ -39,18 +52,29 @@ export function ProfileMenuRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        {
-          backgroundColor: pressed ? `${c.primary}14` : c.card,
-          borderColor: pressed ? `${c.primary}55` : HAIRLINE,
-        },
+        grouped
+          ? [
+              styles.groupedRow,
+              {
+                backgroundColor: pressed ? `${tint}14` : "transparent",
+                borderBottomColor: last ? "transparent" : HAIRLINE,
+              },
+            ]
+          : {
+              backgroundColor: pressed ? `${tint}14` : c.card,
+              borderColor: pressed ? `${tint}55` : HAIRLINE,
+            },
         style,
       ]}
     >
-      <View style={[styles.iconWrap, { backgroundColor: `${c.primary}18` }]}>
-        <Ionicons name={icon} size={18} color={c.primary} />
+      <View style={[styles.iconWrap, { backgroundColor: `${tint}18` }]}>
+        <Ionicons name={icon} size={18} color={tint} />
       </View>
       <View style={styles.copy}>
-        <Text style={[styles.label, { color: c.text }]} numberOfLines={2}>
+        <Text
+          style={[styles.label, { color: destructive ? tint : c.text }]}
+          numberOfLines={2}
+        >
           {label}
         </Text>
         {hint ? (
@@ -59,7 +83,18 @@ export function ProfileMenuRow({
           </Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={c.primary} />
+      {value ? (
+        <Text style={[styles.value, { color: c.textMuted }]} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {destructive ? null : (
+        <Ionicons
+          name="chevron-forward"
+          size={16}
+          color={grouped ? c.textMuted : c.primary}
+        />
+      )}
     </Pressable>
   );
 }
@@ -82,6 +117,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  groupedRow: {
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 56,
+  },
+  value: { fontSize: 13, fontWeight: "600", maxWidth: 110 },
   copy: { flex: 1, gap: 2 },
   label: { fontWeight: "700", fontSize: 15 },
   hint: { fontSize: 12, lineHeight: 16 },

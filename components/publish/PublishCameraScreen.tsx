@@ -28,6 +28,7 @@ import { AR_FILTERS } from "@/src/live-ar-filters";
 import { MANNEQUINS } from "@/src/product-filters";
 import { showToast } from "@/src/toast";
 import { useLiveFacePose } from "@/src/use-live-face-pose";
+import { friendlyError } from "@/src/errors";
 
 export type PublishCameraModeId = "15s" | "30s" | "60s" | "photo" | "texte";
 
@@ -54,7 +55,6 @@ const MODES: ModeItem[] = [
 
 const MODE_W = 88;
 const { width: SCREEN_W } = Dimensions.get("window");
-const MODE_PAD = Math.max(0, (SCREEN_W - MODE_W) / 2);
 
 const CAMERA_FILTERS = AR_FILTERS.filter((f) => f.enabled).slice(0, 10);
 
@@ -85,13 +85,13 @@ function ModeLabel({
     const scale = interpolate(
       dist,
       [0, MODE_W, MODE_W * 2],
-      [1.12, 0.92, 0.86],
+      [1.08, 0.94, 0.88],
       Extrapolation.CLAMP,
     );
     const opacity = interpolate(
       dist,
       [0, MODE_W, MODE_W * 2],
-      [1, 0.55, 0.35],
+      [1, 0.8, 0.6],
       Extrapolation.CLAMP,
     );
     return { transform: [{ scale }], opacity };
@@ -135,6 +135,8 @@ export function PublishCameraScreen({
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(Platform.OS === "web");
   const scrollX = useSharedValue(0);
+  const [modeListW, setModeListW] = useState(SCREEN_W);
+  const modePad = Math.max(0, (modeListW - MODE_W) / 2);
   const { pose } = useLiveFacePose({ enabled: true, hz: 20 });
 
   const onModeScroll = useAnimatedScrollHandler({
@@ -194,7 +196,7 @@ export function PublishCameraScreen({
       Platform.OS === "android" ? 120 : 40,
     );
     return () => clearTimeout(t);
-  }, [modeIndex, scrollX]);
+  }, [modeIndex, scrollX, modePad]);
 
   const selectMode = useCallback(
     (id: PublishCameraModeId, index: number, animated = true) => {
@@ -257,7 +259,7 @@ export function PublishCameraScreen({
         });
       } catch (cause) {
         showToast(
-          cause instanceof Error ? cause.message : "Capture impossible",
+          cause instanceof Error ? friendlyError(cause) : "Capture impossible",
           "error",
         );
       } finally {
@@ -301,7 +303,7 @@ export function PublishCameraScreen({
     } catch (cause) {
       setRecording(false);
       showToast(
-        cause instanceof Error ? cause.message : "Enregistrement impossible",
+        cause instanceof Error ? friendlyError(cause) : "Enregistrement impossible",
         "error",
       );
     } finally {
@@ -485,7 +487,8 @@ export function PublishCameraScreen({
             decelerationRate="fast"
             disableIntervalMomentum
             bounces={false}
-            contentContainerStyle={{ paddingHorizontal: MODE_PAD }}
+            contentContainerStyle={{ paddingHorizontal: modePad }}
+            onLayout={(e) => setModeListW(e.nativeEvent.layout.width)}
             onScroll={onModeScroll}
             onMomentumScrollEnd={onModeMomentum}
             scrollEventThrottle={16}
@@ -496,6 +499,7 @@ export function PublishCameraScreen({
             })}
             style={styles.modeList}
           />
+          <View style={styles.modeDot} pointerEvents="none" />
 
           <View style={styles.shutterRow}>
             <View style={styles.shutterSide} />
@@ -546,7 +550,7 @@ export function PublishCameraScreen({
             </Text>
           ) : (
             <Text style={styles.recHint}>
-              Scroll modes · filtres directs · obturateur
+              Glisse pour changer de mode · touche le bouton pour capturer
             </Text>
           )}
         </View>
@@ -627,14 +631,32 @@ const styles = StyleSheet.create({
     minWidth: 72,
     alignItems: "center",
   },
-  modeOn: { backgroundColor: "#FFFFFF" },
+  modeOn: {
+    backgroundColor: "#FF6600",
+    shadowColor: "#FF6600",
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  modeDot: {
+    alignSelf: "center",
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#FF6600",
+    marginTop: -6,
+  },
   modeText: {
-    color: "rgba(255,255,255,0.78)",
+    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "800",
     letterSpacing: 0.3,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
-  modeTextOn: { color: "#111111" },
+  modeTextOn: { color: "#000000", textShadowRadius: 0 },
   shutterRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -665,7 +687,12 @@ const styles = StyleSheet.create({
     borderRadius: 31,
     backgroundColor: "#FFFFFF",
   },
-  shutterVideo: { borderRadius: 18, width: 54, height: 54 },
+  shutterVideo: {
+    borderRadius: 18,
+    width: 54,
+    height: 54,
+    backgroundColor: "#FF6600",
+  },
   shutterInnerRec: {
     backgroundColor: "#FF453A",
     borderRadius: 10,
@@ -700,7 +727,7 @@ const styles = StyleSheet.create({
   },
   permBtn: {
     marginTop: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#FF6600",
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 999,

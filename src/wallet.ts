@@ -88,10 +88,21 @@ export function txnLabel(type: string) {
   return type;
 }
 
+/**
+ * Les 3 « poches » du portefeuille, en mots simples pour le client :
+ * d'où vient l'argent.
+ */
 export function bucketLabel(bucket: WalletBucket) {
   if (bucket === "VENDOR") return "Ventes";
-  if (bucket === "COURIER") return "Courses";
-  return "À dépenser";
+  if (bucket === "COURIER") return "Livraisons";
+  return "Recharges";
+}
+
+/** Explication courte affichée sous chaque poche. */
+export function bucketHint(bucket: WalletBucket) {
+  if (bucket === "VENDOR") return "Gagné en vendant";
+  if (bucket === "COURIER") return "Gagné en livrant";
+  return "Ajouté pour acheter";
 }
 
 export function withdrawFeePct(

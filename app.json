@@ -21,13 +21,16 @@
         "NSCameraUsageDescription": "ShipShop utilise la caméra pour le live shopping, le KYC et le scan des billets à l’entrée.",
         "NSMicrophoneUsageDescription": "ShipShop utilise le micro pour le son de ton live shopping.",
         "NSPhotoLibraryUsageDescription": "ShipShop accède à tes photos et vidéos pour publier un article et le KYC.",
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": ["audio", "location"]
       }
     },
     "android": {
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
         "CAMERA",
         "android.permission.RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
@@ -65,6 +68,11 @@
               "scheme": "https",
               "host": "shipshop.klambocore.com",
               "pathPrefix": "/live"
+            },
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/orders"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
@@ -97,7 +105,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "ShipShop utilise ta position pour livrer à l’adresse GPS."
+          "locationWhenInUsePermission": "ShipShop utilise ta position pour livrer à l’adresse GPS.",
+          "locationAlwaysAndWhenInUsePermission": "Pendant une course, ShipShop partage ta position avec le client, même écran éteint. Le suivi s’arrête à la fin de la livraison.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       [
@@ -125,6 +137,14 @@
         }
       ],
       "expo-document-picker",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#00D68F",
+          "defaultChannel": "default"
+        }
+      ],
       "expo-file-system",
       [
         "expo-audio",

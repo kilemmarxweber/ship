@@ -29,6 +29,7 @@ import { categories, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { WANTED_FEED_KEY } from "@/src/wanted";
+import { friendlyError } from "@/src/errors";
 
 type Condition = "NEW_SHOP" | "USED" | "";
 type Draft = {
@@ -258,7 +259,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       onBack();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Publication impossible",
+        cause instanceof Error ? friendlyError(cause) : "Publication impossible",
         "error",
       );
     } finally {
@@ -291,6 +292,9 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
           </View>
         ))}
       </View>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${((step + 1) / 3) * 100}%` }]} />
+      </View>
 
       {step === 0 ? (
         <Animated.View entering={FadeInDown.springify()} style={styles.card}>
@@ -301,7 +305,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
           <TextInput
             value={item.title}
             onChangeText={(title) => patch(item.key, { title })}
-            placeholder="Ex. AirPods Pro 2"
+            placeholder="Ex. Robe wax taille M, iPhone 13…"
             placeholderTextColor={c.textMuted}
             style={styles.input}
             autoFocus
@@ -317,6 +321,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             busy={item.busy}
             setBusy={(busy) => patch(item.key, { busy })}
           />
+          <Text style={styles.label}>Détails (optionnel)</Text>
           <TextInput
             value={item.description}
             onChangeText={(description) => patch(item.key, { description })}
@@ -392,6 +397,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
               </Text>
             </Pressable>
           </View>
+          <Text style={styles.label}>Ton budget maximum</Text>
           <TextInput
             value={item.budget}
             onChangeText={(budget) =>
@@ -402,6 +408,14 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             keyboardType="decimal-pad"
             style={styles.input}
           />
+          <View style={styles.reassure}>
+            <Ionicons name="shield-checkmark" size={16} color={c.primary} />
+            <Text style={styles.reassureText}>
+              Les vendeurs voient ton besoin et ton budget. Ton numéro n’est
+              partagé qu’avec le vendeur dont tu acceptes l’offre, pour la
+              livraison.
+            </Text>
+          </View>
         </Animated.View>
       ) : null}
 
@@ -532,6 +546,23 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
 function makeWantedStyles(c: ThemeColors = colors) {
   return StyleSheet.create({
     wrap: { gap: 12, paddingBottom: 28 },
+    progressTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: "rgba(255,255,255,0.08)",
+      overflow: "hidden",
+      marginTop: -4,
+    },
+    progressFill: { height: 4, borderRadius: 2, backgroundColor: c.primary },
+    reassure: {
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "flex-start",
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: "rgba(255,255,255,0.05)",
+    },
+    reassureText: { flex: 1, color: c.textMuted, fontSize: 12, lineHeight: 17 },
     back: {
       alignSelf: "flex-start",
       flexDirection: "row",

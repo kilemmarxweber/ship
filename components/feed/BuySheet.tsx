@@ -25,7 +25,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
+import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import { PressableScale } from "@/components/motion/PressableScale";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { haptic } from "@/src/animations/haptics";
+import { SCALE } from "@/src/animations/motion.tokens";
 import { api, apiOrigin, isVideoUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
@@ -39,6 +43,7 @@ import { productInStock, productStock, stockLabel } from "@/src/stock";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 function productImageGallery(images: string[] | null | undefined) {
   const all = mediaList(images);
@@ -103,6 +108,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const [stock, setStock] = useState(initialStock);
   const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
   const [pending, setPending] = useState(false);
+  const [added, setAdded] = useState(false);
   const [buying, setBuying] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [reserving, setReserving] = useState(false);
@@ -181,7 +187,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       return true;
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Ajout impossible",
+        cause instanceof Error ? friendlyError(cause) : "Ajout impossible",
         "error",
       );
       return false;
@@ -189,11 +195,14 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   }
 
   async function onAddToBag() {
+    setAdded(false);
     setPending(true);
     try {
       const ok = await addToBag();
       if (ok) {
-        showToast("Ajouté au sac", "success");
+        haptic("success");
+        setAdded(true);
+        showToast("Produit ajouté au sac.", "cart");
         setTimeout(onClose, 700);
       }
     } finally {
@@ -259,7 +268,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     } catch (cause) {
       showToast(
         cause instanceof Error
-          ? cause.message
+          ? friendlyError(cause)
           : "Impossible d'ouvrir la discussion.",
         "error",
       );
@@ -289,7 +298,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Réservation impossible",
+        cause instanceof Error ? friendlyError(cause) : "Réservation impossible",
         "error",
       );
     } finally {
@@ -469,11 +478,14 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                 label="Image suivante"
                 onPress={cycleImage}
               />
-              <ChromeIcon
-                icon={liked ? "heart" : "heart-outline"}
-                label="Favori"
-                color={liked ? c.buyStart : "#fff"}
-                onPress={() => void toggleLike()}
+              <FavoriteButton
+                liked={liked}
+                onToggle={toggleLike}
+                size={16}
+                diameter={34}
+                likedColor={c.buyStart}
+                background="rgba(0,0,0,0.4)"
+                particles={false}
               />
               <ChromeIcon
                 icon="share-outline"
@@ -684,6 +696,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
               variant="white"
               onPress={() => void onAddToBag()}
               busy={pending}
+              success={added}
               disabled={busy || outOfStock}
               style={styles.bagOnly}
               accessibilityLabel="Ajouter au sac seulement"
@@ -833,14 +846,16 @@ function ChromeIcon({
   color?: string;
 }) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
+      accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={6}
-      style={({ pressed }) => [styles.chromeBtn, pressed && { opacity: 0.75 }]}
+      scaleTo={SCALE.icon}
+      style={styles.chromeBtn}
     >
       <Ionicons name={icon} size={16} color={color} />
-    </Pressable>
+    </PressableScale>
   );
 }
 

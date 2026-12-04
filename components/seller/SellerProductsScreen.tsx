@@ -44,6 +44,7 @@ import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type Tab = "all" | "ACTIVE" | "DRAFT" | "HIDDEN" | "SOLD";
 
@@ -161,7 +162,7 @@ export function SellerProductsScreen() {
       setEditing(null);
       await refresh();
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Échec", "error");
+      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
     } finally {
       setBusy(false);
     }
@@ -186,7 +187,7 @@ export function SellerProductsScreen() {
       );
       await refresh();
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Échec", "error");
+      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
     } finally {
       setBusy(false);
     }
@@ -215,7 +216,7 @@ export function SellerProductsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Suppression impossible",
+        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
         "error",
       );
     } finally {
@@ -273,7 +274,7 @@ export function SellerProductsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Republication impossible",
+        cause instanceof Error ? friendlyError(cause) : "Republication impossible",
         "error",
       );
     } finally {

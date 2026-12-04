@@ -8,17 +8,17 @@ import { colors } from "@/src/theme";
 
 export type MapPoint = { lat: number; lng: number };
 type Seg = { lat: number; lng: number; color?: string };
-type XY = { x: number; y: number };
-type Tile = { key: string; x: number; y: number; left: number; top: number };
+export type XY = { x: number; y: number };
+export type Tile = { key: string; x: number; y: number; left: number; top: number };
 
-const KINSHASA: MapPoint = { lat: -4.325, lng: 15.322 };
-const TILE_SIZE = 256;
+export const KINSHASA: MapPoint = { lat: -4.325, lng: 15.322 };
+export const TILE_SIZE = 256;
 const MAP_PAD = 52;
-const TILE_HEADERS = {
+export const TILE_HEADERS = {
   Accept: "image/png",
   "User-Agent": "ShipShop/1.0 (live-tracking; mobile)",
 };
-const TILE_HOSTS = [
+export const TILE_HOSTS = [
   (z: number, x: number, y: number) =>
     `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
   (z: number, x: number, y: number) =>
@@ -27,18 +27,18 @@ const TILE_HOSTS = [
     `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
 ];
 
-function lonToX(lon: number, zoom: number) {
+export function lonToX(lon: number, zoom: number) {
   return ((lon + 180) / 360) * TILE_SIZE * 2 ** zoom;
 }
 
-function latToY(lat: number, zoom: number) {
+export function latToY(lat: number, zoom: number) {
   const s = Math.sin((lat * Math.PI) / 180);
   return (
     (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TILE_SIZE * 2 ** zoom
   );
 }
 
-function bearingDeg(from: MapPoint, to: MapPoint) {
+export function bearingDeg(from: MapPoint, to: MapPoint) {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const φ1 = toRad(from.lat);
   const φ2 = toRad(to.lat);
@@ -49,7 +49,7 @@ function bearingDeg(from: MapPoint, to: MapPoint) {
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
-function fitView(points: MapPoint[], width: number, height: number) {
+export function fitView(points: MapPoint[], width: number, height: number) {
   if (points.length === 0) return { center: KINSHASA, zoom: 13 };
   if (points.length === 1) return { center: points[0], zoom: 15 };
   const lats = points.map((p) => p.lat);
@@ -72,7 +72,7 @@ function fitView(points: MapPoint[], width: number, height: number) {
   return { center, zoom: 12 };
 }
 
-function tilesFor(
+export function tilesFor(
   center: MapPoint,
   zoom: number,
   width: number,
@@ -104,7 +104,7 @@ function tilesFor(
   return out;
 }
 
-function project(
+export function project(
   point: MapPoint,
   center: MapPoint,
   zoom: number,

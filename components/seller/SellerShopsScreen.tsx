@@ -27,6 +27,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type ShopSocialDraft = {
   tiktok: string;
@@ -190,7 +191,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Taux non enregistré",
+        cause instanceof Error ? friendlyError(cause) : "Taux non enregistré",
         "error",
       );
     } finally {
@@ -237,7 +238,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Réseaux non enregistrés",
+        cause instanceof Error ? friendlyError(cause) : "Réseaux non enregistrés",
         "error",
       );
     } finally {
@@ -252,7 +253,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "ShipPro impossible",
+        cause instanceof Error ? friendlyError(cause) : "ShipPro impossible",
         "error",
       );
     }
@@ -269,7 +270,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Rôle non modifié",
+        cause instanceof Error ? friendlyError(cause) : "Rôle non modifié",
         "error",
       );
     } finally {
@@ -304,7 +305,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Modification impossible",
+        cause instanceof Error ? friendlyError(cause) : "Modification impossible",
         "error",
       );
     } finally {
@@ -326,7 +327,7 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Accès live non modifié",
+        cause instanceof Error ? friendlyError(cause) : "Accès live non modifié",
         "error",
       );
     } finally {
@@ -359,7 +360,7 @@ export function SellerShopsScreen() {
                 }
               } catch (cause) {
                 showToast(
-                  cause instanceof Error ? cause.message : "Reset impossible",
+                  cause instanceof Error ? friendlyError(cause) : "Reset impossible",
                   "error",
                 );
               }

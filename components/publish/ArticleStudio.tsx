@@ -14,11 +14,17 @@ import {
     View,
 } from "react-native";
 import Animated, {
+    Easing,
     Extrapolation,
     interpolate,
+    interpolateColor,
+    runOnJS,
+    useAnimatedReaction,
     useAnimatedScrollHandler,
     useAnimatedStyle,
     useSharedValue,
+    withRepeat,
+    withTiming,
     type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,6 +59,7 @@ import {
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
+import { friendlyError } from "@/src/errors";
 
 type StudioShop = {
   id: string;
@@ -84,79 +91,165 @@ const EMPTY_MODE_W = 78;
 const EMPTY_START_INDEX = EMPTY_CAPTURE_MODES.findIndex(
   (m) => m.id === "upload",
 );
-const EMPTY_MODE_PAD = Math.max(
-  0,
-  (Dimensions.get("window").width - EMPTY_MODE_W) / 2,
-);
+
+const CHIP_CAPTION: Record<EmptyCaptureMode, string> = {
+  "video-60": "Vidéo 60 s",
+  "video-30": "Vidéo 30 s",
+  "video-15": "Vidéo 15 s",
+  upload: "Galerie",
+  photo: "Photo",
+};
+
+/** Taille au centre ; les autres reviennent à ~58 px (même pour le +). */
+const CHIP_SIZE = 74;
+const CHIP_IDLE_SCALE = 58 / CHIP_SIZE;
+const CHIP_IDLE_BG = "rgba(255,255,255,0.1)";
+const CHIP_IDLE_BORDER = "rgba(255,255,255,0.28)";
+
+/** 0 = au centre (choisi), 1 = sur le côté. */
+function chipDistance(scrollX: number, index: number) {
+  "worklet";
+  return Math.min(1, Math.abs(scrollX - index * EMPTY_MODE_W) / (EMPTY_MODE_W * 0.6));
+}
+
+function ChipContent({
+  item,
+  busy,
+  color,
+}: {
+  item: (typeof EMPTY_CAPTURE_MODES)[number];
+  busy: boolean;
+  color: string;
+}) {
+  if (item.id === "upload") {
+    return busy ? (
+      <ActivityIndicator color={color} />
+    ) : (
+      <Ionicons name="add" size={40} color={color} />
+    );
+  }
+  if (item.id === "photo") {
+    return <Ionicons name="camera" size={28} color={color} />;
+  }
+  return (
+    <View style={styles.modeChipCol}>
+      <Text style={[styles.modeChipText, { color }]}>
+        {item.label.replace("s", "")}
+      </Text>
+      <Text style={[styles.modeChipUnit, { color }]}>sec</Text>
+    </View>
+  );
+}
 
 function EmptyCaptureChip({
   item,
   index,
   scrollX,
+  pulse,
   busy,
   onPress,
 }: {
   item: (typeof EMPTY_CAPTURE_MODES)[number];
   index: number;
   scrollX: SharedValue<number>;
+  pulse: SharedValue<number>;
   busy: boolean;
   onPress: () => void;
 }) {
-  const anim = useAnimatedStyle(() => {
-    const center = index * EMPTY_MODE_W;
-    const dist = Math.abs(scrollX.value - center);
-    const isUpload = item.id === "upload";
-    const scale = interpolate(
-      dist,
-      [0, EMPTY_MODE_W, EMPTY_MODE_W * 2],
-      [isUpload ? 1.18 : 1.06, 0.88, 0.78],
-      Extrapolation.CLAMP,
-    );
-    const opacity = interpolate(
-      dist,
-      [0, EMPTY_MODE_W * 0.55, EMPTY_MODE_W * 1.4],
-      [1, isUpload ? 0.55 : 0.38, isUpload ? 0.28 : 0.22],
-      Extrapolation.CLAMP,
-    );
-    return { transform: [{ scale }], opacity };
+  // Choisi (au centre) : grand + orange. Sinon : petit, verre sombre.
+  const disk = useAnimatedStyle(() => {
+    const t = chipDistance(scrollX.get(), index);
+    const far = Math.abs(scrollX.get() - index * EMPTY_MODE_W);
+    return {
+      transform: [
+        {
+          scale:
+            interpolate(t, [0, 1], [1, CHIP_IDLE_SCALE]) *
+            interpolate(
+              far,
+              [EMPTY_MODE_W, EMPTY_MODE_W * 2],
+              [1, 0.9],
+              Extrapolation.CLAMP,
+            ),
+        },
+      ],
+      backgroundColor: interpolateColor(
+        t,
+        [0, 1],
+        [BRAND.orange, CHIP_IDLE_BG],
+      ),
+      borderColor: interpolateColor(
+        t,
+        [0, 1],
+        [BRAND.orangeHot, CHIP_IDLE_BORDER],
+      ),
+      shadowOpacity: interpolate(t, [0, 1], [0.55, 0]),
+      opacity: interpolate(
+        far,
+        [0, EMPTY_MODE_W, EMPTY_MODE_W * 2],
+        [1, 0.9, 0.6],
+        Extrapolation.CLAMP,
+      ),
+    };
   });
-
-  const upload = item.id === "upload";
+  const activeInk = useAnimatedStyle(() => ({
+    opacity: 1 - chipDistance(scrollX.get(), index),
+  }));
+  const idleInk = useAnimatedStyle(() => ({
+    opacity: chipDistance(scrollX.get(), index),
+  }));
+  const ring = useAnimatedStyle(() => {
+    const on = 1 - chipDistance(scrollX.get(), index);
+    return {
+      opacity: interpolate(pulse.get(), [0, 1], [0.55, 0]) * on,
+      transform: [{ scale: interpolate(pulse.get(), [0, 1], [1, 1.45]) }],
+    };
+  });
+  const caption = useAnimatedStyle(() => {
+    const t = chipDistance(scrollX.get(), index);
+    return {
+      opacity: 1 - t,
+      transform: [{ translateY: interpolate(t, [0, 1], [0, 6]) }],
+    };
+  });
 
   return (
     <Pressable
       onPress={onPress}
       style={styles.emptyModeItem}
+      accessibilityRole="button"
       accessibilityLabel={
-        upload
+        item.id === "upload"
           ? "Ouvrir la galerie"
           : item.id === "photo"
             ? "Caméra photo"
             : `Caméra vidéo ${item.label}`
       }
     >
-      <Animated.View
-        style={[
-          upload ? styles.emptyIcon : styles.modeChip,
-          upload ? null : item.id === "photo" && styles.modeChipPhoto,
-          anim,
-        ]}
-      >
-        {upload ? (
-          busy ? (
-            <ActivityIndicator color={BRAND.orange} />
-          ) : (
-            <Ionicons name="add" size={36} color={BRAND.orange} />
-          )
-        ) : item.id === "photo" ? (
-          <Ionicons name="camera" size={26} color="#FFFFFF" />
-        ) : (
-          <Text style={styles.modeChipText}>{item.label}</Text>
-        )}
-      </Animated.View>
+      <View style={styles.chipSlot}>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.uploadRing, ring]}
+        />
+        <Animated.View style={[styles.chipDisk, disk]}>
+          <Animated.View style={[styles.chipInk, activeInk]}>
+            <ChipContent item={item} busy={busy} color="#000000" />
+          </Animated.View>
+          <Animated.View style={[styles.chipInk, idleInk]}>
+            <ChipContent item={item} busy={busy} color="#FFFFFF" />
+          </Animated.View>
+        </Animated.View>
+      </View>
+      <Animated.Text style={[styles.chipCaption, caption]} numberOfLines={1}>
+        {CHIP_CAPTION[item.id]}
+      </Animated.Text>
     </Pressable>
   );
 }
+
+const PHOTO_INDEX = EMPTY_CAPTURE_MODES.findIndex((m) => m.id === "photo");
+/** Arrêt du défilement : délai avant de considérer le choix posé. */
+const SETTLE_MS = 160;
 
 function EmptyCaptureStrip({
   busy,
@@ -168,75 +261,128 @@ function EmptyCaptureStrip({
   const listRef =
     useRef<Animated.FlatList<(typeof EMPTY_CAPTURE_MODES)[number]>>(null);
   const scrollX = useSharedValue(EMPTY_START_INDEX * EMPTY_MODE_W);
+  const pulse = useSharedValue(0);
+  // Largeur réelle de la bande : l'élément choisi reste pile au centre.
+  const [stripW, setStripW] = useState(Dimensions.get("window").width);
+  const pad = Math.max(0, (stripW - EMPTY_MODE_W) / 2);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Pas d'ouverture auto juste après un tap ou un recentrage programmé. */
+  const quietUntil = useRef(0);
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
-      scrollX.value = e.contentOffset.x;
+      scrollX.set(e.contentOffset.x);
     },
   });
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      listRef.current?.scrollToOffset({
-        offset: EMPTY_START_INDEX * EMPTY_MODE_W,
-        animated: false,
-      });
-      scrollX.value = EMPTY_START_INDEX * EMPTY_MODE_W;
-    }, 30);
-    return () => clearTimeout(t);
-  }, [scrollX]);
-
-  function snapToNearest(x: number) {
-    const index = Math.round(x / EMPTY_MODE_W);
-    const clamped = Math.max(
-      0,
-      Math.min(EMPTY_CAPTURE_MODES.length - 1, index),
+    pulse.set(
+      withRepeat(
+        withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }),
+        -1,
+        false,
+      ),
     );
-    listRef.current?.scrollToOffset({
-      offset: clamped * EMPTY_MODE_W,
-      animated: true,
-    });
-    // eslint-disable-next-line react-hooks/immutability
-    scrollX.value = clamped * EMPTY_MODE_W;
+  }, [pulse]);
+
+  function scrollToIndex(index: number, animated: boolean) {
+    listRef.current?.scrollToOffset({ offset: index * EMPTY_MODE_W, animated });
   }
 
+  useEffect(() => {
+    quietUntil.current = Date.now() + 600;
+    const t = setTimeout(() => {
+      scrollToIndex(EMPTY_START_INDEX, false);
+      scrollX.set(EMPTY_START_INDEX * EMPTY_MODE_W);
+    }, 30);
+    return () => clearTimeout(t);
+  }, [scrollX, pad]);
+
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
+
+  /**
+   * Défilement arrêté : aimante sur l'élément le plus proche.
+   * Arrêt sur la caméra (à droite) = ouverture directe de l'appareil photo,
+   * puis la bande revient sur le +.
+   */
+  function settle(x: number) {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      const index = Math.max(
+        0,
+        Math.min(EMPTY_CAPTURE_MODES.length - 1, Math.round(x / EMPTY_MODE_W)),
+      );
+      if (Math.abs(x - index * EMPTY_MODE_W) > 1) scrollToIndex(index, true);
+      if (index !== PHOTO_INDEX || Date.now() < quietUntil.current) return;
+      quietUntil.current = Date.now() + 1200;
+      onSelectRef.current("photo");
+      setTimeout(() => scrollToIndex(EMPTY_START_INDEX, true), 700);
+    }, SETTLE_MS);
+  }
+
+  useAnimatedReaction(
+    () => scrollX.get(),
+    (x, previous) => {
+      if (previous !== null && x !== previous) runOnJS(settle)(x);
+    },
+  );
+
   return (
-    <Animated.FlatList
-      ref={listRef}
-      horizontal
-      data={EMPTY_CAPTURE_MODES}
-      keyExtractor={(item) => item.id}
-      showsHorizontalScrollIndicator={false}
-      snapToInterval={EMPTY_MODE_W}
-      decelerationRate="fast"
-      disableIntervalMomentum
-      bounces={false}
-      style={styles.modeScroll}
-      contentContainerStyle={{ paddingHorizontal: EMPTY_MODE_PAD }}
-      onScroll={onScroll}
-      onMomentumScrollEnd={(e) => snapToNearest(e.nativeEvent.contentOffset.x)}
-      scrollEventThrottle={16}
-      getItemLayout={(_, index) => ({
-        length: EMPTY_MODE_W,
-        offset: EMPTY_MODE_W * index,
-        index,
-      })}
-      renderItem={({ item, index }) => (
-        <EmptyCaptureChip
-          item={item}
-          index={index}
-          scrollX={scrollX}
-          busy={busy}
-          onPress={() => {
-            listRef.current?.scrollToOffset({
-              offset: index * EMPTY_MODE_W,
-              animated: true,
-            });
-            scrollX.value = index * EMPTY_MODE_W;
-            onSelect(item.id);
-          }}
-        />
-      )}
-    />
+    <View
+      style={styles.stripWrap}
+      onLayout={(e) => setStripW(e.nativeEvent.layout.width)}
+    >
+      <Animated.FlatList
+        ref={listRef}
+        horizontal
+        data={EMPTY_CAPTURE_MODES}
+        keyExtractor={(item) => item.id}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={EMPTY_MODE_W}
+        decelerationRate="fast"
+        disableIntervalMomentum
+        bounces={false}
+        style={styles.modeScroll}
+        contentContainerStyle={{ paddingHorizontal: pad }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        getItemLayout={(_, index) => ({
+          length: EMPTY_MODE_W,
+          offset: EMPTY_MODE_W * index,
+          index,
+        })}
+        renderItem={({ item, index }) => (
+          <EmptyCaptureChip
+            item={item}
+            index={index}
+            scrollX={scrollX}
+            pulse={pulse}
+            busy={busy}
+            onPress={() => {
+              quietUntil.current = Date.now() + 1200;
+              scrollToIndex(index, true);
+              onSelect(item.id);
+              if (item.id === "photo") {
+                setTimeout(() => scrollToIndex(EMPTY_START_INDEX, true), 700);
+              }
+            }}
+          />
+        )}
+      />
+      <View style={styles.stripDot} pointerEvents="none" />
+      <Text style={styles.stripHint}>
+        Glisse pour choisir · touche pour lancer
+      </Text>
+    </View>
   );
 }
 
@@ -355,7 +501,8 @@ export function ArticleStudio({
   const [editing, setEditing] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [trackTitle, setTrackTitle] = useState<string | null>(null);
-  const [imageReady, setImageReady] = useState(false);
+  /** URL dont l'image est chargée : prêt = c'est l'image affichée. */
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const urlsRef = useRef(images);
 
   useEffect(() => {
@@ -373,9 +520,7 @@ export function ArticleStudio({
   const stillsOnly =
     images.length > 0 && images.every((url) => !isVideoUrl(url));
 
-  useEffect(() => {
-    setImageReady(false);
-  }, [activeUrl]);
+  const imageReady = loadedUrl !== null && loadedUrl === activeUrl;
 
   const selectedModelId = useMemo(() => {
     if (!imageMotions.length) return null;
@@ -424,7 +569,7 @@ export function ArticleStudio({
         if (next.length) setActiveIndex(next.length - 1);
       } catch (cause) {
         showToast(
-          cause instanceof Error ? cause.message : "Import impossible",
+          cause instanceof Error ? friendlyError(cause) : "Import impossible",
           "error",
         );
       } finally {
@@ -458,7 +603,7 @@ export function ArticleStudio({
       } catch (cause) {
         setMediaBusy(false);
         showToast(
-          cause instanceof Error ? cause.message : "Galerie impossible",
+          cause instanceof Error ? friendlyError(cause) : "Galerie impossible",
           "error",
         );
       }
@@ -486,7 +631,7 @@ export function ArticleStudio({
       } catch (cause) {
         setMediaBusy(false);
         showToast(
-          cause instanceof Error ? cause.message : "Caméra impossible",
+          cause instanceof Error ? friendlyError(cause) : "Caméra impossible",
           "error",
         );
       }
@@ -622,7 +767,7 @@ export function ArticleStudio({
       return true;
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Retouche impossible",
+        cause instanceof Error ? friendlyError(cause) : "Retouche impossible",
         "error",
       );
       return false;
@@ -651,8 +796,8 @@ export function ArticleStudio({
               source={{ uri: activeUri }}
               style={StyleSheet.absoluteFill}
               contentFit="contain"
-              onLoad={() => setImageReady(true)}
-              onError={() => setImageReady(false)}
+              onLoad={() => setLoadedUrl(activeUrl)}
+              onError={() => setLoadedUrl(null)}
             />
           )
         ) : (
@@ -951,7 +1096,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000000" },
   canvas: { ...StyleSheet.absoluteFill, backgroundColor: "#000000" },
   filtersOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 40,
     backgroundColor: "#000000",
   },
@@ -1113,46 +1258,81 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
   },
-  modeScroll: { flexGrow: 0, width: "100%", height: 88 },
+  stripWrap: { width: "100%", alignItems: "center" },
+  modeScroll: { flexGrow: 0, width: "100%", height: 124 },
   emptyModeItem: {
     width: EMPTY_MODE_W,
-    height: 88,
+    height: 124,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  chipSlot: {
+    width: 84,
+    height: 84,
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: BRAND.black,
-    borderWidth: 2.5,
+  uploadRing: {
+    position: "absolute",
+    width: CHIP_SIZE,
+    height: CHIP_SIZE,
+    borderRadius: CHIP_SIZE / 2,
+    borderWidth: 2,
     borderColor: BRAND.orange,
+  },
+  chipDisk: {
+    width: CHIP_SIZE,
+    height: CHIP_SIZE,
+    borderRadius: CHIP_SIZE / 2,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: BRAND.orange,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  chipInk: {
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
   },
-  modeChip: {
-    minWidth: 56,
-    height: 56,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.1)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modeChipPhoto: {
-    width: 56,
-    paddingHorizontal: 0,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.4)",
-  },
+  modeChipCol: { alignItems: "center" },
   modeChipText: {
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 14,
-    fontWeight: "800",
+    color: "#FFFFFF",
+    fontSize: 18,
+    lineHeight: 20,
+    fontWeight: "900",
     includeFontPadding: false,
   },
-  modeChipTextPhoto: { color: "#FFFFFF", fontSize: 13 },
+  modeChipUnit: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
+  chipCaption: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "800",
+    width: EMPTY_MODE_W + 30,
+    textAlign: "center",
+  },
+  stripDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: BRAND.orange,
+    marginTop: 2,
+  },
+  stripHint: {
+    marginTop: 10,
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   emptyTitle: {
     color: "#FFFFFF",
     fontSize: 18,

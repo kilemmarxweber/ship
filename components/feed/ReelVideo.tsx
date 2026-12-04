@@ -99,12 +99,31 @@ function cacheRatio(uri: string, ratio: number) {
 }
 
 /**
- * Mur v27 : `cover` stable, pas de setState au onLoad → aucun clin d’œil.
- * Paysage déjà en cache (`ratio > 1`) : contain + fond flou.
+ * Au-delà de ce ratio (largeur / hauteur), `cover` sur un écran de téléphone
+ * coupe plus de la moitié de la photo (ex. sac 720×726 : seul le centre reste).
+ * Ces photos carrées ou paysage sont affichées entières sur fond flou ;
+ * les portraits (3:4, 9:16…) gardent le plein écran.
+ */
+export const REEL_CONTAIN_RATIO = 0.9;
+
+export function reelNeedsContain(ratio: number | null | undefined) {
+  return ratio != null && ratio >= REEL_CONTAIN_RATIO;
+}
+
+/**
+ * Mur : la photo n'apparaît qu'une fois son format connu, donc directement
+ * avec le bon cadrage (pas de saut cover → contain). Format en cache :
+ * affichage immédiat.
  */
 export function ReelCover({ uri }: { uri: string }) {
-  const ratio = ratioCache.get(uri) ?? null;
-  const wide = ratio !== null && ratio > 1;
+  const [measured, setMeasured] = useState<{
+    uri: string;
+    ratio: number;
+  } | null>(null);
+  const ratio =
+    ratioCache.get(uri) ?? (measured?.uri === uri ? measured.ratio : null);
+  const wide = reelNeedsContain(ratio);
+  const known = ratio !== null;
 
   return (
     <View style={styles.videoLayer} pointerEvents="none">
@@ -121,7 +140,7 @@ export function ReelCover({ uri }: { uri: string }) {
       ) : null}
       <Image
         source={{ uri }}
-        style={styles.mediaPhoto}
+        style={[styles.mediaPhoto, known ? null : styles.hiddenUntilFrame]}
         contentFit={wide ? "contain" : "cover"}
         contentPosition={wide ? "center" : "top"}
         cachePolicy="memory-disk"
@@ -129,7 +148,13 @@ export function ReelCover({ uri }: { uri: string }) {
         onLoad={(event) => {
           const nextW = event.source.width;
           const nextH = event.source.height;
-          if (nextW > 0 && nextH > 0) cacheRatio(uri, nextW / nextH);
+          const next = nextW > 0 && nextH > 0 ? nextW / nextH : 0.5625;
+          cacheRatio(uri, next);
+          if (!known) setMeasured({ uri, ratio: next });
+        }}
+        onError={() => {
+          // Format inconnu : on montre quand même (plein écran par défaut).
+          if (!known) setMeasured({ uri, ratio: 0.5625 });
         }}
       />
     </View>

@@ -16,9 +16,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AnimatedTabIcon } from "@/components/motion/AnimatedTabIcon";
+import { haptic } from "@/src/animations/haptics";
+import { useMotionEnabled } from "@/src/animations/motion.config";
+
 import { useCart } from "@/src/cart-store";
 import { compactCount } from "@/src/format";
 import { useInbox } from "@/src/inbox";
+import { syncAppBadge } from "@/src/push";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { BRAND, colors } from "@/src/theme";
@@ -166,7 +171,13 @@ export default function TabLayout() {
   const openAuth = useSession((state) => state.openAuth);
   const inbox = useInbox();
   const messageBadge = inbox.data?.unreadMessages ?? 0;
+  const appBadge = token ? (inbox.data?.badge ?? null) : 0;
+  // Pastille de l'icône = même total que l'app (lanceurs compatibles, iOS).
+  useEffect(() => {
+    if (appBadge != null) syncAppBadge(appBadge);
+  }, [appBadge]);
   const barHeight = metrics.barBody + insets.bottom;
+  const motionOn = useMotionEnabled();
 
   const tabBarStyle = useMemo(
     () =>
@@ -200,8 +211,11 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      screenListeners={{ tabPress: () => haptic("select") }}
       screenOptions={{
         headerShown: false,
+        // Changement d'onglet : fondu court (aucun si animations réduites).
+        animation: motionOn ? "fade" : "none",
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: "rgba(255,255,255,0.48)",
         tabBarShowLabel: true,
@@ -211,13 +225,17 @@ export default function TabLayout() {
           fontSize: metrics.label,
           fontWeight: "700",
           includeFontPadding: false,
-          marginTop: Math.round(2 * metrics.scale),
+          lineHeight: Math.round(metrics.label * 1.3),
+          marginTop: Math.round(1 * metrics.scale),
         },
         tabBarItemStyle: {
           paddingTop: metrics.padTop,
+          paddingBottom: 0,
           justifyContent: "flex-start",
           overflow: "visible",
         },
+        // Icône à sa taille réelle : laisse la place au libellé (sinon coupé).
+        tabBarIconStyle: { height: metrics.icon },
       }}
     >
       <Tabs.Screen
@@ -225,8 +243,10 @@ export default function TabLayout() {
         options={{
           title: "Accueil",
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "home" : "home-outline"}
+            <AnimatedTabIcon
+              name="home-outline"
+              focusedName="home"
+              focused={focused}
               size={metrics.icon}
               color={typeof color === "string" ? color : "#9AA0A6"}
             />
@@ -238,8 +258,10 @@ export default function TabLayout() {
         options={{
           title: "Découvrir",
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "compass" : "compass-outline"}
+            <AnimatedTabIcon
+              name="compass-outline"
+              focusedName="compass"
+              focused={focused}
               size={metrics.icon}
               color={typeof color === "string" ? color : "#9AA0A6"}
             />
@@ -289,10 +311,13 @@ export default function TabLayout() {
             fontWeight: "800",
           },
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "chatbubble" : "chatbubble-outline"}
+            <AnimatedTabIcon
+              name="chatbubble-outline"
+              focusedName="chatbubble"
+              focused={focused}
               size={metrics.icon}
               color={typeof color === "string" ? color : "#9AA0A6"}
+              count={messageBadge}
             />
           ),
         }}
@@ -309,10 +334,13 @@ export default function TabLayout() {
             fontWeight: "800",
           },
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "cart" : "cart-outline"}
+            <AnimatedTabIcon
+              name="cart-outline"
+              focusedName="cart"
+              focused={focused}
               size={metrics.icon}
               color={typeof color === "string" ? color : "#9AA0A6"}
+              count={cartCount}
             />
           ),
         }}

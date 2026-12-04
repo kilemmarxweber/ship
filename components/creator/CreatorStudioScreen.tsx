@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
-import { formatMoney } from "@/src/format";
+import { compactCount, formatMoney } from "@/src/format";
 import {
     badgeKey,
     badgeLabel,
@@ -28,6 +28,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { friendlyError } from "@/src/errors";
 
 type GrowthMe = {
   badges?: GrowthBadge[];
@@ -119,7 +120,7 @@ export function CreatorStudioScreen() {
       router.push(`/live/${data.live.id}` as Href);
     } catch (cause) {
       showToast(
-        cause instanceof Error ? cause.message : "Live impossible",
+        cause instanceof Error ? friendlyError(cause) : "Live impossible",
         "error",
       );
     } finally {
@@ -145,7 +146,7 @@ export function CreatorStudioScreen() {
         <Text style={[styles.lead, { color: c.textMuted }]}>
           {me.data?.isPlatformOwner
             ? "Owner plateforme : live, cadeaux et pub sans seuil d’abonnés."
-            : `${subscribers} abonnés · cadeaux et pub rémunérée avec le badge Influenceur.`}
+            : `${compactCount(subscribers)} abonnés · cadeaux et pub rémunérée avec le badge Influenceur.`}
         </Text>
       </View>
 

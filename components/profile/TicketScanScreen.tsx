@@ -15,6 +15,7 @@ import { api } from "@/src/api";
 import { useRequireSession } from "@/src/require-session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 function CameraScan({
   onScan,
@@ -82,7 +83,7 @@ export function TicketScanScreen() {
       setLast(msg);
       showToast(msg);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Scan refusé");
+      showToast(error instanceof Error ? friendlyError(error) : "Scan refusé");
     } finally {
       setTimeout(() => {
         lock.current = false;

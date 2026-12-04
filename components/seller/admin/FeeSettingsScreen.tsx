@@ -22,6 +22,7 @@ import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
 
 type FieldKey =
   | "depositFeePct"
@@ -171,7 +172,7 @@ export function FeeSettingsScreen() {
     },
     onError: (error) => {
       showToast(
-        error instanceof Error ? error.message : "Enregistrement impossible",
+        error instanceof Error ? friendlyError(error) : "Enregistrement impossible",
         "error",
       );
     },

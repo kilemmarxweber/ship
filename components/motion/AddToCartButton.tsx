@@ -15,6 +15,7 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { haptic } from "@/src/animations/haptics";
 import { motion } from "@/src/animations/motion.presets";
 import { OPACITY, SCALE } from "@/src/animations/motion.tokens";
+import { useT } from "@/src/i18n";
 
 type Props = {
   /**
@@ -41,8 +42,8 @@ type Props = {
  */
 export function AddToCartButton({
   onAdd,
-  label = "Ajouter au sac",
-  outOfStockLabel = "Rupture de stock",
+  label: labelProp,
+  outOfStockLabel: outOfStockProp,
   outOfStock = false,
   disabled = false,
   gradient = ["#00E676", "#00C853"],
@@ -51,6 +52,9 @@ export function AddToCartButton({
   fillStyle,
   textStyle,
 }: Props) {
+  const t = useT();
+  const label = labelProp ?? t("addToBag");
+  const outOfStockLabel = outOfStockProp ?? t("outOfStock");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const running = useRef(false);
 
@@ -104,7 +108,7 @@ export function AddToCartButton({
         ) : state === "done" ? (
           <Animated.View entering={motion.zoomIn()} style={styles.row}>
             <Ionicons name="checkmark-circle" size={18} color={ink} />
-            <Text style={[styles.text, { color: ink }, textStyle]}>Ajouté</Text>
+            <Text style={[styles.text, { color: ink }, textStyle]}>{t("addedShort")}</Text>
           </Animated.View>
         ) : (
           <Animated.View entering={motion.fadeIn()} style={styles.row}>

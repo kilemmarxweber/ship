@@ -95,6 +95,22 @@ Script : `…/scratchpad/notif/simulate.mts`, lancé depuis `shop/` avec `node -
   - démarrage web avec le nouveau `index.ts` sans erreur de page ;
   - `/messages`, `/shops/orders`, `/orders`, `/boutique` et `/notifications-onboarding` s'ouvrent.
 
+## 4 bis. Langues (fr / en / pt)
+
+Les nouveautés passent par les systèmes de traduction existants. Aucun système ne s'ajoute.
+
+- **App** : `src/i18n.ts` (`useT()` dans les écrans, `translate()` hors composant).
+  - 55 clés, présentes dans les 3 langues.
+  - Notifications : canaux Android, boutons « Répondre » / « Marquer comme lu », notification de test. Canaux et boutons sont réenregistrés au changement de langue.
+  - Écran d'activation et bandeau « Alertes désactivées ».
+  - Animations : favoris, bouton « Ajouter au sac » / « Ajouté », chargements, toasts du sac, fermeture des toasts.
+- **Serveur** :
+  - `src/lib/i18n/dictionaries.ts` : nouvelle section `push` (nouvelle commande, « Un client », « Nouveau message »).
+  - `src/lib/delivery/messages.ts` : les alertes de livraison n'existaient qu'en français ; l'anglais et le portugais sont ajoutés, avec le délai, la distance et le motif d'échec.
+  - Le texte suit la langue de **chaque destinataire** (`User.locale`, via `normalizeUserLocale`) : client, vendeur, livreur.
+  - Tests : `routing.test.ts` vérifie les 15 alertes × 3 langues, sans variable non remplacée.
+- **Pas encore traduit** : les textes de cloche écrits directement par les routes, en français, avant ce travail (ShipDeal, offres « Recherché », sécurité, lives).
+
 ## 5. À faire avant la mise en production
 1. **Appliquer la migration** sur la base du VPS (sauvegarde `pg_dump` d'abord) : `pnpm prisma migrate deploy`. La base locale a aussi 5 migrations anciennes marquées inachevées : à régler avant.
 2. Vérifier `NOTIFY_PUSH_ENABLED` (pas à `0`) et lancer le worker (`scripts/notify-worker.mts`, pm2). Les reçus Expo ne sont lus que par le worker.

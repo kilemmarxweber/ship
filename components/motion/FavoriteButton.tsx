@@ -11,6 +11,7 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { useFavoriteAnimation } from "@/src/animations/useFavoriteAnimation";
+import { useT } from "@/src/i18n";
 
 const FAVORITE_RED = "#FF3B5C";
 const PARTICLES = 6;
@@ -47,6 +48,7 @@ export function FavoriteButton({
   particles = true,
   style,
 }: Props) {
+  const t = useT();
   const { iconStyle, burst } = useFavoriteAnimation(liked);
   const busy = useRef(false);
 
@@ -69,7 +71,7 @@ export function FavoriteButton({
       pressedOpacity={1}
       hitSlop={Math.max(0, Math.ceil((44 - diameter) / 2))}
       accessibilityRole="button"
-      accessibilityLabel={liked ? "Retirer des favoris" : "Ajouter aux favoris"}
+      accessibilityLabel={liked ? t("favRemove") : t("favAdd")}
       accessibilityState={{ selected: liked }}
       style={[
         styles.base,

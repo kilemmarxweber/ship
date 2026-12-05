@@ -34,6 +34,7 @@ import {
 import { conversationIsUnread } from "@/src/inbox-totals";
 import { useMe } from "@/src/me";
 import { getPushPermission } from "@/src/push";
+import { translate } from "@/src/i18n";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -213,13 +214,11 @@ export function NotificationsSheet({
                   router.push("/notifications-onboarding" as Href);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Activer les alertes sur ce téléphone"
+                accessibilityLabel={translate("alertsOffA11y")}
               >
                 <Ionicons name="notifications-off-outline" size={20} color="#fbbf24" />
-                <Text style={styles.alertsOffText}>
-                  Alertes désactivées : vous ne serez pas prévenu app fermée.
-                </Text>
-                <Text style={styles.alertsOffCta}>Activer</Text>
+                <Text style={styles.alertsOffText}>{translate("alertsOff")}</Text>
+                <Text style={styles.alertsOffCta}>{translate("alertsOffCta")}</Text>
               </Pressable>
             ) : null}
             <View style={styles.modeRow}>

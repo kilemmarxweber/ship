@@ -25,6 +25,7 @@ import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { colorHex } from "@/src/color";
 import { friendlyError } from "@/src/errors";
+import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
 import { coverOf, mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
@@ -162,7 +163,7 @@ export default function PublishedProductScreen() {
       return false;
     }
     if (!productInStock({ ...product, quantity: stock }) || qty < 1) {
-      showToast("Produit en rupture de stock", "error");
+      showToast(translate("productOutOfStock"), "error");
       return false;
     }
     setPending(true);
@@ -178,8 +179,8 @@ export default function PublishedProductScreen() {
       if (addQty < 1) {
         showToast(
           already > 0
-            ? "Quantité max déjà dans le sac"
-            : "Produit en rupture de stock",
+            ? translate("maxQtyInBag")
+            : translate("productOutOfStock"),
           already > 0 ? "warning" : "error",
         );
         return false;
@@ -190,11 +191,11 @@ export default function PublishedProductScreen() {
         increment: true,
         product,
       });
-      showToast("Produit ajouté au sac.", "cart");
+      showToast(translate("addedToBag"), "cart");
       return true;
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Ajout impossible",
+        cause instanceof Error ? friendlyError(cause) : translate("addFailed"),
         "error",
       );
       return false;

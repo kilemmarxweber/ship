@@ -36,7 +36,9 @@ import { Linking, Platform } from "react-native";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "@/src/api";
+import { translate, type MsgKey } from "@/src/i18n";
 import { resolveNotificationHref } from "@/src/notification-links";
+import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 
 const TOKEN_KEY = "shipshop.pushToken";
@@ -44,19 +46,20 @@ const ASKED_KEY = "shipshop.pushAskedAt";
 
 export type PushPermission = "granted" | "denied" | "undetermined" | "provisional";
 
+/** Noms affichés dans les réglages Android : traduits dans la langue de l'app. */
 const CHANNELS: {
   id: string;
-  name: string;
+  name: MsgKey;
   importance: AndroidImportance;
-  description: string;
+  description: MsgKey;
 }[] = [
-  { id: "delivery", name: "Livraison", importance: AndroidImportance.MAX, description: "Livreur en route, proche, arrivé" },
-  { id: "messages", name: "Messages", importance: AndroidImportance.HIGH, description: "Messages et négociations" },
-  { id: "orders", name: "Commandes", importance: AndroidImportance.HIGH, description: "Paiements et commandes" },
-  { id: "security", name: "Sécurité", importance: AndroidImportance.HIGH, description: "Connexions et compte" },
-  { id: "shops", name: "Boutiques suivies", importance: AndroidImportance.DEFAULT, description: "Nouveautés des boutiques" },
-  { id: "promotions", name: "Promotions", importance: AndroidImportance.LOW, description: "Offres et recommandations" },
-  { id: "default", name: "Général", importance: AndroidImportance.DEFAULT, description: "Autres notifications" },
+  { id: "delivery", name: "chDelivery", importance: AndroidImportance.MAX, description: "chDeliveryDesc" },
+  { id: "messages", name: "chMessages", importance: AndroidImportance.HIGH, description: "chMessagesDesc" },
+  { id: "orders", name: "chOrders", importance: AndroidImportance.HIGH, description: "chOrdersDesc" },
+  { id: "security", name: "chSecurity", importance: AndroidImportance.HIGH, description: "chSecurityDesc" },
+  { id: "shops", name: "chShops", importance: AndroidImportance.DEFAULT, description: "chShopsDesc" },
+  { id: "promotions", name: "chPromotions", importance: AndroidImportance.LOW, description: "chPromotionsDesc" },
+  { id: "default", name: "chDefault", importance: AndroidImportance.DEFAULT, description: "chDefaultDesc" },
 ];
 
 /** Catégorie déclarée sur l'appareil (`categoryId` côté serveur). */
@@ -103,15 +106,18 @@ async function ensureCategories() {
   await Notifications.setNotificationCategoryAsync(MESSAGE_CATEGORY, [
     {
       identifier: ACTION_REPLY,
-      buttonTitle: "Répondre",
-      textInput: { submitButtonTitle: "Envoyer", placeholder: "Votre message…" },
+      buttonTitle: translate("notifReply"),
+      textInput: {
+        submitButtonTitle: translate("notifSend"),
+        placeholder: translate("notifReplyPlaceholder"),
+      },
       // Android : envoi sans ouvrir l'app (tâche ci-dessous). iOS : la tâche
       // ne reçoit pas les boutons, l'app s'ouvre et envoie la réponse.
       options: { opensAppToForeground: Platform.OS === "ios" },
     },
     {
       identifier: ACTION_READ,
-      buttonTitle: "Marquer comme lu",
+      buttonTitle: translate("notifMarkRead"),
       options: { opensAppToForeground: false },
     },
   ]).catch(() => null);
@@ -122,8 +128,8 @@ async function ensureChannels() {
   await Promise.all(
     CHANNELS.map((channel) =>
       Notifications.setNotificationChannelAsync(channel.id, {
-        name: channel.name,
-        description: channel.description,
+        name: translate(channel.name),
+        description: translate(channel.description),
         importance: channel.importance,
         vibrationPattern: [0, 200, 120, 200],
         lightColor: "#00D68F",
@@ -266,8 +272,8 @@ export async function sendTestNotification() {
   installNotificationHandler();
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: "ShipShop · test",
-      body: "Les alertes fonctionnent. Touchez pour ouvrir vos messages.",
+      title: translate("notifTestTitle"),
+      body: translate("notifTestBody"),
       data: { href: "/messages", test: true },
       sound: "default",
     },
@@ -467,6 +473,15 @@ export function usePushNotifications(queryClient?: QueryClient) {
   const ready = useSession((state) => state.ready);
   const lastResponse = useLastResponse();
   const handledCold = useRef<string | null>(null);
+
+  // Langue de l'app changée → noms des canaux et des boutons traduits.
+  const locale = usePrefs((state) => state.locale);
+  const prefsReady = usePrefs((state) => state.ready);
+  useEffect(() => {
+    if (Platform.OS === "web" || !prefsReady) return;
+    void ensureChannels();
+    void ensureCategories();
+  }, [locale, prefsReady]);
 
   // Notification reçue app ouverte → données à jour sans attendre le polling.
   useEffect(() => {

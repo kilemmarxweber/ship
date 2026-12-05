@@ -17,6 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useMotionEnabled } from "@/src/animations/motion.config";
+import { translate } from "@/src/i18n";
 import { useColors } from "@/src/use-colors";
 
 type BlockProps = {
@@ -105,7 +106,7 @@ export function ProductGridSkeleton({
   const cell = w > 0 ? Math.floor((w - gap * (columns - 1)) / columns) : 0;
   return (
     <View
-      accessibilityLabel="Chargement des produits"
+      accessibilityLabel={translate("loadingProducts")}
       accessibilityRole="progressbar"
       style={style}
     >
@@ -140,7 +141,7 @@ export function ListSkeleton({
 }) {
   return (
     <View
-      accessibilityLabel="Chargement"
+      accessibilityLabel={translate("loading")}
       accessibilityRole="progressbar"
       style={[styles.list, style]}
     >

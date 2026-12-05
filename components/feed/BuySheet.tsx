@@ -44,6 +44,7 @@ import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { translate } from "@/src/i18n";
 
 function productImageGallery(images: string[] | null | undefined) {
   const all = mediaList(images);
@@ -156,7 +157,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       return false;
     }
     if (!productInStock({ ...product, quantity: stock }) || qty < 1) {
-      showToast("Produit en rupture de stock", "error");
+      showToast(translate("productOutOfStock"), "error");
       return false;
     }
     try {
@@ -171,8 +172,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       if (addQty < 1) {
         showToast(
           already > 0
-            ? "Quantité max déjà dans le sac"
-            : "Produit en rupture de stock",
+            ? translate("maxQtyInBag")
+            : translate("productOutOfStock"),
           "error",
         );
         return false;
@@ -187,7 +188,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       return true;
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Ajout impossible",
+        cause instanceof Error ? friendlyError(cause) : translate("addFailed"),
         "error",
       );
       return false;
@@ -202,7 +203,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       if (ok) {
         haptic("success");
         setAdded(true);
-        showToast("Produit ajouté au sac.", "cart");
+        showToast(translate("addedToBag"), "cart");
         setTimeout(onClose, 700);
       }
     } finally {

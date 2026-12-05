@@ -14,28 +14,18 @@ import {
     sendTestNotification,
     type PushPermission,
 } from "@/src/push";
+import { useT, type MsgKey } from "@/src/i18n";
 import { BRAND } from "@/src/theme";
 
-const BENEFITS: { icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; text: string }[] = [
-  {
-    icon: "moped",
-    title: "Suivi de livraison",
-    text: "Colis récupéré, livreur en route, livreur à 1 km puis devant chez vous.",
-  },
-  {
-    icon: "message-text-outline",
-    title: "Messages et offres",
-    text: "Réponses des vendeurs et négociations, sans ouvrir l’app.",
-  },
-  {
-    icon: "shield-check-outline",
-    title: "Paiements et sécurité",
-    text: "Paiement reçu, remboursement, connexion inhabituelle.",
-  },
+const BENEFITS: { icon: keyof typeof MaterialCommunityIcons.glyphMap; title: MsgKey; text: MsgKey }[] = [
+  { icon: "moped", title: "pushBenefitDelivery", text: "pushBenefitDeliveryText" },
+  { icon: "message-text-outline", title: "pushBenefitMessages", text: "pushBenefitMessagesText" },
+  { icon: "shield-check-outline", title: "pushBenefitSecurity", text: "pushBenefitSecurityText" },
 ];
 
 export default function NotificationsOnboarding() {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   /** Android, après l'accord : étape « garder les alertes app fermée ». */
@@ -87,18 +77,14 @@ export default function NotificationsOnboarding() {
         <View style={styles.badge}>
           <MaterialCommunityIcons name="battery-heart-variant" size={40} color={BRAND.green} />
         </View>
-        <Text style={styles.title}>Alertes même app fermée</Text>
-        <Text style={styles.lead}>
-          Les notifications arrivent même quand ShipShop est fermé. Certains téléphones
-          (Tecno, Infinix, itel, Xiaomi…) les retardent pour économiser la batterie : choisissez
-          « Ne pas optimiser » ou « Autoriser en arrière-plan » pour ShipShop.
-        </Text>
+        <Text style={styles.title}>{t("pushBgTitle")}</Text>
+        <Text style={styles.lead}>{t("pushBgLead")}</Text>
 
         <Pressable
           style={styles.row}
           onPress={() => void test()}
           accessibilityRole="button"
-          accessibilityLabel="Envoyer une notification de test"
+          accessibilityLabel={t("pushTest")}
         >
           <MaterialCommunityIcons
             name={testSent ? "check-circle" : "bell-ring-outline"}
@@ -106,9 +92,7 @@ export default function NotificationsOnboarding() {
             color={BRAND.green}
           />
           <Text style={styles.rowText}>
-            {testSent
-              ? "Test envoyé : il arrive dans 3 secondes. Fermez l'app pour essayer."
-              : "Envoyer une notification de test"}
+            {testSent ? t("pushTestSent") : t("pushTest")}
           </Text>
         </Pressable>
 
@@ -118,10 +102,10 @@ export default function NotificationsOnboarding() {
           onPress={() => void openBatteryOptimizationSettings()}
           accessibilityRole="button"
         >
-          <Text style={styles.ctaText}>Autoriser en arrière-plan</Text>
+          <Text style={styles.ctaText}>{t("pushBgAllow")}</Text>
         </Pressable>
         <Pressable style={styles.later} onPress={close} accessibilityRole="button">
-          <Text style={styles.laterText}>Terminer</Text>
+          <Text style={styles.laterText}>{t("pushDone")}</Text>
         </Pressable>
       </View>
     );
@@ -132,11 +116,8 @@ export default function NotificationsOnboarding() {
       <View style={styles.badge}>
         <MaterialCommunityIcons name="bell-ring-outline" size={40} color={BRAND.green} />
       </View>
-      <Text style={styles.title}>Ne ratez pas votre livreur</Text>
-      <Text style={styles.lead}>
-        ShipShop vous prévient seulement quand c’est utile. Vous choisirez les catégories
-        dans les réglages ; aucune publicité sans votre accord.
-      </Text>
+      <Text style={styles.title}>{t("pushTitle")}</Text>
+      <Text style={styles.lead}>{t("pushLead")}</Text>
 
       <View style={styles.list}>
         {BENEFITS.map((item) => (
@@ -145,18 +126,15 @@ export default function NotificationsOnboarding() {
               <MaterialCommunityIcons name={item.icon} size={22} color={BRAND.green} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>{item.title}</Text>
-              <Text style={styles.itemText}>{item.text}</Text>
+              <Text style={styles.itemTitle}>{t(item.title)}</Text>
+              <Text style={styles.itemText}>{t(item.text)}</Text>
             </View>
           </View>
         ))}
       </View>
 
       {blocked ? (
-        <Text style={styles.blocked}>
-          Les notifications sont désactivées pour ShipShop. Activez-les dans les réglages du
-          téléphone.
-        </Text>
+        <Text style={styles.blocked}>{t("pushBlocked")}</Text>
       ) : null}
 
       <View style={{ flex: 1 }} />
@@ -167,11 +145,11 @@ export default function NotificationsOnboarding() {
         accessibilityRole="button"
       >
         <Text style={styles.ctaText}>
-          {busy ? "…" : blocked ? "Ouvrir les réglages" : "Activer les notifications"}
+          {busy ? "…" : blocked ? t("pushOpenSettings") : t("pushEnable")}
         </Text>
       </Pressable>
       <Pressable style={styles.later} onPress={() => void later()} accessibilityRole="button">
-        <Text style={styles.laterText}>Plus tard</Text>
+        <Text style={styles.laterText}>{t("pushLater")}</Text>
       </Pressable>
     </View>
   );

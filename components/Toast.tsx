@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { motion } from "@/src/animations/motion.presets";
 import { DURATION, SPRING } from "@/src/animations/motion.tokens";
 import { isVideoUrl, mediaUrl } from "@/src/api";
+import { translate } from "@/src/i18n";
 import { colors } from "@/src/theme";
 import { useToast, type ToastItem, type ToastKind } from "@/src/toast";
 
@@ -146,7 +147,7 @@ function ToastCard({
               style={[styles.inner, depth > 0 && styles.hidden]}
               accessibilityRole={action ? "button" : "alert"}
               accessibilityLiveRegion="polite"
-              accessibilityHint={action ? "Voir la publication" : undefined}
+              accessibilityHint={action ? translate("toastSeePost") : undefined}
             >
               {cover ? (
                 <View style={styles.thumbWrap}>
@@ -172,7 +173,7 @@ function ToastCard({
                 </Text>
                 {action ? (
                   <Text style={styles.cta}>
-                    {action.label ?? "Touche pour voir"}
+                    {action.label ?? translate("toastTapToSee")}
                   </Text>
                 ) : null}
               </View>
@@ -187,7 +188,7 @@ function ToastCard({
                   onPress={() => dismiss(id)}
                   hitSlop={10}
                   accessibilityRole="button"
-                  accessibilityLabel="Fermer la notification"
+                  accessibilityLabel={translate("closeNotification")}
                   style={styles.close}
                 >
                   <Ionicons name="close" size={16} color="rgba(255,255,255,0.6)" />

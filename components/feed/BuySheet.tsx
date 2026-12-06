@@ -4,22 +4,22 @@ import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-    FlatList,
-    Modal,
-    NativeScrollEvent,
-    NativeSyntheticEvent,
-    Pressable,
-    Share,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
+  FlatList,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -299,7 +299,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Réservation impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Réservation impossible",
         "error",
       );
     } finally {

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    View,
-    type NativeScrollEvent,
-    type NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 
 import { ReelCover, ReelVideo } from "@/components/feed/ReelVideo";
@@ -36,14 +36,15 @@ function SlideMedia({
     return <ReelCover uri={uri} />;
   }
   // Poster stays mounted under the video so play/pause never flashes black.
+  // Le lecteur reste monté en pause : reprise immédiate, sans rechargement.
   return (
     <View style={styles.placeholder}>
       {poster && !isVideoUrl(poster) ? <ReelCover uri={poster} /> : null}
-      {active && playing ? (
+      {active ? (
         <ReelVideo
           uri={uri}
           poster={poster}
-          playing
+          playing={playing}
           muted={muted}
           loop={loop}
           onEnded={onEnded}

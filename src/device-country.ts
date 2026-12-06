@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { api } from "@/src/api";
 import { defaultCountry } from "@/src/countries";
 import { getDeviceCoords } from "@/src/geo";
+import { saveFeedZone } from "@/src/feed-zone";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { countryByIso } from "@/src/phone";
 
@@ -156,6 +157,7 @@ async function isoFromCoords(lat: number, lng: number) {
 /** Pays réel via la position (demande la permission si besoin). */
 async function fromLocation(): Promise<string | null> {
   const coords = await getDeviceCoords();
+  saveFeedZone({ lat: coords.latitude, lng: coords.longitude });
   return isoFromCoords(coords.latitude, coords.longitude);
 }
 
@@ -207,7 +209,8 @@ export function useDeviceCountry() {
     };
   }, [iso]);
   return {
-    country: countryByIso(iso) ?? countryByIso(guessCountryIso()) ?? defaultCountry,
+    country:
+      countryByIso(iso) ?? countryByIso(guessCountryIso()) ?? defaultCountry,
     locating: !iso,
   };
 }

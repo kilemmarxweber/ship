@@ -129,6 +129,7 @@ export function DiscoverCard({
           }
           playing={playing}
           muted={muted}
+          startMs={product.soundtrackStartMs ?? 0}
         />
       ) : null}
       <LinearGradient

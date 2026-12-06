@@ -1,28 +1,46 @@
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 
+type Player = ReturnType<typeof useVideoPlayer>;
+
+/**
+ * Lecture / pause sans à-coup :
+ * - 1re lecture : depuis `startAt` (0 pour une vidéo, début choisi pour un son) ;
+ * - pause : on garde la position, la reprise continue là où on était ;
+ * - le lecteur reste monté en pause (pas de rechargement réseau).
+ */
 function bindPlayer(
-  player: ReturnType<typeof useVideoPlayer>,
+  player: Player,
   playing: boolean,
   muted: boolean,
   loop: boolean,
-  restart: boolean,
+  started: { current: boolean },
+  startAt = 0,
 ) {
   player.loop = loop;
   player.volume = 1;
   player.audioMixingMode = "mixWithOthers";
   player.muted = muted;
   if (playing) {
-    if (restart) player.replay();
+    if (!started.current) {
+      started.current = true;
+      player.currentTime = startAt;
+    }
     void player.play();
   } else {
     player.pause();
-    player.currentTime = 0;
   }
 }
+
+/** Tampon : quelques secondes d'avance pour une lecture fluide. */
+const VIDEO_BUFFER = {
+  preferredForwardBufferDuration: 8,
+  minBufferForPlayback: 0.8,
+  maxBufferBytes: 16 * 1024 * 1024,
+};
 
 export function ReelVideo({
   uri,
@@ -40,31 +58,23 @@ export function ReelVideo({
   /** Still image shown on top of the player until the first video frame is ready. */
   poster?: string | null;
 }) {
-  const wasPlaying = useRef(false);
+  const started = useRef(false);
   const [frameReady, setFrameReady] = useState(false);
-  useEffect(() => {
-    wasPlaying.current = false;
-  }, [uri]);
+  // Créé dès le montage (même en pause) : la vidéo se charge à l'avance.
   const player = useVideoPlayer(uri, (next) => {
     next.loop = loop;
     next.volume = 1;
     next.audioMixingMode = "mixWithOthers";
     next.muted = muted;
-    next.bufferOptions = {
-      preferredForwardBufferDuration: 2,
-      minBufferForPlayback: 1,
-      maxBufferBytes: 4 * 1024 * 1024,
-    };
+    next.bufferOptions = VIDEO_BUFFER;
     if (playing) {
-      next.replay();
+      started.current = true;
       void next.play();
     }
   });
 
   useEffect(() => {
-    const restart = playing && !wasPlaying.current;
-    wasPlaying.current = playing;
-    bindPlayer(player, playing, muted, loop, restart);
+    bindPlayer(player, playing, muted, loop, started);
   }, [loop, muted, player, playing]);
 
   useEventListener(player, "playToEnd", () => {
@@ -99,16 +109,30 @@ function cacheRatio(uri: string, ratio: number) {
 }
 
 /**
- * Au-delà de ce ratio (largeur / hauteur), `cover` sur un écran de téléphone
- * coupe plus de la moitié de la photo (ex. sac 720×726 : seul le centre reste).
- * Ces photos carrées ou paysage sont affichées entières sur fond flou ;
- * les portraits (3:4, 9:16…) gardent le plein écran.
+ * Plein écran (`cover`) seulement si la photo a presque le format du cadre :
+ * on accepte de couper au plus ~23 % de la largeur. Une photo nettement plus
+ * large que l'écran (2:3, 3:4, carrée, paysage, montages côte à côte) est
+ * affichée entière, sur fond flou de la même photo.
+ * Ex. écran 9:20 (0,45) : 9:16 (0,56) → plein écran ; 2:3 (0,67) → entière.
  */
-export const REEL_CONTAIN_RATIO = 0.9;
+export const REEL_COVER_TOLERANCE = 1.3;
 
-export function reelNeedsContain(ratio: number | null | undefined) {
-  return ratio != null && ratio >= REEL_CONTAIN_RATIO;
+export function reelNeedsContain(
+  ratio: number | null | undefined,
+  frameRatio = 9 / 19.5,
+) {
+  if (ratio == null) return false;
+  return ratio > frameRatio * REEL_COVER_TOLERANCE;
 }
+
+/**
+ * Zone libre du mur (sous l'en-tête, au-dessus de la carte produit) : une
+ * photo affichée entière y est centrée pour ne pas passer sous les overlays.
+ */
+export const ReelSafeArea = createContext<{ top: number; bottom: number }>({
+  top: 0,
+  bottom: 0,
+});
 
 /**
  * Mur : la photo n'apparaît qu'une fois son format connu, donc directement
@@ -120,13 +144,32 @@ export function ReelCover({ uri }: { uri: string }) {
     uri: string;
     ratio: number;
   } | null>(null);
+  const window = useWindowDimensions();
+  const safe = useContext(ReelSafeArea);
+  const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
+  const frameW = frame?.w ?? window.width;
+  const frameH = frame?.h ?? window.height;
   const ratio =
     ratioCache.get(uri) ?? (measured?.uri === uri ? measured.ratio : null);
-  const wide = reelNeedsContain(ratio);
+  const wide = reelNeedsContain(ratio, frameW / Math.max(frameH, 1));
   const known = ratio !== null;
+  // Photo entière : centrée dans la zone libre si elle y tient en largeur.
+  const freeH = frameH - safe.top - safe.bottom;
+  const fitsFree =
+    wide && ratio !== null && freeH > 0 && frameW / ratio <= freeH;
+  const containStyle = fitsFree ? { top: safe.top, bottom: safe.bottom } : null;
 
   return (
-    <View style={styles.videoLayer} pointerEvents="none">
+    <View
+      style={styles.videoLayer}
+      pointerEvents="none"
+      onLayout={(event) => {
+        const { width: w, height: h } = event.nativeEvent.layout;
+        if (w > 0 && h > 0 && (frame?.w !== w || frame?.h !== h)) {
+          setFrame({ w, h });
+        }
+      }}
+    >
       {wide ? (
         <Image
           source={{ uri }}
@@ -140,7 +183,11 @@ export function ReelCover({ uri }: { uri: string }) {
       ) : null}
       <Image
         source={{ uri }}
-        style={[styles.mediaPhoto, known ? null : styles.hiddenUntilFrame]}
+        style={[
+          styles.mediaPhoto,
+          wide ? containStyle : null,
+          known ? null : styles.hiddenUntilFrame,
+        ]}
         contentFit={wide ? "contain" : "cover"}
         contentPosition={wide ? "center" : "top"}
         cachePolicy="memory-disk"
@@ -165,15 +212,16 @@ export function ReelSoundtrack({
   uri,
   playing,
   muted,
+  startMs = 0,
 }: {
   uri: string;
   playing: boolean;
   muted: boolean;
+  /** Début du son choisi par le vendeur. */
+  startMs?: number;
 }) {
-  const wasPlaying = useRef(false);
-  useEffect(() => {
-    wasPlaying.current = false;
-  }, [uri]);
+  const started = useRef(false);
+  // Créé dès le montage : le son est prêt quand la carte arrive à l'écran.
   const player = useVideoPlayer(uri, (next) => {
     next.loop = true;
     next.volume = 1;
@@ -181,21 +229,16 @@ export function ReelSoundtrack({
     next.muted = muted;
   });
 
-  // Expo's video player is intentionally controlled through mutable properties.
-  // eslint-disable-next-line react-hooks/immutability
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability
-    player.muted = muted;
-    const restart = playing && !wasPlaying.current;
-    wasPlaying.current = playing;
-    if (playing && !muted) {
-      if (restart) player.replay();
-      void player.play();
-    } else {
-      player.pause();
-      player.currentTime = 0;
-    }
-  }, [muted, player, playing]);
+    bindPlayer(
+      player,
+      playing && !muted,
+      muted,
+      true,
+      started,
+      Math.max(0, startMs) / 1000,
+    );
+  }, [muted, player, playing, startMs]);
 
   return (
     <View pointerEvents="none" style={styles.hiddenAudio}>

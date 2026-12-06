@@ -2,16 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
-    FlatList,
-    Keyboard,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -146,7 +146,9 @@ function CommentsBody({
       showToast("Commentaire supprimé", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Suppression impossible",
         "error",
       );
     } finally {
@@ -210,7 +212,9 @@ function CommentsBody({
       .catch((cause: unknown) => {
         if (cancel || (cached && cached.length > 0)) return;
         setError(
-          cause instanceof Error ? friendlyError(cause) : "Commentaires indisponibles",
+          cause instanceof Error
+            ? friendlyError(cause)
+            : "Commentaires indisponibles",
         );
       });
     return () => {
@@ -257,7 +261,9 @@ function CommentsBody({
       });
     } catch (cause) {
       setItems((current) => current.filter((row) => row.id !== optimistic.id));
-      setError(cause instanceof Error ? friendlyError(cause) : "Envoi impossible");
+      setError(
+        cause instanceof Error ? friendlyError(cause) : "Envoi impossible",
+      );
     }
   }
 

@@ -45,7 +45,12 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
-import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
+import { appendFeedZone, feedSeed, refreshFeedZone } from "@/src/feed-zone";
+import {
+  ReelCover,
+  ReelSafeArea,
+  ReelSoundtrack,
+} from "@/components/feed/ReelVideo";
 import { BuySheet, CommentsSheet } from "@/components/feed/Sheets";
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
 import { ChallengeCard } from "@/components/growth/ChallengeCard";
@@ -228,7 +233,19 @@ export function FeedScreen() {
       }
       const params = new URLSearchParams({ status: "ACTIVE", limit: "16" });
       if (pageParam) params.set("cursor", String(pageParam));
-      if (tab === "following") params.set("following", "1");
+      if (tab === "following") {
+        params.set("following", "1");
+      } else {
+        // Pour toi : zone (proximité, boosts locaux) + graine de session.
+        if (!pageParam) {
+          await Promise.race([
+            refreshFeedZone(),
+            new Promise((resolve) => setTimeout(resolve, 1500)),
+          ]);
+          params.set("seed", feedSeed());
+        }
+        appendFeedZone(params);
+      }
       try {
         const page = await api<FeedPage>(`/api/products?${params.toString()}`);
         return normalizeFeedPage(page);
@@ -303,7 +320,6 @@ export function FeedScreen() {
     [feedRows.length],
   );
 
-
   const remainingProductsByRow = useMemo(() => {
     const remaining = new Array<number>(feedRows.length);
     let productCount = 0;
@@ -363,7 +379,13 @@ export function FeedScreen() {
     lastActive.current = active;
     const order = [
       ...aheadIndexes(active, active, direction, 4, feedRows.length),
-      ...aheadIndexes(active, active, direction === 1 ? -1 : 1, 1, feedRows.length),
+      ...aheadIndexes(
+        active,
+        active,
+        direction === 1 ? -1 : 1,
+        1,
+        feedRows.length,
+      ),
     ];
     prefetchImages(
       order.map((index) => {
@@ -832,6 +854,11 @@ export function FeedScreen() {
   }
 
   const bottom = 72 + insets.bottom;
+  // Zone libre du mur : sous l’en-tête, au-dessus de la carte produit.
+  const reelSafe = useMemo(
+    () => ({ top: insets.top + 52, bottom: bottom + 100 }),
+    [insets.top, bottom],
+  );
 
   const wantedHeaderPad = insets.top + 58;
 
@@ -871,456 +898,475 @@ export function FeedScreen() {
           </Pressable>
         </View>
       ) : (
-        <View ref={reelRef} style={[styles.reel, { height }]}>
-          <FlashList
-            ref={listRef}
-            key={`${tab}:${token ?? "guest"}`}
-            style={{ height, width }}
-            data={feedRows}
-            pagingEnabled={false}
-            snapToInterval={isReelTab ? height : undefined}
-            snapToAlignment="start"
-            // Un geste = un produit : pas d'inertie qui saute une carte.
-            disableIntervalMomentum={isReelTab}
-            decelerationRate={isReelTab ? "fast" : "normal"}
-            drawDistance={isReelTab ? height : 280}
-            maxItemsInRecyclePool={2}
-            bounces={false}
-            overScrollMode="never"
-            showsVerticalScrollIndicator={false}
-            keyExtractor={(item) => item.key}
-            getItemType={(item) => item.kind}
-            onScrollEndDrag={onMomentumScrollEnd}
-            onMomentumScrollEnd={onMomentumScrollEnd}
-            extraData={feedExtraData}
-            ListEmptyComponent={
-              <View style={[styles.center, { paddingTop: 180 }]}>
-                <Text style={[styles.emptyTitle, { color: c.text }]}>Vide</Text>
-                <Text style={[styles.emptyText, { color: c.textMuted }]}>
-                  La liste est vide.
-                </Text>
-              </View>
-            }
-            renderItem={({ item: row, index }) => {
-              if (row.kind === "challenge") {
+        <ReelSafeArea.Provider value={reelSafe}>
+          <View ref={reelRef} style={[styles.reel, { height }]}>
+            <FlashList
+              ref={listRef}
+              key={`${tab}:${token ?? "guest"}`}
+              style={{ height, width }}
+              data={feedRows}
+              pagingEnabled={false}
+              snapToInterval={isReelTab ? height : undefined}
+              snapToAlignment="start"
+              // Un geste = un produit : pas d'inertie qui saute une carte.
+              disableIntervalMomentum={isReelTab}
+              decelerationRate={isReelTab ? "fast" : "normal"}
+              drawDistance={isReelTab ? height : 280}
+              maxItemsInRecyclePool={2}
+              bounces={false}
+              overScrollMode="never"
+              showsVerticalScrollIndicator={false}
+              keyExtractor={(item) => item.key}
+              getItemType={(item) => item.kind}
+              onScrollEndDrag={onMomentumScrollEnd}
+              onMomentumScrollEnd={onMomentumScrollEnd}
+              extraData={feedExtraData}
+              ListEmptyComponent={
+                <View style={[styles.center, { paddingTop: 180 }]}>
+                  <Text style={[styles.emptyTitle, { color: c.text }]}>
+                    Vide
+                  </Text>
+                  <Text style={[styles.emptyText, { color: c.textMuted }]}>
+                    La liste est vide.
+                  </Text>
+                </View>
+              }
+              renderItem={({ item: row, index }) => {
+                if (row.kind === "challenge") {
+                  return (
+                    <View style={[styles.page, { height, width }]}>
+                      <ChallengeCard
+                        challenge={row.challenge}
+                        template={row.template}
+                        playing={index === active && focused && !paused}
+                        busy={busyChallengeId === row.challenge.id}
+                        bottomGutter={bottom}
+                        onJoin={() =>
+                          void joinChallenge(
+                            row.challenge.id,
+                            row.challenge.event?.id,
+                          )
+                        }
+                      />
+                    </View>
+                  );
+                }
+                const item = row.item;
+                const live = matchOpenLive(lives.data?.lives, {
+                  productId: item.id,
+                  ownerUserId: item.shop.ownerUserId,
+                });
+                const shopSeller = isSellerOfShop(me.data, item.shop);
+                const canSeeGoLive = Boolean(
+                  shopSeller ||
+                  me.data?.roles.includes("ADMIN") ||
+                  me.data?.roles.includes("OWNER"),
+                );
+                const liveOn = Boolean(live);
+                const showGoLive = canSeeGoLive && !liveOn;
+                const viewers = live
+                  ? (live.viewerCount ?? live.viewerPeak ?? 0)
+                  : (item.shop.followersCount ?? item.viewsCount ?? 0);
+                const slides = mediaList(item.images);
+                const cover = coverOf(item.images);
+                const still = stillOf(item.images);
+                const promo =
+                  item.promoPercent && item.promoPercent > 0
+                    ? item.promoPercent
+                    : item.compareAtCents &&
+                        item.compareAtCents > item.priceCents
+                      ? Math.round(
+                          (1 - item.priceCents / item.compareAtCents) * 100,
+                        )
+                      : null;
+                const tendance =
+                  item.promoTier === "FLASH" ||
+                  item.promoTier === "FORTE" ||
+                  Boolean(promo);
+                const followed = Boolean(item.shop.followedByMe);
+                // Carte affichée + suivante (préchargée en pause) : la lecture
+                // démarre dès l'arrivée à l'écran, sans attendre le réseau.
+                const isCurrent = index === active;
+                const mountMedia = isCurrent || index === active + 1;
+                const mediaPlaying =
+                  isCurrent &&
+                  !paused &&
+                  (focused || commentProduct?.id === item.id);
                 return (
                   <View style={[styles.page, { height, width }]}>
-                    <ChallengeCard
-                      challenge={row.challenge}
-                      template={row.template}
-                      playing={index === active && focused && !paused}
-                      busy={busyChallengeId === row.challenge.id}
-                      bottomGutter={bottom}
-                      onJoin={() =>
-                        void joinChallenge(
-                          row.challenge.id,
-                          row.challenge.event?.id,
-                        )
-                      }
-                    />
-                  </View>
-                );
-              }
-              const item = row.item;
-              const live = matchOpenLive(lives.data?.lives, {
-                productId: item.id,
-                ownerUserId: item.shop.ownerUserId,
-              });
-              const shopSeller = isSellerOfShop(me.data, item.shop);
-              const canSeeGoLive = Boolean(
-                shopSeller ||
-                me.data?.roles.includes("ADMIN") ||
-                me.data?.roles.includes("OWNER"),
-              );
-              const liveOn = Boolean(live);
-              const showGoLive = canSeeGoLive && !liveOn;
-              const viewers = live
-                ? (live.viewerCount ?? live.viewerPeak ?? 0)
-                : (item.shop.followersCount ?? item.viewsCount ?? 0);
-              const slides = mediaList(item.images);
-              const cover = coverOf(item.images);
-              const still = stillOf(item.images);
-              const promo =
-                item.promoPercent && item.promoPercent > 0
-                  ? item.promoPercent
-                  : item.compareAtCents && item.compareAtCents > item.priceCents
-                    ? Math.round(
-                        (1 - item.priceCents / item.compareAtCents) * 100,
-                      )
-                    : null;
-              const tendance =
-                item.promoTier === "FLASH" ||
-                item.promoTier === "FORTE" ||
-                Boolean(promo);
-              const followed = Boolean(item.shop.followedByMe);
-              return (
-                <View style={[styles.page, { height, width }]}>
-                  {still ? (
-                    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                      <ReelCover uri={still} />
-                    </View>
-                  ) : null}
-                  {index === active && slides.length > 0 ? (
-                    <ReelGallery
-                      urls={slides}
-                      playing={
-                        !paused && (focused || commentProduct?.id === item.id)
-                      }
-                      muted={muted || Boolean(item.soundtrack?.audioUrl)}
-                      width={width}
-                      height={height}
-                      onTap={() => onMediaPress(item)}
-                      dotsBottom={bottom + 100}
-                      restartToken={item.id}
-                      poster={still ?? cover}
-                    />
-                  ) : (
-                    <Pressable
-                      style={StyleSheet.absoluteFill}
-                      onPress={() => onMediaPress(item)}
-                    />
-                  )}
-                  {item.soundtrack?.audioUrl && index === active ? (
-                    <ReelSoundtrack
-                      uri={
-                        playableMediaUrl(item.soundtrack.audioUrl) ??
-                        mediaUrl(item.soundtrack.audioUrl) ??
-                        item.soundtrack.audioUrl
-                      }
-                      playing={
-                        !paused && (focused || commentProduct?.id === item.id)
-                      }
-                      muted={muted}
-                    />
-                  ) : null}
-                  <LinearGradient
-                    colors={[
-                      "rgba(0,0,0,0.5)",
-                      "transparent",
-                      "transparent",
-                      "rgba(0,0,0,0.55)",
-                      "rgba(0,0,0,0.85)",
-                    ]}
-                    locations={[0, 0.16, 0.5, 0.75, 1]}
-                    style={StyleSheet.absoluteFill}
-                    pointerEvents="none"
-                  />
-                  <View style={styles.playCatch} pointerEvents="none">
-                    {paused && index === active ? (
-                      <Animated.View
-                        entering={ZoomIn.springify().damping(14).stiffness(180)}
-                        exiting={FadeOut.duration(140)}
-                        style={styles.play}
-                      >
-                        <Ionicons name="play" size={34} color="#fff" />
-                      </Animated.View>
-                    ) : null}
-                    {likeBurstId === item.id ? (
-                      <Animated.View
-                        entering={ZoomIn.springify().damping(11).stiffness(220)}
-                        exiting={FadeOut.duration(180)}
-                      >
-                        <Ionicons
-                          name="heart"
-                          size={92}
-                          color={colors.buyStart}
-                        />
-                      </Animated.View>
-                    ) : null}
-                  </View>
-                  {tendance ? (
-                    <View style={[styles.trend, { top: insets.top + 58 }]}>
-                      <Ionicons name="flame" size={14} color="#ffb020" />
-                      <Text style={styles.trendText}>Tendance</Text>
-                    </View>
-                  ) : null}
-                  {showGoLive ? (
-                    <Pressable
-                      onPress={() => void onLivePress(item, live)}
-                      disabled={startingLiveId === item.id}
-                      style={[
-                        styles.liveCluster,
-                        { top: insets.top + 58 },
-                        startingLiveId === item.id && styles.liveBusy,
-                      ]}
-                    >
+                    {still ? (
                       <View
-                        style={[
-                          styles.liveBadge,
-                          { backgroundColor: colors.live },
-                        ]}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
                       >
-                        <Ionicons name="radio" size={13} color="#fff" />
-                        <Text style={styles.liveText}>LIVE</Text>
+                        <ReelCover uri={still} />
                       </View>
-                      <View style={styles.viewerPill}>
-                        <Ionicons name="eye" size={12} color="#fff" />
-                        <Text style={styles.liveCount}>
-                          {compactCount(viewers)}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ) : null}
-                  <View style={[styles.rail, { bottom: bottom + 118 }]}>
-                    <AiChatRailButton
-                      onPress={() =>
-                        token
-                          ? router.push(
-                              `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
-                            )
-                          : openAuth()
-                      }
-                    />
-                    <View style={styles.avatarWrap}>
-                      <ShopLiveAvatar
-                        live={liveOn}
-                        logoUrl={item.shop.logoUrl}
-                        name={item.shop.name}
-                        size={44}
-                        accentColor={colors.buyEnd}
-                        accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                        onPress={() => openShopPage(item.shop, item.id)}
-                      />
-                      <Pressable
-                        style={[
-                          styles.avatarAction,
-                          followed
-                            ? styles.avatarActionSend
-                            : styles.avatarActionFollow,
-                        ]}
-                        hitSlop={8}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          followed
-                            ? `Écrire à ${item.shop.name}`
-                            : `Suivre ${item.shop.name}, ${compactCount(item.shop.followersCount ?? 0)} abonnés`
-                        }
-                        onPress={() => {
-                          if (followed) void messageShop(item);
-                          else void toggleFollow(item);
-                        }}
-                      >
-                        <Ionicons
-                          name={followed ? "paper-plane" : "add"}
-                          size={followed ? 11 : 14}
-                          color="#fff"
-                        />
-                      </Pressable>
-                      <Text style={styles.railLabel}>
-                        {compactCount(item.shop.followersCount ?? 0)}
-                      </Text>
-                    </View>
-                    <View style={styles.railBtn}>
-                      <FavoriteButton
-                        liked={item.likedByMe}
-                        onToggle={() => toggleLike(item)}
-                        size={28}
-                        diameter={40}
-                        likedColor={colors.buyStart}
-                      />
-                      <AnimatedCounter
-                        value={item.likesCount}
-                        format={compactCount}
-                        style={styles.railLabel}
-                      />
-                    </View>
-                    <RailButton
-                      icon="chatbubble"
-                      label={compactCount(item.commentsCount)}
-                      onPress={() =>
-                        requireAuth() ? setCommentProduct(item) : undefined
-                      }
-                    />
-                    <RailButton
-                      icon="arrow-redo"
-                      label={compactCount(item.sharesCount ?? 0)}
-                      onPress={() => void shareProduct(item)}
-                    />
-                    {liveOn && live ? (
-                      <Pressable
-                        style={styles.railBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Envoyer un cadeau en live"
-                        onPress={() => void onLivePress(item, live)}
-                      >
-                        <Ionicons name="gift" size={26} color="#ff8a3d" />
-                      </Pressable>
                     ) : null}
-                  </View>
-                  <View style={[styles.meta, { bottom: bottom + 100 }]}>
-                    <View style={styles.shopCopy}>
-                      <View style={styles.sellerRow}>
-                        <View style={styles.shopFaceWrap}>
-                          <ShopLiveAvatar
-                            live={liveOn}
-                            logoUrl={item.shop.logoUrl}
-                            name={item.shop.name}
-                            size={28}
-                            accentColor={colors.buyEnd}
-                            accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                            onPress={() => openShopPage(item.shop, item.id)}
-                          />
-                        </View>
-                        <Pressable
-                          onPress={() => openShopPage(item.shop, item.id)}
-                          style={styles.sellerHit}
-                        >
-                          <Text
-                            style={styles.seller}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {item.shop.name.trim()}
-                          </Text>
-                          {item.shop.verified !== false ? (
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={15}
-                              color={colors.emerald}
-                              style={styles.shadowIcon}
-                            />
-                          ) : null}
-                        </Pressable>
-                      </View>
-                      <Text style={styles.viewsLine}>
-                        {compactCount(item.viewsCount ?? 0)} vues
-                      </Text>
-                      {(item.colors?.length ?? 0) > 0 ||
-                      (item.sizes?.length ?? 0) > 0 ? (
-                        <View style={styles.optionsBlock}>
-                          {(item.colors?.length ?? 0) > 0 ? (
-                            <View style={styles.optionsRow}>
-                              {(item.colors ?? []).slice(0, 5).map((swatch) => (
-                                <View
-                                  key={swatch}
-                                  style={[
-                                    styles.colorDot,
-                                    { backgroundColor: colorHex(swatch) },
-                                  ]}
-                                />
-                              ))}
-                            </View>
-                          ) : null}
-                          {(item.sizes?.length ?? 0) > 0 ? (
-                            <View style={styles.optionsRow}>
-                              {(item.sizes ?? []).slice(0, 4).map((size) => (
-                                <View key={size} style={styles.sizeChip}>
-                                  <Text style={styles.sizeChipText}>
-                                    {size}
-                                  </Text>
-                                </View>
-                              ))}
-                            </View>
-                          ) : null}
-                        </View>
-                      ) : null}
-                      {item.description ? (
-                        <Pressable
-                          onPress={() =>
-                            setExpandedCaptionId((current) =>
-                              current === item.id ? null : item.id,
-                            )
-                          }
-                        >
-                          <Text
-                            style={styles.caption}
-                            numberOfLines={
-                              expandedCaptionId === item.id ? 6 : 2
-                            }
-                          >
-                            {item.description.trim()}
-                            {item.description.trim().length > 52 &&
-                            expandedCaptionId !== item.id ? (
-                              <Text style={styles.captionMore}> Plus</Text>
-                            ) : null}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      <Pressable
-                        style={styles.soundRow}
-                        onPress={() => setMuted((value) => !value)}
-                      >
-                        <Text style={styles.sound} numberOfLines={1}>
-                          ♪{" "}
-                          {item.soundtrack?.title ??
-                            `Son original - ${item.shop.name}`}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                  <View style={[styles.card, { bottom: bottom + 8 }]}>
-                    {coverOf(item.images) ? (
-                      <ProductWallImage
-                        uri={coverOf(item.images)!}
-                        style={styles.thumb}
-                        blurBackdrop={false}
-                        recyclingKey={`feed-thumb-${item.id}`}
+                    {mountMedia && slides.length > 0 ? (
+                      <ReelGallery
+                        urls={slides}
+                        playing={mediaPlaying}
+                        muted={muted || Boolean(item.soundtrack?.audioUrl)}
+                        width={width}
+                        height={height}
+                        onTap={() => onMediaPress(item)}
+                        dotsBottom={bottom + 100}
+                        restartToken={item.id}
+                        poster={still ?? cover}
                       />
                     ) : (
-                      <View style={[styles.thumb, styles.thumbEmpty]}>
-                        <Ionicons
-                          name="bag-handle-outline"
-                          size={22}
-                          color="rgba(255,255,255,0.5)"
-                        />
-                      </View>
+                      <Pressable
+                        style={StyleSheet.absoluteFill}
+                        onPress={() => onMediaPress(item)}
+                      />
                     )}
-                    <View style={styles.cardBody}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.reviews} numberOfLines={1}>
-                        {compactCount(item.commentsCount)} avis
-                        {"  ·  "}
-                        <Text
+                    {item.soundtrack?.audioUrl && mountMedia ? (
+                      <ReelSoundtrack
+                        uri={
+                          playableMediaUrl(item.soundtrack.audioUrl) ??
+                          mediaUrl(item.soundtrack.audioUrl) ??
+                          item.soundtrack.audioUrl
+                        }
+                        playing={mediaPlaying}
+                        muted={muted}
+                        startMs={item.soundtrackStartMs ?? 0}
+                      />
+                    ) : null}
+                    <LinearGradient
+                      colors={[
+                        "rgba(0,0,0,0.5)",
+                        "transparent",
+                        "transparent",
+                        "rgba(0,0,0,0.55)",
+                        "rgba(0,0,0,0.85)",
+                      ]}
+                      locations={[0, 0.16, 0.5, 0.75, 1]}
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                    />
+                    <View style={styles.playCatch} pointerEvents="none">
+                      {paused && index === active ? (
+                        <Animated.View
+                          entering={ZoomIn.springify()
+                            .damping(14)
+                            .stiffness(180)}
+                          exiting={FadeOut.duration(140)}
+                          style={styles.play}
+                        >
+                          <Ionicons name="play" size={34} color="#fff" />
+                        </Animated.View>
+                      ) : null}
+                      {likeBurstId === item.id ? (
+                        <Animated.View
+                          entering={ZoomIn.springify()
+                            .damping(11)
+                            .stiffness(220)}
+                          exiting={FadeOut.duration(180)}
+                        >
+                          <Ionicons
+                            name="heart"
+                            size={92}
+                            color={colors.buyStart}
+                          />
+                        </Animated.View>
+                      ) : null}
+                    </View>
+                    {tendance ? (
+                      <View style={[styles.trend, { top: insets.top + 58 }]}>
+                        <Ionicons name="flame" size={14} color="#ffb020" />
+                        <Text style={styles.trendText}>Tendance</Text>
+                      </View>
+                    ) : null}
+                    {showGoLive ? (
+                      <Pressable
+                        onPress={() => void onLivePress(item, live)}
+                        disabled={startingLiveId === item.id}
+                        style={[
+                          styles.liveCluster,
+                          { top: insets.top + 58 },
+                          startingLiveId === item.id && styles.liveBusy,
+                        ]}
+                      >
+                        <View
                           style={[
-                            styles.cardStock,
-                            { color: stockAlertColor(item) },
+                            styles.liveBadge,
+                            { backgroundColor: colors.live },
                           ]}
                         >
-                          Stock {stockFraction(item)}
-                        </Text>
-                      </Text>
-                      <View style={styles.priceRow}>
-                        <Text style={styles.price}>
-                          {formatMoney(item.priceCents, item.currency)}
-                        </Text>
-                        {item.compareAtCents &&
-                        item.compareAtCents > item.priceCents ? (
-                          <Text style={styles.compare}>
-                            {formatMoney(item.compareAtCents, item.currency)}
+                          <Ionicons name="radio" size={13} color="#fff" />
+                          <Text style={styles.liveText}>LIVE</Text>
+                        </View>
+                        <View style={styles.viewerPill}>
+                          <Ionicons name="eye" size={12} color="#fff" />
+                          <Text style={styles.liveCount}>
+                            {compactCount(viewers)}
                           </Text>
+                        </View>
+                      </Pressable>
+                    ) : null}
+                    <View style={[styles.rail, { bottom: bottom + 118 }]}>
+                      <AiChatRailButton
+                        onPress={() =>
+                          token
+                            ? router.push(
+                                `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
+                              )
+                            : openAuth()
+                        }
+                      />
+                      <View style={styles.avatarWrap}>
+                        <ShopLiveAvatar
+                          live={liveOn}
+                          logoUrl={item.shop.logoUrl}
+                          name={item.shop.name}
+                          size={44}
+                          accentColor={colors.buyEnd}
+                          accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
+                          onPress={() => openShopPage(item.shop, item.id)}
+                        />
+                        <Pressable
+                          style={[
+                            styles.avatarAction,
+                            followed
+                              ? styles.avatarActionSend
+                              : styles.avatarActionFollow,
+                          ]}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            followed
+                              ? `Écrire à ${item.shop.name}`
+                              : `Suivre ${item.shop.name}, ${compactCount(item.shop.followersCount ?? 0)} abonnés`
+                          }
+                          onPress={() => {
+                            if (followed) void messageShop(item);
+                            else void toggleFollow(item);
+                          }}
+                        >
+                          <Ionicons
+                            name={followed ? "paper-plane" : "add"}
+                            size={followed ? 11 : 14}
+                            color="#fff"
+                          />
+                        </Pressable>
+                        <Text style={styles.railLabel}>
+                          {compactCount(item.shop.followersCount ?? 0)}
+                        </Text>
+                      </View>
+                      <View style={styles.railBtn}>
+                        <FavoriteButton
+                          liked={item.likedByMe}
+                          onToggle={() => toggleLike(item)}
+                          size={28}
+                          diameter={40}
+                          likedColor={colors.buyStart}
+                        />
+                        <AnimatedCounter
+                          value={item.likesCount}
+                          format={compactCount}
+                          style={styles.railLabel}
+                        />
+                      </View>
+                      <RailButton
+                        icon="chatbubble"
+                        label={compactCount(item.commentsCount)}
+                        onPress={() =>
+                          requireAuth() ? setCommentProduct(item) : undefined
+                        }
+                      />
+                      <RailButton
+                        icon="arrow-redo"
+                        label={compactCount(item.sharesCount ?? 0)}
+                        onPress={() => void shareProduct(item)}
+                      />
+                      {liveOn && live ? (
+                        <Pressable
+                          style={styles.railBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Envoyer un cadeau en live"
+                          onPress={() => void onLivePress(item, live)}
+                        >
+                          <Ionicons name="gift" size={26} color="#ff8a3d" />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    <View style={[styles.meta, { bottom: bottom + 100 }]}>
+                      <View style={styles.shopCopy}>
+                        <View style={styles.sellerRow}>
+                          <View style={styles.shopFaceWrap}>
+                            <ShopLiveAvatar
+                              live={liveOn}
+                              logoUrl={item.shop.logoUrl}
+                              name={item.shop.name}
+                              size={28}
+                              accentColor={colors.buyEnd}
+                              accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
+                              onPress={() => openShopPage(item.shop, item.id)}
+                            />
+                          </View>
+                          <Pressable
+                            onPress={() => openShopPage(item.shop, item.id)}
+                            style={styles.sellerHit}
+                          >
+                            <Text
+                              style={styles.seller}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {item.shop.name.trim()}
+                            </Text>
+                            {item.shop.verified !== false ? (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={15}
+                                color={colors.emerald}
+                                style={styles.shadowIcon}
+                              />
+                            ) : null}
+                          </Pressable>
+                        </View>
+                        <Text style={styles.viewsLine}>
+                          {compactCount(item.viewsCount ?? 0)} vues
+                        </Text>
+                        {(item.colors?.length ?? 0) > 0 ||
+                        (item.sizes?.length ?? 0) > 0 ? (
+                          <View style={styles.optionsBlock}>
+                            {(item.colors?.length ?? 0) > 0 ? (
+                              <View style={styles.optionsRow}>
+                                {(item.colors ?? [])
+                                  .slice(0, 5)
+                                  .map((swatch) => (
+                                    <View
+                                      key={swatch}
+                                      style={[
+                                        styles.colorDot,
+                                        { backgroundColor: colorHex(swatch) },
+                                      ]}
+                                    />
+                                  ))}
+                              </View>
+                            ) : null}
+                            {(item.sizes?.length ?? 0) > 0 ? (
+                              <View style={styles.optionsRow}>
+                                {(item.sizes ?? []).slice(0, 4).map((size) => (
+                                  <View key={size} style={styles.sizeChip}>
+                                    <Text style={styles.sizeChipText}>
+                                      {size}
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            ) : null}
+                          </View>
                         ) : null}
-                        {promo ? (
-                          <Text style={styles.badge}>-{promo}%</Text>
+                        {item.description ? (
+                          <Pressable
+                            onPress={() =>
+                              setExpandedCaptionId((current) =>
+                                current === item.id ? null : item.id,
+                              )
+                            }
+                          >
+                            <Text
+                              style={styles.caption}
+                              numberOfLines={
+                                expandedCaptionId === item.id ? 6 : 2
+                              }
+                            >
+                              {item.description.trim()}
+                              {item.description.trim().length > 52 &&
+                              expandedCaptionId !== item.id ? (
+                                <Text style={styles.captionMore}> Plus</Text>
+                              ) : null}
+                            </Text>
+                          </Pressable>
                         ) : null}
+                        <Pressable
+                          style={styles.soundRow}
+                          onPress={() => setMuted((value) => !value)}
+                        >
+                          <Text style={styles.sound} numberOfLines={1}>
+                            ♪{" "}
+                            {item.soundtrack?.title ??
+                              `Son original - ${item.shop.name}`}
+                          </Text>
+                        </Pressable>
                       </View>
                     </View>
-                    <Pressable
-                      onPress={() => setBuyProduct(item)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Acheter ${item.title}`}
-                      style={({ pressed }) => [
-                        styles.buyHit,
-                        pressed && styles.buyPressed,
-                      ]}
-                    >
-                      <LinearGradient
-                        colors={[colors.buyStart, colors.buyEnd]}
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                        style={styles.buy}
+                    <View style={[styles.card, { bottom: bottom + 8 }]}>
+                      {coverOf(item.images) ? (
+                        <ProductWallImage
+                          uri={coverOf(item.images)!}
+                          style={styles.thumb}
+                          blurBackdrop={false}
+                          recyclingKey={`feed-thumb-${item.id}`}
+                        />
+                      ) : (
+                        <View style={[styles.thumb, styles.thumbEmpty]}>
+                          <Ionicons
+                            name="bag-handle-outline"
+                            size={22}
+                            color="rgba(255,255,255,0.5)"
+                          />
+                        </View>
+                      )}
+                      <View style={styles.cardBody}>
+                        <Text style={styles.cardTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.reviews} numberOfLines={1}>
+                          {compactCount(item.commentsCount)} avis
+                          {"  ·  "}
+                          <Text
+                            style={[
+                              styles.cardStock,
+                              { color: stockAlertColor(item) },
+                            ]}
+                          >
+                            Stock {stockFraction(item)}
+                          </Text>
+                        </Text>
+                        <View style={styles.priceRow}>
+                          <Text style={styles.price}>
+                            {formatMoney(item.priceCents, item.currency)}
+                          </Text>
+                          {item.compareAtCents &&
+                          item.compareAtCents > item.priceCents ? (
+                            <Text style={styles.compare}>
+                              {formatMoney(item.compareAtCents, item.currency)}
+                            </Text>
+                          ) : null}
+                          {promo ? (
+                            <Text style={styles.badge}>-{promo}%</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={() => setBuyProduct(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Acheter ${item.title}`}
+                        style={({ pressed }) => [
+                          styles.buyHit,
+                          pressed && styles.buyPressed,
+                        ]}
                       >
-                        <Ionicons name="bag-handle" size={16} color="#000" />
-                        <Text style={styles.buyText}>Acheter</Text>
-                      </LinearGradient>
-                    </Pressable>
+                        <LinearGradient
+                          colors={[colors.buyStart, colors.buyEnd]}
+                          start={{ x: 0, y: 0.5 }}
+                          end={{ x: 1, y: 0.5 }}
+                          style={styles.buy}
+                        >
+                          <Ionicons name="bag-handle" size={16} color="#000" />
+                          <Text style={styles.buyText}>Acheter</Text>
+                        </LinearGradient>
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
-              );
-            }}
-          />
-        </View>
+                );
+              }}
+            />
+          </View>
+        </ReelSafeArea.Provider>
       )}
 
       <View

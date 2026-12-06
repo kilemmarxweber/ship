@@ -169,6 +169,7 @@ export function ShopReel({
                   }
                   playing={playing}
                   muted={muted}
+                  startMs={item.soundtrackStartMs ?? 0}
                 />
               ) : null}
               <LinearGradient

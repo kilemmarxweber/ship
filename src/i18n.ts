@@ -155,6 +155,11 @@ const messages = {
     closeNotification: "Fermer la notification",
     toastSeePost: "Voir la publication",
     toastTapToSee: "Touche pour voir",
+    tabHome: "Accueil",
+    tabDiscover: "Découvrir",
+    tabPublish: "Publier",
+    tabMessages: "Messages",
+    tabCart: "Panier",
   },
   en: {
     languageAndTheme: "Language and theme",
@@ -308,6 +313,11 @@ const messages = {
     closeNotification: "Close notification",
     toastSeePost: "See the post",
     toastTapToSee: "Tap to see",
+    tabHome: "Home",
+    tabDiscover: "Discover",
+    tabPublish: "Post",
+    tabMessages: "Messages",
+    tabCart: "Cart",
   },
   pt: {
     languageAndTheme: "Idioma e tema",
@@ -376,7 +386,7 @@ const messages = {
     flashEnd: "Fim",
     flashDatesHint:
       "Formato 02-10-2026. Hora vazia = 08:00. Campos vazios = sempre.",
-    medias: "Médias",
+    medias: "Multimédia",
     mediasHint:
       "Uma imagem mostra-se {seconds} s. Prioridade 1 = primeiro. Desativa um média sem o apagar.",
     mediasEmpty: "Sem médias — o flash não passa.",
@@ -462,6 +472,11 @@ const messages = {
     closeNotification: "Fechar a notificação",
     toastSeePost: "Ver a publicação",
     toastTapToSee: "Toque para ver",
+    tabHome: "Início",
+    tabDiscover: "Descobrir",
+    tabPublish: "Publicar",
+    tabMessages: "Mensagens",
+    tabCart: "Carrinho",
   },
 } as const satisfies Record<UserLocale, Record<string, string>>;
 

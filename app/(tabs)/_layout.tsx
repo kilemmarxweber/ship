@@ -21,6 +21,7 @@ import { haptic } from "@/src/animations/haptics";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 
 import { useCart } from "@/src/cart-store";
+import { useT } from "@/src/i18n";
 import { compactCount } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { syncAppBadge } from "@/src/push";
@@ -158,6 +159,7 @@ function TabBarShape() {
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const metrics = useTabBarMetrics();
+  const t = useT();
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const modeRaw = params.mode;
@@ -241,7 +243,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Accueil",
+          title: t("tabHome"),
           tabBarIcon: ({ color, focused }) => (
             <AnimatedTabIcon
               name="home-outline"
@@ -256,7 +258,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="boutique"
         options={{
-          title: "Découvrir",
+          title: t("tabDiscover"),
           tabBarIcon: ({ color, focused }) => (
             <AnimatedTabIcon
               name="compass-outline"
@@ -271,7 +273,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="publish"
         options={{
-          title: "Publier",
+          title: t("tabPublish"),
           tabBarItemStyle: {
             paddingTop: 0,
             paddingBottom: 0,
@@ -283,7 +285,7 @@ export default function TabLayout() {
           tabBarButton: (props) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Publier"
+              accessibilityLabel={t("tabPublish")}
               onPress={(event) => {
                 if (!token) {
                   openAuth();
@@ -301,7 +303,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="messages"
         options={{
-          title: "Messages",
+          title: t("tabMessages"),
           tabBarBadge:
             messageBadge > 0 ? compactCount(messageBadge) : undefined,
           tabBarBadgeStyle: {
@@ -325,7 +327,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="cart"
         options={{
-          title: "Panier",
+          title: t("tabCart"),
           tabBarBadge: cartCount > 0 ? compactCount(cartCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.buyStart,

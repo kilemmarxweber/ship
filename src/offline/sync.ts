@@ -201,6 +201,16 @@ async function runSync(
       await drainCisOutbox();
     }
 
+    // Conversations lues hors ligne : l'accusé part maintenant (boot,
+    // premier plan ou retour réseau), puis l'inbox se recale sur le serveur.
+    const inbox = await import("@/src/inbox");
+    if (inbox.hasPendingReads()) {
+      const left = await inbox.flushPendingReads().catch(() => 1);
+      if (left === 0 && reason !== "reconnect") {
+        void queryClient.invalidateQueries({ queryKey: ["inbox"] });
+      }
+    }
+
     if (reason === "reconnect") {
       await softRefreshFeeds(queryClient);
       await queryClient.invalidateQueries({

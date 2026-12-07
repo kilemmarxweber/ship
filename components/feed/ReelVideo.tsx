@@ -2,20 +2,31 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 
 type Player = ReturnType<typeof useVideoPlayer>;
 
 /**
- * Web : play() renvoie une promesse rejetée si la vidéo est retirée pendant
- * le démarrage (glissement rapide, rechargement). Sans gravité : on l'ignore.
+ * Web : expo-video appelle `video.play()` sans gérer sa promesse. Si la vidéo
+ * est retirée pendant le démarrage (glissement rapide, rechargement), le
+ * navigateur rejette avec une AbortError « play() request was interrupted ».
+ * Sans gravité : on ignore exactement ce cas, rien d'autre.
  */
+if (Platform.OS === "web" && typeof window !== "undefined") {
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason as { name?: string; message?: string } | null;
+    if (
+      reason?.name === "AbortError" &&
+      /play\(\) request was interrupted/i.test(reason.message ?? "")
+    ) {
+      event.preventDefault();
+    }
+  });
+}
+
 function safePlay(player: Player) {
   try {
-    const result = player.play() as unknown;
-    if (result && typeof (result as Promise<void>).catch === "function") {
-      (result as Promise<void>).catch(() => undefined);
-    }
+    player.play();
   } catch {
     /* lecteur déjà libéré */
   }

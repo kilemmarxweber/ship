@@ -87,6 +87,8 @@ export function refreshFeedZone(): Promise<FeedZone | null> {
     try {
       if (!(await locationAlreadyAllowed())) return cached;
       const coords = await getDeviceCoords();
+      // Coordonnées tout de suite (proximité) ; ville / commune ensuite.
+      saveFeedZone({ lat: coords.latitude, lng: coords.longitude });
       let place: { city?: string; commune?: string; quartier?: string } = {};
       try {
         place = await api(

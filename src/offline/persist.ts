@@ -6,29 +6,30 @@ import { parseCart, type CartPayload } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import type { InboxSnapshot } from "@/src/inbox";
 import {
-    compactCart,
-    compactComments,
-    compactFeedPages,
-    compactInbox,
-    compactThread,
-    expandCart,
-    expandFeedPages,
-    expandInbox,
-    type CompactCartLine,
-    type CompactInbox,
-    type CompactProduct,
+  compactCart,
+  compactComments,
+  compactFeedPages,
+  compactInbox,
+  compactThread,
+  expandCart,
+  expandFeedPages,
+  expandInbox,
+  type CompactCartLine,
+  type CompactInbox,
+  type CompactProduct,
 } from "@/src/offline/compact";
 import { snapshotGet, snapshotSet } from "@/src/offline/db";
 import {
-    cartSnapKey,
-    commentsSnapKey,
-    discoverSnapKey,
-    feedQueryKey,
-    feedSnapKey,
-    inboxQueryKey,
-    inboxSnapKey,
-    threadSnapKey,
+  cartSnapKey,
+  commentsSnapKey,
+  discoverSnapKey,
+  feedQueryKey,
+  feedSnapKey,
+  inboxQueryKey,
+  inboxSnapKey,
+  threadSnapKey,
 } from "@/src/offline/keys";
+import { unseenFirst } from "@/src/feed-seen";
 import type { CommentItem, FeedPage } from "@/src/types";
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -56,7 +57,10 @@ function prefetchFeedAvMedia(products: CompactProduct[]) {
     const posters = products
       .slice(-3)
       .map((row) => remoteMediaUrl(row.poster))
-      .filter((url): url is string => Boolean(url) && !isVideoUrl(url))
+      .filter(
+        (url): url is string =>
+          typeof url === "string" && url.length > 0 && !isVideoUrl(url),
+      )
       .slice(-2);
     if (posters.length) {
       void Image.prefetch(posters, { cachePolicy: "memory-disk" });
@@ -140,7 +144,12 @@ export function injectSnapshots(
     const existing = queryClient.getQueryData(feedQueryKey(token, tab));
     // Keep live online pages if already hydrated; only seed empty caches.
     if (!existing) {
-      queryClient.setQueryData(feedQueryKey(token, tab), expandFeedPages(feed));
+      const expanded = expandFeedPages(feed);
+      // Pour toi : le cache affiché à l'ouverture commence par du non-vu.
+      if (tab === "foryou") {
+        expanded.pages[0]!.products = unseenFirst(expanded.pages[0]!.products);
+      }
+      queryClient.setQueryData(feedQueryKey(token, tab), expanded);
     }
     prefetchFeedAvMedia(feed.products);
   }

@@ -7,6 +7,21 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 type Player = ReturnType<typeof useVideoPlayer>;
 
 /**
+ * Web : play() renvoie une promesse rejetée si la vidéo est retirée pendant
+ * le démarrage (glissement rapide, rechargement). Sans gravité : on l'ignore.
+ */
+function safePlay(player: Player) {
+  try {
+    const result = player.play() as unknown;
+    if (result && typeof (result as Promise<void>).catch === "function") {
+      (result as Promise<void>).catch(() => undefined);
+    }
+  } catch {
+    /* lecteur déjà libéré */
+  }
+}
+
+/**
  * Lecture / pause sans à-coup :
  * - 1re lecture : depuis `startAt` (0 pour une vidéo, début choisi pour un son) ;
  * - pause : on garde la position, la reprise continue là où on était ;
@@ -29,7 +44,7 @@ function bindPlayer(
       started.current = true;
       player.currentTime = startAt;
     }
-    void player.play();
+    safePlay(player);
   } else {
     player.pause();
   }
@@ -69,7 +84,7 @@ export function ReelVideo({
     next.bufferOptions = VIDEO_BUFFER;
     if (playing) {
       started.current = true;
-      void next.play();
+      safePlay(next);
     }
   });
 
@@ -153,11 +168,14 @@ export function ReelCover({ uri }: { uri: string }) {
     ratioCache.get(uri) ?? (measured?.uri === uri ? measured.ratio : null);
   const wide = reelNeedsContain(ratio, frameW / Math.max(frameH, 1));
   const known = ratio !== null;
-  // Photo entière : centrée dans la zone libre si elle y tient en largeur.
+  // Photo entière : toujours dans la zone libre (sous l'en-tête, au-dessus de
+  // la carte produit), quelle que soit la taille du téléphone. Sur un petit
+  // écran elle rétrécit (bandes floues sur les côtés) au lieu de passer sous
+  // la carte. Zone trop petite (paysage, clavier…) : tout le cadre.
   const freeH = frameH - safe.top - safe.bottom;
-  const fitsFree =
-    wide && ratio !== null && freeH > 0 && frameW / ratio <= freeH;
-  const containStyle = fitsFree ? { top: safe.top, bottom: safe.bottom } : null;
+  const useFree = wide && freeH >= frameH * 0.45;
+  // Hauteur explicite : le style de base (height 100 %) ignorerait `bottom`.
+  const containStyle = useFree ? { top: safe.top, height: freeH } : null;
 
   return (
     <View

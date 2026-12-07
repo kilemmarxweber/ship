@@ -45,6 +45,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
+import { feedSkipIds, markFeedSeen } from "@/src/feed-seen";
 import { appendFeedZone, feedSeed, refreshFeedZone } from "@/src/feed-zone";
 import {
   ReelCover,
@@ -167,6 +168,11 @@ export function FeedScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
+  // Petits téléphones : en-tête et carte produit plus compacts.
+  const compact = width < 400;
+  const tiny = width < 350;
+  const tabSize = compact ? { fontSize: tiny ? 11.5 : 12 } : null;
+  const tabCenterSize = compact ? { fontSize: tiny ? 14 : 15 } : null;
   const focused = useIsFocused();
   const params = useLocalSearchParams<{ focus?: string | string[] }>();
   const focusRaw = params.focus;
@@ -245,6 +251,9 @@ export function FeedScreen() {
           params.set("seed", feedSeed());
         }
         appendFeedZone(params);
+        // Déjà vus sur ce téléphone : même liste pour toutes les pages.
+        const skip = feedSkipIds();
+        if (skip.length) params.set("skip", skip.join(","));
       }
       try {
         const page = await api<FeedPage>(`/api/products?${params.toString()}`);
@@ -332,8 +341,11 @@ export function FeedScreen() {
 
   useEffect(() => {
     const row = feedRows[active];
-    if (row?.kind === "item") kvSet("lastProductId", row.item.id);
-  }, [active, feedRows]);
+    if (row?.kind !== "item") return;
+    kvSet("lastProductId", row.item.id);
+    // Vu ici → passe derrière à la prochaine ouverture (Pour toi).
+    if (tab === "foryou") markFeedSeen(row.item.id);
+  }, [active, feedRows, tab]);
 
   /** Après publication : ouvrir Pour toi et scroller jusqu’à l’article. */
   useEffect(() => {
@@ -1327,17 +1339,23 @@ export function FeedScreen() {
                           </Text>
                         </Text>
                         <View style={styles.priceRow}>
-                          <Text style={styles.price}>
+                          <Text
+                            style={[styles.price, tiny && { fontSize: 14 }]}
+                            numberOfLines={1}
+                          >
                             {formatMoney(item.priceCents, item.currency)}
                           </Text>
-                          {item.compareAtCents &&
+                          {!compact &&
+                          item.compareAtCents &&
                           item.compareAtCents > item.priceCents ? (
-                            <Text style={styles.compare}>
+                            <Text style={styles.compare} numberOfLines={1}>
                               {formatMoney(item.compareAtCents, item.currency)}
                             </Text>
                           ) : null}
                           {promo ? (
-                            <Text style={styles.badge}>-{promo}%</Text>
+                            <Text style={styles.badge} numberOfLines={1}>
+                              -{promo}%
+                            </Text>
                           ) : null}
                         </View>
                       </View>
@@ -1354,10 +1372,17 @@ export function FeedScreen() {
                           colors={[colors.buyStart, colors.buyEnd]}
                           start={{ x: 0, y: 0.5 }}
                           end={{ x: 1, y: 0.5 }}
-                          style={styles.buy}
+                          style={[
+                            styles.buy,
+                            compact && { paddingHorizontal: tiny ? 11 : 13 },
+                          ]}
                         >
                           <Ionicons name="bag-handle" size={16} color="#000" />
-                          <Text style={styles.buyText}>Acheter</Text>
+                          <Text
+                            style={[styles.buyText, tiny && { fontSize: 13 }]}
+                          >
+                            Acheter
+                          </Text>
                         </LinearGradient>
                       </Pressable>
                     </View>
@@ -1402,7 +1427,7 @@ export function FeedScreen() {
               </>
             )}
           </View>
-          <View style={styles.headerTabs}>
+          <View style={[styles.headerTabs, compact && { gap: tiny ? 6 : 9 }]}>
             {tab === "search" ? (
               <Text style={styles.wantedHeaderTitle}>Je cherche</Text>
             ) : (
@@ -1418,10 +1443,14 @@ export function FeedScreen() {
                   }}
                 >
                   <Text
-                    style={[styles.tab, tab === "following" && styles.tabOn]}
+                    style={[
+                      styles.tab,
+                      tabSize,
+                      tab === "following" && styles.tabOn,
+                    ]}
                     numberOfLines={1}
                   >
-                    Abonnements
+                    {tiny ? "Abonnés" : "Abonnements"}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -1432,6 +1461,7 @@ export function FeedScreen() {
                     style={[
                       styles.tab,
                       styles.tabCenter,
+                      tabCenterSize,
                       tab === "foryou" && styles.tabOn,
                     ]}
                     numberOfLines={1}
@@ -1443,7 +1473,7 @@ export function FeedScreen() {
                   style={styles.tabSlot}
                   onPress={() => selectTab("search")}
                 >
-                  <Text style={styles.tab} numberOfLines={1}>
+                  <Text style={[styles.tab, tabSize]} numberOfLines={1}>
                     Je cherche
                   </Text>
                 </Pressable>
@@ -2060,13 +2090,21 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 2,
   },
-  price: { color: colors.emerald, fontWeight: "900", fontSize: 15 },
+  price: {
+    color: colors.emerald,
+    fontWeight: "900",
+    fontSize: 15,
+    flexShrink: 0,
+  },
   compare: {
     color: "rgba(255,255,255,0.55)",
     textDecorationLine: "line-through",
     fontSize: 11,
+    flexShrink: 1,
+    minWidth: 0,
   },
   badge: {
+    flexShrink: 0,
     color: "#000",
     backgroundColor: "#FFD600",
     overflow: "hidden",

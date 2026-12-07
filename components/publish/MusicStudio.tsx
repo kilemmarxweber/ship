@@ -1,76 +1,76 @@
 import { Ionicons } from "@expo/vector-icons";
 import {
-    setAudioModeAsync,
-    useAudioPlayer,
-    useAudioPlayerStatus,
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioPlayerStatus,
 } from "expo-audio";
 import { Image } from "expo-image";
 import {
-    forwardRef,
-    useEffect,
-    useImperativeHandle,
-    useMemo,
-    useRef,
-    useState,
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import Animated, {
-    Easing,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withTiming,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import {
-    archivePreviewUrl,
-    AUDIO_INPUT_MAX_BYTES,
-    clampSoundtrackStartMs,
-    encodeSlideMotion,
-    formatClipClock,
-    isAudioLike,
-    isVideoLike,
-    LOCAL_SOUNDTRACK_ID,
-    MONTAGE_MAX_MS,
-    MOTION_LABELS,
-    parseSlideMotion,
-    playableFileUri,
-    SLIDE_MOTIONS,
-    slideshowWindow,
-    VIDEO_INPUT_MAX_BYTES,
-    viewerCountry,
-    type CatalogTrack,
-    type LocalSoundtrackClip,
-    type OnlineTrackHit,
-    type SlideMotion,
+  archivePreviewUrl,
+  AUDIO_INPUT_MAX_BYTES,
+  clampSoundtrackStartMs,
+  encodeSlideMotion,
+  formatClipClock,
+  isAudioLike,
+  isVideoLike,
+  LOCAL_SOUNDTRACK_ID,
+  MONTAGE_MAX_MS,
+  MOTION_LABELS,
+  parseSlideMotion,
+  playableFileUri,
+  SLIDE_MOTIONS,
+  slideshowWindow,
+  VIDEO_INPUT_MAX_BYTES,
+  viewerCountry,
+  type CatalogTrack,
+  type LocalSoundtrackClip,
+  type OnlineTrackHit,
+  type SlideMotion,
 } from "@/src/soundtrack";
 import {
-    libraryFromClip,
-    libraryFromHit,
-    pickFreshSound,
-    pushRecent,
-    readFavorites,
-    readPopular,
-    readRecents,
-    refreshPopularSounds,
-    rememberAutoSound,
-    soundQueryForImage,
-    suggestSounds,
-    toggleFavorite,
-    type LibrarySound,
+  libraryFromClip,
+  libraryFromHit,
+  pickFreshSound,
+  pushRecent,
+  readFavorites,
+  readPopular,
+  readRecents,
+  refreshPopularSounds,
+  rememberAutoSound,
+  soundQueryForImage,
+  suggestSounds,
+  toggleFavorite,
+  type LibrarySound,
 } from "@/src/soundtrack-library";
 import { colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -613,6 +613,18 @@ export const MusicStudio = forwardRef<
     onTrackLabel?: (label: string | null) => void;
     /** Autoplay hors sheet quand le studio n’a que des images. */
     bedAutoPlay?: boolean;
+    /**
+     * Son posé automatiquement selon la photo (création). Désactivé en
+     * modification : le vendeur choisit lui-même d'ajouter un son.
+     */
+    autoPick?: boolean;
+    /** Son déjà attaché à l'article (modification). */
+    currentTrack?: {
+      id: string;
+      title?: string | null;
+      audioUrl: string;
+      durationMs?: number | null;
+    } | null;
   }
 >(function MusicStudio(
   {
@@ -632,6 +644,8 @@ export const MusicStudio = forwardRef<
     storyChrome = false,
     onTrackLabel,
     bedAutoPlay = false,
+    autoPick = true,
+    currentTrack = null,
   },
   ref,
 ) {
@@ -743,7 +757,7 @@ export const MusicStudio = forwardRef<
    */
   const coverStill = images[0] && !isVideoUrl(images[0]) ? images[0] : null;
   useEffect(() => {
-    if (!coverStill || userPicked.current) return;
+    if (!autoPick || !coverStill || userPicked.current) return;
     if (autoFor.current === coverStill) return;
     let alive = true;
     void (async () => {
@@ -768,7 +782,7 @@ export const MusicStudio = forwardRef<
     return () => {
       alive = false;
     };
-  }, [country, coverStill, tasteQ]);
+  }, [autoPick, country, coverStill, tasteQ]);
 
   useEffect(() => {
     if (!open) return;
@@ -815,8 +829,18 @@ export const MusicStudio = forwardRef<
         audioUrl: librarySound.uri,
       };
     }
+    if (currentTrack && soundtrackId === currentTrack.id) {
+      return {
+        id: currentTrack.id,
+        title: currentTrack.title || "Son actuel",
+        artist: "Son de l’article",
+        // Durée inconnue : 1 min (la coupe reste utilisable).
+        durationMs: currentTrack.durationMs || 60_000,
+        audioUrl: currentTrack.audioUrl,
+      };
+    }
     return null;
-  }, [librarySound, localClip, soundtrackId]);
+  }, [currentTrack, librarySound, localClip, soundtrackId]);
 
   useEffect(() => {
     onTrackLabel?.(selectedTrack?.title ?? null);
@@ -947,7 +971,9 @@ export const MusicStudio = forwardRef<
       showToast("Extrait prêt — la minute part du passage choisi", "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Téléchargement impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Téléchargement impossible",
         "error",
       );
     } finally {

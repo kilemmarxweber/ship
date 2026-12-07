@@ -5,26 +5,30 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import {
-    ShopPicker,
-    type ShopPickerShop,
+  ShopPicker,
+  type ShopPickerShop,
 } from "@/components/profile/ShopPicker";
 import { MediaStrip } from "@/components/publish/MediaStrip";
+import {
+  MusicStudio,
+  uploadLocalSoundtrack,
+} from "@/components/publish/MusicStudio";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
@@ -33,10 +37,10 @@ import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { coverOf } from "@/src/media";
 import {
-    APP_CURRENCIES,
-    priceToCents,
-    sanitizePriceInput,
-    type AppCurrency,
+  APP_CURRENCIES,
+  priceToCents,
+  sanitizePriceInput,
+  type AppCurrency,
 } from "@/src/product-options";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
@@ -44,12 +48,18 @@ import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import {
+  LOCAL_SOUNDTRACK_ID,
+  normalizeMotions,
+  type LocalSoundtrackClip,
+} from "@/src/soundtrack";
 import { friendlyError } from "@/src/errors";
 
 type Tab = "all" | "ACTIVE" | "DRAFT" | "HIDDEN" | "SOLD";
 
 type SellerProduct = Product & {
   location?: string | null;
+  imageMotions?: string[];
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -95,6 +105,13 @@ export function SellerProductsScreen() {
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  // Son de l'article en cours d'édition (ajout, changement ou retrait).
+  const [soundId, setSoundId] = useState<string | null>(null);
+  const [soundStartMs, setSoundStartMs] = useState(0);
+  const [localClip, setLocalClip] = useState<LocalSoundtrackClip | null>(null);
+  const [motions, setMotions] = useState<string[]>([]);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [soundLabel, setSoundLabel] = useState<string | null>(null);
 
   const shopsQ = useQuery({
     queryKey: ["seller-shops", token ?? "guest"],
@@ -134,6 +151,12 @@ export function SellerProductsScreen() {
     setEditing({ ...p });
     setPriceText(p.priceCents ? (p.priceCents / 100).toString() : "");
     setQtyText(String(p.quantity ?? 0));
+    setSoundId(p.soundtrack?.id ?? null);
+    setSoundStartMs(p.soundtrackStartMs ?? 0);
+    setLocalClip(null);
+    setMotions(p.imageMotions ?? []);
+    setSoundLabel(p.soundtrack?.title ?? null);
+    setMusicOpen(false);
   }
 
   async function save() {
@@ -144,9 +167,23 @@ export function SellerProductsScreen() {
     }
     setBusy(true);
     try {
+      // Son importé du téléphone : extrait envoyé au serveur avant la mise à jour.
+      let nextSoundId = soundId;
+      let nextStartMs = soundId ? soundStartMs : 0;
+      if (soundId === LOCAL_SOUNDTRACK_ID) {
+        if (!localClip) {
+          showToast("Son temporaire introuvable — réimporte", "error");
+          return;
+        }
+        nextSoundId = await uploadLocalSoundtrack(localClip, soundStartMs);
+        nextStartMs = 0;
+      }
       await api(`/api/products/${editing.id}`, {
         method: "PATCH",
         body: JSON.stringify({
+          soundtrackId: nextSoundId,
+          soundtrackStartMs: nextStartMs,
+          imageMotions: normalizeMotions(editing.images.length, motions),
           title: editing.title,
           description: editing.description,
           priceCents: priceToCents(priceText),
@@ -162,7 +199,10 @@ export function SellerProductsScreen() {
       setEditing(null);
       await refresh();
     } catch (cause) {
-      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Échec",
+        "error",
+      );
     } finally {
       setBusy(false);
     }
@@ -187,7 +227,10 @@ export function SellerProductsScreen() {
       );
       await refresh();
     } catch (cause) {
-      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Échec",
+        "error",
+      );
     } finally {
       setBusy(false);
     }
@@ -216,7 +259,9 @@ export function SellerProductsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Suppression impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Suppression impossible",
         "error",
       );
     } finally {
@@ -274,7 +319,9 @@ export function SellerProductsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Republication impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Republication impossible",
         "error",
       );
     } finally {
@@ -360,8 +407,8 @@ export function SellerProductsScreen() {
             <Ionicons name="add" size={16} color={c.primaryForeground} />
             <Text style={[styles.addText, { color: c.primaryForeground }]}>
               Créer
-          </Text>
-        </Pressable>
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -413,7 +460,7 @@ export function SellerProductsScreen() {
                       : { backgroundColor: "rgba(127,127,140,0.14)" },
                   ]}
                 >
-            <Text
+                  <Text
                     style={[
                       styles.tabText,
                       { color: on ? c.primaryForeground : c.textMuted },
@@ -435,41 +482,41 @@ export function SellerProductsScreen() {
               <Pressable onPress={() => router.push("/publish")}>
                 <Text style={{ color: c.primary, fontWeight: "800" }}>
                   créer
-            </Text>
+                </Text>
               </Pressable>
             </View>
           ) : (
             <>
               {paged.visible.map((item) => {
-            const cover = mediaUrl(coverOf(item.images));
-            return (
-              <View
+                const cover = mediaUrl(coverOf(item.images));
+                return (
+                  <View
                     key={item.id}
-                style={[
-                  styles.row,
+                    style={[
+                      styles.row,
                       { backgroundColor: c.card, borderColor: HAIRLINE },
-                ]}
-              >
+                    ]}
+                  >
                     <View style={styles.rowTop}>
-                {cover ? (
-                  <ProductWallImage
-                    uri={cover}
-                    style={styles.thumb}
-                    blurBackdrop={false}
-                    recyclingKey={`seller-${cover}`}
-                  />
-                ) : (
+                      {cover ? (
+                        <ProductWallImage
+                          uri={cover}
+                          style={styles.thumb}
+                          blurBackdrop={false}
+                          recyclingKey={`seller-${cover}`}
+                        />
+                      ) : (
                         <View
                           style={[styles.thumb, { backgroundColor: "#222" }]}
                         />
-                )}
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text
-                    style={[styles.name, { color: c.text }]}
-                    numberOfLines={1}
-                  >
-                    {item.title}
-                  </Text>
+                      )}
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          style={[styles.name, { color: c.text }]}
+                          numberOfLines={1}
+                        >
+                          {item.title}
+                        </Text>
                         <Text style={{ color: c.textMuted, fontSize: 12 }}>
                           {formatMoney(item.priceCents, item.currency)} · stock{" "}
                           {item.quantity ?? 0} ·{" "}
@@ -794,6 +841,106 @@ export function SellerProductsScreen() {
                   category={editing.category ?? "divers"}
                 />
               ) : null}
+              <Text style={[styles.label, { color: c.textMuted }]}>Son</Text>
+              <View
+                style={[
+                  styles.soundRow,
+                  { backgroundColor: "rgba(127,127,140,0.12)" },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.soundIcon,
+                    { backgroundColor: `${c.primary}22` },
+                  ]}
+                >
+                  <Ionicons
+                    name={soundId ? "musical-notes" : "musical-note-outline"}
+                    size={18}
+                    color={soundId ? c.primary : c.textMuted}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={[styles.soundTitle, { color: c.text }]}
+                    numberOfLines={1}
+                  >
+                    {soundId ? (soundLabel ?? "Son choisi") : "Aucun son"}
+                  </Text>
+                  <Text
+                    style={[styles.soundHint, { color: c.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    {soundId
+                      ? "Joué sur tes photos dans le fil"
+                      : "Ajoute une musique pour animer tes photos"}
+                  </Text>
+                </View>
+                {soundId ? (
+                  <Pressable
+                    onPress={() => {
+                      setSoundId(null);
+                      setSoundStartMs(0);
+                      setLocalClip(null);
+                      setSoundLabel(null);
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retirer le son"
+                    style={styles.soundGhost}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#FF453A" />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => setMusicOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    soundId ? "Changer le son" : "Ajouter un son"
+                  }
+                  style={[styles.soundBtn, { backgroundColor: c.primary }]}
+                >
+                  <Text
+                    style={[
+                      styles.soundBtnText,
+                      { color: c.primaryForeground },
+                    ]}
+                  >
+                    {soundId ? "Changer" : "Ajouter"}
+                  </Text>
+                </Pressable>
+              </View>
+              {editing ? (
+                <MusicStudio
+                  hideEntry
+                  autoPick={false}
+                  open={musicOpen}
+                  onOpenChange={setMusicOpen}
+                  productTitle={editing.title}
+                  images={editing.images}
+                  soundtrackId={soundId}
+                  onSoundtrackId={setSoundId}
+                  startMs={soundStartMs}
+                  onStartMs={setSoundStartMs}
+                  localClip={localClip}
+                  onLocalClip={setLocalClip}
+                  imageMotions={motions}
+                  onImageMotions={setMotions}
+                  onTrackLabel={(label) => {
+                    if (label) setSoundLabel(label);
+                  }}
+                  currentTrack={
+                    editing.soundtrack?.id
+                      ? {
+                          id: editing.soundtrack.id,
+                          title: editing.soundtrack.title,
+                          audioUrl: editing.soundtrack.audioUrl,
+                          durationMs: editing.soundtrack.durationMs,
+                        }
+                      : null
+                  }
+                />
+              ) : null}
             </ScrollView>
             <View style={styles.split}>
               <Pressable
@@ -1055,4 +1202,27 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 6,
   },
+  soundRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 14,
+    padding: 10,
+  },
+  soundIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  soundTitle: { fontSize: 14, fontWeight: "800" },
+  soundHint: { fontSize: 11.5, marginTop: 1 },
+  soundGhost: { padding: 6 },
+  soundBtn: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  soundBtnText: { fontSize: 13, fontWeight: "800" },
 });

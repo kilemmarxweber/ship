@@ -22,6 +22,7 @@ export function ProductImagePreviewSheet({
   onCrop,
   onReplace,
   onRemove,
+  onFilter,
 }: {
   open: boolean;
   meta: ProductImageMeta | null;
@@ -31,6 +32,8 @@ export function ProductImagePreviewSheet({
   onCrop: () => void;
   onReplace: () => void;
   onRemove: () => void;
+  /** Filtres beauté (photo uniquement). */
+  onFilter?: () => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -136,6 +139,17 @@ export function ProductImagePreviewSheet({
                 Retoucher
               </Text>
             </Pressable>
+            {onFilter && !isVideoUrl(meta.url) ? (
+              <Pressable
+                style={[styles.btn, { backgroundColor: `${c.primary}22` }]}
+                onPress={onFilter}
+                accessibilityLabel="Filtres beauté"
+              >
+                <Text style={[styles.btnText, { color: c.primary }]}>
+                  ✨ Filtres beauté
+                </Text>
+              </Pressable>
+            ) : null}
             {isVideoUrl(meta.url) ? null : (
               <Pressable
                 style={[

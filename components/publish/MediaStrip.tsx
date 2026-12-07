@@ -15,6 +15,7 @@ import {
     type MontageMedia,
     type MontageSave,
 } from "@/components/publish/ProductImageEditorSheet";
+import { PhotoFilterSheet } from "@/components/publish/PhotoFilterSheet";
 import { ProductImagePreviewSheet } from "@/components/publish/ProductImagePreviewSheet";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import { useT } from "@/src/i18n";
@@ -101,6 +102,8 @@ export function MediaStrip({
   const [metas, setMetas] = useState<ProductImageMeta[]>([]);
   const [preview, setPreview] = useState<ProductImageMeta | null>(null);
   const [editing, setEditing] = useState<ProductImageMeta | null>(null);
+  /** Photo ouverte dans les filtres beauté. */
+  const [filtering, setFiltering] = useState<string | null>(null);
   const categoryHint = hintFromSellCategory(category);
 
   useEffect(() => {
@@ -553,7 +556,23 @@ export function MediaStrip({
           if (preview) onChange(urls.filter((item) => item !== preview.url));
           setPreview(null);
         }}
+        onFilter={() => {
+          if (preview) setFiltering(preview.url);
+          setPreview(null);
+        }}
       />
+      {filtering ? (
+        <PhotoFilterSheet
+          key={filtering}
+          open
+          url={filtering}
+          onClose={() => setFiltering(null)}
+          onApplied={(nextUrl) => {
+            const target = filtering;
+            onChange(urls.map((item) => (item === target ? nextUrl : item)));
+          }}
+        />
+      ) : null}
       {editing ? (
         <ProductImageEditorSheet
           key={editing.url}

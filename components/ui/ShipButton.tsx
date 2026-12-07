@@ -18,6 +18,18 @@ import { SCALE } from "@/src/animations/motion.tokens";
 import { radius } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
+/**
+ * Libellé toujours lisible en entier, quel que soit l'appareil : une ligne,
+ * légère réduction si la place manque (petits écrans, police système
+ * agrandie) au lieu d'une lettre coupée, et taille plafonnée à ×1,3.
+ */
+const LABEL_FIT = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: 0.8,
+  maxFontSizeMultiplier: 1.3,
+} as const;
+
 /** Texte d'un CTA orange désactivé (fond gris neutre, plus de brun). */
 const DISABLED_INK = "rgba(255,255,255,0.42)";
 
@@ -96,6 +108,7 @@ export function ShipButton({
               ) : null}
               {children ?? (
                 <Text
+                  {...LABEL_FIT}
                   style={[
                     styles.label,
                     { color: disabled ? DISABLED_INK : c.primaryForeground },
@@ -164,7 +177,9 @@ export function ShipButton({
         <>
           {icon ? <Ionicons name={icon} size={16} color={textColor} /> : null}
           {children ?? (
-            <Text style={[styles.label, { color: textColor }]}>{label}</Text>
+            <Text {...LABEL_FIT} style={[styles.label, { color: textColor }]}>
+              {label}
+            </Text>
           )}
         </>
       )}
@@ -201,9 +216,11 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   label: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "800",
     letterSpacing: 0.1,
+    textAlign: "center",
   },
   disabled: { opacity: 0.45 },
 });

@@ -36,6 +36,7 @@ import {
     MusicStudio,
     type MusicStudioHandle,
 } from "@/components/publish/MusicStudio";
+import { PhotoFilterSheet } from "@/components/publish/PhotoFilterSheet";
 import { ProductFiltersScreen } from "@/components/publish/ProductFiltersScreen";
 import {
     ProductImageEditorSheet,
@@ -493,6 +494,8 @@ export function ArticleStudio({
   const bottomPad = Math.max(insets.bottom, 12) + 12;
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  /** Filtres beauté sur le contenu réel de la photo. */
+  const [beautyOpen, setBeautyOpen] = useState(false);
   const [filterSelection, setFilterSelection] =
     useState<ProductFilterSelection | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -704,7 +707,12 @@ export function ArticleStudio({
           showToast("Ajoute d’abord une photo ou vidéo", "info");
           return;
         }
-        setFiltersOpen(true);
+        if (activeIsVideo) {
+          // Vidéo : looks / essayage (les filtres beauté sont pour les photos).
+          setFiltersOpen(true);
+          return;
+        }
+        setBeautyOpen(true);
         break;
       case "video":
         void addMedia("videos");
@@ -962,7 +970,7 @@ export function ArticleStudio({
             <ShipButton
               label="Ma story"
               variant="ghost"
-              disabled={!canContinue}
+              disabled={!shopId}
               onPress={onStory}
               style={[styles.storyBtn, styles.storyBtnSurface]}
               accessibilityLabel="Ma story"
@@ -1051,6 +1059,30 @@ export function ArticleStudio({
         title="Traitement..."
         subtitle="Reste sur cet écran pour terminer le traitement"
       />
+
+      {beautyOpen && activeUrl && !activeIsVideo ? (
+        <PhotoFilterSheet
+          key={activeUrl}
+          open
+          url={activeUrl}
+          onClose={() => setBeautyOpen(false)}
+          onApplied={(nextUrl) => {
+            const target = activeUrl;
+            const next = urlsRef.current.map((url) =>
+              url === target ? nextUrl : url,
+            );
+            urlsRef.current = next;
+            onImages(next);
+          }}
+          extraAction={{
+            label: "Essayage mannequin & looks",
+            onPress: () => {
+              setBeautyOpen(false);
+              setFiltersOpen(true);
+            },
+          }}
+        />
+      ) : null}
 
       {filtersOpen && activeUrl ? (
         <View style={styles.filtersOverlay}>

@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -47,6 +48,26 @@ function sinceMs(value: SharedValue<number>) {
 
 type Cta = { label: string; run: () => void } | null;
 
+/** Auteur affiché en en-tête (stories vendeur). Absent = stories partenaires. */
+export type StoryAuthor = {
+  name: string;
+  logoUrl?: string | null;
+  /** Vendeur connecté : peut retirer ou ajouter des stories. */
+  canManage?: boolean;
+  onAdd?: () => void;
+  onDelete?: (storyId: string) => void;
+};
+
+function timeAgo(iso: string | null | undefined) {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms)) return null;
+  const minutes = Math.max(0, Math.round(ms / 60000));
+  if (minutes < 1) return "à l’instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  return `il y a ${Math.round(minutes / 60)} h`;
+}
+
 function storyCta(story: GrowthStory, close: () => void): Cta {
   if (story.productId) {
     const id = story.productId;
@@ -80,7 +101,8 @@ function storyCta(story: GrowthStory, close: () => void): Cta {
 }
 
 /**
- * Stories partenaires en plein écran, type statut WhatsApp / story Facebook :
+ * Stories en plein écran (partenaires, ou celles d'une seule boutique quand
+ * `author` est fourni), type statut WhatsApp / story Facebook :
  * lecture automatique en boucle, barres de progression, navigation
  * horizontale uniquement (glisser ou toucher gauche / droite).
  */
@@ -88,11 +110,13 @@ export function StoryViewer({
   stories,
   startIndex,
   onClose,
+  author,
 }: {
   stories: GrowthStory[];
   /** null = fermé. */
   startIndex: number | null;
   onClose: () => void;
+  author?: StoryAuthor;
 }) {
   return (
     <Modal
@@ -108,6 +132,7 @@ export function StoryViewer({
           stories={stories}
           startIndex={Math.min(startIndex, stories.length - 1)}
           onClose={onClose}
+          author={author}
         />
       ) : null}
     </Modal>
@@ -118,15 +143,22 @@ function StoryPlayer({
   stories,
   startIndex,
   onClose,
+  author,
 }: {
   stories: GrowthStory[];
   startIndex: number;
   onClose: () => void;
+  author?: StoryAuthor;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // `cycle` relance aussi la lecture quand une seule story boucle sur elle-même.
-  const [{ index, cycle }, setPos] = useState({ index: startIndex, cycle: 0 });
+  const [{ index: rawIndex, cycle }, setPos] = useState({
+    index: startIndex,
+    cycle: 0,
+  });
+  // Une story retirée raccourcit la liste : rester dans les bornes.
+  const index = Math.min(rawIndex, Math.max(0, stories.length - 1));
   const [held, setHeld] = useState(false);
   // Avertissement affiché une seule fois : la lecture attend qu'il soit lu.
   const [notice, setNotice] = useState(() => kvGet(NOTICE_KEY) !== "1");
@@ -206,6 +238,10 @@ function StoryPlayer({
 
   if (!story) return null;
   const cta = storyCta(story, onClose);
+  const authorLogo = author?.logoUrl
+    ? (mediaUrl(author.logoUrl) ?? author.logoUrl)
+    : null;
+  const ago = timeAgo(story.createdAt);
 
   return (
     <GestureDetector gesture={swipe}>
@@ -283,16 +319,53 @@ function StoryPlayer({
               <Ionicons name="chevron-back" size={24} color="#fff" />
             </Pressable>
             <View style={styles.avatar}>
-              <Ionicons name="megaphone" size={15} color="#fff" />
+              {author ? (
+                authorLogo ? (
+                  <Image
+                    source={{ uri: authorLogo }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={styles.avatarLetter}>
+                    {author.name.trim().slice(0, 1).toUpperCase() || "S"}
+                  </Text>
+                )
+              ) : (
+                <Ionicons name="megaphone" size={15} color="#fff" />
+              )}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.headTitle} numberOfLines={1}>
-                Stories partenaires
+                {author ? author.name : "Stories partenaires"}
               </Text>
               <Text style={styles.headSub} numberOfLines={1}>
-                Sponsorisé · {index + 1}/{stories.length}
+                {author ? (ago ?? "Story") : "Sponsorisé"} · {index + 1}/
+                {stories.length}
               </Text>
             </View>
+            {author?.canManage && author.onAdd ? (
+              <Pressable
+                onPress={author.onAdd}
+                hitSlop={8}
+                style={styles.headBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Ajouter une story"
+              >
+                <Ionicons name="add" size={20} color="#fff" />
+              </Pressable>
+            ) : null}
+            {author?.canManage && author.onDelete ? (
+              <Pressable
+                onPress={() => author.onDelete?.(story.id)}
+                hitSlop={8}
+                style={styles.headBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Retirer cette story"
+              >
+                <Ionicons name="trash-outline" size={18} color="#fff" />
+              </Pressable>
+            ) : null}
             <View style={styles.autoPill}>
               <Ionicons
                 name={paused ? "pause" : "play"}
@@ -316,9 +389,11 @@ function StoryPlayer({
               <Text style={styles.tagText}>{story.category}</Text>
             </View>
           ) : null}
-          <Text style={styles.title} numberOfLines={3}>
-            {story.title}
-          </Text>
+          {story.title ? (
+            <Text style={styles.title} numberOfLines={3}>
+              {story.title}
+            </Text>
+          ) : null}
           {story.body ? (
             <Text style={styles.body} numberOfLines={4}>
               {story.body}
@@ -347,9 +422,9 @@ function StoryPlayer({
               </View>
               <Text style={styles.noticeTitle}>Lecture automatique</Text>
               <Text style={styles.noticeText}>
-                Les stories partenaires défilent toutes seules et en boucle,
-                comme les statuts WhatsApp ou les stories Facebook. Le son des
-                vidéos est activé.
+                {author ? "Les stories" : "Les stories partenaires"} défilent
+                toutes seules et en boucle, comme les statuts WhatsApp ou les
+                stories Facebook. Le son des vidéos est activé.
               </Text>
               <View style={styles.noticeList}>
                 <NoticeRow
@@ -364,10 +439,12 @@ function StoryPlayer({
                   icon="pause-circle-outline"
                   text="Maintiens le doigt pour mettre en pause"
                 />
-                <NoticeRow
-                  icon="megaphone-outline"
-                  text="Contenu sponsorisé par nos partenaires"
-                />
+                {author ? null : (
+                  <NoticeRow
+                    icon="megaphone-outline"
+                    text="Contenu sponsorisé par nos partenaires"
+                  />
+                )}
               </View>
               <Pressable
                 onPress={closeNotice}
@@ -457,6 +534,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.emerald,
     borderWidth: 2,
     borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarLetter: { color: "#fff", fontSize: 14, fontWeight: "900" },
+  headBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(0,0,0,0.35)",
     alignItems: "center",
     justifyContent: "center",
   },

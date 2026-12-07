@@ -7,7 +7,7 @@ import { Platform } from "react-native";
 import { kvGet, kvSet } from "@/src/offline/db";
 
 const KEY = "feed.seen.v1";
-const MAX = 40;
+const MAX = 80;
 
 /** Web : le kv n'est qu'en mémoire → localStorage pour survivre au rechargement. */
 function getRaw() {
@@ -61,6 +61,12 @@ let sessionSkip: string[] | null = null;
 
 export function feedSkipIds() {
   sessionSkip ??= readSeen();
+  return sessionSkip;
+}
+
+/** Rafraîchissement : tout ce qui a été vu jusqu'ici passe derrière. */
+export function renewFeedSkip() {
+  sessionSkip = readSeen();
   return sessionSkip;
 }
 

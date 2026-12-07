@@ -126,8 +126,14 @@ export function appendFeedZone(params: URLSearchParams) {
 }
 
 /** Graine du fil : nouvelle à chaque ouverture de l'app → ordre renouvelé. */
-const seed = Math.random().toString(36).slice(2, 10);
+let seed = Math.random().toString(36).slice(2, 10);
 
 export function feedSeed() {
+  return seed;
+}
+
+/** Rafraîchissement (tirer vers le bas en haut du fil) : nouvel ordre. */
+export function renewFeedSeed() {
+  seed = Math.random().toString(36).slice(2, 10);
   return seed;
 }

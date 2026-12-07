@@ -3,14 +3,14 @@ import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import Animated, { FadeInRight } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
+import { MyStorySheet } from "@/components/publish/MyStorySheet";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
@@ -25,26 +26,26 @@ import { formatMoney } from "@/src/format";
 import { kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
 import {
-    APP_CURRENCIES,
-    CLOTHING_SIZES,
-    PRESET_COLORS,
-    priceToCents,
-    sanitizePriceInput,
-    SHOE_SIZES,
-    type AppCurrency,
+  APP_CURRENCIES,
+  CLOTHING_SIZES,
+  PRESET_COLORS,
+  priceToCents,
+  sanitizePriceInput,
+  SHOE_SIZES,
+  type AppCurrency,
 } from "@/src/product-options";
 import { useSession } from "@/src/session";
 import {
-    LOCAL_SOUNDTRACK_ID,
-    normalizeMotions,
-    type LocalSoundtrackClip,
+  LOCAL_SOUNDTRACK_ID,
+  normalizeMotions,
+  type LocalSoundtrackClip,
 } from "@/src/soundtrack";
 import {
-    categories,
-    categoryLooks,
-    colors,
-    HAIRLINE,
-    type ThemeColors,
+  categories,
+  categoryLooks,
+  colors,
+  HAIRLINE,
+  type ThemeColors,
 } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { FeedPage, Product } from "@/src/types";
@@ -102,6 +103,7 @@ export function SellFlow({
   const [soundtrackStartMs, setSoundtrackStartMs] = useState(0);
   const [localClip, setLocalClip] = useState<LocalSoundtrackClip | null>(null);
   const [imageMotions, setImageMotions] = useState<string[]>([]);
+  const [storyOpen, setStoryOpen] = useState(false);
 
   const categoryOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -277,7 +279,9 @@ export function SellFlow({
       }
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Publication impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Publication impossible",
         "error",
       );
     } finally {
@@ -288,37 +292,51 @@ export function SellFlow({
 
   if (step === 1) {
     return (
-      <ArticleStudio
-        shops={shops}
-        shopId={shopId}
-        onShopId={(id) => {
-          setShopId(id);
-          const next = shops.find((item) => item.id === id);
-          if (next?.currency) setCurrency(next.currency as AppCurrency);
-        }}
-        images={images}
-        onImages={(next) => {
-          categoryTouched.current = false;
-          setImages(next);
-        }}
-        soundtrackId={soundtrackId}
-        onSoundtrackId={setSoundtrackId}
-        soundtrackStartMs={soundtrackStartMs}
-        onSoundtrackStartMs={setSoundtrackStartMs}
-        localClip={localClip}
-        onLocalClip={setLocalClip}
-        imageMotions={imageMotions}
-        onImageMotions={setImageMotions}
-        mediaBusy={mediaBusy}
-        setMediaBusy={setMediaBusy}
-        shopLogoUrl={shop?.logoUrl}
-        onBack={onBack}
-        onNext={() => setStep(2)}
-        onStory={() => {
-          showToast("Complète prix et détails pour publier", "info");
-          setStep(2);
-        }}
-      />
+      <>
+        <ArticleStudio
+          shops={shops}
+          shopId={shopId}
+          onShopId={(id) => {
+            setShopId(id);
+            const next = shops.find((item) => item.id === id);
+            if (next?.currency) setCurrency(next.currency as AppCurrency);
+          }}
+          images={images}
+          onImages={(next) => {
+            categoryTouched.current = false;
+            setImages(next);
+          }}
+          soundtrackId={soundtrackId}
+          onSoundtrackId={setSoundtrackId}
+          soundtrackStartMs={soundtrackStartMs}
+          onSoundtrackStartMs={setSoundtrackStartMs}
+          localClip={localClip}
+          onLocalClip={setLocalClip}
+          imageMotions={imageMotions}
+          onImageMotions={setImageMotions}
+          mediaBusy={mediaBusy}
+          setMediaBusy={setMediaBusy}
+          shopLogoUrl={shop?.logoUrl}
+          onBack={onBack}
+          onNext={() => setStep(2)}
+          onStory={() => {
+            if (!shopId) {
+              onNeedShop();
+              return;
+            }
+            setStoryOpen(true);
+          }}
+        />
+        <MyStorySheet
+          open={storyOpen}
+          onClose={() => setStoryOpen(false)}
+          shopId={shopId}
+          shopName={shop?.name}
+          shopLogoUrl={shop?.logoUrl}
+          media={images}
+          mediaBusy={mediaBusy}
+        />
+      </>
     );
   }
 

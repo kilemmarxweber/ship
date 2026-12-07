@@ -20,6 +20,7 @@ import { AddToCartButton } from "@/components/motion/AddToCartButton";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
@@ -139,6 +140,7 @@ export default function PublishedProductScreen() {
   };
 
   const [pending, setPending] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -201,6 +203,17 @@ export default function PublishedProductScreen() {
       return false;
     } finally {
       setPending(false);
+    }
+  }
+
+  /** Achat direct : met l'article au sac puis ouvre le paiement. */
+  async function buyNow() {
+    if (buying || pending) return;
+    setBuying(true);
+    try {
+      if (await addToBag()) router.push("/(tabs)/cart" as Href);
+    } finally {
+      setBuying(false);
     }
   }
 
@@ -680,7 +693,7 @@ export default function PublishedProductScreen() {
               { paddingBottom: Math.max(14, insets.bottom + 8) },
             ]}
           >
-            <View style={{ flexShrink: 1 }}>
+            <View style={ui.footTotal}>
               <Text style={ui.footLabel}>Total</Text>
               <Text style={ui.footPrice} numberOfLines={1}>
                 {formatMoney(
@@ -689,14 +702,30 @@ export default function PublishedProductScreen() {
                 )}
               </Text>
             </View>
-            <AddToCartButton
-              onAdd={addToBag}
-              outOfStock={!inStock}
-              gradient={[G.greenBright, G.green]}
-              style={ui.ctaWrap}
-              fillStyle={ui.cta}
-              textStyle={ui.ctaText}
-            />
+            <View style={ui.ctaRow}>
+              <AddToCartButton
+                onAdd={addToBag}
+                label="Au sac"
+                outOfStock={!inStock}
+                disabled={buying}
+                gradient={[G.greenBright, G.green]}
+                style={ui.ctaWrap}
+                fillStyle={ui.cta}
+                textStyle={ui.ctaText}
+              />
+              {inStock ? (
+                <ShipButton
+                  label="Acheter"
+                  icon="flash"
+                  variant="orange"
+                  onPress={() => void buyNow()}
+                  busy={buying}
+                  disabled={pending}
+                  style={ui.buyNow}
+                  accessibilityLabel="Acheter maintenant"
+                />
+              ) : null}
+            </View>
           </View>
 
           <CommentsSheet
@@ -981,7 +1010,10 @@ const ui = StyleSheet.create({
   },
   footLabel: { color: G.muted, fontSize: 11, fontWeight: "700" },
   footPrice: { color: G.ink, fontSize: 18, fontWeight: "900" },
+  footTotal: { flexShrink: 1, maxWidth: "34%" },
+  ctaRow: { flex: 1, flexDirection: "row", gap: 8 },
   ctaWrap: { flex: 1, borderRadius: 16, overflow: "hidden" },
+  buyNow: { flex: 1, minHeight: 52, borderRadius: 16 },
   cta: {
     minHeight: 52,
     borderRadius: 16,
@@ -990,5 +1022,5 @@ const ui = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  ctaText: { color: "#fff", fontWeight: "900", fontSize: 16 },
+  ctaText: { color: "#fff", fontWeight: "900", fontSize: 15 },
 });

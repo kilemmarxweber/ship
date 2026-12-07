@@ -29,6 +29,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -44,14 +45,27 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
 import { ReelGallery } from "@/components/feed/ReelGallery";
-import { feedSkipIds, markFeedSeen } from "@/src/feed-seen";
-import { appendFeedZone, feedSeed, refreshFeedZone } from "@/src/feed-zone";
+import { useFeedDwell } from "@/src/feed-dwell";
+import {
+  useNearbyAlert,
+  useNearbyShops,
+  type NearbyShop,
+} from "@/src/feed-nearby";
+import { feedSkipIds, markFeedSeen, renewFeedSkip } from "@/src/feed-seen";
+import {
+  appendFeedZone,
+  feedSeed,
+  refreshFeedZone,
+  renewFeedSeed,
+} from "@/src/feed-zone";
 import {
   ReelCover,
   ReelSafeArea,
   ReelSoundtrack,
 } from "@/components/feed/ReelVideo";
+import { ShopStoryViewer } from "@/components/discover/ShopStoryViewer";
 import { BuySheet, CommentsSheet } from "@/components/feed/Sheets";
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
 import { ChallengeCard } from "@/components/growth/ChallengeCard";
@@ -87,6 +101,7 @@ import {
   safeNextCursor,
 } from "@/src/product-normalize";
 import { useSession } from "@/src/session";
+import { useStoryShops } from "@/src/shop-stories";
 import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
 import { useWheelPaging } from "@/src/use-wheel-paging";
 import { stockAlertColor, stockFraction } from "@/src/stock";
@@ -102,6 +117,28 @@ import {
 import { friendlyError } from "@/src/errors";
 
 type FeedTab = "foryou" | "following" | "search";
+
+/** Lignes du mur : produits, challenges, carte « Boutiques près de toi ». */
+type FeedRow =
+  | MixedRow<Product>
+  | { kind: "nearby"; key: string; shops: NearbyShop[] };
+
+/** Carte boutiques proches : après le 5e produit, puis tous les 30. */
+const NEARBY_FIRST = 5;
+const NEARBY_EVERY = 30;
+/** Tirer vers le bas sur le 1er produit : distance du geste (px). */
+const PULL_REFRESH_PX = 90;
+
+/** Position d'un doigt (natif : pageX/Y ; web : changedTouches). */
+function touchPoint(event: GestureResponderEvent) {
+  const native = event.nativeEvent as GestureResponderEvent["nativeEvent"] & {
+    changedTouches?: { pageX: number; pageY: number }[];
+  };
+  const touch = native.changedTouches?.[0];
+  const x = touch?.pageX ?? native.pageX;
+  const y = touch?.pageY ?? native.pageY;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
 
 function readLastTab(): FeedTab {
   const value = kvGet("lastTab");
@@ -192,7 +229,10 @@ export function FeedScreen() {
   const avatarUri = mediaUrl(profileAvatar.data?.user?.image ?? undefined);
   const online = useOnline();
   const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
-  const listRef = useRef<FlashListRef<MixedRow<Product>>>(null);
+  const listRef = useRef<FlashListRef<FeedRow>>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const lastRefreshAt = useRef(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const reelRef = useRef<ComponentRef<typeof View>>(null);
   const weaveMemory = useMemo(() => emptyWeaveMemory(), []);
   const fetchingNextPage = useRef(false);
@@ -205,6 +245,8 @@ export function FeedScreen() {
   const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
+  /** Boutique dont on regarde les stories (avatar du mur). */
+  const [storyShop, setStoryShop] = useState<Product["shop"] | null>(null);
   const [expandedCaptionId, setExpandedCaptionId] = useState<string | null>(
     null,
   );
@@ -301,11 +343,23 @@ export function FeedScreen() {
     [feed.data],
   );
   const isReelTab = tab === "foryou" || tab === "following";
+  const storyShops = useStoryShops(
+    isReelTab ? products.map((item) => item.shop.id) : [],
+  );
+  const storyShopIds = storyShops.data;
+  const storyOpen = storyShop !== null;
+  // Boutiques proches (position déjà autorisée) : relu après chaque 1re page,
+  // quand la zone vient d'être rafraîchie.
+  const nearby = useNearbyShops(tab === "foryou", feed.dataUpdatedAt);
+  const nearbyShops = nearby.data?.shops;
+  useNearbyAlert(
+    tab === "foryou" && focused ? nearby.data?.alerts?.[0] : undefined,
+  );
   const feedRows = useMemo(() => {
     const challenges = tab === "foryou" ? (surface.data?.challenges ?? []) : [];
     const now = new Date();
     const seed = `${me.data?.id ?? "anon"}:${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`;
-    return weaveChallenges(
+    const woven: FeedRow[] = weaveChallenges(
       products,
       challenges,
       (item) => item.id,
@@ -313,7 +367,39 @@ export function FeedScreen() {
       weaveMemory,
       "feed",
     );
-  }, [products, tab, surface.data?.challenges, me.data?.id, weaveMemory]);
+    if (tab !== "foryou" || !nearbyShops || nearbyShops.length < 2) {
+      return woven;
+    }
+    // Carte « Boutiques près de toi » : chaque fois avec d'autres en tête.
+    const out: FeedRow[] = [];
+    let items = 0;
+    let shown = 0;
+    for (const row of woven) {
+      out.push(row);
+      if (row.kind !== "item") continue;
+      items += 1;
+      if (
+        items === NEARBY_FIRST ||
+        (items > NEARBY_FIRST && (items - NEARBY_FIRST) % NEARBY_EVERY === 0)
+      ) {
+        const shift = (shown * 3) % nearbyShops.length;
+        out.push({
+          kind: "nearby",
+          key: `nearby:${items}`,
+          shops: [...nearbyShops.slice(shift), ...nearbyShops.slice(0, shift)],
+        });
+        shown += 1;
+      }
+    }
+    return out;
+  }, [
+    products,
+    tab,
+    surface.data?.challenges,
+    me.data?.id,
+    weaveMemory,
+    nearbyShops,
+  ]);
   const active = Math.min(activeState.index, Math.max(0, feedRows.length - 1));
   const setActive = useCallback(
     (next: number | ((current: number) => number)) => {
@@ -327,6 +413,13 @@ export function FeedScreen() {
       });
     },
     [feedRows.length],
+  );
+
+  // Temps de regard (≥ 30 s = vrai intérêt) → classement « Pour toi ».
+  const dwellRow = feedRows[active];
+  useFeedDwell(
+    isReelTab && dwellRow?.kind === "item" ? dwellRow.item.id : null,
+    focused && !paused && !storyOpen && !commentProduct,
   );
 
   const remainingProductsByRow = useMemo(() => {
@@ -414,6 +507,50 @@ export function FeedScreen() {
     setMuted(false);
   }
 
+  /**
+   * Tirer vers le bas sur le 1er produit : nouvelle sélection (nouvel ordre,
+   * les produits déjà vus passent derrière).
+   */
+  const refreshFeed = useCallback(async () => {
+    if (!isReelTab || refreshing) return;
+    if (Date.now() - lastRefreshAt.current < 2500) return;
+    lastRefreshAt.current = Date.now();
+    setRefreshing(true);
+    try {
+      if (feedTab === "foryou") {
+        renewFeedSeed();
+        renewFeedSkip();
+      }
+      // On garde la liste affichée pendant le chargement : seule la 1re page
+      // est rechargée (nouvelle graine), les suivantes viendront après.
+      const key = feedQueryKey(token, feedTab);
+      queryClient.setQueryData<{ pages: FeedPage[]; pageParams: unknown[] }>(
+        key,
+        (current) =>
+          current
+            ? {
+                pages: current.pages.slice(0, 1),
+                pageParams: current.pageParams.slice(0, 1),
+              }
+            : current,
+      );
+      await queryClient.refetchQueries({ queryKey: key, exact: true });
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      setActiveState((current) => ({ ...current, index: 0 }));
+      setPaused(false);
+      if (feedTab === "foryou") {
+        void queryClient.invalidateQueries({ queryKey: ["feed-nearby"] });
+        showToast("Nouvelle sélection pour toi", "success", null, {
+          duration: 1800,
+        });
+      }
+    } catch {
+      showToast("Pas de connexion : réessaie dans un instant", "error");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [feedTab, isReelTab, queryClient, refreshing, token]);
+
   const settleCard = useCallback(
     (offsetY: number) => {
       if (!isReelTab || height <= 0) return;
@@ -436,6 +573,10 @@ export function FeedScreen() {
     (direction: 1 | -1) => {
       const last = Math.max(0, feedRows.length - 1);
       const next = Math.max(0, Math.min(last, active + direction));
+      if (direction === -1 && active === 0) {
+        void refreshFeed();
+        return;
+      }
       if (next === active) return;
       setActive(next);
       setPaused(false);
@@ -444,7 +585,7 @@ export function FeedScreen() {
         animated: true,
       });
     },
-    [active, feedRows.length, height, setActive],
+    [active, feedRows.length, height, setActive, refreshFeed],
   );
 
   // Abonnements : chaque entrée (depuis un autre onglet) démarre au premier
@@ -519,6 +660,8 @@ export function FeedScreen() {
       meId: me.data?.id,
       railEpoch,
       busyChallengeId,
+      storyShopIds,
+      storyOpen,
     }),
     [
       active,
@@ -532,8 +675,12 @@ export function FeedScreen() {
       paused,
       railEpoch,
       startingLiveId,
+      storyOpen,
+      storyShopIds,
     ],
   );
+
+  const closeStory = useCallback(() => setStoryShop(null), []);
 
   const requireAuth = useCallback(() => {
     if (token) return true;
@@ -911,7 +1058,22 @@ export function FeedScreen() {
         </View>
       ) : (
         <ReelSafeArea.Provider value={reelSafe}>
-          <View ref={reelRef} style={[styles.reel, { height }]}>
+          <View
+            ref={reelRef}
+            style={[styles.reel, { height }]}
+            onTouchStart={(event) => {
+              touchStart.current = active === 0 ? touchPoint(event) : null;
+            }}
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              const end = touchPoint(event);
+              if (!start || !end || active !== 0) return;
+              const dy = end.y - start.y;
+              const dx = Math.abs(end.x - start.x);
+              if (dy > PULL_REFRESH_PX && dx < dy / 2) void refreshFeed();
+            }}
+          >
             <FlashList
               ref={listRef}
               key={`${tab}:${token ?? "guest"}`}
@@ -944,13 +1106,26 @@ export function FeedScreen() {
                 </View>
               }
               renderItem={({ item: row, index }) => {
+                if (row.kind === "nearby") {
+                  return (
+                    <View style={[styles.page, { height, width }]}>
+                      <NearbyShopsCard
+                        shops={row.shops}
+                        top={reelSafe.top}
+                        bottom={bottom}
+                      />
+                    </View>
+                  );
+                }
                 if (row.kind === "challenge") {
                   return (
                     <View style={[styles.page, { height, width }]}>
                       <ChallengeCard
                         challenge={row.challenge}
                         template={row.template}
-                        playing={index === active && focused && !paused}
+                        playing={
+                          index === active && focused && !paused && !storyOpen
+                        }
                         busy={busyChallengeId === row.challenge.id}
                         bottomGutter={bottom}
                         onJoin={() =>
@@ -996,6 +1171,12 @@ export function FeedScreen() {
                   item.promoTier === "FORTE" ||
                   Boolean(promo);
                 const followed = Boolean(item.shop.followedByMe);
+                const hasStory = Boolean(storyShopIds?.has(item.shop.id));
+                // Avatar : stories de cette boutique seulement, sinon sa page.
+                const onAvatar = () =>
+                  hasStory
+                    ? setStoryShop(item.shop)
+                    : openShopPage(item.shop, item.id);
                 // Carte affichée + suivante (préchargée en pause) : la lecture
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
                 const isCurrent = index === active;
@@ -1003,6 +1184,7 @@ export function FeedScreen() {
                 const mediaPlaying =
                   isCurrent &&
                   !paused &&
+                  !storyOpen &&
                   (focused || commentProduct?.id === item.id);
                 return (
                   <View style={[styles.page, { height, width }]}>
@@ -1132,9 +1314,14 @@ export function FeedScreen() {
                           logoUrl={item.shop.logoUrl}
                           name={item.shop.name}
                           size={44}
+                          story={hasStory}
                           accentColor={colors.buyEnd}
-                          accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                          onPress={() => openShopPage(item.shop, item.id)}
+                          accessibilityLabel={
+                            hasStory
+                              ? `Voir les stories de ${item.shop.name}`
+                              : `Ouvrir la boutique ${item.shop.name}`
+                          }
+                          onPress={onAvatar}
                         />
                         <Pressable
                           style={[
@@ -1211,9 +1398,14 @@ export function FeedScreen() {
                               logoUrl={item.shop.logoUrl}
                               name={item.shop.name}
                               size={28}
+                              story={hasStory}
                               accentColor={colors.buyEnd}
-                              accessibilityLabel={`Ouvrir la boutique ${item.shop.name}`}
-                              onPress={() => openShopPage(item.shop, item.id)}
+                              accessibilityLabel={
+                                hasStory
+                                  ? `Voir les stories de ${item.shop.name}`
+                                  : `Ouvrir la boutique ${item.shop.name}`
+                              }
+                              onPress={onAvatar}
                             />
                           </View>
                           <Pressable
@@ -1390,6 +1582,15 @@ export function FeedScreen() {
                 );
               }}
             />
+            {refreshing ? (
+              <View
+                pointerEvents="none"
+                style={[styles.refreshPill, { top: reelSafe.top + 44 }]}
+              >
+                <ActivityIndicator size="small" color="#fff" />
+                <Text style={styles.refreshText}>Nouvelles propositions…</Text>
+              </View>
+            ) : null}
           </View>
         </ReelSafeArea.Provider>
       )}
@@ -1586,6 +1787,12 @@ export function FeedScreen() {
         onClose={() => setBuyProduct(null)}
         onAdded={() => undefined}
       />
+      <ShopStoryViewer
+        shopId={storyShop?.id ?? null}
+        fallbackName={storyShop?.name}
+        fallbackLogoUrl={storyShop?.logoUrl}
+        onClose={closeStory}
+      />
     </View>
   );
 }
@@ -1624,6 +1831,19 @@ function RailButton({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
+  refreshPill: {
+    position: "absolute",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    zIndex: 30,
+  },
+  refreshText: { color: "#fff", fontSize: 13, fontWeight: "700" },
   shadowIcon: {
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowOffset: { width: 0, height: 1 },

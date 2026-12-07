@@ -66,6 +66,8 @@ export type GrowthStory = {
   ctaUrl?: string | null;
   category?: string | null;
   objective?: string | null;
+  /** Stories vendeur : date de publication (affichée « il y a 3 h »). */
+  createdAt?: string | null;
 };
 
 export type GrowthChallenge = {

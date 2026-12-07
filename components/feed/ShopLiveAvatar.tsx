@@ -14,15 +14,20 @@ import Animated, {
 import { mediaUrl } from "@/src/api";
 import { colors } from "@/src/theme";
 
+const STORY_RING = "#FF7A1A";
+
 export function ShopLiveAvatar({
   live,
   logoUrl,
   name,
   size = 28,
+  story = false,
   accessibilityLabel,
   onPress,
 }: {
   live: boolean;
+  /** Story active : anneau orange (le live reste prioritaire). */
+  story?: boolean;
   logoUrl?: string | null;
   name: string;
   size?: number;
@@ -33,7 +38,7 @@ export function ShopLiveAvatar({
 }) {
   const tick = useSharedValue(0);
   const liveSv = useSharedValue(live ? 1 : 0);
-  const ringColor = live ? colors.live : "#fff";
+  const ringColor = live ? colors.live : story ? STORY_RING : "#fff";
 
   useEffect(() => {
     liveSv.value = live ? 1 : 0;
@@ -106,7 +111,7 @@ export function ShopLiveAvatar({
             width: size,
             height: size,
             borderRadius: radius,
-            borderWidth: 2,
+            borderWidth: story && !live ? 2.5 : 2,
             borderColor: ringColor,
             backgroundColor: "#222",
             overflow: "hidden",

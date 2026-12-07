@@ -10,8 +10,13 @@ const BRANDING_SRC = "assets/images/splash-branding.png";
 const DRAWABLE_NAME = "splashscreen_branding";
 
 /**
- * Affiche « From Klambocore » en bas du splash système Android 12+
- * via windowSplashScreenBrandingImage.
+ * Affiche « From Klambocore » en bas du splash système Android 12+.
+ *
+ * - Attribut système `android:windowSplashScreenBrandingImage` (API 31+) :
+ *   androidx core-splashscreen ne définit pas de version sans préfixe.
+ * - Android impose 200×80 dp : l'image source fait 800×320 px et va dans
+ *   drawable-xxxhdpi (Android la réduit pour les autres densités).
+ * - Avant Android 12, le splash JS (components/LaunchSplash.tsx) l'affiche.
  */
 function withAndroidSplashBranding(config) {
   config = withDangerousMod(config, [
@@ -28,10 +33,13 @@ function withAndroidSplashBranding(config) {
         "src",
         "main",
         "res",
-        "drawable",
+        "drawable-xxxhdpi",
       );
       fs.mkdirSync(drawableDir, { recursive: true });
       fs.copyFileSync(src, path.join(drawableDir, `${DRAWABLE_NAME}.png`));
+      // Ancienne copie (mauvaise densité) d'un prebuild précédent.
+      const legacy = path.join(drawableDir, "..", "drawable", `${DRAWABLE_NAME}.png`);
+      if (fs.existsSync(legacy)) fs.rmSync(legacy);
       return modConfig;
     },
   ]);
@@ -45,7 +53,7 @@ function withAndroidSplashBranding(config) {
           name: "Theme.App.SplashScreen",
           parent: "Theme.SplashScreen",
         },
-        name: "windowSplashScreenBrandingImage",
+        name: "android:windowSplashScreenBrandingImage",
         value: `@drawable/${DRAWABLE_NAME}`,
       },
     );

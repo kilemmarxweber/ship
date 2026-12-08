@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "@/src/api";
+import { formatMoneyShort } from "@/src/format";
 import { BRAND } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
@@ -26,10 +27,6 @@ type Props = {
   currency?: string;
   onCreated?: () => void;
 };
-
-function money(cents: number) {
-  return `${(cents / 100).toFixed(2).replace(/\.00$/, "")} $`;
-}
 
 export function ShipDealComposer({
   open,
@@ -122,7 +119,7 @@ export function ShipDealComposer({
         </View>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.label}>Prix public</Text>
-          <Text style={styles.public}>{money(publicPriceCents)}</Text>
+          <Text style={styles.public}>{formatMoneyShort(publicPriceCents)}</Text>
 
           <Text style={styles.label}>Prix négocié ($)</Text>
           <TextInput
@@ -174,10 +171,10 @@ export function ShipDealComposer({
             <View style={styles.preview}>
               <Text style={styles.previewLine}>
                 Réduction · {preview.discountPercent} % (
-                {money(preview.discountCents / qty)})
+                {formatMoneyShort(preview.discountCents / qty)})
               </Text>
               <Text style={styles.previewTotal}>
-                Total · {money(preview.totalCents)}
+                Total · {formatMoneyShort(preview.totalCents)}
               </Text>
             </View>
           ) : (

@@ -137,20 +137,6 @@ export function syncManual(connectionId: string) {
   });
 }
 
-export function fetchExternalShops(connectionId: string) {
-  return api<{ shops: { id: string; externalId: string; name: string }[] }>(
-    `/api/shipconnect/shops?connectionId=${encodeURIComponent(connectionId)}`,
-  );
-}
-
-export function fetchExternalCatalogs(connectionId: string) {
-  return api<{
-    catalogs: { id: string; externalId: string; name: string }[];
-  }>(
-    `/api/shipconnect/catalogs?connectionId=${encodeURIComponent(connectionId)}`,
-  );
-}
-
 export function fetchExternalMedia(connectionId: string) {
   return api<{
     items: {

@@ -23,7 +23,7 @@ import { showToast } from "@/src/toast";
 
 /**
  * « Ma story » : voir les stories actives de la boutique et, si le vendeur y
- * est autorisé, publier les médias sélectionnés en story (24 h).
+ * est autorisé, publier les médias sélectionnés en story (72 h).
  */
 export function MyStorySheet({
   open,
@@ -64,8 +64,8 @@ export function MyStorySheet({
       void queryClient.invalidateQueries({ queryKey: ["story-shops"] });
       showToast(
         uploaded.length > 1
-          ? `${uploaded.length} stories publiées (24 h)`
-          : "Story publiée (24 h)",
+          ? `${uploaded.length} stories publiées (72 h)`
+          : "Story publiée (72 h)",
         "success",
       );
       setViewing(true);
@@ -98,7 +98,7 @@ export function MyStorySheet({
           <View style={styles.grab} />
           <Text style={styles.title}>Ma story</Text>
           <Text style={styles.sub}>
-            {shopName ? `${shopName} · ` : ""}visible 24 h, au toucher de ton
+            {shopName ? `${shopName} · ` : ""}visible 72 h, au toucher de ton
             avatar sur le mur
           </Text>
 

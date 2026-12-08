@@ -116,8 +116,3 @@ export function showToast(
 ) {
   useToast.getState().show(message, kind, action, options);
 }
-
-/** Toast d'erreur à partir de n'importe quelle erreur (message traduit). */
-export function showErrorToast(error: unknown, fallback?: string) {
-  useToast.getState().show(friendlyError(error, fallback), "error");
-}

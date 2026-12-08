@@ -298,22 +298,3 @@ export function mannequinsForAudience(audience: AudienceId): Mannequin[] {
   }
   return active.filter((m) => m.audience === audience);
 }
-
-/**
- * Silhouettes SVG (viewBox 0 0 100 120).
- * `shirtSoft` : masque tissu pour multiply (suit le tee photo, pas un sticker).
- * `shirt` : forme tee pour ghost / silhouette.
- */
-export const GARMENT_SVG_PATHS = {
-  // Masque doux = quasi tout le tee photo (laisse voir col/manches réels au bord)
-  shirtSoft:
-    "M16 12 C34 2 66 2 84 12 C94 24 96 42 94 58 L90 112 Q50 120 10 112 L6 58 C4 42 6 24 16 12 Z",
-  // Tee A-pose : épaule → manche courte le long du bras, ourlet taille
-  shirt:
-    "M38 12 C47 4 53 4 62 12 L72 20 L86 36 L78 48 L69 38 L67 100 Q50 108 33 100 L31 38 L22 48 L14 36 L28 20 Z",
-  dress:
-    "M34 12 C42 4 58 4 66 12 L78 18 L97 34 L90 50 L74 42 L82 118 L18 118 L26 42 L10 50 L3 34 L22 18 Z",
-  pants: "M30 2 L70 2 L72 30 L98 118 L68 118 L50 48 L32 118 L2 118 L28 30 Z",
-  bag: "M28 16 L72 16 L78 104 L22 104 Z",
-  shoes: "M16 36 L84 36 L90 84 L10 84 Z",
-} as const;

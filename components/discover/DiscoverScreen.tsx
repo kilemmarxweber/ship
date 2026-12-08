@@ -1,6 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused, type Href } from "expo-router";
@@ -22,7 +26,10 @@ import {
   DiscoverCard,
   discoverCardCover,
 } from "@/components/discover/DiscoverCard";
-import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
+import {
+  DiscoverEventCarousel,
+  DiscoverEventCarouselSkeleton,
+} from "@/components/discover/DiscoverEventCarousel";
 import { StoryViewer } from "@/components/discover/StoryViewer";
 import { BuySheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
@@ -35,6 +42,8 @@ import { convertCents, eventFxRates } from "@/src/fx";
 import { coverOf, mediaList, productHasAudio } from "@/src/media";
 import { useOnline } from "@/src/offline/network";
 import { persistDiscover } from "@/src/offline/persist";
+import { haptic } from "@/src/animations/haptics";
+import { prefetchEvent, publicEventsQuery } from "@/src/public-events";
 import {
   flattenUniqueProducts,
   isLocalFeedCursor,
@@ -206,6 +215,7 @@ export function DiscoverScreen() {
   const focused = useIsFocused();
   const token = useSession((state) => state.token);
   const online = useOnline();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [category, setCategory] = useState<string | null>(null);
@@ -295,11 +305,8 @@ export function DiscoverScreen() {
     persistDiscover(token, feed.data.pages);
   }, [debounced, category, token, feed.data]);
 
-  const liveEvents = useQuery({
-    queryKey: ["public-events"],
-    queryFn: () => api<{ events: PublicEvent[] }>("/api/events"),
-    staleTime: 60_000,
-  });
+  const liveEvents = useQuery(publicEventsQuery);
+  const eventRows = liveEvents.data?.events ?? [];
 
   const wallet = useQuery({
     queryKey: ["wallet", token ?? "guest"],
@@ -447,6 +454,14 @@ export function DiscoverScreen() {
   );
 
   async function joinChallenge(item: GrowthChallenge) {
+    // Événement lié : ouverture immédiate de la fiche (préchargée), la
+    // participation part en arrière-plan.
+    const knownEventId = item.event?.id;
+    if (knownEventId) {
+      haptic("tap");
+      void prefetchEvent(queryClient, knownEventId);
+      router.push(`/events/${knownEventId}` as Href);
+    }
     try {
       const data = await api<{
         eventId?: string | null;
@@ -457,8 +472,8 @@ export function DiscoverScreen() {
       });
       showToast("Challenge relevé.", "success");
       void surface.refetch();
-      const eventId = data.eventId ?? data.event?.id ?? item.event?.id;
-      if (eventId) {
+      const eventId = data.eventId ?? data.event?.id;
+      if (eventId && !knownEventId) {
         router.push(`/events/${eventId}` as Href);
       }
     } catch {
@@ -622,29 +637,24 @@ export function DiscoverScreen() {
         </View>
       ) : null}
 
-      {!searching && (liveEvents.data?.events?.length ?? 0) > 0 ? (
+      {!searching && (eventRows.length > 0 || liveEvents.isPending) ? (
         <View style={styles.section}>
           <Text style={styles.kicker}>Concerts & billets</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.strip}
-            decelerationRate="fast"
-            snapToInterval={eventCardW + 12}
-            snapToAlignment="start"
-            disableIntervalMomentum
-          >
-            {(liveEvents.data?.events ?? []).map((event) => (
-              <DiscoverEventCard
-                key={event.id}
-                event={event}
-                width={eventCardW}
-                height={eventCardH}
-                priceLabel={eventPriceLabel(event)}
-                onPress={() => router.push(`/events/${event.id}` as Href)}
-              />
-            ))}
-          </ScrollView>
+          {eventRows.length ? (
+            <DiscoverEventCarousel
+              events={eventRows}
+              cardWidth={eventCardW}
+              cardHeight={eventCardH}
+              active={focused && storyIndex === null && !buyProduct}
+              priceLabel={eventPriceLabel}
+              onOpen={(event) => router.push(`/events/${event.id}` as Href)}
+            />
+          ) : (
+            <DiscoverEventCarouselSkeleton
+              cardWidth={eventCardW}
+              cardHeight={eventCardH}
+            />
+          )}
         </View>
       ) : null}
 

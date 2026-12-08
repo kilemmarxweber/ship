@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
+import { formatMoneyShort } from "@/src/format";
 import { useSession } from "@/src/session";
 import { BRAND } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -41,13 +42,6 @@ type Deal = {
   shop: { id: string; name: string; verified: boolean };
   display: { exclusiveLabel: string };
 };
-
-function money(cents: number, currency = "USD") {
-  const value = (cents / 100).toFixed(2).replace(/\.00$/, "");
-  if (currency === "CDF") return `${value} FC`;
-  if (currency === "KW") return `${value} KW`;
-  return `${value} $`;
-}
 
 export default function DealPayScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
@@ -184,13 +178,13 @@ export default function DealPayScreen() {
           <View style={styles.row}>
             <Text style={styles.muted}>Prix initial</Text>
             <Text style={styles.strike}>
-              {money(deal.publicPriceCents, deal.currency)}
+              {formatMoneyShort(deal.publicPriceCents, deal.currency)}
             </Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.muted}>Réduction</Text>
             <Text style={styles.green}>
-              –{money(unitDiscount, deal.currency)} ({deal.discountPercent} %)
+              –{formatMoneyShort(unitDiscount, deal.currency)} ({deal.discountPercent} %)
             </Text>
           </View>
           <View style={styles.row}>
@@ -201,7 +195,7 @@ export default function DealPayScreen() {
             <View style={styles.row}>
               <Text style={styles.muted}>Livraison</Text>
               <Text style={styles.value}>
-                {money(deal.shippingCents, deal.currency)}
+                {formatMoneyShort(deal.shippingCents, deal.currency)}
               </Text>
             </View>
           ) : null}
@@ -209,13 +203,13 @@ export default function DealPayScreen() {
           <View style={styles.row}>
             <Text style={styles.value}>Prix négocié</Text>
             <Text style={styles.big}>
-              {money(deal.negotiatedCents, deal.currency)}
+              {formatMoneyShort(deal.negotiatedCents, deal.currency)}
             </Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.value}>Total à payer</Text>
             <Text style={styles.value}>
-              {money(deal.totalCents, deal.currency)}
+              {formatMoneyShort(deal.totalCents, deal.currency)}
             </Text>
           </View>
           <Text style={styles.exclusive}>{deal.display.exclusiveLabel}</Text>

@@ -57,8 +57,12 @@ export default function NotificationsOnboarding() {
       setBusy(false);
     }
     if (permission === "granted" || permission === "provisional") {
-      if (Platform.OS === "android") setStep("background");
-      else close();
+      if (Platform.OS === "android") {
+        setStep("background");
+        // Activé par défaut : la fenêtre « toujours en arrière-plan » s'ouvre
+        // tout de suite, l'utilisateur n'a qu'à toucher « Autoriser ».
+        void openBatteryOptimizationSettings();
+      } else close();
     } else setBlocked(!(await canAskPushAgain()));
   }
 

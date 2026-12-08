@@ -214,7 +214,42 @@ export function MediaStrip({
     });
   }, []);
 
+  /** Clic sur + : galerie directement, comme « Publier un article ». */
   async function add() {
+    if (busy || phase !== "idle") {
+      showToast("Patiente, le média se charge encore.", "info");
+      return;
+    }
+    if (urls.length >= max && max !== 1) return;
+
+    setPhase("picking");
+    setBusy(true);
+    try {
+      const limit = max === 1 ? 1 : Math.max(1, max - urls.length);
+      const assets = await pickMediaLibrary({
+        kind,
+        limit,
+        // Photo de profil : une seule image, recadrée en carré.
+        crop: variant === "avatar",
+      });
+      if (!assets.length) {
+        setBusy(false);
+        setPhase("idle");
+        return;
+      }
+      await ingest(assets);
+    } catch (cause) {
+      setBusy(false);
+      setPhase("idle");
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Galerie impossible",
+        "error",
+      );
+    }
+  }
+
+  /** Appui long sur + : appareil photo, vidéo ou fichiers. */
+  async function addFromSource() {
     if (busy || phase !== "idle") {
       showToast("Patiente, le média se charge encore.", "info");
       return;
@@ -361,7 +396,7 @@ export function MediaStrip({
         : "Photos ou vidéos";
   const status =
     phase === "picking"
-      ? "Ouverture des fichiers…"
+      ? "Ouverture de la galerie…"
       : total > 1
         ? `Envoi ${Math.min(done, total)}/${total}`
         : "Analyse + envoi…";
@@ -387,13 +422,16 @@ export function MediaStrip({
             },
           ]}
           onPress={() => void add()}
+          onLongPress={() => void addFromSource()}
+          delayLongPress={350}
           disabled={full}
           accessibilityLabel={t("addMedia")}
+          accessibilityHint="Ouvre la galerie. Appui long : appareil photo ou fichiers."
         >
           {locked ? (
             <ActivityIndicator color={c.primary} />
           ) : (
-            <Ionicons name="camera-outline" size={24} color={c.text} />
+            <Ionicons name="images-outline" size={24} color={c.text} />
           )}
           <Text style={[styles.addText, { color: c.text }]}>
             {locked ? "Chargement…" : replace ? "Remplacer" : t("addMedia")}

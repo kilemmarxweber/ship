@@ -5,7 +5,6 @@ import {
     ActivityIndicator,
     StyleSheet,
     Text,
-    View,
     type StyleProp,
     type ViewStyle,
 } from "react-native";
@@ -223,31 +222,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   disabled: { opacity: 0.45 },
-});
-
-/** Pastille confiance noire (ShipCard) — check + libellé blanc. */
-export function ShipTrustPill({ label }: { label: string }) {
-  return (
-    <View style={stylesTrust.pill}>
-      <Ionicons name="checkmark" size={12} color="#fff" />
-      <Text style={stylesTrust.text}>{label}</Text>
-    </View>
-  );
-}
-
-const stylesTrust = StyleSheet.create({
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#000000",
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  text: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "700",
-  },
 });

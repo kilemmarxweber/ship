@@ -14,6 +14,7 @@ import type {
     MannequinFrame,
     MannequinShot,
 } from "@/src/product-filters";
+import { clamp } from "@/src/math";
 import { hintFromSellCategory } from "@/src/product-image-intel";
 
 export type GarmentKind =
@@ -671,23 +672,4 @@ export function computeTryOnLayout(input: {
     canWear,
     garmentFit: garment.photoType === "flat-lay" ? "contain" : "cover",
   };
-}
-
-export function thumbAnchorFor(
-  kind: GarmentKind,
-  audience: AudienceId,
-  shot: MannequinShot,
-  frame?: MannequinFrame,
-  bodyProfile?: BodyProfile | null,
-): BodyAnchor {
-  const a = bodyAnchorFor({ kind, audience, shot, frame, bodyProfile });
-  return { ...a, opacity: 0.75, borderRadius: 10 };
-}
-
-function clamp(n: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, n));
-}
-
-export function garmentKindLabel(kind: GarmentKind) {
-  return GARMENT_LABELS[kind];
 }

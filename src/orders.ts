@@ -156,35 +156,6 @@ export function isAwaitingConfirm(order: OrderDetail) {
   );
 }
 
-export function liveEtaText(order: OrderDetail, now = Date.now()) {
-  if (!order.etaAt) {
-    if (order.etaMinutes == null) return null;
-    return formatEtaMinutes(order.etaMinutes);
-  }
-  const ms = new Date(order.etaAt).getTime() - now;
-  if (ms <= 0) return "imminent";
-  return formatEtaMinutes(Math.ceil(ms / 60000));
-}
-
-function formatEtaMinutes(mins: number) {
-  if (mins < 60) return `${mins} min`;
-  return `${Math.floor(mins / 60)} h ${mins % 60} min`;
-}
-
-export function courierPoint(courier: OrderCourier | null | undefined) {
-  if (!courier) return null;
-  if (
-    typeof courier.lastLat === "number" &&
-    typeof courier.lastLng === "number"
-  ) {
-    return { lat: courier.lastLat, lng: courier.lastLng };
-  }
-  if (typeof courier.lat === "number" && typeof courier.lng === "number") {
-    return { lat: courier.lat, lng: courier.lng };
-  }
-  return null;
-}
-
 export type CheckoutHref =
   | "/orders/index"
   | { pathname: "/orders/[id]"; params: { id: string } }
@@ -207,14 +178,4 @@ export function checkoutPath(
     return { pathname: "/orders/[id]", params: { id: result.orders[0].id } };
   }
   return "/orders/index";
-}
-
-export function destinationPoint(order: OrderDetail) {
-  if (
-    typeof order.deliveryLat === "number" &&
-    typeof order.deliveryLng === "number"
-  ) {
-    return { lat: order.deliveryLat, lng: order.deliveryLng };
-  }
-  return null;
 }

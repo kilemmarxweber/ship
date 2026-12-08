@@ -75,6 +75,9 @@ export type GrowthChallenge = {
   title: string;
   body: string;
   category: string | null;
+  city?: string | null;
+  /** Fin du challenge (ISO). */
+  endsAt?: string | null;
   completions: number;
   done: boolean;
   coverUrl?: string | null;
@@ -106,6 +109,10 @@ export type GrowthChallenge = {
     organizerKind?: string;
     status?: string;
     fromPriceCents?: number | null;
+    /** Date de l'événement (ISO), lieu et ville. */
+    startsAt?: string | null;
+    venue?: string | null;
+    city?: string | null;
   } | null;
 };
 

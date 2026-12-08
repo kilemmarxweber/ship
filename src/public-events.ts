@@ -1,0 +1,66 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
+
+import { api, mediaUrl } from "@/src/api";
+import { eventPosterUrl } from "@/src/event-poster";
+import type { PublicEvent } from "@/src/tickets";
+
+/** Affiches téléchargées d'avance : la première carte apparaît sans fondu vide. */
+const PREFETCH_POSTERS = 3;
+
+function prefetchPosters(events: PublicEvent[]) {
+  const uris = events.slice(0, PREFETCH_POSTERS).map((event) => {
+    const raw = eventPosterUrl(event.imageUrl, event.id);
+    return mediaUrl(raw) ?? raw;
+  });
+  if (uris.length) void Image.prefetch(uris, "memory-disk").catch(() => false);
+}
+
+/**
+ * Requête unique des événements publics (Découvrir « Concerts & billets »).
+ * Même clé partout : le préchargement fait au démarrage (onglets) sert
+ * directement à Découvrir, qui n'attend plus le réseau à son ouverture.
+ */
+export const publicEventsQuery = {
+  queryKey: ["public-events"] as const,
+  queryFn: async () => {
+    const data = await api<{ events: PublicEvent[] }>("/api/events");
+    prefetchPosters(data.events ?? []);
+    return data;
+  },
+  staleTime: 60_000,
+  gcTime: 24 * 60 * 60 * 1000,
+};
+
+export function prefetchPublicEvents(client: QueryClient) {
+  return client.prefetchQuery(publicEventsQuery).catch(() => undefined);
+}
+
+/** Fiche d'un événement : même clé pour l'écran et le préchargement. */
+export function eventQuery(eventId: string) {
+  return {
+    queryKey: ["event", eventId] as const,
+    queryFn: () => api<{ event: PublicEvent }>(`/api/events/${eventId}`),
+    staleTime: 30_000,
+  };
+}
+
+/**
+ * Ouvre la fiche tout de suite : la donnée déjà en cache (liste Découvrir)
+ * s'affiche, la requête complète et l'affiche partent en parallèle.
+ */
+export function prefetchEvent(client: QueryClient, eventId: string) {
+  const cached = client
+    .getQueryData<{ events: PublicEvent[] }>(publicEventsQuery.queryKey)
+    ?.events?.find((event) => event.id === eventId);
+  if (cached) prefetchPosters([cached]);
+  return client.prefetchQuery(eventQuery(eventId)).catch(() => undefined);
+}
+
+/** Événement déjà connu par la liste publique, pour un affichage instantané. */
+export function cachedPublicEvent(client: QueryClient, eventId: string) {
+  const event = client
+    .getQueryData<{ events: PublicEvent[] }>(publicEventsQuery.queryKey)
+    ?.events?.find((row) => row.id === eventId);
+  return event?.ticketTypes ? { event } : undefined;
+}

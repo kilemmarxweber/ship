@@ -65,20 +65,6 @@ export function stockFraction(product: {
   return `${remaining}/${original}`;
 }
 
-/** Dans le panier : qté choisie / restant rayon, ex. 1/2. */
-export function cartStockFraction(
-  inCart: number,
-  product: {
-    quantity?: number | null;
-    soldCount?: number | null;
-    status?: string | null;
-  },
-) {
-  const remaining = stockRemaining(product);
-  const stock = Math.max(remaining, 0);
-  return `${Math.max(0, inCart)}/${stock}`;
-}
-
 /** >= moitié restante : vert. Sous la moitié : orange. */
 export function stockAlertColor(product: {
   quantity?: number | null;

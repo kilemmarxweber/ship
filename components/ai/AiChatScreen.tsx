@@ -1,10 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import {
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+  type Href,
+} from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Animated,
+    AppState,
     Easing,
     FlatList,
     KeyboardAvoidingView,
@@ -69,6 +75,21 @@ type Focus = {
 
 const HISTORY_KEY = "ai.chat.v1";
 const HISTORY_MAX = 40;
+/** Moment où l'utilisateur a quitté le chat (écran fermé ou app en fond). */
+const LEFT_AT_KEY = "ai.chat.leftAt.v1";
+/** Absent plus de 3 min : conversation effacée au retour. */
+const IDLE_CLEAR_MS = 3 * 60_000;
+
+function markLeft() {
+  kvSet(LEFT_AT_KEY, String(Date.now()));
+}
+
+/** Vrai si l'utilisateur est parti depuis plus de 3 min (puis on oublie). */
+function leftTooLong() {
+  const at = Number(kvGet(LEFT_AT_KEY) ?? "");
+  kvSet(LEFT_AT_KEY, "");
+  return Number.isFinite(at) && at > 0 && Date.now() - at > IDLE_CLEAR_MS;
+}
 
 /** Sujets « comment ça marche » proposés à l'accueil. */
 const QUICK_TOPICS = [
@@ -90,6 +111,10 @@ const PRODUCT_TOPICS = [
 
 function loadHistory(): ChatMessage[] {
   try {
+    if (leftTooLong()) {
+      kvSet(HISTORY_KEY, "[]");
+      return [];
+    }
     const raw = kvGet(HISTORY_KEY);
     const rows = raw ? (JSON.parse(raw) as ChatMessage[]) : [];
     return Array.isArray(rows) ? rows.slice(-HISTORY_MAX) : [];
@@ -228,6 +253,29 @@ export function AiChatScreen() {
     setMessages([]);
     setFocus({ productId: fromProduct, shopSlug: fromShop });
   }
+
+  // Quitter le chat (autre écran, app en arrière-plan) puis revenir après
+  // plus de 3 min : tout est nettoyé.
+  const resetRef = useRef(resetConversation);
+  useEffect(() => {
+    resetRef.current = resetConversation;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (leftTooLong()) resetRef.current();
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active") {
+          if (leftTooLong()) resetRef.current();
+        } else if (state === "background") {
+          markLeft();
+        }
+      });
+      return () => {
+        sub.remove();
+        markLeft();
+      };
+    }, []),
+  );
 
   async function send(text: string) {
     const trimmed = text.trim();

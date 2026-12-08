@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
     ActivityIndicator,
+    BackHandler,
     Modal,
     Pressable,
     ScrollView,
@@ -27,13 +28,12 @@ import { AppearanceSettings } from "@/components/profile/AppearanceSettings";
 import { CisConsentSettings } from "@/components/profile/CisConsentSettings";
 import { EventTicketSettings } from "@/components/profile/EventTicketSettings";
 import { FlashPubSettings } from "@/components/profile/FlashPubSettings";
-import { ProfileMenuRow } from "@/components/profile/ProfileMenuRow";
 import { ShopHoursSettings } from "@/components/profile/ShopHoursSettings";
 import { MediaStrip } from "@/components/publish/MediaStrip";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
-import { useT, type MsgKey } from "@/src/i18n";
+import { useT } from "@/src/i18n";
 import { useMe } from "@/src/me";
 import { usePrefs } from "@/src/prefs";
 import { useRequireSession } from "@/src/require-session";
@@ -48,52 +48,95 @@ import {
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
 
-type SellerLink = {
-  href: Href;
-  label: string;
-  hint?: string;
-  icon: ComponentProps<typeof Ionicons>["name"];
+type IconName = ComponentProps<typeof Ionicons>["name"];
+
+/** Sous-pages ouvertes dans le même écran (flèche retour = liste). */
+type SubPage =
+  | "account"
+  | "edit"
+  | "privacy"
+  | "content"
+  | "display"
+  | "security"
+  | "seller"
+  | "shopHours"
+  | "create"
+  | "admin";
+
+const SUB_TITLES: Record<SubPage, string> = {
+  account: "Compte",
+  edit: "Modifier le profil",
+  privacy: "Confidentialité",
+  content: "Préférences de contenu",
+  display: "Affichage et langue",
+  security: "Sécurité et autorisations",
+  seller: "Outils vendeur",
+  shopHours: "Horaires de la boutique",
+  create: "Créer et animer",
+  admin: "Administration",
 };
 
-function SellerSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  const c = useColors();
-  return (
-    <View style={styles.sellerSection}>
-      <Text style={[styles.sellerSectionTitle, { color: c.textMuted }]}>
-        {title}
-      </Text>
-      <View style={styles.sellerSectionBody}>{children}</View>
-    </View>
-  );
-}
-
-/** Section de réglages : petit titre + lignes regroupées dans une carte. */
-function SettingsGroup({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+/** Section : petit titre gris + carte blanche de lignes. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
   const c = useColors();
   return (
     <View style={styles.group}>
       <Text style={[styles.groupTitle, { color: c.textMuted }]}>{title}</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: c.card, borderColor: HAIRLINE },
-        ]}
-      >
+      <View style={[styles.groupCard, { backgroundColor: c.card }]}>
         {children}
       </View>
     </View>
+  );
+}
+
+/** Ligne : icône pleine, libellé, valeur optionnelle, chevron. */
+function Row({
+  icon,
+  label,
+  value,
+  onPress,
+  destructive,
+}: {
+  icon: IconName;
+  label: string;
+  value?: string;
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  const c = useColors();
+  const tint = destructive ? "#FF453A" : c.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      android_ripple={{ color: "rgba(127,127,140,0.18)" }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        pressed ? { backgroundColor: "rgba(127,127,140,0.10)" } : null,
+      ]}
+    >
+      <Ionicons
+        name={icon}
+        size={20}
+        color={destructive ? tint : c.textMuted}
+        style={styles.rowIcon}
+      />
+      <Text style={[styles.rowLabel, { color: tint }]} numberOfLines={1}>
+        {label}
+      </Text>
+      {value ? (
+        <Text
+          style={[styles.rowValue, { color: c.textMuted }]}
+          numberOfLines={1}
+        >
+          {value}
+        </Text>
+      ) : null}
+      {destructive ? null : (
+        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      )}
+    </Pressable>
   );
 }
 
@@ -110,7 +153,23 @@ function isPhoneBackedEmail(email: string) {
   return /@phone\.shipshop$/i.test(email) || /@users\.phone$/i.test(email);
 }
 
-/** Paramètres / hub vendeur — ouvert depuis l’icône ⚙ sous logout du profil. */
+const ADMIN_LINKS: [Href, string, IconName][] = [
+  ["/shops/messaging" as Href, "Messagerie & SMS", "chatbubbles"],
+  ["/shops/admin/products" as Href, "Modération produits", "shield"],
+  ["/shops/admin/vendors" as Href, "Vendeurs & clients", "people-circle"],
+  ["/shops/admin/ledger" as Href, "Paiements", "cash"],
+  ["/shops/admin/revenue" as Href, "Bénéfices plateforme", "trending-up"],
+  ["/shops/admin/fee-settings" as Href, "Frais & pourcentages", "options"],
+  ["/shops/admin/attention" as Href, "KPI attention", "pulse"],
+  ["/shops/admin/campaigns" as Href, "Stories partenaires", "images"],
+  ["/shops/admin/challenges" as Href, "Challenges", "flag"],
+  ["/shops/admin/expansion" as Href, "Expansion", "map"],
+  ["/shops/admin/content" as Href, "Contenu CMS", "document-text"],
+  ["/shops/kyc" as Href, "Revue KYC", "shield-checkmark"],
+  ["/shops/admin/moderation" as Href, "Modération contenu", "eye-off"],
+];
+
+/** Paramètres et confidentialité — ouvert depuis l’icône ⚙ du profil. */
 export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const insets = useSafeAreaInsets();
   const t = useT();
@@ -121,8 +180,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const logout = useSession((state) => state.logout);
   const applyRemote = usePrefs((state) => state.applyRemote);
   const me = useMe();
-  const [mode, setMode] = useState<"buyer" | "seller">("buyer");
-  const [editing, setEditing] = useState(false);
+  const [page, setPage] = useState<SubPage | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -175,18 +233,39 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const isOwner = Boolean(kyc.data?.isOwner);
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
   const isSeller = (me.data?.shopIds.length ?? 0) > 0 || isPro || isOwner;
+  const kycLabel =
+    kycStatus === "APPROVED"
+      ? "Vérifié"
+      : kycStatus === "PENDING"
+        ? "En revue"
+        : kycStatus === "REJECTED"
+          ? "Refusé"
+          : "À faire";
 
   useEffect(() => {
     if (!user) return;
     void applyRemote({ locale: user.locale, theme: user.theme });
   }, [applyRemote, user]);
 
+  // Android : le bouton retour ferme d'abord la sous-page.
+  useEffect(() => {
+    if (!page) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setPage(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [page]);
+
+  const go = (href: Href) => () => router.push(href);
+  const needAuth = (fn: () => void) => () => (token ? fn() : openAuth());
+
   function startEdit() {
     setName(user?.name ?? "");
     setEmail(isPhoneBackedEmail(user?.email ?? "") ? "" : (user?.email ?? ""));
     setPhone(user?.phone ?? "");
     setAvatar(user?.image ? [user.image] : []);
-    setEditing(true);
+    setPage("edit");
   }
 
   async function save() {
@@ -209,7 +288,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       await queryClient.invalidateQueries({
         queryKey: ["profile", token ?? "guest"],
       });
-      setEditing(false);
+      setPage(null);
       showToast("Profil mis à jour", "success");
     } catch (cause) {
       showToast(
@@ -229,59 +308,82 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
     });
   }
 
-  return (
-    <>
-      <ScrollView
-        style={[styles.wrap, { backgroundColor: c.background }]}
-        contentContainerStyle={{
-          paddingTop: insets.top + 12,
-          paddingBottom: insets.bottom + 32,
-          paddingHorizontal: 20,
-          gap: 14,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.topRow}>
-          <IconBackButton
-            color={c.text}
-            onPress={onBack ?? (() => safeBack())}
-          />
-          <Text style={[styles.settingsTitle, { color: c.text }]}>
-            Paramètres
-          </Text>
-          <View style={{ width: 44 }} />
-        </View>
+  const avatarView = displayImage ? (
+    <Image
+      source={{ uri: mediaUrl(displayImage) ?? displayImage }}
+      style={styles.avatar}
+      contentFit="cover"
+    />
+  ) : (
+    <LinearGradient colors={[c.buyStart, c.buyEnd]} style={styles.avatar}>
+      <Text style={styles.letter}>{displayName.slice(0, 1).toUpperCase()}</Text>
+    </LinearGradient>
+  );
 
-        {!allowed ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={c.primary} />
+  function renderSubPage(current: SubPage) {
+    switch (current) {
+      case "edit":
+        return (
+          <View style={[styles.edit, { backgroundColor: c.card }]}>
+            <MediaStrip
+              urls={avatar}
+              onChange={(next) => setAvatar(next.slice(0, 1))}
+              max={1}
+              kind="images"
+              variant="avatar"
+              busy={mediaBusy}
+              setBusy={setMediaBusy}
+            />
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Nom"
+              placeholderTextColor={c.textMuted}
+              style={[styles.input, { color: c.text }]}
+            />
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="E-mail (optionnel)"
+              placeholderTextColor={c.textMuted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={[styles.input, { color: c.text }]}
+            />
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Téléphone"
+              placeholderTextColor={c.textMuted}
+              keyboardType="phone-pad"
+              style={[styles.input, { color: c.text }]}
+            />
+            <View style={styles.editRow}>
+              <Pressable
+                style={[styles.ghost, { borderColor: HAIRLINE }]}
+                onPress={() => setPage(null)}
+              >
+                <Text style={[styles.ghostText, { color: c.text }]}>
+                  Annuler
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.primary, { flex: 1 }, saving && { opacity: 0.6 }]}
+                disabled={saving || mediaBusy}
+                onPress={() => void save()}
+              >
+                <Text style={styles.primaryText}>
+                  {saving ? "…" : "Enregistrer"}
+                </Text>
+              </Pressable>
+            </View>
           </View>
-        ) : profile.isLoading ? (
-          <ActivityIndicator color={c.emerald} />
-        ) : (
+        );
+      case "account":
+        return (
           <>
-            <View
-              style={[
-                styles.account,
-                { backgroundColor: c.card, borderColor: HAIRLINE },
-              ]}
-            >
-              {displayImage ? (
-                <Image
-                  source={{ uri: mediaUrl(displayImage) ?? displayImage }}
-                  style={styles.avatar}
-                  contentFit="cover"
-                />
-              ) : (
-                <LinearGradient
-                  colors={[c.buyStart, c.buyEnd]}
-                  style={styles.avatar}
-                >
-                  <Text style={styles.letter}>
-                    {displayName.slice(0, 1).toUpperCase()}
-                  </Text>
-                </LinearGradient>
-              )}
+            <View style={[styles.account, { backgroundColor: c.card }]}>
+              {avatarView}
               <View style={styles.accountCopy}>
                 <View style={styles.nameRow}>
                   <Text
@@ -314,108 +416,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   {displayPhone || "Aucun téléphone"}
                 </Text>
               </View>
-              <Pressable
-                onPress={startEdit}
-                hitSlop={8}
-                style={[styles.editBtn, { borderColor: HAIRLINE }]}
-                accessibilityRole="button"
-                accessibilityLabel="Modifier le profil"
-              >
-                <Ionicons name="pencil" size={14} color={c.text} />
-                <Text style={[styles.editBtnText, { color: c.text }]}>
-                  Modifier
-                </Text>
-              </Pressable>
             </View>
-
-            {editing ? (
-              <View style={styles.edit}>
-                <Text style={[styles.section, { color: c.text }]}>
-                  Modifier le profil
-                </Text>
-                <MediaStrip
-                  urls={avatar}
-                  onChange={(next) => setAvatar(next.slice(0, 1))}
-                  max={1}
-                  kind="images"
-                  variant="avatar"
-                  busy={mediaBusy}
-                  setBusy={setMediaBusy}
-                />
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Nom"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  style={styles.input}
-                />
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="E-mail (optionnel)"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="Téléphone"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="phone-pad"
-                  style={styles.input}
-                />
-                <View style={styles.editRow}>
-                  <Pressable
-                    style={styles.ghost}
-                    onPress={() => setEditing(false)}
-                  >
-                    <Text style={styles.ghostText}>Annuler</Text>
-                  </Pressable>
-                  <Pressable
-                    style={[
-                      styles.primary,
-                      { flex: 1 },
-                      saving && { opacity: 0.6 },
-                    ]}
-                    disabled={saving || mediaBusy}
-                    onPress={() => void save()}
-                  >
-                    <Text style={styles.primaryText}>
-                      {saving ? "…" : "Enregistrer"}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            <Pressable
-              onPress={() => router.push("/wallet" as Href)}
-              style={[
-                styles.wallet,
-                { backgroundColor: c.card, borderColor: HAIRLINE },
-              ]}
-            >
-              <View
-                style={[styles.walletIcon, { backgroundColor: `${c.emerald}1F` }]}
-              >
-                <Ionicons name="wallet-outline" size={20} color={c.emerald} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.walletLabel, { color: c.textMuted }]}>
-                  Portefeuille
-                </Text>
-                <Text style={[styles.walletValue, { color: c.emerald }]}>
-                  {formatMoney(balance, currency)}
-                </Text>
-                <Text style={[styles.lead, { color: c.textMuted }]}>
-                  Déposer ou retirer de l’argent
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </Pressable>
-
             {badges.length > 0 ? (
               <View style={styles.badgeRow}>
                 {badges.slice(0, 6).map((badge, index) => (
@@ -446,383 +447,336 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 ))}
               </View>
             ) : null}
+            <Section title="Informations">
+              <Row icon="create" label="Modifier le profil" onPress={startEdit} />
+              <Row
+                icon="shield-checkmark"
+                label="Vérification d’identité"
+                value={kycLabel}
+                onPress={go("/kyc" as Href)}
+              />
+              <Row
+                icon="wallet"
+                label="Portefeuille"
+                value={formatMoney(balance, currency)}
+                onPress={go("/wallet" as Href)}
+              />
+            </Section>
+          </>
+        );
+      case "privacy":
+        return (
+          <>
+            <Section title="Tes données">
+              <CisConsentSettings />
+            </Section>
+            <Section title="Documents">
+              <Row
+                icon="shield"
+                label={t("privacy")}
+                onPress={go("/legal/confidentialite" as Href)}
+              />
+              <Row
+                icon="document-text"
+                label={t("terms")}
+                onPress={go("/legal/cgu" as Href)}
+              />
+            </Section>
+          </>
+        );
+      case "content":
+        return (
+          <Section title="Recommandations">
+            <CisConsentSettings />
+          </Section>
+        );
+      case "display":
+        return <AppearanceSettings />;
+      case "security":
+        return (
+          <Section title="Connexion">
+            <Row
+              icon="link"
+              label="Comptes connectés"
+              value="Google, TikTok, Facebook"
+              onPress={go("/profile/shipconnect" as Href)}
+            />
+            <Row
+              icon="shield-checkmark"
+              label="Vérification d’identité"
+              value={kycLabel}
+              onPress={go("/kyc" as Href)}
+            />
+          </Section>
+        );
+      case "seller":
+        return (
+          <>
+            <Section title="Ma boutique">
+              <Row
+                icon="pricetag"
+                label={t("myProducts")}
+                onPress={go("/seller/products" as Href)}
+              />
+              <Row
+                icon="receipt"
+                label={t("shopOrders")}
+                onPress={go("/shops/orders" as Href)}
+              />
+              <Row
+                icon="people"
+                label={t("contacts")}
+                onPress={go("/shops/contacts" as Href)}
+              />
+              <Row
+                icon="bar-chart"
+                label={t("reports")}
+                onPress={go("/seller/reports" as Href)}
+              />
+              <Row
+                icon="storefront"
+                label={isOwner ? t("shopsAll") : t("shops")}
+                onPress={go("/shops" as Href)}
+              />
+              <Row
+                icon="time"
+                label="Horaires de la boutique"
+                onPress={() => setPage("shopHours")}
+              />
+            </Section>
+            <Section title="Nouveau">
+              <Row
+                icon="add-circle"
+                label={t("publish")}
+                onPress={go("/publish?mode=sell" as Href)}
+              />
+              <Row
+                icon="business"
+                label={t("onboard")}
+                onPress={go("/publish?mode=onboard" as Href)}
+              />
+            </Section>
+          </>
+        );
+      case "shopHours":
+        return <ShopHoursSettings />;
+      case "create":
+        return (
+          <Section title={t("sellerCreate")}>
+            <Row
+              icon="trophy"
+              label={t("community")}
+              onPress={go("/community" as Href)}
+            />
+            <Row
+              icon="color-wand"
+              label={t("creator")}
+              onPress={go("/creator" as Href)}
+            />
+            <Row icon="radio" label={t("lives")} onPress={go("/live" as Href)} />
+          </Section>
+        );
+      case "admin":
+        return (
+          <>
+            <Section title={t("sellerAdmin")}>
+              {ADMIN_LINKS.map(([href, label, icon]) => (
+                <Row key={label} icon={icon} label={label} onPress={go(href)} />
+              ))}
+            </Section>
+            <FlashPubSettings />
+            <EventTicketSettings />
+          </>
+        );
+    }
+  }
 
-            <View
-              style={[
-                styles.modeSwitch,
-                { backgroundColor: "rgba(127,127,140,0.12)" },
-              ]}
-            >
-              {(["buyer", "seller"] as const).map((key) => {
-                const on = mode === key;
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setMode(key)}
-                    style={[
-                      styles.modeBtn,
-                      on && { backgroundColor: c.buyStart },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.modeText,
-                        { color: on ? "#fff" : c.textMuted },
-                      ]}
-                    >
-                      {key === "buyer" ? t("buyer") : t("seller")}
-                      {"\u00A0"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+  const header = (
+    <View style={styles.header}>
+      <IconBackButton
+        color={c.text}
+        onPress={
+          page ? () => setPage(null) : (onBack ?? (() => safeBack()))
+        }
+      />
+      <Text style={[styles.bigTitle, { color: c.text }]}>
+        {page ? SUB_TITLES[page] : "Paramètres et confidentialité"}
+      </Text>
+    </View>
+  );
 
-            <View style={styles.grid}>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/tickets" as Href)}
-              >
-                <Ionicons name="qr-code-outline" size={20} color={c.primary} />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("myTickets")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Concerts et événements
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/orders")}
-              >
-                <Ionicons name="receipt-outline" size={20} color={c.primary} />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("orders")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Suivi, QR, livraison
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() => router.push("/courier")}
-              >
-                <Ionicons name="bicycle-outline" size={20} color={c.primary} />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("courier")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  Mes livraisons et gains
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tile, { backgroundColor: c.card }]}
-                onPress={() =>
-                  token ? router.push("/kyc" as Href) : openAuth()
-                }
-              >
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={20}
-                  color={isPro ? c.emerald : c.primary}
+  return (
+    <>
+      <ScrollView
+        style={[styles.wrap, { backgroundColor: c.background }]}
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + 32,
+          paddingHorizontal: 16,
+          gap: 18,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {header}
+
+        {!allowed || (token && profile.isLoading) ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={c.primary} />
+          </View>
+        ) : page ? (
+          renderSubPage(page)
+        ) : (
+          <>
+            <Section title="Interactions">
+              <Row
+                icon="heart"
+                label="J’aime"
+                onPress={needAuth(go("/profile/liked" as Href))}
+              />
+              <Row
+                icon="qr-code"
+                label={t("myTickets")}
+                onPress={go("/tickets" as Href)}
+              />
+              <Row
+                icon="trophy"
+                label={t("missions")}
+                onPress={go("/community" as Href)}
+              />
+            </Section>
+
+            <Section title="Compte">
+              <Row
+                icon="person"
+                label="Compte"
+                onPress={needAuth(() => setPage("account"))}
+              />
+              <Row
+                icon="lock-closed"
+                label="Confidentialité"
+                onPress={() => setPage("privacy")}
+              />
+              <Row
+                icon="cloud-upload"
+                label="Paramètres des publications"
+                onPress={needAuth(() => setPage("seller"))}
+              />
+              <Row
+                icon="shield"
+                label="Sécurité et autorisations"
+                onPress={needAuth(() => setPage("security"))}
+              />
+              <Row
+                icon="pencil"
+                label="Modifier le profil"
+                onPress={needAuth(startEdit)}
+              />
+            </Section>
+
+            <Section title="Achats et argent">
+              <Row
+                icon="wallet"
+                label="Portefeuille"
+                value={token ? formatMoney(balance, currency) : undefined}
+                onPress={needAuth(go("/wallet" as Href))}
+              />
+              <Row
+                icon="receipt"
+                label={t("orders")}
+                onPress={go("/orders" as Href)}
+              />
+              <Row
+                icon="bicycle"
+                label={t("courier")}
+                onPress={go("/courier" as Href)}
+              />
+            </Section>
+
+            <Section title="Contenu et affichage">
+              <Row
+                icon="notifications"
+                label="Notifications"
+                onPress={needAuth(go("/profile/notifications" as Href))}
+              />
+              <Row
+                icon="sparkles"
+                label="Préférences de contenu"
+                onPress={() => setPage("content")}
+              />
+              <Row
+                icon="contrast"
+                label="Affichage et langue"
+                onPress={() => setPage("display")}
+              />
+            </Section>
+
+            <Section title="Vendeur">
+              {isSeller ? (
+                <>
+                  <Row
+                    icon="storefront"
+                    label="Outils vendeur"
+                    onPress={() => setPage("seller")}
+                  />
+                  <Row
+                    icon="color-wand"
+                    label="Créer et animer"
+                    onPress={() => setPage("create")}
+                  />
+                </>
+              ) : (
+                <Row
+                  icon="business"
+                  label="Ouvrir ma boutique"
+                  onPress={needAuth(go("/publish?mode=onboard" as Href))}
                 />
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  Vérification
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  {kycStatus === "APPROVED"
-                    ? "Compte PRO"
-                    : kycStatus === "PENDING"
-                      ? "En revue"
-                      : kycStatus === "REJECTED"
-                        ? "Refusé"
-                        : "Vérifier mon identité"}
-                </Text>
-              </Pressable>
-            </View>
+              )}
+              {isOwner ? (
+                <Row
+                  icon="settings"
+                  label="Administration"
+                  onPress={() => setPage("admin")}
+                />
+              ) : null}
+            </Section>
 
-            <Pressable
-              style={[styles.missionCard, { backgroundColor: c.card }]}
-              onPress={() => router.push("/community" as Href)}
-            >
-              <Ionicons name="trophy-outline" size={22} color={c.primary} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.tileTitle, { color: c.text }]}>
-                  {t("missions")}
-                </Text>
-                <Text style={[styles.tileMeta, { color: c.textMuted }]}>
-                  {t("missionsHint")}
-                </Text>
+            <Section title="Aide et informations">
+              <Row
+                icon="help-circle"
+                label={t("helpVendor")}
+                onPress={go("/legal/aide" as Href)}
+              />
+              <Row
+                icon="gift"
+                label={t("shiprewards")}
+                onPress={go("/legal/shiprewards" as Href)}
+              />
+              <Row
+                icon="document-text"
+                label={t("terms")}
+                onPress={go("/legal/cgu" as Href)}
+              />
+            </Section>
+
+            {token ? (
+              <View style={[styles.groupCard, { backgroundColor: c.card }]}>
+                <Row
+                  destructive
+                  icon="log-out"
+                  label="Se déconnecter"
+                  onPress={() => setLogoutOpen(true)}
+                />
               </View>
-              <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
-            </Pressable>
-
-            {mode === "seller" ? (
-              <View style={styles.sellerStack}>
-                <SellerSection title={t("sellerHub")}>
-                  {(
-                    [
-                      {
-                        href: "/seller/products",
-                        label: t("myProducts"),
-                        hint: t("myProductsHint"),
-                        icon: "pricetag-outline",
-                      },
-                      {
-                        href: "/shops/orders",
-                        label: t("shopOrders"),
-                        hint: t("shopOrdersHint"),
-                        icon: "receipt-outline",
-                      },
-                      {
-                        href: "/shops/contacts",
-                        label: t("contacts"),
-                        hint: t("contactsHint"),
-                        icon: "people-outline",
-                      },
-                      {
-                        href: "/seller/reports",
-                        label: t("reports"),
-                        hint: t("reportsHint"),
-                        icon: "bar-chart-outline",
-                      },
-                      {
-                        href: "/shops",
-                        label: isOwner ? t("shopsAll") : t("shops"),
-                        hint: "Gérer boutiques et équipe",
-                        icon: "storefront-outline",
-                      },
-                      {
-                        href: "/publish?mode=sell",
-                        label: t("publish"),
-                        hint: "Ajouter un article en vente",
-                        icon: "add-circle-outline",
-                      },
-                      {
-                        href: "/publish?mode=onboard",
-                        label: t("onboard"),
-                        hint: "Ouvrir une nouvelle boutique",
-                        icon: "business-outline",
-                      },
-                    ] as SellerLink[]
-                  ).map((item) => (
-                    <ProfileMenuRow
-                      key={`${item.href}-${item.label}`}
-                      icon={item.icon}
-                      label={item.label}
-                      hint={item.hint}
-                      onPress={() => router.push(item.href)}
-                    />
-                  ))}
-                </SellerSection>
-
-                <SellerSection title={t("sellerCreate")}>
-                  {(
-                    [
-                      {
-                        href: "/community",
-                        label: t("community"),
-                        hint: t("communityHint"),
-                        icon: "trophy-outline",
-                      },
-                      {
-                        href: "/creator",
-                        label: t("creator"),
-                        hint: t("creatorHint"),
-                        icon: "color-wand-outline",
-                      },
-                      {
-                        href: "/live",
-                        label: t("lives"),
-                        hint: t("livesHint"),
-                        icon: "radio-outline",
-                      },
-                    ] as SellerLink[]
-                  ).map((item) => (
-                    <ProfileMenuRow
-                      key={`${item.href}-${item.label}`}
-                      icon={item.icon}
-                      label={item.label}
-                      hint={item.hint}
-                      onPress={() => router.push(item.href)}
-                    />
-                  ))}
-                </SellerSection>
-
-                {isOwner ? (
-                  <SellerSection title={t("sellerAdmin")}>
-                    {(
-                      [
-                        {
-                          href: "/shops/messaging",
-                          label: "Messagerie & SMS",
-                          hint: "Klambo, Infobip, templates",
-                          icon: "chatbubbles-outline",
-                        },
-                        {
-                          href: "/shops/admin/products",
-                          label: "Modération produits",
-                          hint: "Revue de tout le catalogue",
-                          icon: "shield-outline",
-                        },
-                        {
-                          href: "/shops/admin/vendors",
-                          label: "Vendeurs & clients",
-                          hint: "Comptes et rôles",
-                          icon: "people-circle-outline",
-                        },
-                        {
-                          href: "/shops/admin/ledger",
-                          label: "Paiements",
-                          hint: "Ledger et mouvements",
-                          icon: "cash-outline",
-                        },
-                        {
-                          href: "/shops/admin/revenue",
-                          label: "Bénéfices plateforme",
-                          hint: "Jour, mois, année · entrées / sorties",
-                          icon: "trending-up-outline",
-                        },
-                        {
-                          href: "/shops/admin/fee-settings",
-                          label: "Frais & pourcentages",
-                          hint: "ShipShop, CinetPay, livraison",
-                          icon: "options-outline",
-                        },
-                        {
-                          href: "/shops/admin/attention",
-                          label: "KPI attention",
-                          hint: "Performance feed et pubs",
-                          icon: "pulse-outline",
-                        },
-                        {
-                          href: "/shops/admin/campaigns",
-                          label: "Stories partenaires",
-                          hint: "Campagnes et placements",
-                          icon: "images-outline",
-                        },
-                        {
-                          href: "/shops/admin/challenges",
-                          label: "Challenges",
-                          hint: "Défis et récompenses",
-                          icon: "flag-outline",
-                        },
-                        {
-                          href: "/shops/admin/expansion",
-                          label: "Expansion",
-                          hint: "Playbook territoires",
-                          icon: "map-outline",
-                        },
-                        {
-                          href: "/shops/admin/content",
-                          label: "Contenu CMS",
-                          hint: "Système et Sanity",
-                          icon: "document-text-outline",
-                        },
-                        {
-                          href: "/shops/kyc",
-                          label: "Revue KYC",
-                          hint: "Dossiers vendeurs",
-                          icon: "shield-checkmark-outline",
-                        },
-                        {
-                          href: "/shops/admin/moderation",
-                          label: "Modération contenu",
-                          hint: "Filtres NSFW et signalements",
-                          icon: "eye-off-outline",
-                        },
-                      ] as SellerLink[]
-                    ).map((item) => (
-                      <ProfileMenuRow
-                        key={`${item.href}-${item.label}`}
-                        icon={item.icon}
-                        label={item.label}
-                        hint={item.hint}
-                        onPress={() => router.push(item.href)}
-                      />
-                    ))}
-                  </SellerSection>
-                ) : null}
-
-                {!isSeller ? (
-                  <Text style={[styles.lead, { color: c.textMuted }]}>
-                    {t("sellerEmpty")}
-                  </Text>
-                ) : null}
+            ) : (
+              <View style={[styles.groupCard, { backgroundColor: c.card }]}>
+                <Row icon="log-in" label="Se connecter" onPress={openAuth} />
               </View>
-            ) : null}
-
-            {mode === "seller" && isOwner ? <FlashPubSettings /> : null}
-            {mode === "seller" && isOwner ? <EventTicketSettings /> : null}
-            {mode === "seller" ? <ShopHoursSettings /> : null}
+            )}
+            <Text style={[styles.footer, { color: c.textMuted }]}>
+              ShipShop · Kinshasa
+            </Text>
           </>
         )}
-
-        <SettingsGroup title="Préférences">
-          <CisConsentSettings />
-        </SettingsGroup>
-        <AppearanceSettings />
-
-        {token ? (
-          <SettingsGroup title="Compte et sécurité">
-            <ProfileMenuRow
-              grouped
-              last
-              icon="link-outline"
-              label="Comptes connectés"
-              hint="Google, TikTok ou Facebook"
-              onPress={() => router.push("/profile/shipconnect" as Href)}
-            />
-          </SettingsGroup>
-        ) : null}
-
-        <SettingsGroup title="Aide et informations">
-          {(
-            [
-              ["/legal/aide", "helpVendor", "help-circle-outline"],
-              ["/legal/shiprewards", "shiprewards", "gift-outline"],
-              ["/legal/confidentialite", "privacy", "shield-outline"],
-              ["/legal/cgu", "terms", "document-text-outline"],
-            ] as const satisfies readonly [
-              string,
-              MsgKey,
-              ComponentProps<typeof Ionicons>["name"],
-            ][]
-          ).map(([href, key, icon], index, rows) => (
-            <ProfileMenuRow
-              key={href}
-              grouped
-              last={index === rows.length - 1}
-              icon={icon}
-              label={t(key)}
-              onPress={() => router.push(href as Href)}
-            />
-          ))}
-        </SettingsGroup>
-
-        {token ? (
-          <View
-            style={[
-              styles.groupCard,
-              { backgroundColor: c.card, borderColor: HAIRLINE },
-            ]}
-          >
-            <ProfileMenuRow
-              grouped
-              last
-              destructive
-              icon="log-out-outline"
-              label="Se déconnecter"
-              hint="Quitter ce compte sur cet appareil"
-              onPress={() => setLogoutOpen(true)}
-            />
-          </View>
-        ) : null}
-        <Text style={[styles.footer, { color: c.textMuted }]}>
-          ShipShop · Kinshasa
-        </Text>
       </ScrollView>
       <Modal
         visible={logoutOpen}
@@ -892,76 +846,35 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
+  header: { gap: 14, paddingBottom: 4 },
+  bigTitle: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: "800",
+    paddingHorizontal: 12,
+  },
+  group: { gap: 8 },
+  groupTitle: { fontSize: 14, fontWeight: "600", marginLeft: 12 },
+  groupCard: { borderRadius: 14, overflow: "hidden" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    minHeight: 58,
+    paddingHorizontal: 16,
+  },
+  rowIcon: { width: 22, textAlign: "center" },
+  rowLabel: { flex: 1, fontSize: 16, fontWeight: "700" },
+  rowValue: { fontSize: 13, fontWeight: "600", maxWidth: 150 },
+  footer: { textAlign: "center", fontSize: 11, marginTop: 4 },
   account: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     padding: 14,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
   },
   accountCopy: { flex: 1, gap: 2, minWidth: 0 },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  editBtnText: { fontSize: 12, fontWeight: "800" },
-  walletIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  group: { gap: 8 },
-  groupTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginLeft: 4,
-  },
-  groupCard: {
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  footer: { textAlign: "center", fontSize: 11, marginTop: 4 },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  settingsTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  back: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingRight: 16,
-    overflow: "visible",
-  },
-  backText: {
-    fontWeight: "700",
-    includeFontPadding: false,
-    paddingRight: 12,
-    flexShrink: 0,
-  },
-  logoutBtn: {
-    minWidth: 44,
-    minHeight: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   logoutOverlay: {
     flex: 1,
     justifyContent: "center",
@@ -1013,17 +926,10 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 18, fontWeight: "800", flexShrink: 1 },
   lead: { fontSize: 13, lineHeight: 18 },
-  edit: {
-    gap: 10,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderRadius: 20,
-    padding: 14,
-  },
-  section: { color: "#fff", fontWeight: "800" },
+  edit: { gap: 10, borderRadius: 14, padding: 14 },
   input: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 14,
-    color: "#fff",
+    backgroundColor: "rgba(127,127,140,0.12)",
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
@@ -1032,63 +938,18 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
     paddingVertical: 12,
     alignItems: "center",
   },
-  ghostText: { color: "#fff", fontWeight: "800" },
+  ghostText: { fontWeight: "800" },
   primary: {
     backgroundColor: "#FF7A00",
-    borderRadius: 16,
+    borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 18,
     alignItems: "center",
   },
   primaryText: { color: "#fff", fontWeight: "800" },
-  wallet: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderRadius: 20,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  walletLabel: {
-    color: "rgba(255,255,255,0.72)",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  walletValue: { color: "#00D68F", fontSize: 26, fontWeight: "800" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: {
-    width: "48%",
-    flexGrow: 1,
-    flexBasis: "46%",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 18,
-    padding: 14,
-    gap: 6,
-  },
-  tileTitle: { color: "#fff", fontWeight: "800" },
-  tileMeta: { fontSize: 12 },
-  missionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderRadius: 18,
-    padding: 14,
-    minHeight: 64,
-  },
-  sellerStack: { gap: 16 },
-  sellerSection: { gap: 8 },
-  sellerSectionTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    paddingHorizontal: 2,
-  },
-  sellerSectionBody: { gap: 8 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badge: {
     flexDirection: "row",
@@ -1102,28 +963,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     includeFontPadding: false,
-    paddingRight: 8,
-    flexShrink: 0,
-  },
-  modeSwitch: {
-    flexDirection: "row",
-    borderRadius: 16,
-    padding: 4,
-  },
-  modeBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modeText: {
-    fontWeight: "800",
-    fontSize: 13,
-    includeFontPadding: false,
-    paddingHorizontal: 4,
     paddingRight: 8,
     flexShrink: 0,
   },

@@ -46,6 +46,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
+import { ChallengesBoardCard } from "@/components/growth/ChallengesBoardCard";
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { useFeedDwell } from "@/src/feed-dwell";
 import {
@@ -68,7 +69,6 @@ import {
 import { ShopStoryViewer } from "@/components/discover/ShopStoryViewer";
 import { BuySheet, CommentsSheet } from "@/components/feed/Sheets";
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
-import { ChallengeCard } from "@/components/growth/ChallengeCard";
 import { NotificationsSheet } from "@/components/inbox/NotificationsSheet";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
@@ -76,6 +76,8 @@ import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
 import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
+import { haptic } from "@/src/animations/haptics";
+import { prefetchEvent } from "@/src/public-events";
 import {
   emptyWeaveMemory,
   weaveChallenges,
@@ -538,11 +540,9 @@ export function FeedScreen() {
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       setActiveState((current) => ({ ...current, index: 0 }));
       setPaused(false);
+      // Rechargement silencieux : pas de toast, la nouvelle sélection suffit.
       if (feedTab === "foryou") {
         void queryClient.invalidateQueries({ queryKey: ["feed-nearby"] });
-        showToast("Nouvelle sélection pour toi", "success", null, {
-          duration: 1800,
-        });
       }
     } catch {
       showToast("Pas de connexion : réessaie dans un instant", "error");
@@ -690,6 +690,13 @@ export function FeedScreen() {
 
   async function joinChallenge(id: string, eventId?: string | null) {
     if (!requireAuth()) return;
+    // Événement lié : on ouvre la fiche tout de suite (préchargée), la
+    // participation est enregistrée en arrière-plan.
+    if (eventId) {
+      haptic("tap");
+      void prefetchEvent(queryClient, eventId);
+      router.push(`/events/${eventId}` as Href);
+    }
     setBusyChallengeId(id);
     try {
       const data = await api<{
@@ -710,8 +717,8 @@ export function FeedScreen() {
           : current,
       );
       showToast("Challenge relevé.", "success");
-      const nextEventId = data.eventId ?? data.event?.id ?? eventId;
-      if (nextEventId) {
+      const nextEventId = data.eventId ?? data.event?.id;
+      if (nextEventId && !eventId) {
         router.push(`/events/${nextEventId}` as Href);
       }
     } catch {
@@ -1118,21 +1125,24 @@ export function FeedScreen() {
                   );
                 }
                 if (row.kind === "challenge") {
+                  // Tableau « Challenges du moment » : celui de cet
+                  // emplacement en avant, puis les autres encore ouverts.
+                  const all = surface.data?.challenges ?? [];
+                  const board = [
+                    row.challenge,
+                    ...all.filter(
+                      (other) => other.id !== row.challenge.id && !other.done,
+                    ),
+                  ];
                   return (
                     <View style={[styles.page, { height, width }]}>
-                      <ChallengeCard
-                        challenge={row.challenge}
-                        template={row.template}
-                        playing={
-                          index === active && focused && !paused && !storyOpen
-                        }
-                        busy={busyChallengeId === row.challenge.id}
-                        bottomGutter={bottom}
-                        onJoin={() =>
-                          void joinChallenge(
-                            row.challenge.id,
-                            row.challenge.event?.id,
-                          )
+                      <ChallengesBoardCard
+                        challenges={board}
+                        top={reelSafe.top}
+                        bottom={bottom}
+                        busyId={busyChallengeId}
+                        onJoin={(challenge) =>
+                          void joinChallenge(challenge.id, challenge.event?.id)
                         }
                       />
                     </View>
@@ -1585,10 +1595,10 @@ export function FeedScreen() {
             {refreshing ? (
               <View
                 pointerEvents="none"
+                accessibilityLabel="Chargement"
                 style={[styles.refreshPill, { top: reelSafe.top + 44 }]}
               >
                 <ActivityIndicator size="small" color="#fff" />
-                <Text style={styles.refreshText}>Nouvelles propositions…</Text>
               </View>
             ) : null}
           </View>
@@ -1834,16 +1844,14 @@ const styles = StyleSheet.create({
   refreshPill: {
     position: "absolute",
     alignSelf: "center",
-    flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    justifyContent: "center",
+    width: 36,
+    height: 36,
     borderRadius: 18,
     backgroundColor: "rgba(0,0,0,0.65)",
     zIndex: 30,
   },
-  refreshText: { color: "#fff", fontSize: 13, fontWeight: "700" },
   shadowIcon: {
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowOffset: { width: 0, height: 1 },

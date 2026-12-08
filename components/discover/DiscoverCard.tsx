@@ -13,7 +13,7 @@ import { SCALE } from "@/src/animations/motion.tokens";
 import { usePressAnimation } from "@/src/animations/usePressAnimation";
 import { isVideoUrl, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
-import { mediaList, productHasAudio } from "@/src/media";
+import { mediaList, productHasAudio, stillOf } from "@/src/media";
 import {
   productInStock,
   stockAlertColor,
@@ -31,11 +31,12 @@ const PROMO_YELLOW = "#FFD600";
 /**
  * Image de la carte au repos : miniature à la taille de la case (et non la
  * photo 1080 px). Même URL pour l'affichage et le préchargement du mur.
+ * Produit 100 % vidéo : vignette .jpg générée à côté de la vidéo, sinon la
+ * carte resterait noire jusqu'à la première image de la vidéo.
  */
 export function discoverCardCover(product: Product, width: number) {
-  const urls = mediaList(product.images);
-  const cover = urls.find((url) => !isVideoUrl(url));
-  return cover ? thumbUrl(cover, width) : null;
+  const still = stillOf(product.images);
+  return still && !isVideoUrl(still) ? thumbUrl(still, width) : null;
 }
 
 export function DiscoverCard({
@@ -73,6 +74,7 @@ export function DiscoverCard({
     if (playing) prefetchImages(galleryKey.split("|"));
   }, [playing, galleryKey]);
   const audio = productHasAudio(product);
+  const hasVideo = urls.some((url) => isVideoUrl(url));
   const inStock = productInStock(product);
   const compare =
     product.compareAtCents && product.compareAtCents > product.priceCents
@@ -106,6 +108,15 @@ export function DiscoverCard({
         accessibilityRole="button"
         accessibilityLabel={`Voir ${product.title} dans la boutique ${product.shop.name}`}
       >
+        {hasVideo ? (
+          // Fond de secours si la vignette manque ou charge encore.
+          <LinearGradient
+            colors={["#1E2433", "#10141D", "#07090D"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         {wallCover ? <ReelCover uri={wallCover} /> : null}
       </Pressable>
       {playing && urls.length > 0 ? (
@@ -131,6 +142,18 @@ export function DiscoverCard({
           muted={muted}
           startMs={product.soundtrackStartMs ?? 0}
         />
+      ) : null}
+      {hasVideo && !playing ? (
+        <View style={styles.playWrap} pointerEvents="none">
+          <View style={styles.playCircle}>
+            <Ionicons
+              name="play"
+              size={26}
+              color="#fff"
+              style={styles.playIcon}
+            />
+          </View>
+        </View>
       ) : null}
       <LinearGradient
         colors={["rgba(0,0,0,0.45)", "transparent"]}
@@ -327,6 +350,24 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(255,255,255,0.12)",
   },
+  playWrap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingBottom: "35%",
+  },
+  playCircle: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.85)",
+  },
+  /** Le triangle paraît décentré : léger décalage optique vers la droite. */
+  playIcon: { marginLeft: 3 },
   topShade: {
     position: "absolute",
     left: 0,

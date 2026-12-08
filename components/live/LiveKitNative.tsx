@@ -596,13 +596,6 @@ function LiveCatalogSyncInner({
   return null;
 }
 
-export function startLiveAudioSession() {
-  void AudioSession.startAudioSession();
-  return () => {
-    void AudioSession.stopAudioSession();
-  };
-}
-
 class TrackSafe extends Component<
   { children: ReactNode; fallback: ReactNode },
   { broken: boolean }

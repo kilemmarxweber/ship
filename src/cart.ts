@@ -1,4 +1,3 @@
-import { mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 
 export type CartProduct = {
@@ -109,10 +108,6 @@ export function parseCart(payload: unknown): CartPayload {
         );
   const count = items.length;
   return { items, totalCents, count };
-}
-
-export function lineImage(item: CartItem) {
-  return mediaUrl(item.product.images[0]);
 }
 
 export function lineTotal(item: CartItem) {

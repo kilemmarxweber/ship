@@ -196,17 +196,12 @@ function RootLayout() {
           <Stack.Screen name="profile/shipconnect-history" />
           <Stack.Screen name="profile/shipconnect-import" />
           <Stack.Screen name="profile/shipconnect-media" />
+          <Stack.Screen name="profile/liked" />
+          <Stack.Screen name="profile/notifications" />
           <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" />
           <Stack.Screen name="live" />
           <Stack.Screen name="kyc" />
-          <Stack.Screen
-            name="modal"
-            options={{
-              presentation: "transparentModal",
-              animation: motionOn ? "fade" : "none",
-            }}
-          />
           <Stack.Screen name="wallet" />
           <Stack.Screen name="orders" />
           <Stack.Screen name="wanted/[id]" />

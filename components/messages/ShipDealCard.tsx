@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { formatMoneyShort } from "@/src/format";
 import { BRAND } from "@/src/theme";
 import { usePrefs } from "@/src/prefs";
 
@@ -20,13 +21,6 @@ export type ShipDealSnippet = {
   note?: string | null;
   expiresAt?: string | null;
 };
-
-function money(cents: number, currency = "USD") {
-  const value = (cents / 100).toFixed(2).replace(/\.00$/, "");
-  if (currency === "CDF") return `${value} FC`;
-  if (currency === "KW") return `${value} KW`;
-  return `${value} $`;
-}
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "Offre créée",
@@ -75,13 +69,13 @@ export function ShipDealCard({
       <View style={styles.row}>
         <Text style={styles.muted}>Prix initial</Text>
         <Text style={styles.strike}>
-          {money(deal.publicPriceCents, deal.currency)}
+          {formatMoneyShort(deal.publicPriceCents, deal.currency)}
         </Text>
       </View>
       <View style={styles.row}>
         <Text style={styles.muted}>Réduction</Text>
         <Text style={styles.discount}>
-          –{money(unitDiscount, deal.currency)} ({deal.discountPercent} %)
+          –{formatMoneyShort(unitDiscount, deal.currency)} ({deal.discountPercent} %)
         </Text>
       </View>
       {deal.quantity > 1 ? (
@@ -96,7 +90,7 @@ export function ShipDealCard({
         <View style={styles.row}>
           <Text style={styles.muted}>Livraison</Text>
           <Text style={[styles.value, { color: dark ? "#fff" : "#111" }]}>
-            {money(deal.shippingCents, deal.currency)}
+            {formatMoneyShort(deal.shippingCents, deal.currency)}
           </Text>
         </View>
       ) : null}
@@ -118,7 +112,7 @@ export function ShipDealCard({
           Prix négocié
         </Text>
         <Text style={styles.negotiated}>
-          {money(deal.negotiatedCents, deal.currency)}
+          {formatMoneyShort(deal.negotiatedCents, deal.currency)}
         </Text>
       </View>
 

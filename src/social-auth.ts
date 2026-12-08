@@ -134,9 +134,3 @@ export async function linkSocialProvider(provider: SocialProvider): Promise<{
   const token = tokenFromUrl(browser.url);
   return { token };
 }
-
-export async function unlinkSocialProvider(provider: SocialProvider) {
-  await authRequest("/api/auth/unlink-account", {
-    providerId: provider,
-  });
-}

@@ -40,11 +40,6 @@ export const DEFAULT_PUBLIC_FEES: PublicFeeSettings = {
   shippingFeePct: 10,
 };
 
-export function feeCentsFromBps(grossCents: number, bps: number) {
-  if (bps <= 0) return 0;
-  return Math.floor(Math.max(0, grossCents) * bps / 10_000);
-}
-
 export function netShipshopPct(feePct: number, cinetPct: number) {
   return Math.max(0, feePct - cinetPct);
 }

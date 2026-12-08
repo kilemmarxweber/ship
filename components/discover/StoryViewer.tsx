@@ -65,7 +65,9 @@ function timeAgo(iso: string | null | undefined) {
   const minutes = Math.max(0, Math.round(ms / 60000));
   if (minutes < 1) return "à l’instant";
   if (minutes < 60) return `il y a ${minutes} min`;
-  return `il y a ${Math.round(minutes / 60)} h`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  return `il y a ${Math.floor(hours / 24)} j`;
 }
 
 function storyCta(story: GrowthStory, close: () => void): Cta {

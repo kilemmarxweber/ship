@@ -448,8 +448,3 @@ export function smartMatch(
   }
   return picked.slice(0, count);
 }
-
-/** Cases encore sans photo pour une tranche (pour l'état « en préparation »). */
-export function missingSlots(library: LibraryModel[], age: AgeBand) {
-  return library.filter((m) => m.age === age && m.source === null);
-}

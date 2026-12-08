@@ -78,12 +78,6 @@ export function isVideoUrl(url: string) {
   return /\.(mp4|webm|mov|m4v|mkv|avi|3gp)$/i.test(clean);
 }
 
-export function isAudioUrl(url: string) {
-  if (!url) return false;
-  const clean = url.split("?")[0]?.split("#")[0] ?? url;
-  return /\.(mp3|m4a|aac|wav|ogg|opus|flac|caf)$/i.test(clean);
-}
-
 export class ApiError extends Error {
   status: number;
   body: Record<string, unknown>;
@@ -173,69 +167,6 @@ async function requestHeaders(init?: RequestInit) {
   }
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return headers;
-}
-
-async function authHeaderMap() {
-  const token = useSession.getState().token;
-  const sec = await securityHeaders();
-  const headers: Record<string, string> = {
-    Origin: "shipshop://app",
-    ...sec,
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
-}
-
-export async function apiDownloadFile(
-  path: string,
-  fileName: string,
-): Promise<{ uri: string; mimeType: string }> {
-  const url = `${apiOrigin()}${path}`;
-  const auth = await authHeaderMap();
-  if (Platform.OS === "web") {
-    const response = await safeFetch(
-      url,
-      { headers: { ...auth, Accept: "*/*" } },
-      "download",
-    );
-    if (!response.ok) {
-      const text = await response.text();
-      failFromResponse(response.status, text);
-    }
-    const blob = await response.blob();
-    return {
-      uri: URL.createObjectURL(blob),
-      mimeType: blob.type || "audio/mpeg",
-    };
-  }
-
-  const FileSystem = await import("expo-file-system/legacy");
-  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
-  const dest = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
-  let result: Awaited<ReturnType<typeof FileSystem.downloadAsync>>;
-  try {
-    result = await FileSystem.downloadAsync(url, dest, { headers: auth });
-  } catch (cause) {
-    throw new UserFacingError(
-      networkKind() === "offline" ? "offline" : "download",
-      cause instanceof Error ? cause.message : String(cause),
-    );
-  }
-  if (result.status < 200 || result.status >= 300) {
-    throw new ApiError(result.status, errorText(kindFromStatus(result.status)));
-  }
-  const info = await FileSystem.getInfoAsync(result.uri);
-  if (!info.exists || (info.size ?? 0) < 256) {
-    throw new UserFacingError("download", "Fichier audio illisible");
-  }
-  const mimeType =
-    result.headers?.["Content-Type"] ||
-    result.headers?.["content-type"] ||
-    "audio/mpeg";
-  const uri = result.uri.startsWith("file://")
-    ? result.uri
-    : `file://${result.uri}`;
-  return { uri, mimeType };
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

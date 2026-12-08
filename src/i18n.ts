@@ -95,8 +95,11 @@ const messages = {
     myTickets: "Mes billets",
     ticketBuy: "Acheter",
     ticketNonRefundable:
-      "Non remboursable, sauf demande validée ou annulation de l’événement.",
-    ticketAccept: "Accepte la politique non remboursable",
+      "Remboursé si l’événement est annulé ou si ta demande est validée. Sinon, le billet reste non remboursable.",
+    ticketPolicyTitle: "Billet garanti 🎟️",
+    ticketPolicyAgree: "J’ai lu et j’accepte",
+    ticketPolicyAccepted: "C’est noté, tu peux acheter",
+    ticketAccept: "Coche d’abord la politique de remboursement 👇",
     ticketRefund: "Demander un remboursement",
     ticketAccess: "Présente ce QR à l’entrée",
     // Notifications push, animations, sac (fr / en / pt)
@@ -253,8 +256,11 @@ const messages = {
     myTickets: "My tickets",
     ticketBuy: "Buy",
     ticketNonRefundable:
-      "Non-refundable, except an approved request or event cancellation.",
-    ticketAccept: "Accept the non-refundable policy",
+      "Refunded if the event is cancelled or your request is approved. Otherwise the ticket is non-refundable.",
+    ticketPolicyTitle: "Guaranteed ticket 🎟️",
+    ticketPolicyAgree: "I have read and accept",
+    ticketPolicyAccepted: "Got it, you can buy now",
+    ticketAccept: "Tick the refund policy first 👇",
     ticketRefund: "Request a refund",
     ticketAccess: "Show this QR at the door",
     // Notifications push, animations, sac (fr / en / pt)
@@ -412,8 +418,11 @@ const messages = {
     myTickets: "Os meus bilhetes",
     ticketBuy: "Comprar",
     ticketNonRefundable:
-      "Não reembolsável, salvo pedido aceite ou cancelamento do evento.",
-    ticketAccept: "Aceito a política de não reembolso",
+      "Reembolsado se o evento for cancelado ou se o teu pedido for aceite. Caso contrário, o bilhete não é reembolsável.",
+    ticketPolicyTitle: "Bilhete garantido 🎟️",
+    ticketPolicyAgree: "Li e aceito",
+    ticketPolicyAccepted: "Feito, já podes comprar",
+    ticketAccept: "Marca primeiro a política de reembolso 👇",
     ticketRefund: "Pedir reembolso",
     ticketAccess: "Mostra este QR à entrada",
     // Notifications push, animations, sac (fr / en / pt)

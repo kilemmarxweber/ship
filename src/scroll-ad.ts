@@ -1,7 +1,6 @@
 export const SCROLL_AD_MAX_VIDEOS = 8;
 export const SCROLL_AD_DEFAULT_VIDEO = "/renard.mp4";
 export const SCROLL_AD_DEFAULT_DELAY = 120;
-export const SCROLL_AD_IMAGE_SECONDS = 8;
 
 export type ScrollAdClip = {
   url: string;

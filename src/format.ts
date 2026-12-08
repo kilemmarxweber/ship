@@ -35,3 +35,11 @@ export function formatMoney(cents: number, currency = "USD") {
   if (currency === "KW") return `${formatted} KW`;
   return `${formatted} $US`;
 }
+
+/** Montant compact (« 12 $ », « 12.50 FC ») pour les cartes Ship Deal. */
+export function formatMoneyShort(cents: number, currency = "USD") {
+  const value = (cents / 100).toFixed(2).replace(/\.00$/, "");
+  if (currency === "CDF") return `${value} FC`;
+  if (currency === "KW") return `${value} KW`;
+  return `${value} $`;
+}

@@ -143,11 +143,3 @@ export function sortPrimaryFirst(items: ProductImageMeta[]): ProductImageMeta[] 
     ...items.filter((item) => item.url !== primary.url && item.originalUrl !== primary.originalUrl),
   ].map((item, index) => ({ ...item, isPrimary: index === 0 }));
 }
-
-export function urlsFromMeta(items: ProductImageMeta[]): string[] {
-  return sortPrimaryFirst(items).map((item) => item.url);
-}
-
-export function recommendedRatioLabel(category: string): string {
-  return CATEGORY_RATIO[hintFromSellCategory(category)].label;
-}

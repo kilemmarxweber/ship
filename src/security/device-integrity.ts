@@ -13,11 +13,6 @@
 
 export type DeviceIntegrityStatus = "unsupported" | "deferred" | "ready";
 
-export function deviceIntegrityStatus(): DeviceIntegrityStatus {
-  // Branches natives à brancher quand les modules EAS + clés Apple/Google sont prêts.
-  return "deferred";
-}
-
 export async function getAttestationHeader(): Promise<Record<string, string>> {
   // Placeholder volontaire : ne jamais envoyer de faux jeton d'attestation.
   return {};

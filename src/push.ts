@@ -22,6 +22,7 @@
  */
 import Constants from "expo-constants";
 import * as Device from "expo-device";
+import * as IntentLauncher from "expo-intent-launcher";
 import * as Notifications from "expo-notifications";
 import {
   AndroidImportance,
@@ -43,6 +44,7 @@ import { useSession } from "@/src/session";
 
 const TOKEN_KEY = "shipshop.pushToken";
 const ASKED_KEY = "shipshop.pushAskedAt";
+const BATTERY_KEY = "shipshop.batteryUnrestricted";
 
 export type PushPermission = "granted" | "denied" | "undetermined" | "provisional";
 
@@ -252,17 +254,52 @@ export async function openNotificationSettings() {
 }
 
 /**
- * Android : réglage « optimisation de la batterie ». Sur beaucoup de
- * téléphones (Tecno, Infinix, itel, Xiaomi…) le système coupe les apps
+ * Android : sortir ShipShop de l'« optimisation de la batterie ». Sur beaucoup
+ * de téléphones (Tecno, Infinix, itel, Xiaomi…) le système coupe les apps
  * fermées et retarde leurs notifications tant que ShipShop n'y est pas exclu.
+ *
+ * Ouvre directement la fenêtre système « Autoriser ShipShop à toujours
+ * fonctionner en arrière-plan ? » (un seul tap sur « Autoriser »).
+ * Si le téléphone ne la propose pas : liste des apps, puis réglages de l'app.
+ *
+ * Renvoie true si l'utilisateur a accepté dans la fenêtre système (le choix
+ * est retenu pour afficher « Actif » dans les réglages).
  */
-export async function openBatteryOptimizationSettings() {
-  if (Platform.OS !== "android") return openNotificationSettings();
+export async function openBatteryOptimizationSettings(): Promise<boolean> {
+  if (Platform.OS !== "android") {
+    await openNotificationSettings();
+    return false;
+  }
+  const pkg = Constants.expoConfig?.android?.package;
   try {
-    await Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
+    if (!pkg) throw new Error("package inconnu");
+    const result = await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+      { data: `package:${pkg}` },
+    );
+    const allowed = result.resultCode === IntentLauncher.ResultCode.Success;
+    if (allowed) {
+      await SecureStore.setItemAsync(BATTERY_KEY, "1").catch(() => undefined);
+    }
+    return allowed;
+  } catch {
+    // Fenêtre directe indisponible (surcouche constructeur) : écran général.
+  }
+  try {
+    await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+    );
   } catch {
     await Linking.openSettings();
   }
+  return false;
+}
+
+/** true si l'utilisateur a déjà accepté la fenêtre « arrière-plan » (Android). */
+export async function isBatteryUnrestricted() {
+  if (Platform.OS !== "android") return true;
+  const raw = await SecureStore.getItemAsync(BATTERY_KEY).catch(() => null);
+  return raw === "1";
 }
 
 /** Notification locale dans 3 s : vérifie son, bannière, badge et ouverture. */

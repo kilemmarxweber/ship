@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Tabs, useGlobalSearchParams, usePathname } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +25,7 @@ import { useCart } from "@/src/cart-store";
 import { useT } from "@/src/i18n";
 import { compactCount } from "@/src/format";
 import { useInbox } from "@/src/inbox";
+import { prefetchPublicEvents } from "@/src/public-events";
 import { syncAppBadge } from "@/src/push";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
@@ -178,6 +180,12 @@ export default function TabLayout() {
   useEffect(() => {
     if (appBadge != null) syncAppBadge(appBadge);
   }, [appBadge]);
+  // Événements de Découvrir chargés dès l'ouverture de l'app, pas à l'arrivée
+  // sur l'onglet : la section « Concerts & billets » s'affiche tout de suite.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void prefetchPublicEvents(queryClient);
+  }, [queryClient]);
   const barHeight = metrics.barBody + insets.bottom;
   const motionOn = useMotionEnabled();
 

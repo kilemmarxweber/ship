@@ -6,6 +6,8 @@
  * `poseFromMediaPipeLandmarks` — sans double capture caméra LiveKit.
  */
 
+import { clamp } from "@/src/math";
+
 export type Vec2 = { x: number; y: number };
 
 export type FaceLandmarkPoint = Vec2 & { z?: number };
@@ -87,18 +89,6 @@ export function defaultFacePose(now = Date.now()): FacePose {
     rightEarVisible: true,
     tracked: false,
   });
-}
-
-function clamp(n: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, n));
-}
-
-function lerp(a: number, b: number, t: number) {
-  return a + (b - a) * t;
-}
-
-function lerpVec(a: Vec2, b: Vec2, t: number): Vec2 {
-  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
 }
 
 /** Filtre One Euro simplifié (basse latence + anti-tremblement). */
@@ -419,27 +409,6 @@ export function poseFromMediaPipeLandmarks(
   };
 }
 
-/** Miroir horizontal (selfie CSS scaleX(-1) vs buffer caméra). */
-export function mirrorFacePose(pose: FacePose): FacePose {
-  const mx = (p: Vec2): Vec2 => ({ x: 1 - p.x, y: p.y });
-  return {
-    ...pose,
-    center: mx(pose.center),
-    roll: -pose.roll,
-    yaw: -pose.yaw,
-    headTop: mx(pose.headTop),
-    leftEye: mx(pose.rightEye),
-    rightEye: mx(pose.leftEye),
-    nose: mx(pose.nose),
-    leftEar: mx(pose.rightEar),
-    rightEar: mx(pose.leftEar),
-    leftCheek: mx(pose.rightCheek),
-    rightCheek: mx(pose.leftCheek),
-    leftEarVisible: pose.rightEarVisible,
-    rightEarVisible: pose.leftEarVisible,
-  };
-}
-
 /** Micro-mouvement naturel quand aucun détecteur n’est branché (pas de double caméra). */
 export function idleStudioPose(now = Date.now(), seed = 0): FacePose {
   const base = defaultFacePose(now);
@@ -646,30 +615,4 @@ export function eyeDistance(pose: FacePose) {
     pose.rightEye.x - pose.leftEye.x,
     pose.rightEye.y - pose.leftEye.y,
   );
-}
-
-/** Blend entre deux poses (interpolation quaternions approx via angles). */
-export function blendFacePose(a: FacePose, b: FacePose, t: number): FacePose {
-  const k = clamp(t, 0, 1);
-  return rebuildAnchors({
-    confidence: lerp(a.confidence, b.confidence, k),
-    timestamp: b.timestamp,
-    center: lerpVec(a.center, b.center, k),
-    width: lerp(a.width, b.width, k),
-    height: lerp(a.height, b.height, k),
-    roll: lerp(a.roll, b.roll, k),
-    yaw: lerp(a.yaw, b.yaw, k),
-    pitch: lerp(a.pitch, b.pitch, k),
-    headTop: a.headTop,
-    leftEye: a.leftEye,
-    rightEye: a.rightEye,
-    nose: a.nose,
-    leftEar: a.leftEar,
-    rightEar: a.rightEar,
-    leftCheek: a.leftCheek,
-    rightCheek: a.rightCheek,
-    leftEarVisible: b.leftEarVisible,
-    rightEarVisible: b.rightEarVisible,
-    tracked: false,
-  });
 }

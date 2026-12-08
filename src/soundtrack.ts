@@ -1,6 +1,5 @@
 export const LOCAL_SOUNDTRACK_ID = "local";
 export const MONTAGE_MAX_MS = 60_000;
-export const SOUNDTRACK_SOURCE_MAX_MS = 10 * 60 * 1000;
 export const AUDIO_INPUT_MAX_BYTES = 25 * 1024 * 1024;
 export const VIDEO_INPUT_MAX_BYTES = 100 * 1024 * 1024;
 

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/src/api";
 import type { GrowthStory } from "@/src/types";
 
-/** Story vendeur (24 h) renvoyée par /api/stories. */
+/** Story vendeur (72 h) renvoyée par /api/stories. */
 export type ShopStory = {
   id: string;
   shopId: string;

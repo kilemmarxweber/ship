@@ -46,9 +46,3 @@ export const STAGGER = {
   /** Après ce délai, une liste n'anime plus ses nouveaux éléments. */
   windowMs: 900,
 } as const;
-
-/** Décalages verticaux d'entrée (px). */
-export const OFFSET = {
-  enter: 14,
-  toast: 28,
-} as const;

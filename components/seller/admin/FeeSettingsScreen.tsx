@@ -1,6 +1,6 @@
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -119,7 +119,11 @@ export function FeeSettingsScreen() {
     retry: false,
   });
 
-  useEffect(() => {
+  // Réglages reçus du serveur → formulaire rempli (ajustement pendant le
+  // rendu, recommandé par React plutôt qu'un setState dans un effet).
+  const [loadedData, setLoadedData] = useState<typeof q.data | null>(null);
+  if (loadedData !== q.data) {
+    setLoadedData(q.data);
     const s = q.data?.settings ?? DEFAULT_PUBLIC_FEES;
     setDraft({
       depositFeePct: String(s.depositFeePct),
@@ -132,7 +136,7 @@ export function FeeSettingsScreen() {
       saleFeePctDefault: String(s.saleFeePctDefault),
       shippingFeePct: String(s.shippingFeePct),
     });
-  }, [q.data]);
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -172,7 +176,9 @@ export function FeeSettingsScreen() {
     },
     onError: (error) => {
       showToast(
-        error instanceof Error ? friendlyError(error) : "Enregistrement impossible",
+        error instanceof Error
+          ? friendlyError(error)
+          : "Enregistrement impossible",
         "error",
       );
     },
@@ -199,7 +205,9 @@ export function FeeSettingsScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <IconBackButton color={c.text} />
-      <Text style={[styles.title, { color: c.text }]}>Frais & pourcentages</Text>
+      <Text style={[styles.title, { color: c.text }]}>
+        Frais & pourcentages
+      </Text>
       <Text style={[styles.lead, { color: c.textMuted }]}>
         Net ShipShop = max(0, % ShipShop − % CinetPay) sur les rails cash.
         Livraison : % ShipShop, reste au coursier.
@@ -223,7 +231,10 @@ export function FeeSettingsScreen() {
       ) : (
         <>
           <View
-            style={[styles.card, { backgroundColor: c.card, borderColor: HAIRLINE }]}
+            style={[
+              styles.card,
+              { backgroundColor: c.card, borderColor: HAIRLINE },
+            ]}
           >
             <Text style={{ color: c.textMuted, fontSize: 12 }}>
               Aperçu net · versement {depositNet.toFixed(2)} % · retrait{" "}
@@ -233,7 +244,9 @@ export function FeeSettingsScreen() {
 
           {FIELDS.map((field) => (
             <View key={field.key} style={styles.field}>
-              <Text style={[styles.label, { color: c.text }]}>{field.label}</Text>
+              <Text style={[styles.label, { color: c.text }]}>
+                {field.label}
+              </Text>
               <Text style={[styles.hint, { color: c.textMuted }]}>
                 {field.hint}
               </Text>

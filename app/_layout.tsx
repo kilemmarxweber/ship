@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthSheet } from "@/components/auth/AuthSheet";
+import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { ToastHost } from "@/components/Toast";
@@ -216,6 +217,7 @@ function RootLayout() {
           <Stack.Screen name="seller/products" />
           <Stack.Screen name="seller/reports" />
           <Stack.Screen name="shops/index" />
+          <Stack.Screen name="shops/new" />
           <Stack.Screen name="shops/contacts" />
           <Stack.Screen name="shops/orders" />
           <Stack.Screen name="shops/delivery" />
@@ -230,6 +232,7 @@ function RootLayout() {
           <Stack.Screen name="+not-found" />
         </Stack>
         <AuthSheet />
+        <EmailClaimHost />
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,7 +46,7 @@ export default function ShipConnectImportScreen() {
     queryFn: () => previewImport({ connectionId }),
   });
 
-  const items = preview.data?.items ?? [];
+  const items = useMemo(() => preview.data?.items ?? [], [preview.data]);
   const chosen = useMemo(
     () => items.filter((i) => selected[i.externalId] && !i.alreadyImported),
     [items, selected],

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -63,9 +63,16 @@ export default function DealPayScreen() {
     },
   });
 
+  // Heure courante, rafraîchie chaque 30 s : le lien expire même écran ouvert.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const deal = dealQuery.data;
   const expired =
-    deal?.expiresAt != null && new Date(deal.expiresAt).getTime() <= Date.now();
+    deal?.expiresAt != null && new Date(deal.expiresAt).getTime() <= now;
   const payable =
     deal &&
     !expired &&
@@ -184,7 +191,8 @@ export default function DealPayScreen() {
           <View style={styles.row}>
             <Text style={styles.muted}>Réduction</Text>
             <Text style={styles.green}>
-              –{formatMoneyShort(unitDiscount, deal.currency)} ({deal.discountPercent} %)
+              –{formatMoneyShort(unitDiscount, deal.currency)} (
+              {deal.discountPercent} %)
             </Text>
           </View>
           <View style={styles.row}>
@@ -222,10 +230,7 @@ export default function DealPayScreen() {
                 <Pressable
                   key={item}
                   onPress={() => setMode(item)}
-                  style={[
-                    styles.mode,
-                    mode === item && styles.modeActive,
-                  ]}
+                  style={[styles.mode, mode === item && styles.modeActive]}
                 >
                   <Text
                     style={[
@@ -291,7 +296,12 @@ export default function DealPayScreen() {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: BRAND.black, paddingHorizontal: 14 },
-  header: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 8 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 8,
+  },
   title: { fontSize: 17, fontWeight: "700" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   lead: { textAlign: "center", paddingHorizontal: 24 },
@@ -315,9 +325,17 @@ const styles = StyleSheet.create({
   thumbEmpty: { backgroundColor: "#1C1C1E" },
   productTitle: { color: "#fff", fontWeight: "700", fontSize: 15 },
   shop: { color: "#8E8E93", fontSize: 12 },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   muted: { color: "#8E8E93", fontSize: 13 },
-  strike: { color: "#8E8E93", textDecorationLine: "line-through", fontSize: 13 },
+  strike: {
+    color: "#8E8E93",
+    textDecorationLine: "line-through",
+    fontSize: 13,
+  },
   green: { color: BRAND.green, fontWeight: "700", fontSize: 13 },
   value: { color: "#fff", fontWeight: "600", fontSize: 13 },
   divider: {

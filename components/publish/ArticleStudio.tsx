@@ -4,28 +4,28 @@ import type { ImagePickerAsset } from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Dimensions,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Dimensions,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import Animated, {
-    Easing,
-    Extrapolation,
-    interpolate,
-    interpolateColor,
-    runOnJS,
-    useAnimatedReaction,
-    useAnimatedScrollHandler,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withTiming,
-    type SharedValue,
+  Easing,
+  Extrapolation,
+  interpolate,
+  interpolateColor,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -33,19 +33,24 @@ import { ShopPicker } from "@/components/profile/ShopPicker";
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleTemplatePanel } from "@/components/publish/ArticleTemplateSheet";
 import {
-    MusicStudio,
-    type MusicStudioHandle,
+  MusicStudio,
+  type MusicStudioHandle,
 } from "@/components/publish/MusicStudio";
-import { PhotoFilterSheet } from "@/components/publish/PhotoFilterSheet";
+import { ImageCropSheet } from "@/components/publish/ImageCropSheet";
+import {
+  canFilterPhoto,
+  PhotoFilterSheet,
+} from "@/components/publish/PhotoFilterSheet";
 import { ProductFiltersScreen } from "@/components/publish/ProductFiltersScreen";
 import {
-    ProductImageEditorSheet,
-    type MontageMedia,
-    type MontageSave,
+  ProductImageEditorSheet,
+  type MontageFocus,
+  type MontageMedia,
+  type MontageSave,
 } from "@/components/publish/ProductImageEditorSheet";
 import {
-    PublishCameraScreen,
-    type PublishCameraModeId,
+  PublishCameraScreen,
+  type PublishCameraModeId,
 } from "@/components/publish/PublishCameraScreen";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
@@ -53,9 +58,9 @@ import { VIDEO_STYLE_MODELS, type VideoStyleModel } from "@/src/image-style";
 import { pickFromCamera, pickMediaLibrary } from "@/src/pick-media";
 import type { ProductFilterSelection } from "@/src/product-filters";
 import {
-    encodeSlideMotion,
-    LOCAL_SOUNDTRACK_ID,
-    type LocalSoundtrackClip,
+  encodeSlideMotion,
+  LOCAL_SOUNDTRACK_ID,
+  type LocalSoundtrackClip,
 } from "@/src/soundtrack";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -70,11 +75,7 @@ type StudioShop = {
 };
 
 type EmptyCaptureMode =
-  | "video-15"
-  | "video-30"
-  | "video-60"
-  | "upload"
-  | "photo";
+  "video-15" | "video-30" | "video-60" | "upload" | "photo";
 
 const EMPTY_CAPTURE_MODES: {
   id: EmptyCaptureMode;
@@ -110,7 +111,10 @@ const CHIP_IDLE_BORDER = "rgba(255,255,255,0.28)";
 /** 0 = au centre (choisi), 1 = sur le côté. */
 function chipDistance(scrollX: number, index: number) {
   "worklet";
-  return Math.min(1, Math.abs(scrollX - index * EMPTY_MODE_W) / (EMPTY_MODE_W * 0.6));
+  return Math.min(
+    1,
+    Math.abs(scrollX - index * EMPTY_MODE_W) / (EMPTY_MODE_W * 0.6),
+  );
 }
 
 function ChipContent({
@@ -228,10 +232,7 @@ function EmptyCaptureChip({
       }
     >
       <View style={styles.chipSlot}>
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.uploadRing, ring]}
-        />
+        <Animated.View pointerEvents="none" style={[styles.uploadRing, ring]} />
         <Animated.View style={[styles.chipDisk, disk]}>
           <Animated.View style={[styles.chipInk, activeInk]}>
             <ChipContent item={item} busy={busy} color="#000000" />
@@ -502,6 +503,11 @@ export function ArticleStudio({
   const [cameraMode, setCameraMode] = useState<PublishCameraModeId>("photo");
   const [shopOpen, setShopOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  /** Outil qui a ouvert l'éditeur de montage (texte ou stickers). */
+  const [editFocus, setEditFocus] = useState<MontageFocus>("text");
+  const [cropOpen, setCropOpen] = useState(false);
+  /** « Améliorer » : filtres photo, « Studio net » présélectionné. */
+  const [enhanceOpen, setEnhanceOpen] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [trackTitle, setTrackTitle] = useState<string | null>(null);
   /** URL dont l'image est chargée : prêt = c'est l'image affichée. */
@@ -696,7 +702,45 @@ export function ArticleStudio({
     showToast(`Modèle « ${model.label} » appliqué`, "success");
   }
 
+  /** Outil dont le panneau est ouvert (bouton en surbrillance). */
+  const activeTool = templatesOpen
+    ? "layout"
+    : cropOpen
+      ? "crop"
+      : enhanceOpen
+        ? "enhance"
+        : beautyOpen || filtersOpen
+          ? "filters"
+          : editing
+            ? editFocus
+            : null;
+
+  /** Photo seulement (recadrage, amélioration) : explique sinon. */
+  function needPhoto(action: string) {
+    if (!images.length) {
+      showToast("Ajoute d’abord une photo ou vidéo", "info");
+      return false;
+    }
+    if (activeIsVideo) {
+      showToast(`${action} : choisis une photo en bas`, "info");
+      return false;
+    }
+    return true;
+  }
+
+  function closePanels() {
+    setTemplatesOpen(false);
+    setBeautyOpen(false);
+    setFiltersOpen(false);
+    setCropOpen(false);
+    setEnhanceOpen(false);
+    setEditing(false);
+  }
+
+  // Chaque bouton du rail ouvre SON contenu (avant, texte / stickers /
+  // recadrer / améliorer ouvraient tous le même éditeur de texte).
   function onTool(id: string) {
+    if (id !== "share" && id !== "video") closePanels();
     switch (id) {
       case "layout":
       case "frames":
@@ -719,13 +763,27 @@ export function ArticleStudio({
         break;
       case "text":
       case "sticker":
-      case "crop":
-      case "enhance":
         if (!images.length) {
           showToast("Ajoute d’abord une photo ou vidéo", "info");
           return;
         }
+        if (id === "sticker" && !shopLogoUrl) {
+          showToast("Ajoute un logo à ta boutique pour le poser", "info");
+        }
+        setEditFocus(id);
         setEditing(true);
+        break;
+      case "crop":
+        if (!needPhoto("Recadrer")) return;
+        setCropOpen(true);
+        break;
+      case "enhance":
+        if (!needPhoto("Améliorer")) return;
+        if (activeUrl && !canFilterPhoto(activeUrl)) {
+          showToast("Patiente, la photo s’envoie encore", "info");
+          return;
+        }
+        setEnhanceOpen(true);
         break;
       case "share":
         showToast("Continue avec Suivant pour publier", "info");
@@ -733,6 +791,44 @@ export function ArticleStudio({
       default:
         break;
     }
+  }
+
+  /** Remplace la photo affichée par sa version recadrée (envoyée d'abord). */
+  async function handleCropped(localUri: string) {
+    const target = activeUrl;
+    if (!target) return false;
+    setMediaBusy(true);
+    try {
+      const uploaded = await uploadAsset({
+        uri: localUri,
+        fileName: "cropped-product.jpg",
+        mimeType: "image/jpeg",
+      });
+      const replacement = uploaded[0];
+      if (!replacement) throw new Error("Photo recadrée non reçue");
+      const next = urlsRef.current.map((url) =>
+        url === target ? replacement : url,
+      );
+      urlsRef.current = next;
+      onImages(next);
+      showToast("Photo recadrée", "success");
+      return true;
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Recadrage impossible",
+        "error",
+      );
+      return false;
+    } finally {
+      setMediaBusy(false);
+    }
+  }
+
+  function replaceActive(nextUrl: string) {
+    const target = activeUrl;
+    const next = urlsRef.current.map((url) => (url === target ? nextUrl : url));
+    urlsRef.current = next;
+    onImages(next);
   }
 
   function captureFilterVideo() {
@@ -876,17 +972,28 @@ export function ArticleStudio({
         ) : null}
 
         <View style={styles.rightRail}>
-          {TOOLS.map((tool) => (
-            <Pressable
-              key={tool.id}
-              onPress={() => onTool(tool.id)}
-              style={styles.toolBtn}
-              accessibilityLabel={tool.label}
-              hitSlop={6}
-            >
-              <Ionicons name={tool.icon} size={22} color="#FFFFFF" />
-            </Pressable>
-          ))}
+          {TOOLS.map((tool) => {
+            const on =
+              activeTool === tool.id ||
+              (tool.id === "frames" && activeTool === "layout");
+            return (
+              <Pressable
+                key={tool.id}
+                onPress={() => onTool(tool.id)}
+                style={({ pressed }) => [
+                  styles.toolBtn,
+                  on && styles.toolBtnOn,
+                  pressed && styles.toolBtnPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={tool.label}
+                accessibilityState={{ selected: on }}
+                hitSlop={4}
+              >
+                <Ionicons name={tool.icon} size={20} color="#FFFFFF" />
+              </Pressable>
+            );
+          })}
         </View>
 
         <View style={[styles.bottom, { paddingBottom: bottomPad }]}>
@@ -1048,6 +1155,7 @@ export function ArticleStudio({
           medias={montageMedias}
           initialUrl={activeUrl ?? images[0]}
           logoUri={shopLogoUrl}
+          focus={editFocus}
           onClose={() => setEditing(false)}
           onSave={handleMontageSave}
         />
@@ -1059,6 +1167,28 @@ export function ArticleStudio({
         title="Traitement..."
         subtitle="Reste sur cet écran pour terminer le traitement"
       />
+
+      {cropOpen && activeUri && !activeIsVideo ? (
+        <ImageCropSheet
+          key={activeUri}
+          open
+          uri={activeUri}
+          onClose={() => setCropOpen(false)}
+          onApplied={handleCropped}
+        />
+      ) : null}
+
+      {enhanceOpen && activeUrl && !activeIsVideo ? (
+        <PhotoFilterSheet
+          key={`enhance-${activeUrl}`}
+          open
+          url={activeUrl}
+          title="Améliorer la photo"
+          initialFilter="studio"
+          onClose={() => setEnhanceOpen(false)}
+          onApplied={replaceActive}
+        />
+      ) : null}
 
       {beautyOpen && activeUrl && !activeIsVideo ? (
         <PhotoFilterSheet
@@ -1188,12 +1318,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-start",
   },
+  // Fond sombre : icônes lisibles même sur une photo claire.
   toolBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.42)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.22)",
   },
+  toolBtnOn: {
+    backgroundColor: BRAND.orange,
+    borderColor: BRAND.orange,
+  },
+  toolBtnPressed: { transform: [{ scale: 0.92 }], opacity: 0.85 },
   bottom: {
     gap: 8,
     paddingHorizontal: 12,

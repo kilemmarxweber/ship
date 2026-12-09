@@ -28,10 +28,10 @@ test.describe("Maquette Je cherche", () => {
       timeout: 45_000,
     });
     await page.getByText("Je cherche").first().click();
-    await expect(page.getByText(/Publiez ce que vous/).first()).toBeVisible({
+    await expect(page.getByText(/Tu ne trouves pas/).first()).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText("Créer une demande").first()).toBeVisible();
+    await expect(page.getByText("Publier un besoin").first()).toBeVisible();
     await expect(page.getByText("Mes demandes").first()).toBeVisible();
     await expect(page.getByText("Offres reçues").first()).toBeVisible();
   });
@@ -59,7 +59,7 @@ test.describe("Maquette Je cherche", () => {
     expect(publish).toContain("Publier la demande");
     expect(detail).toContain('["PRICE", "Prix"]');
     expect(detail).toContain("Discuter avec le vendeur");
-    expect(home).toContain("Demandes près de vous");
+    expect(home).toContain("Demandes des acheteurs");
     expect(home).toContain("publicFilter");
   });
 });

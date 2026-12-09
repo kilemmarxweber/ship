@@ -10,9 +10,9 @@
 
 import type { BodyProfile, BodyZone } from "@/src/avatars";
 import type {
-    AudienceId,
-    MannequinFrame,
-    MannequinShot,
+  AudienceId,
+  MannequinFrame,
+  MannequinShot,
 } from "@/src/product-filters";
 import { clamp } from "@/src/math";
 import { hintFromSellCategory } from "@/src/product-image-intel";
@@ -617,7 +617,6 @@ export function computeTryOnLayout(input: {
     category: input.category,
     imageRatio: input.imageRatio,
   });
-  const morph = AUDIENCE_MORPH[input.audience] ?? AUDIENCE_MORPH.tous;
   const canWear = canWearGarment(input.shot, garment.kind);
   const frame = input.frame ?? "full";
   const anchor = bodyAnchorFor({

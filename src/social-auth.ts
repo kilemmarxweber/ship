@@ -10,26 +10,46 @@ export type SocialProvider = "google" | "facebook" | "tiktok";
 
 const REDIRECT = "shipshop://auth/callback";
 
-function mobileCallbackUrl() {
-  return `${apiOrigin()}/auth/mobile-callback`;
+function mobileCallbackUrl(mode?: "link") {
+  return `${apiOrigin()}/auth/mobile-callback${mode ? `?mode=${mode}` : ""}`;
 }
+
+/** Ticket « Relier à ton compte » renvoyé avec account_not_linked. */
+export type SocialLinkTicket = {
+  ticket: string;
+  provider: Extract<SocialProvider, "google" | "facebook">;
+};
 
 /**
  * Code d'erreur OAuth (access_denied, account_not_linked, invalid_client…)
  * → erreur lisible. Le code brut reste dans `rawMessage` pour le debug.
  */
-function oauthError(raw: string): Error {
+function oauthError(raw: string, link?: SocialLinkTicket | null): Error {
   const code = decodeURIComponent(raw);
   if (/account_not_linked|not_linked/i.test(code)) {
     return new ApiError(409, errorText("socialLogin"), {
       code: "ACCOUNT_NOT_LINKED",
       rawMessage: code,
+      ...(link ? { link: link.ticket, provider: link.provider } : {}),
     });
   }
   if (/access_denied|cancel/i.test(code)) {
     return new UserFacingError("cancelled", code);
   }
   return new UserFacingError("socialLogin", code);
+}
+
+function linkTicketFrom(params: Record<string, unknown> | null | undefined) {
+  const ticket = params?.link;
+  const provider = params?.provider;
+  if (
+    typeof ticket === "string" &&
+    /^[A-Za-z0-9_-]{20,64}$/.test(ticket) &&
+    (provider === "google" || provider === "facebook")
+  ) {
+    return { ticket, provider } satisfies SocialLinkTicket;
+  }
+  return null;
 }
 
 function tokenFromUrl(url: string): string | null {
@@ -39,7 +59,9 @@ function tokenFromUrl(url: string): string | null {
     const token = parsed.queryParams?.token;
     if (typeof token === "string" && token.length > 8) return token;
     const err = parsed.queryParams?.error;
-    if (typeof err === "string" && err) oauthErr = oauthError(err);
+    if (typeof err === "string" && err) {
+      oauthErr = oauthError(err, linkTicketFrom(parsed.queryParams));
+    }
   } catch {
     // URL illisible : on tente le parse manuel ci-dessous.
   }
@@ -62,6 +84,9 @@ export async function signInWithSocial(provider: SocialProvider): Promise<{
   const result = await authRequest("/api/auth/sign-in/social", {
     provider,
     callbackURL: mobileCallbackUrl(),
+    // Sans lui, un refus (compte déjà inscrit…) reste sur une page d'erreur
+    // du navigateur au lieu de revenir dans l'app.
+    errorCallbackURL: mobileCallbackUrl(),
     disableRedirect: true,
   });
 
@@ -111,7 +136,10 @@ export async function linkSocialProvider(provider: SocialProvider): Promise<{
 }> {
   const result = await authRequest("/api/auth/link-social", {
     provider,
-    callbackURL: mobileCallbackUrl(),
+    // mode=link : le pont confirme sans relire une session du navigateur
+    // (qui pourrait être celle d'un autre compte).
+    callbackURL: mobileCallbackUrl("link"),
+    errorCallbackURL: mobileCallbackUrl("link"),
     disableRedirect: true,
   });
 
@@ -131,6 +159,7 @@ export async function linkSocialProvider(provider: SocialProvider): Promise<{
     );
   }
 
+  if (/[?&]linked=1(?:&|$)/.test(browser.url)) return { token: null };
   const token = tokenFromUrl(browser.url);
   return { token };
 }

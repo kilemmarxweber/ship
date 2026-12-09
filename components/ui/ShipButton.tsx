@@ -137,11 +137,12 @@ export function ShipButton({
       : variant === "white"
         ? "rgba(255,255,255,0.92)"
         : "transparent";
-  // Vert / orange / blanc : texte noir (contraste AA). Ink : texte blanc.
+  // Vert / blanc : texte noir (contraste AA). Ink : texte blanc.
+  // (L'orange a son propre rendu plus haut.)
   const textColor =
     variant === "ink"
       ? "#FFFFFF"
-      : variant === "green" || variant === "white" || variant === "orange"
+      : variant === "green" || variant === "white"
         ? "#000000"
         : c.text;
 

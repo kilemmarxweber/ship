@@ -33,7 +33,7 @@ test.describe("Maquette IA Chat + Je cherche assets", () => {
       .catch(() => false);
     test.skip(!ok, "Expo web non joignable");
 
-    await expect(page.getByText("IA Chat").first()).toBeVisible({
+    await expect(page.getByText("Assistant ShipShop").first()).toBeVisible({
       timeout: 45_000,
     });
     await expect(page.getByText("Bonjour !").first()).toBeVisible();
@@ -44,6 +44,8 @@ test.describe("Maquette IA Chat + Je cherche assets", () => {
     await expect(page.getByText(/meilleur/).first()).toBeVisible();
     await expect(page.getByText(/robes/).first()).toBeVisible();
     await expect(page.getByText(/trouver/).first()).toBeVisible();
-    await expect(page.getByPlaceholder("Écrivez votre message…")).toBeVisible();
+    await expect(
+      page.getByPlaceholder("Pose ta question ou cherche un produit…"),
+    ).toBeVisible();
   });
 });

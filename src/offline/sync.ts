@@ -7,8 +7,8 @@ import { refreshPopularSounds } from "@/src/soundtrack-library";
 import { isOnline, watchNetwork } from "@/src/offline/network";
 import { drainCisOutbox } from "@/src/cis/sync";
 import { drainOutbox } from "@/src/offline/outbox";
-import { persistDiscover, persistFeed } from "@/src/offline/persist";
-import { normalizeFeedPage, normalizeProduct } from "@/src/product-normalize";
+import { persistDiscover } from "@/src/offline/persist";
+import { normalizeFeedPage } from "@/src/product-normalize";
 import { useSession } from "@/src/session";
 import type { FeedPage, Product } from "@/src/types";
 
@@ -37,112 +37,31 @@ function mergeProductsPreserveOrder(
   return [...kept, ...newcomers];
 }
 
-/** Refresh feed pages in place so the active reel index stays valid. */
+/**
+ * Fils reels (Pour toi / Abonnements) au retour du réseau.
+ *
+ * Un fil déjà affiché n'est jamais rechargé en arrière-plan : remplacer la
+ * 1re page faisait « flasher » le produit visible. C'est l'écran du fil qui
+ * se recale lui-même (en gardant la carte affichée) ou l'utilisateur en
+ * tirant vers le bas. Seuls les fils encore vides sont chargés ici.
+ */
 async function softRefreshFeeds(queryClient: QueryClient) {
   const entries = queryClient.getQueriesData<FeedInfinite>({
     queryKey: ["feed"],
   });
 
-  if (!entries.length) {
-    await queryClient.invalidateQueries({ queryKey: ["feed"] });
-    return;
-  }
-
   await Promise.all(
     entries.map(async ([queryKey, current]) => {
-      const tab = String(queryKey[1] ?? "foryou");
-      const tokenSlot = queryKey[2];
-      const following = tab === "following";
-
-      try {
-        const pageCount = Math.max(1, current?.pages?.length ?? 1);
-        const freshPages: FeedPage[] = [];
-        let cursor = "";
-
-        for (let i = 0; i < pageCount; i += 1) {
-          const params = new URLSearchParams({
-            status: "ACTIVE",
-            limit: "8",
-          });
-          if (cursor) params.set("cursor", cursor);
-          if (following) params.set("following", "1");
-          const page = normalizeFeedPage(
-            await api<FeedPage>(`/api/products?${params.toString()}`),
-          );
-          freshPages.push(page);
-          cursor = page.nextCursor ?? "";
-          if (!cursor) break;
-        }
-
-        const freshById = new Map<string, Product>();
-        for (const page of freshPages) {
-          for (const product of page.products ?? []) {
-            try {
-              const next = normalizeProduct(product);
-              if (next.id) freshById.set(next.id, next);
-            } catch {
-              /* skip */
-            }
-          }
-        }
-
-        if (!current?.pages?.length) {
-          queryClient.setQueryData<FeedInfinite>(queryKey, {
-            pages: freshPages,
-            pageParams: freshPages.map((_, index) =>
-              index === 0 ? "" : (freshPages[index - 1]?.nextCursor ?? ""),
-            ),
-          });
-        } else {
-          const flat = current.pages.flatMap((page) => page.products ?? []);
-          const merged = mergeProductsPreserveOrder(flat, freshById).map(
-            (row) => {
-              try {
-                return normalizeProduct(row);
-              } catch {
-                return row;
-              }
-            },
-          );
-          // Rebuild pages with same page size as before to keep FlashList stable.
-          const size = Math.max(1, current.pages[0]?.products?.length || 8);
-          const apiCursor =
-            freshPages[freshPages.length - 1]?.nextCursor ?? null;
-          const pages: FeedPage[] = [];
-          for (let i = 0; i < merged.length; i += size) {
-            const slice = merged.slice(i, i + size);
-            const isLast = i + size >= merged.length;
-            pages.push({
-              products: slice,
-              // Only the last page may expose a real API cursor — never invent
-              // local-* cursors that would be POSTed on scroll.
-              nextCursor: isLast ? apiCursor : null,
-            });
-          }
-          if (!pages.length) {
-            pages.push(...freshPages);
-          }
-          queryClient.setQueryData<FeedInfinite>(queryKey, {
-            pages,
-            pageParams: current.pageParams.slice(0, pages.length),
-          });
-        }
-
-        if (tab === "foryou" || tab === "following") {
-          const token =
-            typeof tokenSlot === "string" && tokenSlot !== "guest"
-              ? tokenSlot
-              : useSession.getState().token;
-          const data = queryClient.getQueryData<FeedInfinite>(queryKey);
-          persistFeed(token, data?.pages, tab);
-        }
-      } catch {
-        // Keep cached pages — wiping on sync failure closes the offline UX.
-      }
+      if (current?.pages?.some((page) => page.products?.length)) return;
+      await queryClient.invalidateQueries({ queryKey, exact: true });
     }),
   );
 
-  // Soft-refresh default Discover grid (empty search / no category).
+  await softRefreshDiscover(queryClient);
+}
+
+/** Soft-refresh default Discover grid (empty search / no category). */
+async function softRefreshDiscover(queryClient: QueryClient) {
   try {
     const discoverKey = [
       "discover",
@@ -231,8 +150,10 @@ async function runSync(
       await queryClient.invalidateQueries({
         predicate: (query) => {
           const key = query.queryKey[0];
+          // Pas « feed » : le fil visible n'est jamais remplacé en
+          // arrière-plan (cf. softRefreshFeeds), sinon flash au lancement.
+          if (key === "feed") return query.state.data === undefined;
           return (
-            key === "feed" ||
             key === "cart" ||
             key === "inbox" ||
             key === "conversation" ||

@@ -52,6 +52,34 @@ export function ShopPicker({
 
   if (shops.length === 0) return null;
 
+  // Une seule boutique : pas de sélecteur, on affiche directement son nom.
+  if (shops.length === 1) {
+    const only = shops[0];
+    return (
+      <View style={styles.wrap}>
+        <View
+          style={[
+            styles.trigger,
+            {
+              backgroundColor: "rgba(127,127,140,0.12)",
+              borderColor: "rgba(127,127,140,0.22)",
+            },
+          ]}
+          accessibilityRole="text"
+          accessibilityLabel={`Boutique : ${only.name}`}
+        >
+          <Ionicons name="storefront-outline" size={16} color={c.textMuted} />
+          <Text
+            style={[styles.triggerText, { color: c.text }]}
+            numberOfLines={1}
+          >
+            {only.name}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.wrap}>
       <Pressable

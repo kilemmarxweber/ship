@@ -63,12 +63,19 @@ test("Pour toi : avatar de droite → stories de cette boutique seulement", asyn
   await page.goto(expoWeb, { waitUntil: "domcontentloaded" });
   await page.getByText("Pour toi", { exact: true }).first().click();
 
-  // Le fil peut commencer par une boutique sans story : on fait défiler.
+  // Le fil peut s'ouvrir sur la carte « Challenges du moment » (position
+  // variable à chaque ouverture / refresh) ou sur un produit, et peut
+  // continuer par une boutique sans story : on fait défiler. Molette au-dessus
+  // du fil, pas les flèches : sur le web le clavier ne fait pas défiler la
+  // liste du fil (seule la page entière réagit).
   let avatar: Locator | null = null;
   for (let step = 0; step < 8 && !avatar; step += 1) {
     await page.waitForTimeout(step === 0 ? 6000 : 1800);
     avatar = await visibleRailStoryAvatar(page);
-    if (!avatar) await page.keyboard.press("ArrowDown");
+    if (!avatar) {
+      await page.mouse.move(206, 430);
+      await page.mouse.wheel(0, 860);
+    }
   }
   await shot(page, "1-feed-avatar-story");
   expect(avatar, "aucun avatar à story visible sur le rail").not.toBeNull();

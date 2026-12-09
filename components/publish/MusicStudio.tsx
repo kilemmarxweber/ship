@@ -78,6 +78,15 @@ import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
 
+/**
+ * expo-audio expose le volume comme propriété modifiable : on passe par une
+ * fonction hors composant (le compilateur React interdit de muter une valeur
+ * de hook dans un effet).
+ */
+function setPlayerVolume(player: { volume: number }, volume: number) {
+  player.volume = volume;
+}
+
 const SOUND_TABS = ["Populaire", "Pour toi", "Favoris", "Récents"] as const;
 type SoundTab = (typeof SOUND_TABS)[number];
 
@@ -128,7 +137,6 @@ function ClipPreview({
   const clipMs = Math.min(MONTAGE_MAX_MS, total);
   const maxStart = Math.max(0, total - clipMs);
   const start = clampSoundtrackStartMs(startMs, total);
-  startRef.current = start;
   const end = start + clipMs;
   const leftPct = (start / total) * 100;
   const widthPct = (clipMs / total) * 100;
@@ -148,6 +156,11 @@ function ClipPreview({
   }, [paused, player, status.playing]);
 
   const ready = status.isLoaded && loadedMs > 400;
+
+  // Début d'extrait courant, lu au moment de lancer la lecture.
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   useEffect(() => {
     if (!autoPlay) {
@@ -173,9 +186,7 @@ function ClipPreview({
     const gen = playGen.current + 1;
     playGen.current = gen;
     const from = startRef.current / 1000;
-    // Expo Audio exposes player controls as mutable properties.
-    // eslint-disable-next-line react-hooks/immutability
-    player.volume = 0.8;
+    setPlayerVolume(player, 0.8);
     void player.seekTo(from).then(() => {
       if (playGen.current !== gen) return;
       player.play();
@@ -225,9 +236,7 @@ function ClipPreview({
     if (!status.isLoaded) {
       showToast("Chargement du son… patiente une seconde", "info");
     }
-    // Expo Audio exposes player controls as mutable properties.
-    // eslint-disable-next-line react-hooks/immutability
-    player.volume = 0.8;
+    setPlayerVolume(player, 0.8);
     await player.seekTo(start / 1000);
     player.play();
   }
@@ -327,9 +336,7 @@ function HitPreview({ uri }: { uri: string }) {
 
   useEffect(() => {
     if (!status.isLoaded) return;
-    // Expo Audio exposes player controls as mutable properties.
-    // eslint-disable-next-line react-hooks/immutability
-    player.volume = 0.8;
+    setPlayerVolume(player, 0.8);
     player.play();
   }, [player, status.isLoaded]);
 
@@ -562,8 +569,7 @@ function StudioBedPlayer({
     if (!ready) return;
     const token = gen.current + 1;
     gen.current = token;
-    // eslint-disable-next-line react-hooks/immutability
-    player.volume = 0.75;
+    setPlayerVolume(player, 0.75);
     void player.seekTo(start / 1000).then(() => {
       if (gen.current !== token) return;
       player.play();
@@ -666,7 +672,8 @@ export const MusicStudio = forwardRef<
     close: () => setOpen(false),
   }));
   const [suggestions, setSuggestions] = useState<OnlineTrackHit[]>([]);
-  const [suggesting, setSuggesting] = useState(false);
+  /** Requête dont les suggestions sont arrivées (chargement = clé différente). */
+  const [suggestedKey, setSuggestedKey] = useState<string | null>(null);
   const [soundTab, setSoundTab] = useState<SoundTab>("Populaire");
   const [popular, setPopular] = useState<LibrarySound[]>(() => readPopular());
   const [favorites, setFavorites] = useState<LibrarySound[]>(() =>
@@ -686,7 +693,9 @@ export const MusicStudio = forwardRef<
   const [clipPlaying, setClipPlaying] = useState(false);
   const [playNonce, setPlayNonce] = useState(0);
   const openRef = useRef(false);
-  openRef.current = open;
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   function requestPlay() {
     if (!openRef.current && !bedAutoPlay) return;
@@ -784,28 +793,36 @@ export const MusicStudio = forwardRef<
     };
   }, [autoPick, country, coverStill, tasteQ]);
 
-  useEffect(() => {
-    if (!open) return;
-    setPopular(readPopular());
-    setFavorites(readFavorites());
-    setRecents(readRecents());
-  }, [open]);
+  // À chaque ouverture : listes relues (ajustement pendant le rendu,
+  // recommandé par React plutôt qu'un setState dans un effet).
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
+    if (open) {
+      setPopular(readPopular());
+      setFavorites(readFavorites());
+      setRecents(readRecents());
+    }
+  }
 
+  const suggestKey = `${country}|${tasteQ}`;
+  const suggestActive = open && soundTab === "Pour toi";
+  const suggesting = suggestActive && suggestedKey !== suggestKey;
   useEffect(() => {
-    if (!open || soundTab !== "Pour toi") return;
+    if (!suggestActive) return;
     let alive = true;
-    setSuggesting(true);
     void suggestSounds(tasteQ, country)
       .then((hits) => {
         if (alive) setSuggestions(hits);
       })
+      .catch(() => undefined)
       .finally(() => {
-        if (alive) setSuggesting(false);
+        if (alive) setSuggestedKey(suggestKey);
       });
     return () => {
       alive = false;
     };
-  }, [country, open, soundTab, tasteQ]);
+  }, [country, suggestActive, suggestKey, tasteQ]);
 
   const selectedTrack = useMemo(() => {
     if (soundtrackId === LOCAL_SOUNDTRACK_ID && localClip) {
@@ -917,7 +934,10 @@ export const MusicStudio = forwardRef<
     if (!autoAdopting.current) setRecents(pushRecent(sound));
     requestPlay();
   }
-  adoptLibraryRef.current = adoptLibrary;
+  // Dernière version de adoptLibrary pour le choix automatique (asynchrone).
+  useEffect(() => {
+    adoptLibraryRef.current = adoptLibrary;
+  });
 
   function soundSelected(sound: LibrarySound) {
     if (sound.soundtrackId && soundtrackId === sound.soundtrackId) return true;

@@ -13,7 +13,8 @@ import {
     Text,
     TextInput,
     View,
-    type TextInput as TextInputType,
+    type ScrollViewInstance,
+    type TextInputInstance,
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -163,8 +164,8 @@ export function ThreadScreen({ id }: { id: string }) {
   const openAuth = useSession((state) => state.openAuth);
   const me = useMe();
   const myId = me.data?.id;
-  const scrollRef = useRef<ScrollView>(null);
-  const inputRef = useRef<TextInputType>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [acting, setActing] = useState(false);

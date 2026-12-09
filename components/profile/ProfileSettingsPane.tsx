@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { EmailClaimSheet } from "@/components/auth/EmailClaimSheet";
 import { AppearanceSettings } from "@/components/profile/AppearanceSettings";
 import { CisConsentSettings } from "@/components/profile/CisConsentSettings";
 import { EventTicketSettings } from "@/components/profile/EventTicketSettings";
@@ -192,8 +193,16 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const profile = useQuery({
     queryKey: ["profile", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () => api<{ user?: ProfileUser }>("/api/profile"),
+    queryFn: () =>
+      api<{
+        user?: ProfileUser;
+        needsEmail?: boolean;
+        claimProvider?: string | null;
+      }>("/api/profile"),
   });
+  const [claimOpen, setClaimOpen] = useState(false);
+  /** Compte TikTok : l'e-mail passe par la vérification par code. */
+  const needsEmail = profile.data?.needsEmail === true;
   const wallet = useQuery({
     queryKey: ["wallet", token ?? "guest"],
     enabled: Boolean(token),
@@ -341,14 +350,37 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               placeholderTextColor={c.textMuted}
               style={[styles.input, { color: c.text }]}
             />
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="E-mail (optionnel)"
-              placeholderTextColor={c.textMuted}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              style={[styles.input, { color: c.text }]}
+            {needsEmail ? (
+              <Pressable
+                onPress={() => setClaimOpen(true)}
+                style={[styles.input, styles.claimRow]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="mail-outline" size={18} color={c.primary} />
+                <Text style={[styles.claimText, { color: c.text }]}>
+                  Ajouter et vérifier mon e-mail
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={c.textMuted}
+                />
+              </Pressable>
+            ) : (
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="E-mail (optionnel)"
+                placeholderTextColor={c.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={[styles.input, { color: c.text }]}
+              />
+            )}
+            <EmailClaimSheet
+              open={claimOpen}
+              provider={profile.data?.claimProvider}
+              onClose={() => setClaimOpen(false)}
             />
             <TextInput
               value={phone}
@@ -553,7 +585,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               <Row
                 icon="business"
                 label={t("onboard")}
-                onPress={go("/publish?mode=onboard" as Href)}
+                onPress={go("/shops/new" as Href)}
               />
             </Section>
           </>
@@ -728,7 +760,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 <Row
                   icon="business"
                   label="Ouvrir ma boutique"
-                  onPress={needAuth(go("/publish?mode=onboard" as Href))}
+                  onPress={needAuth(go("/shops/new" as Href))}
                 />
               )}
               {isOwner ? (
@@ -933,6 +965,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
+  claimRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  claimText: { flex: 1, fontSize: 14, fontWeight: "700" },
   editRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   ghost: {
     flex: 1,

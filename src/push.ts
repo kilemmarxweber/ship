@@ -4,6 +4,10 @@
  * - Canaux Android par catégorie (l'utilisateur peut en couper un dans les
  *   réglages système). Ils sont créés AVANT de demander le jeton : sur
  *   Android 13+ c'est ce qui fait apparaître la demande d'autorisation.
+ *   Importance MAX/HIGH + son par défaut : bannière et sonnerie même app
+ *   fermée. Id versionnés (`messages_v2`) : voir CHANNEL_VERSION.
+ * - Android app fermée : exige Firebase (google-services.json, ajouté au
+ *   build par app.config.ts) + clé FCM v1 dans les credentials EAS.
  * - La demande native n'est jamais faite au lancement : seulement après un
  *   geste explicite (`requestPushPermission`, écran d'onboarding).
  * - Jeton Expo envoyé au serveur (`/api/push/devices`) ; retiré à la
@@ -48,20 +52,48 @@ const BATTERY_KEY = "shipshop.batteryUnrestricted";
 
 export type PushPermission = "granted" | "denied" | "undetermined" | "provisional";
 
-/** Noms affichés dans les réglages Android : traduits dans la langue de l'app. */
+/**
+ * Version des canaux Android. Un canal est figé dès sa création (seuls nom
+ * et description changent) : pour modifier son, importance ou visibilité,
+ * on crée de nouveaux id (`messages_v2`…) et on supprime les anciens.
+ * Le serveur (`androidChannel`) doit envoyer les mêmes id.
+ */
+const CHANNEL_VERSION = "v2";
+const LEGACY_CHANNEL_IDS = [
+  "delivery",
+  "messages",
+  "orders",
+  "security",
+  "shops",
+  "promotions",
+  "default",
+];
+
+export function channelId(base: string) {
+  return `${base}_${CHANNEL_VERSION}`;
+}
+
+/**
+ * Noms affichés dans les réglages Android : traduits dans la langue de l'app.
+ * MAX / HIGH = bannière en haut de l'écran + son du téléphone, même app
+ * fermée ou téléphone verrouillé (comme Duolingo / Klambo).
+ */
 const CHANNELS: {
   id: string;
   name: MsgKey;
   importance: AndroidImportance;
   description: MsgKey;
+  /** Texte visible sur l'écran verrouillé (sauf sécurité : codes, connexions). */
+  lockscreen: AndroidNotificationVisibility;
+  sound: boolean;
 }[] = [
-  { id: "delivery", name: "chDelivery", importance: AndroidImportance.MAX, description: "chDeliveryDesc" },
-  { id: "messages", name: "chMessages", importance: AndroidImportance.HIGH, description: "chMessagesDesc" },
-  { id: "orders", name: "chOrders", importance: AndroidImportance.HIGH, description: "chOrdersDesc" },
-  { id: "security", name: "chSecurity", importance: AndroidImportance.HIGH, description: "chSecurityDesc" },
-  { id: "shops", name: "chShops", importance: AndroidImportance.DEFAULT, description: "chShopsDesc" },
-  { id: "promotions", name: "chPromotions", importance: AndroidImportance.LOW, description: "chPromotionsDesc" },
-  { id: "default", name: "chDefault", importance: AndroidImportance.DEFAULT, description: "chDefaultDesc" },
+  { id: "delivery", name: "chDelivery", importance: AndroidImportance.MAX, description: "chDeliveryDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
+  { id: "messages", name: "chMessages", importance: AndroidImportance.MAX, description: "chMessagesDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
+  { id: "orders", name: "chOrders", importance: AndroidImportance.MAX, description: "chOrdersDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
+  { id: "security", name: "chSecurity", importance: AndroidImportance.HIGH, description: "chSecurityDesc", lockscreen: AndroidNotificationVisibility.PRIVATE, sound: true },
+  { id: "shops", name: "chShops", importance: AndroidImportance.HIGH, description: "chShopsDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
+  { id: "promotions", name: "chPromotions", importance: AndroidImportance.DEFAULT, description: "chPromotionsDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: false },
+  { id: "default", name: "chDefault", importance: AndroidImportance.HIGH, description: "chDefaultDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
 ];
 
 /** Catégorie déclarée sur l'appareil (`categoryId` côté serveur). */
@@ -125,21 +157,36 @@ async function ensureCategories() {
   ]).catch(() => null);
 }
 
+let legacyChannelsRemoved = false;
+
 async function ensureChannels() {
   if (Platform.OS !== "android") return;
   await Promise.all(
     CHANNELS.map((channel) =>
-      Notifications.setNotificationChannelAsync(channel.id, {
+      Notifications.setNotificationChannelAsync(channelId(channel.id), {
         name: translate(channel.name),
         description: translate(channel.description),
         importance: channel.importance,
-        vibrationPattern: [0, 200, 120, 200],
+        // Son de notification par défaut du téléphone (pas de fichier perso).
+        sound: channel.sound ? "default" : null,
+        enableVibrate: channel.sound,
+        vibrationPattern: channel.sound ? [0, 250, 150, 250] : null,
+        showBadge: true,
+        enableLights: true,
         lightColor: "#00D68F",
-        lockscreenVisibility:
-          AndroidNotificationVisibility.PRIVATE,
+        lockscreenVisibility: channel.lockscreen,
       }).catch(() => null),
     ),
   );
+  // Anciens canaux (réglages figés, parfois muets) : retirés une fois.
+  if (!legacyChannelsRemoved) {
+    legacyChannelsRemoved = true;
+    await Promise.all(
+      LEGACY_CHANNEL_IDS.map((id) =>
+        Notifications.deleteNotificationChannelAsync(id).catch(() => null),
+      ),
+    );
+  }
 }
 
 function toPermission(
@@ -200,7 +247,15 @@ export async function syncPushRegistration(): Promise<PushPermission> {
   }
   const id = projectId();
   if (!id) return permission;
-  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
+  let token: string;
+  try {
+    ({ data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id }));
+  } catch (error) {
+    // Android : sans google-services.json (Firebase) dans le build, aucun
+    // jeton → le serveur ne peut rien envoyer quand l'app est fermée.
+    console.warn("[push] jeton indisponible (Firebase configuré ?)", error);
+    throw error;
+  }
   await registerToken(token, permission);
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   return permission;
@@ -317,7 +372,7 @@ export async function sendTestNotification() {
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 3,
-      channelId: "messages",
+      channelId: channelId("messages"),
     },
   });
   return true;

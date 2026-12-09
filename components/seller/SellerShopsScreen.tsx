@@ -3,17 +3,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,6 +27,7 @@ import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { ShopIdentityEditor } from "@/components/seller/ShopIdentityEditor";
 import { friendlyError } from "@/src/errors";
 
 type ShopSocialDraft = {
@@ -41,6 +42,8 @@ type Shop = {
   name: string;
   slug: string;
   logoUrl?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
   currency?: string;
   fxCdfPerUsd?: number;
   isActive?: boolean;
@@ -136,18 +139,8 @@ export function SellerShopsScreen() {
   const isOrgOwner = Boolean(shopsQ.data?.isOrgOwner);
   const members = shopsQ.data?.members ?? EMPTY_MEMBERS;
 
-  useEffect(() => {
-    setSocialDrafts((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const shop of shops) {
-        if (next[shop.id]) continue;
-        next[shop.id] = socialDraftFromShop(shop);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [shops]);
+  // Pas de pré-remplissage : chaque lecture retombe sur les valeurs de la
+  // boutique (`socialDrafts[id] ?? socialDraftFromShop(shop)`).
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -174,6 +167,9 @@ export function SellerShopsScreen() {
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["seller-shops-page"] });
+    // Profil, Publier et écrans vendeur relisent le nom / logo à jour.
+    void queryClient.invalidateQueries({ queryKey: ["seller-shops"] });
+    void queryClient.invalidateQueries({ queryKey: ["my-shops"] });
   }
 
   async function saveFx(shop: Shop) {
@@ -238,7 +234,9 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Réseaux non enregistrés",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Réseaux non enregistrés",
         "error",
       );
     } finally {
@@ -305,7 +303,9 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Modification impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Modification impossible",
         "error",
       );
     } finally {
@@ -327,7 +327,9 @@ export function SellerShopsScreen() {
       await refresh();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Accès live non modifié",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Accès live non modifié",
         "error",
       );
     } finally {
@@ -360,7 +362,9 @@ export function SellerShopsScreen() {
                 }
               } catch (cause) {
                 showToast(
-                  cause instanceof Error ? friendlyError(cause) : "Reset impossible",
+                  cause instanceof Error
+                    ? friendlyError(cause)
+                    : "Reset impossible",
                   "error",
                 );
               }
@@ -387,7 +391,7 @@ export function SellerShopsScreen() {
           { href: "/shops/admin/attention", label: "KPI" },
         ]
       : []),
-    { href: "/publish?mode=onboard", label: "+ Boutique" },
+    { href: "/shops/new", label: "+ Boutique" },
   ] as const;
 
   return (
@@ -465,7 +469,7 @@ export function SellerShopsScreen() {
             <View style={styles.headRow}>
               <Text style={[styles.section, { color: c.text }]}>Boutiques</Text>
               <Pressable
-                onPress={() => router.push("/publish?mode=onboard" as Href)}
+                onPress={() => router.push("/shops/new" as Href)}
                 style={[styles.addBtn, { backgroundColor: c.primary }]}
               >
                 <Ionicons name="add" size={14} color={c.primaryForeground} />
@@ -543,6 +547,12 @@ export function SellerShopsScreen() {
                       </Text>
                     </View>
                   </View>
+
+                  <ShopIdentityEditor
+                    key={`${shop.id}:${shop.name}:${shop.logoUrl ?? ""}:${shop.contactPhone ?? ""}:${shop.contactEmail ?? ""}`}
+                    shop={shop}
+                    onSaved={refresh}
+                  />
 
                   <Text style={[styles.label, { color: c.textMuted }]}>
                     Taux du jour (config vendeur)

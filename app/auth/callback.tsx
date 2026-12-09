@@ -1,7 +1,6 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
 
 import { useSession } from "@/src/session";
 import { useColors } from "@/src/use-colors";

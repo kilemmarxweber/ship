@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ToastHost } from "@/components/Toast";
+import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
 import { ApiError, authRequest } from "@/src/api";
 import {
   countries,
@@ -26,6 +27,7 @@ import { useDeviceCountry } from "@/src/device-country";
 import { useSession } from "@/src/session";
 import {
   signInWithSocial,
+  type SocialLinkTicket,
   type SocialProvider,
 } from "@/src/social-auth";
 import { colors } from "@/src/theme";
@@ -77,6 +79,7 @@ function AuthSheetContent({
   const [pending, setPending] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
   const [linkHint, setLinkHint] = useState<SocialProvider | null>(null);
+  const [linkTicket, setLinkTicket] = useState<SocialLinkTicket | null>(null);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -264,6 +267,16 @@ function AuthSheetContent({
         (cause.body.code === "ACCOUNT_NOT_LINKED" ||
           /account_not_linked/i.test(cause.message))
       ) {
+        // E-mail déjà inscrit : le serveur propose de relier ce réseau au
+        // compte existant (preuve par code ou mot de passe).
+        const ticket = cause.body.link;
+        if (
+          typeof ticket === "string" &&
+          (cause.body.provider === "google" || cause.body.provider === "facebook")
+        ) {
+          setLinkTicket({ ticket, provider: cause.body.provider });
+          return;
+        }
         setLinkHint(provider);
         showToast(
           "Ce compte social existe déjà ailleurs. Connecte-toi d’abord avec e-mail ou téléphone, puis lie le compte dans Paramètres.",
@@ -294,6 +307,12 @@ function AuthSheetContent({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ToastHost />
+        {linkTicket ? (
+          <SocialLinkSheet
+            link={linkTicket}
+            onClose={() => setLinkTicket(null)}
+          />
+        ) : null}
         <View
           style={[
             styles.page,
@@ -347,13 +366,32 @@ function AuthSheetContent({
                     style={[styles.socialBtn, { borderColor: c.cardBorder }]}
                     onPress={() => void social(item.id)}
                     disabled={pending}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.label}
                   >
-                    <Ionicons name={item.icon} size={18} color={c.text} />
-                    <Text style={[styles.socialText, { color: c.text }]}>
+                    <Ionicons
+                      name={item.icon}
+                      size={18}
+                      color={c.text}
+                      style={styles.socialIcon}
+                    />
+                    {/* Pleine largeur + une ligne : sur Android 11 et moins le
+                        gras est dessiné plus large que mesuré, le dernier mot
+                        passait à la ligne et disparaissait. */}
+                    <Text
+                      style={[styles.socialText, { color: c.text }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
                       {item.label}
                     </Text>
                   </Pressable>
                 ))}
+                <Text style={[styles.linkHint, { color: c.textMuted }]}>
+                  E-mail déjà inscrit ? On te propose de relier le réseau à ton
+                  compte. Sans e-mail (TikTok…), tu l’ajoutes par un code.
+                </Text>
                 {linkHint ? (
                   <Text style={[styles.linkHint, { color: "#F59E0B" }]}>
                     Lie {linkHint} après connexion e-mail/téléphone (pas de fusion
@@ -690,15 +728,21 @@ const styles = StyleSheet.create({
   socialBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
     minHeight: 48,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: "rgba(255,255,255,0.06)",
-    paddingHorizontal: 14,
+    // Place réservée à l'icône (à gauche) et symétrique à droite.
+    paddingHorizontal: 44,
   },
-  socialText: { fontSize: 15, fontWeight: "700" },
+  socialIcon: { position: "absolute", left: 16 },
+  socialText: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 15,
+    fontWeight: "700",
+    includeFontPadding: false,
+  },
   linkHint: { fontSize: 12, lineHeight: 16, textAlign: "center" },
   orLine: {
     textAlign: "center",

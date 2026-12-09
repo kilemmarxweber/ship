@@ -16,6 +16,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,7 +24,9 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
+  RefreshControl,
   Share,
   StyleSheet,
   Text,
@@ -130,6 +133,12 @@ const NEARBY_FIRST = 5;
 const NEARBY_EVERY = 30;
 /** Tirer vers le bas sur le 1er produit : distance du geste (px). */
 const PULL_REFRESH_PX = 90;
+/**
+ * Android : la liste native prend le geste dès que le doigt glisse et JS ne
+ * reçoit qu'un onTouchCancel (jamais onTouchEnd) → tirer-vers-le-bas natif
+ * (RefreshControl). Web / iOS : geste mesuré au toucher + molette.
+ */
+const NATIVE_PULL = Platform.OS === "android";
 
 /** Position d'un doigt (natif : pageX/Y ; web : changedTouches). */
 function touchPoint(event: GestureResponderEvent) {
@@ -140,6 +149,38 @@ function touchPoint(event: GestureResponderEvent) {
   const x = touch?.pageX ?? native.pageX;
   const y = touch?.pageY ?? native.pageY;
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/**
+ * 1re page rechargée automatiquement (ouverture, retour réseau, publication) :
+ * les cartes déjà montrées restent en tête, telles qu'affichées, puis la
+ * nouvelle sélection. Le produit à l'écran ne change jamais sous les yeux.
+ */
+function keepFeedHead(
+  fresh: FeedPage,
+  current: { pages?: FeedPage[] } | undefined,
+  headIds: string[] | undefined,
+): FeedPage {
+  if (!headIds?.length || !current?.pages?.length) return fresh;
+  const shown = new Map<string, Product>();
+  for (const page of current.pages) {
+    for (const product of page.products ?? []) shown.set(product.id, product);
+  }
+  const freshById = new Map(fresh.products.map((item) => [item.id, item]));
+  const head: Product[] = [];
+  for (const id of headIds) {
+    const product = shown.get(id) ?? freshById.get(id);
+    if (product) head.push(product);
+  }
+  if (!head.length) return fresh;
+  const inHead = new Set(head.map((item) => item.id));
+  return {
+    ...fresh,
+    products: [
+      ...head,
+      ...fresh.products.filter((item) => !inHead.has(item.id)),
+    ],
+  };
 }
 
 function readLastTab(): FeedTab {
@@ -217,6 +258,9 @@ export function FeedScreen() {
   const focusRaw = params.focus;
   const focusId = Array.isArray(focusRaw) ? focusRaw[0] : focusRaw;
   const token = useSession((state) => state.token);
+  // Session relue (jeton) : évite un 1er chargement « invité » puis un 2e
+  // une fois connecté, qui remplaçait le produit déjà affiché.
+  const sessionReady = useSession((state) => state.ready);
   const openAuth = useSession((state) => state.openAuth);
   const queryClient = useQueryClient();
   const me = useMe();
@@ -237,6 +281,15 @@ export function FeedScreen() {
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const reelRef = useRef<ComponentRef<typeof View>>(null);
   const weaveMemory = useMemo(() => emptyWeaveMemory(), []);
+  // Placement des challenges : suit la graine du fil (nouvelle à l'ouverture
+  // et à chaque refresh), appliquée une fois la nouvelle sélection chargée.
+  const [weaveSeed, setWeaveSeed] = useState(() => feedSeed());
+  // Ouverture sans flash : un rechargement automatique de la 1re page garde
+  // en tête les cartes déjà montrées (jusqu'à la suivante). Seul le « tirer
+  // vers le bas » remplace toute la sélection.
+  const feedHeadIds = useRef(new Map<string, string[]>());
+  const replaceFeedHead = useRef(false);
+  const syncedFeedKeys = useRef(new Set<string>());
   const fetchingNextPage = useRef(false);
   const pendingFollowShopIds = useRef(new Set<string>());
   const messagingShopId = useRef<string | null>(null);
@@ -270,14 +323,18 @@ export function FeedScreen() {
   useWantedOfferSync(Boolean(token) && focused);
 
   const feedTab = tab === "following" ? "following" : "foryou";
+  const feedKeyId = feedQueryKey(token, feedTab).join("|");
   const feed = useInfiniteQuery({
     queryKey: feedQueryKey(token, feedTab),
-    enabled: tab !== "search" && (tab !== "following" || Boolean(token)),
+    enabled:
+      sessionReady &&
+      tab !== "search" &&
+      (tab !== "following" || Boolean(token)),
     initialPageParam: "",
     staleTime: 45_000,
     gcTime: 24 * 60 * 60 * 1000,
     networkMode: "offlineFirst",
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam, queryKey }) => {
       if (isLocalFeedCursor(pageParam)) {
         return { products: [], nextCursor: null };
       }
@@ -301,7 +358,16 @@ export function FeedScreen() {
       }
       try {
         const page = await api<FeedPage>(`/api/products?${params.toString()}`);
-        return normalizeFeedPage(page);
+        const fresh = normalizeFeedPage(page);
+        if (pageParam) return fresh;
+        const keyId = queryKey.join("|");
+        syncedFeedKeys.current.add(keyId);
+        if (replaceFeedHead.current) return fresh;
+        return keepFeedHead(
+          fresh,
+          queryClient.getQueryData<{ pages?: FeedPage[] }>(queryKey),
+          feedHeadIds.current.get(keyId),
+        );
       } catch (error) {
         // Offline / flaky network: keep prior pages; don't hard-crash the reel.
         if (!pageParam) throw error;
@@ -359,8 +425,7 @@ export function FeedScreen() {
   );
   const feedRows = useMemo(() => {
     const challenges = tab === "foryou" ? (surface.data?.challenges ?? []) : [];
-    const now = new Date();
-    const seed = `${me.data?.id ?? "anon"}:${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`;
+    const seed = `${me.data?.id ?? "anon"}:${weaveSeed}`;
     const woven: FeedRow[] = weaveChallenges(
       products,
       challenges,
@@ -399,6 +464,7 @@ export function FeedScreen() {
     tab,
     surface.data?.challenges,
     me.data?.id,
+    weaveSeed,
     weaveMemory,
     nearbyShops,
   ]);
@@ -416,6 +482,78 @@ export function FeedScreen() {
     },
     [feedRows.length],
   );
+
+  // Une carte arrivée après l'ouverture au-dessus de celle qu'on regarde
+  // (challenges, boutiques proches) ne doit pas la remplacer à l'écran : on
+  // reste sur la même carte, la nouvelle est simplement au-dessus. Pas
+  // d'ancrage sur un changement d'onglet ou une nouvelle sélection (refresh).
+  const [rowsSeen, setRowsSeen] = useState({
+    rows: feedRows,
+    context: `${tab}:${weaveSeed}`,
+    anchorOffset: null as number | null,
+  });
+  if (rowsSeen.rows !== feedRows) {
+    const context = `${tab}:${weaveSeed}`;
+    const before = rowsSeen.rows;
+    const watched =
+      rowsSeen.context === context && !refreshing && isReelTab
+        ? before[Math.min(activeState.index, Math.max(0, before.length - 1))]
+            ?.key
+        : undefined;
+    const moved =
+      watched && feedRows[active]?.key !== watched
+        ? feedRows.findIndex((row) => row.key === watched)
+        : -1;
+    setRowsSeen({
+      rows: feedRows,
+      context,
+      anchorOffset: moved >= 0 && height > 0 ? moved * height : null,
+    });
+    if (moved >= 0) setActiveState({ rowCount: feedRows.length, index: moved });
+  }
+  useLayoutEffect(() => {
+    if (rowsSeen.anchorOffset === null) return;
+    listRef.current?.scrollToOffset({
+      offset: rowsSeen.anchorOffset,
+      animated: false,
+    });
+  }, [rowsSeen]);
+
+  // Cartes déjà montrées (jusqu'à la suivante) : gardées en tête si la 1re
+  // page est rechargée automatiquement.
+  useEffect(() => {
+    if (!isReelTab) return;
+    const ids: string[] = [];
+    const last = Math.min(active + 1, feedRows.length - 1);
+    for (let index = 0; index <= last; index += 1) {
+      const row = feedRows[index];
+      if (row?.kind === "item") ids.push(row.item.id);
+    }
+    feedHeadIds.current.set(feedKeyId, ids);
+  }, [active, feedRows, feedKeyId, isReelTab]);
+
+  // Ouverture sur le cache hors ligne (1 page) : un seul recalage silencieux
+  // par fil, qui garde la carte visible en tête — plus de « flash ».
+  const feedPageCount = feed.data?.pages?.length ?? 0;
+  const { isFetching: feedFetching, refetch: refetchFeed } = feed;
+  useEffect(() => {
+    if (!sessionReady || !online || !focused || !isReelTab) return;
+    if (!products.length || feedFetching) return;
+    if (syncedFeedKeys.current.has(feedKeyId)) return;
+    syncedFeedKeys.current.add(feedKeyId);
+    // Plusieurs pages = déjà chargées du réseau pendant cette session.
+    if (feedPageCount === 1) void refetchFeed();
+  }, [
+    sessionReady,
+    online,
+    focused,
+    isReelTab,
+    products.length,
+    feedFetching,
+    feedKeyId,
+    feedPageCount,
+    refetchFeed,
+  ]);
 
   // Temps de regard (≥ 30 s = vrai intérêt) → classement « Pour toi ».
   const dwellRow = feedRows[active];
@@ -536,7 +674,15 @@ export function FeedScreen() {
               }
             : current,
       );
-      await queryClient.refetchQueries({ queryKey: key, exact: true });
+      // Geste volontaire : toute la sélection est remplacée (pas de tête gardée).
+      replaceFeedHead.current = true;
+      try {
+        await queryClient.refetchQueries({ queryKey: key, exact: true });
+      } finally {
+        replaceFeedHead.current = false;
+      }
+      // Nouvelle sélection affichée : les challenges prennent une autre place.
+      setWeaveSeed(feedSeed());
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       setActiveState((current) => ({ ...current, index: 0 }));
       setPaused(false);
@@ -1049,7 +1195,7 @@ export function FeedScreen() {
             <Text style={styles.retryText}>Se connecter</Text>
           </Pressable>
         </View>
-      ) : feed.isLoading && products.length === 0 ? (
+      ) : (feed.isLoading || !sessionReady) && products.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.emerald} />
         </View>
@@ -1085,6 +1231,17 @@ export function FeedScreen() {
               ref={listRef}
               key={`${tab}:${token ?? "guest"}`}
               style={{ height, width }}
+              refreshControl={
+                NATIVE_PULL && isReelTab ? (
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={() => void refreshFeed()}
+                    progressViewOffset={reelSafe.top + 40}
+                    colors={[colors.emerald]}
+                    progressBackgroundColor="#11161C"
+                  />
+                ) : undefined
+              }
               data={feedRows}
               pagingEnabled={false}
               snapToInterval={isReelTab ? height : undefined}
@@ -1592,7 +1749,7 @@ export function FeedScreen() {
                 );
               }}
             />
-            {refreshing ? (
+            {refreshing && !NATIVE_PULL ? (
               <View
                 pointerEvents="none"
                 accessibilityLabel="Chargement"

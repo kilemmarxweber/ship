@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -42,7 +41,6 @@ import { stillOf } from "@/src/media";
 import { thumbUrl } from "@/src/media-thumb";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { useRequireSession } from "@/src/require-session";
-import { useSession } from "@/src/session";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import {
@@ -89,7 +87,7 @@ function handleOf(user?: ProfileUser | null) {
 
 /**
  * Profil catalogue (type TikTok) — catalogues boutique / membre connecté.
- * ⚙ sous logout ouvre les paramètres existants.
+ * ⚙ en haut à droite ouvre les paramètres (dont la déconnexion).
  */
 export function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -97,12 +95,10 @@ export function ProfileScreen() {
   const { width } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { token, allowed } = useRequireSession();
-  const logout = useSession((state) => state.logout);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [logoutOpen, setLogoutOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shopId, setShopId] = useState(() => kvGet(PROFILE_SHOP_KEY) ?? "");
   const [view, setView] = useState<CatalogView>(() =>
@@ -378,21 +374,6 @@ export function ProfileScreen() {
             <View style={styles.rail}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Se déconnecter"
-                hitSlop={6}
-                style={[
-                  styles.railBtn,
-                  {
-                    borderColor: `${c.primary}73`,
-                    backgroundColor: `${c.primary}26`,
-                  },
-                ]}
-                onPress={() => setLogoutOpen(true)}
-              >
-                <Ionicons name="log-out-outline" size={20} color={c.primary} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
                 accessibilityLabel="Paramètres"
                 hitSlop={6}
                 style={[
@@ -523,13 +504,32 @@ export function ProfileScreen() {
               ) : null}
 
               {shops.length > 0 ? (
-                <ShopPicker
-                  shops={shops}
-                  value={shopId}
-                  onChange={onShopChange}
-                  placeholder="Boutique connectée"
-                  allLabel={isOwner ? "Toutes les boutiques" : undefined}
-                />
+                <View style={styles.shopRow}>
+                  <View style={{ flex: 1 }}>
+                    <ShopPicker
+                      shops={shops}
+                      value={shopId}
+                      onChange={onShopChange}
+                      placeholder="Boutique connectée"
+                      allLabel={isOwner ? "Toutes les boutiques" : undefined}
+                    />
+                  </View>
+                  <Pressable
+                    onPress={() =>
+                      router.push("/shops/new" as Href)
+                    }
+                    style={[styles.shopAdd, { backgroundColor: c.primary }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ajouter une boutique"
+                    hitSlop={6}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={22}
+                      color={c.primaryForeground}
+                    />
+                  </Pressable>
+                </View>
               ) : null}
 
               <Pressable
@@ -847,53 +847,6 @@ export function ProfileScreen() {
         onConfirm={() => void removeSelected()}
       />
 
-      <Modal
-        visible={logoutOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLogoutOpen(false)}
-      >
-        <View style={styles.logoutOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setLogoutOpen(false)}
-          />
-          <View
-            style={[
-              styles.logoutCard,
-              { backgroundColor: c.sheet, borderColor: HAIRLINE },
-            ]}
-          >
-            <Text style={[styles.logoutTitle, { color: c.text }]}>
-              Se déconnecter ?
-            </Text>
-            <Text style={[styles.logoutBody, { color: c.textMuted }]}>
-              Tes achats et ton portefeuille restent liés à ce compte.
-            </Text>
-            <View style={styles.logoutActions}>
-              <Pressable
-                onPress={() => setLogoutOpen(false)}
-                style={[styles.logoutCancel, { borderColor: HAIRLINE }]}
-              >
-                <Text style={{ color: c.text, fontWeight: "700" }}>
-                  Annuler
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setLogoutOpen(false);
-                  void logout();
-                }}
-                style={[styles.logoutConfirm, { backgroundColor: c.primary }]}
-              >
-                <Text style={{ color: c.primaryForeground, fontWeight: "800" }}>
-                  Se déconnecter
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -941,6 +894,14 @@ const styles = StyleSheet.create({
   },
   letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
   bio: { fontSize: 14, lineHeight: 20 },
+  shopRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  shopAdd: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   budget: {
     flexDirection: "row",
     alignItems: "center",
@@ -1074,34 +1035,6 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoutOverlay: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    backgroundColor: "rgba(10,10,15,0.55)",
-  },
-  logoutCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-    gap: 12,
-  },
-  logoutTitle: { fontSize: 20, fontWeight: "800" },
-  logoutBody: { fontSize: 14, lineHeight: 20 },
-  logoutActions: { gap: 8, marginTop: 4 },
-  logoutCancel: {
-    minHeight: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoutConfirm: {
-    minHeight: 48,
-    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },

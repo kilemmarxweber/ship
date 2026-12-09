@@ -3,18 +3,18 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    Image as RNImage,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    View,
-    type StyleProp,
-    type ViewStyle,
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Image as RNImage,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -22,45 +22,45 @@ import { MakeupFace } from "@/components/publish/MakeupFace";
 import { mediaUrl } from "@/src/api";
 import type { AvatarSource, WearMode } from "@/src/avatars";
 import {
-    makeupLayers,
-    sampleProductShade,
-    shadeFromHex,
-    shadeFromText,
-    SHADE_PRESETS,
-    zoneForItem,
-    type MakeupLayer,
-    type Shade,
+  makeupLayers,
+  sampleProductShade,
+  shadeFromHex,
+  shadeFromText,
+  SHADE_PRESETS,
+  zoneForItem,
+  type MakeupLayer,
+  type Shade,
 } from "@/src/makeup";
 import {
-    AGE_BANDS,
-    ageAllowed,
-    analyzeProduct,
-    smartMatch,
-    type AgeBand,
-    type LibraryModel,
-    type MatchFilter,
+  AGE_BANDS,
+  ageAllowed,
+  analyzeProduct,
+  smartMatch,
+  type AgeBand,
+  type LibraryModel,
+  type MatchFilter,
 } from "@/src/model-library";
 import { MODEL_LIBRARY } from "@/src/model-library-assets";
 import {
-    AUDIENCE_CHIPS,
-    CREATE_AI_ACCENT,
-    CREATE_AI_BG,
-    CREATE_AI_ON_ACCENT,
-    CREATE_AI_YELLOW,
-    CREATE_AI_SURFACE,
-    FILTER_CATEGORIES,
-    MAKEUP_PROMPTS_SURPRISE,
-    MAKEUP_STYLES,
-    MODE_STYLE_STRIP,
-    PRODUCT_LOOK_STYLES,
-    mannequinsForAudience,
-    type AudienceId,
-    type FilterCategoryId,
-    type MakeupStyleId,
-    type MannequinId,
-    type ProductFilterSelection,
-    type ProductLookStyle,
-    type ProductLookStyleId,
+  AUDIENCE_CHIPS,
+  CREATE_AI_ACCENT,
+  CREATE_AI_BG,
+  CREATE_AI_ON_ACCENT,
+  CREATE_AI_YELLOW,
+  CREATE_AI_SURFACE,
+  FILTER_CATEGORIES,
+  MAKEUP_PROMPTS_SURPRISE,
+  MAKEUP_STYLES,
+  MODE_STYLE_STRIP,
+  PRODUCT_LOOK_STYLES,
+  mannequinsForAudience,
+  type AudienceId,
+  type FilterCategoryId,
+  type MakeupStyleId,
+  type MannequinId,
+  type ProductFilterSelection,
+  type ProductLookStyle,
+  type ProductLookStyleId,
 } from "@/src/product-filters";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { showToast } from "@/src/toast";
@@ -349,7 +349,8 @@ export function ProductFiltersScreen({
   );
 
   const matchFilter = useMemo<MatchFilter>(() => {
-    if (audience === "homme" || audience === "femme") return { gender: audience };
+    if (audience === "homme" || audience === "femme")
+      return { gender: audience };
     if (audience === "tous") return {};
     return { age: audience as AgeBand };
   }, [audience]);
@@ -363,7 +364,9 @@ export function ProductFiltersScreen({
     matches.find((m) => m.model.id === modelId)?.model ?? null;
   const ageBand = AGE_BANDS.find((b) => b.id === audience) ?? null;
   const beautyBlocked =
-    category === "beaute" && ageBand !== null && !ageAllowed(ageBand.id, profile);
+    category === "beaute" &&
+    ageBand !== null &&
+    !ageAllowed(ageBand.id, profile);
 
   // Teinte : couleur lue sur la photo (web) > mot-clé du titre > préréglage.
   useEffect(() => {
@@ -391,9 +394,9 @@ export function ProductFiltersScreen({
 
   const faceModel: LibraryModel | null = beautyBlocked
     ? null
-    : (selectedModel?.faceZones ? selectedModel : null) ??
+    : ((selectedModel?.faceZones ? selectedModel : null) ??
       matches.find((m) => m.model.faceZones)?.model ??
-      null;
+      null);
   const layers = useMemo(
     () => makeupLayers(profile.beautyItem, activeShade, makeupStyleId),
     [profile.beautyItem, activeShade, makeupStyleId],
@@ -730,16 +733,59 @@ export function ProductFiltersScreen({
                 />
               )}
               <View style={styles.heroScrim} pointerEvents="none" />
+              {tryOnActive && activeMannequin && tryOnLayout ? (
+                <View style={styles.wearBar}>
+                  {wearGarment ? (
+                    <Pressable
+                      onPress={removeGarment}
+                      style={[styles.wearBtn, styles.wearBtnGhost]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retirer l’article du mannequin"
+                    >
+                      <Ionicons name="close" size={15} color="#FFFFFF" />
+                      <Text style={styles.wearBtnGhostText}>Retirer</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={wearSelectedArticle}
+                    disabled={fitting}
+                    style={[styles.wearBtn, fitting && { opacity: 0.6 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      wearGarment
+                        ? "Valider l’essayage"
+                        : "Porter l’article sur le mannequin"
+                    }
+                  >
+                    <Ionicons
+                      name={wearGarment ? "checkmark" : "shirt"}
+                      size={15}
+                      color={CREATE_AI_ON_ACCENT}
+                    />
+                    <Text style={styles.wearBtnText}>
+                      {wearGarment ? "Valider" : "Porter l’article"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {selectedModel ? (
                 <View style={styles.modelBadge} pointerEvents="none">
-                  <Ionicons name="sparkles" size={13} color={CREATE_AI_ON_ACCENT} />
+                  <Ionicons
+                    name="sparkles"
+                    size={13}
+                    color={CREATE_AI_ON_ACCENT}
+                  />
                   <Text style={styles.modelBadgeText} numberOfLines={2}>
                     {`${AGE_BANDS.find((b) => b.id === selectedModel.age)?.label} · aperçu du modèle — essayage IA réaliste en préparation`}
                   </Text>
                 </View>
               ) : matches.length === 0 && ageBand ? (
                 <View style={styles.modelBadge} pointerEvents="none">
-                  <Ionicons name="time-outline" size={13} color={CREATE_AI_ON_ACCENT} />
+                  <Ionicons
+                    name="time-outline"
+                    size={13}
+                    color={CREATE_AI_ON_ACCENT}
+                  />
                   <Text style={styles.modelBadgeText} numberOfLines={2}>
                     {`Modèles ${ageBand.label} (${ageBand.range}) en préparation`}
                   </Text>
@@ -818,11 +864,17 @@ export function ProductFiltersScreen({
                             />
                           ) : null}
                           <View style={styles.modelAge} pointerEvents="none">
-                            <Text style={styles.modelAgeText}>{band?.label}</Text>
+                            <Text style={styles.modelAgeText}>
+                              {band?.label}
+                            </Text>
                           </View>
                           {on ? (
                             <View style={styles.checkBadge}>
-                              <Ionicons name="checkmark" size={10} color={CREATE_AI_ON_ACCENT} />
+                              <Ionicons
+                                name="checkmark"
+                                size={10}
+                                color={CREATE_AI_ON_ACCENT}
+                              />
                             </View>
                           ) : null}
                         </Pressable>
@@ -1041,7 +1093,11 @@ function MakeupPanel({
         )}
         {notice ? (
           <View style={styles.modelBadge} pointerEvents="none">
-            <Ionicons name="information-circle" size={14} color={CREATE_AI_ON_ACCENT} />
+            <Ionicons
+              name="information-circle"
+              size={14}
+              color={CREATE_AI_ON_ACCENT}
+            />
             <Text style={styles.modelBadgeText} numberOfLines={2}>
               {notice}
             </Text>
@@ -1065,7 +1121,11 @@ function MakeupPanel({
                 accessibilityLabel={`Visage ${AGE_BANDS.find((b) => b.id === m.age)?.label}`}
                 accessibilityState={{ selected: on }}
               >
-                <MakeupFace model={m} layers={layers} style={StyleSheet.absoluteFill} />
+                <MakeupFace
+                  model={m}
+                  layers={layers}
+                  style={StyleSheet.absoluteFill}
+                />
               </Pressable>
             );
           })}
@@ -1334,6 +1394,31 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
     marginLeft: 4,
   },
+  wearBar: {
+    position: "absolute",
+    left: 12,
+    right: 72,
+    bottom: 12,
+    flexDirection: "row",
+    gap: 8,
+  },
+  wearBtn: {
+    flex: 1,
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 999,
+    backgroundColor: CREATE_AI_ACCENT,
+  },
+  wearBtnText: { color: CREATE_AI_ON_ACCENT, fontSize: 13, fontWeight: "800" },
+  wearBtnGhost: {
+    flex: 0,
+    paddingHorizontal: 14,
+    backgroundColor: "rgba(20,20,24,0.78)",
+  },
+  wearBtnGhostText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   bareHint: {
     position: "absolute",
     left: 12,
@@ -1541,7 +1626,11 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.15)",
   },
   shadeDotOn: { borderColor: "#FFFFFF", transform: [{ scale: 1.1 }] },
-  shadeLabel: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "600" },
+  shadeLabel: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+    fontWeight: "600",
+  },
   shotBadge: {
     position: "absolute",
     left: 2,

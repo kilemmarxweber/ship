@@ -53,13 +53,11 @@ function densityPlan(seed: string, surface: ChallengeSurface) {
   const gapHash = hashSeed(`${seed}:gap`);
   const band = startHash % 3;
   if (surface === "feed") {
-    const first =
-      band === 0
-        ? 2 + (startHash % 3)
-        : band === 1
-          ? 4 + (startHash % 4)
-          : 6 + (startHash % 5);
-    return { first, gap: 5 + (gapHash % 3) };
+    // Rythme prévu : un challenge toutes les 5 à 7 publications. Seul le
+    // point de départ change à chaque graine (refresh) : parfois en tête,
+    // parfois plus bas, puis il revient au même rythme.
+    const gap = 5 + (gapHash % 3);
+    return { first: startHash % gap, gap };
   }
   const first =
     band === 0
@@ -85,26 +83,23 @@ function lockPlan(
   if (count < 3) return;
   if (memory.first != null && memory.gap != null) return;
   const plan = densityPlan(seed, surface);
+  // Fil : la position tirée est gardée telle quelle (0 compris).
+  const minFirst = surface === "feed" ? 0 : 2;
   if (plan.first > count) {
     if (count < 8) return;
-    memory.first = Math.max(2, count - 1);
+    memory.first = Math.max(minFirst, count - 1);
     memory.gap = plan.gap;
     return;
   }
-  memory.first = Math.max(2, plan.first);
+  memory.first = Math.max(minFirst, plan.first);
   memory.gap = plan.gap;
 }
 
-function challengeSlots(
-  memory: ChallengeWeaveMemory,
-  count: number,
-  surface: ChallengeSurface,
-) {
+function challengeSlots(memory: ChallengeWeaveMemory, count: number) {
   const slots: number[] = [];
-  if (surface === "feed" && count > 0) slots.push(0);
   if (memory.first == null || memory.gap == null) return slots;
   for (let index = memory.first; index <= count; index += memory.gap) {
-    if (index !== 0) slots.push(index);
+    slots.push(index);
   }
   return slots;
 }
@@ -113,6 +108,7 @@ function pickOpenChallenge(
   open: ChallengeCardModel[],
   assigned: Map<number, string>,
   slot: number,
+  rotation: number,
 ) {
   if (open.length === 0) return null;
   const already = [...assigned.entries()]
@@ -120,7 +116,8 @@ function pickOpenChallenge(
     .map(([, id]) => id);
   const unused = open.filter((row) => !already.includes(row.id));
   const pool = unused.length > 0 ? unused : open;
-  const offset = already.length;
+  // Rotation par graine : chaque refresh ne commence pas par le même challenge.
+  const offset = already.length + rotation;
   return pool[offset % pool.length] ?? null;
 }
 
@@ -135,7 +132,8 @@ export function weaveChallenges<T>(
   lockPlan(memory, seed, items.length, surface);
   const byId = new Map(challenges.map((row) => [row.id, row]));
   const open = challenges.filter((row) => !row.done);
-  const slots = new Set(challengeSlots(memory, items.length, surface));
+  const slots = new Set(challengeSlots(memory, items.length));
+  const rotation = hashSeed(`${memory.seed}:pick`);
   const rows: MixedRow<T>[] = [];
 
   const insertChallenge = (slot: number) => {
@@ -147,7 +145,7 @@ export function weaveChallenges<T>(
       (slot !== 0 || open.some((row) => row.id === kept.id));
     const challenge = keep
       ? kept
-      : pickOpenChallenge(open, memory.assigned, slot);
+      : pickOpenChallenge(open, memory.assigned, slot, rotation);
     if (!challenge) return;
     if (
       !memory.assigned.has(slot) ||

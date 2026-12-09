@@ -4,16 +4,16 @@ import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ViewShot, { type ViewShotRef } from "react-native-view-shot";
@@ -302,11 +302,15 @@ function MontageVideo({
   );
 }
 
+/** Outil qui a ouvert l'éditeur : texte à écrire, ou sticker (logo) à poser. */
+export type MontageFocus = "text" | "sticker";
+
 export function ProductImageEditorSheet({
   open,
   medias,
   initialUrl,
   logoUri,
+  focus = "text",
   onClose,
   onSave,
 }: {
@@ -314,6 +318,7 @@ export function ProductImageEditorSheet({
   medias: MontageMedia[];
   initialUrl: string;
   logoUri?: string | null;
+  focus?: MontageFocus;
   onClose: () => void;
   onSave: (result: MontageSave) => Promise<boolean>;
 }) {
@@ -326,7 +331,10 @@ export function ProductImageEditorSheet({
   const [size, setSize] = useState<(typeof SIZES)[number]>(32);
   const [stickerText, setStickerText] = useState("");
   const [coverPrice, setCoverPrice] = useState(false);
-  const [showLogo, setShowLogo] = useState(false);
+  // Ouvert par « Stickers » : le logo de la boutique est posé d'emblée.
+  const [showLogo, setShowLogo] = useState(
+    focus === "sticker" && Boolean(logoUri?.trim()),
+  );
   const [imageReady, setImageReady] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [logoReady, setLogoReady] = useState(!logoUri);
@@ -518,7 +526,11 @@ export function ProductImageEditorSheet({
           <SheetReduce onPress={onClose} />
           <View style={styles.header}>
             <Text style={[styles.title, { color: c.text }]}>
-              {selected.video ? "Texte sur la vidéo" : "Texte sur la photo"}
+              {focus === "sticker"
+                ? "Stickers"
+                : selected.video
+                  ? "Texte sur la vidéo"
+                  : "Texte sur la photo"}
             </Text>
             <Pressable
               onPress={onClose}
@@ -641,6 +653,7 @@ export function ProductImageEditorSheet({
                 value={stickerText}
                 onChangeText={setStickerText}
                 maxLength={32}
+                autoFocus={focus === "text"}
                 placeholder="Ajouter un texte"
                 placeholderTextColor={c.textMuted}
                 style={[

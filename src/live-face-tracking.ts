@@ -44,24 +44,19 @@ export type FacePose = {
 };
 
 export type FaceAnchorId =
-  | "head"
-  | "eyes"
-  | "nose"
-  | "face"
-  | "earLeft"
-  | "earRight";
+  "head" | "eyes" | "nose" | "face" | "earLeft" | "earRight";
 
 export type FaceAnchorStyle = {
   left: `${number}%`;
   top: `${number}%`;
-  transform: Array<
+  transform: (
     | { translateX: number }
     | { translateY: number }
     | { rotate: string }
     | { scaleX: number }
     | { scaleY: number }
     | { scale: number }
-  >;
+  )[];
   opacity: number;
   visible: boolean;
 };

@@ -1,7 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import {
+    Redirect,
+    router,
+    useFocusEffect,
+    useLocalSearchParams,
+    type Href,
+} from "expo-router";
+import { useCallback } from "react";
 import {
     ActivityIndicator,
+    BackHandler,
     KeyboardAvoidingView,
     Platform,
     StyleSheet,
@@ -42,6 +50,28 @@ export default function PublishScreen() {
     router.replace("/publish");
   }
 
+  /** « Publier un article » sans boutique : formulaire de création. */
+  const onboarding =
+    allowed && mode === "sell" && !shops.isLoading && !hasShop;
+
+  // Android : le bouton retour du téléphone suivait la règle des onglets
+  // (retour au premier onglet = Accueil). Il fait maintenant comme « Retour ».
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || !onboarding) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        router.replace("/publish");
+        return true;
+      });
+      return () => sub.remove();
+    }, [onboarding]),
+  );
+
+  // Ancienne adresse de « Devenir Business ». Dans un onglet, l'écran
+  // d'origine était refermé et Retour finissait sur l'Accueil : la création
+  // de boutique est maintenant un écran empilé, /shops/new.
+  if (mode === "onboard") return <Redirect href={"/shops/new" as Href} />;
+
   if (sellStudio) {
     return (
       <View style={[styles.flex, { backgroundColor: "#000000" }]}>
@@ -78,11 +108,6 @@ export default function PublishScreen() {
           </View>
         ) : mode === "wanted" ? (
           <WantedFlow onBack={goChooser} />
-        ) : mode === "onboard" ? (
-          <OnboardFlow
-            onBack={goChooser}
-            onCreated={() => router.replace("/shops" as Href)}
-          />
         ) : mode === "sell" && shops.isLoading ? (
           <View style={styles.center}>
             <ActivityIndicator color={c.primary} />

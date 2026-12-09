@@ -52,6 +52,7 @@ type ShopDetail = ShopCard & {
   productsCount?: number;
   followersCount?: number;
   contactPhone?: string | null;
+  contactEmail?: string | null;
   addressHint?: string | null;
   alwaysOpen?: boolean | null;
   hoursStart?: string | null;
@@ -748,6 +749,20 @@ ${shopUrl}`,
                     </Pressable>
                   ) : null}
 
+                  {shop.contactEmail ? (
+                    <Pressable
+                      style={[
+                        ui.iconBtn,
+                        { borderColor: HAIRLINE, backgroundColor: c.card },
+                      ]}
+                      onPress={() =>
+                        void openUrl(`mailto:${shop.contactEmail}`)
+                      }
+                      accessibilityLabel={`Écrire à ${shop.contactEmail}`}
+                    >
+                      <Ionicons name="mail-outline" size={18} color={c.text} />
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     style={[
                       ui.iconBtn,

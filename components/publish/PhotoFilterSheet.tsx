@@ -48,7 +48,7 @@ const HINTS: Record<FilterId, string> = {
   chic: "Noir et blanc élégant",
 };
 
-type FilterId = (typeof FILTERS)[number]["id"];
+export type FilterId = (typeof FILTERS)[number]["id"];
 type Intensity = "leger" | "normal" | "fort";
 
 const INTENSITIES: { id: Intensity; label: string }[] = [
@@ -83,6 +83,8 @@ export function PhotoFilterSheet({
   onClose,
   onApplied,
   extraAction,
+  initialFilter = "original",
+  title,
 }: {
   open: boolean;
   url: string | null;
@@ -91,9 +93,13 @@ export function PhotoFilterSheet({
   onApplied: (nextUrl: string) => void;
   /** Lien optionnel (ex. essayage mannequin). Monter avec `key` = url. */
   extraAction?: { label: string; onPress: () => void };
+  /** Filtre présélectionné à l'ouverture (ex. « Améliorer » → studio). */
+  initialFilter?: FilterId;
+  /** Titre affiché en haut (par défaut celui des filtres). */
+  title?: string;
 }) {
   const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState<FilterId>("original");
+  const [filter, setFilter] = useState<FilterId>(initialFilter);
   const [intensity, setIntensity] = useState<Intensity>("normal");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,7 +147,7 @@ export function PhotoFilterSheet({
           >
             <Ionicons name="close" size={24} color="#fff" />
           </Pressable>
-          <Text style={styles.title}>Filtres beauté</Text>
+          <Text style={styles.title}>{title ?? "Filtres beauté"}</Text>
           <Pressable
             onPress={() => void apply()}
             disabled={busy || !ready}

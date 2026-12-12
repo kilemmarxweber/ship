@@ -7,7 +7,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
-import { ReelCover, ReelSoundtrack } from "@/components/feed/ReelVideo";
+import { ReelSoundtrack } from "@/components/feed/ReelVideo";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { usePressAnimation } from "@/src/animations/usePressAnimation";
@@ -117,7 +118,16 @@ export function DiscoverCard({
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        {wallCover ? <ReelCover uri={wallCover} /> : null}
+        {wallCover ? (
+          <ProductWallImage
+            uri={wallCover}
+            style={StyleSheet.absoluteFill}
+            recyclingKey={`discover-${product.id}-${width}`}
+            // Reflet de chargement (comme le catalogue du profil) au lieu
+            // d'une carte noire ; vignette absente : dégradé + ▶.
+            loader
+          />
+        ) : null}
       </Pressable>
       {playing && urls.length > 0 ? (
         <ReelGallery

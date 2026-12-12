@@ -298,22 +298,6 @@ export function cisOutboxRemove(id: string) {
   }
 }
 
-export function mediaCacheGet(remoteUrl: string): MediaCacheRow | null {
-  try {
-    if (sqlite) {
-      return (
-        sqlite.getAllSync<MediaCacheRow>(
-          "SELECT remoteUrl, localUri, kind, mimeType, ext, bytes, updatedAt FROM media_cache WHERE remoteUrl = ?",
-          [remoteUrl],
-        )[0] ?? null
-      );
-    }
-  } catch {
-    return memMedia.get(remoteUrl) ?? null;
-  }
-  return memMedia.get(remoteUrl) ?? null;
-}
-
 export function mediaCacheUpsert(row: MediaCacheRow) {
   memMedia.set(row.remoteUrl, row);
   try {

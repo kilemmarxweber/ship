@@ -43,7 +43,6 @@ function SlideMedia({
       {active ? (
         <ReelVideo
           uri={uri}
-          poster={poster}
           playing={playing}
           muted={muted}
           loop={loop}

@@ -15,6 +15,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, mediaUrl } from "@/src/api";
+import {
+  birthDateIso,
+  birthDateLabel,
+  formatBirthDateInput,
+} from "@/src/birth-date";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -38,6 +43,10 @@ type Dossier = {
     email: string;
     image: string | null;
     phone: string | null;
+    birthDate?: string | null;
+    age?: number | null;
+    sellerMinAge?: number;
+    sellerStatus?: string;
   };
 };
 
@@ -49,6 +58,8 @@ export function SellerKycAdminScreen() {
   const queryClient = useQueryClient();
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Date lue sur la pièce (JJ/MM/AAAA), si elle diffère de la déclarée. */
+  const [births, setBirths] = useState<Record<string, string>>({});
 
   const q = useQuery({
     queryKey: ["kyc-admin", token ?? "guest"],
@@ -66,6 +77,13 @@ export function SellerKycAdminScreen() {
       showToast("Indiquez un motif de refus", "error");
       return;
     }
+    const declared = dossiers.find((d) => d.id === id)?.user.birthDate;
+    const typed = births[id];
+    const dateOfBirth = typed ? birthDateIso(typed) : (declared ?? null);
+    if (action === "APPROVE" && !dateOfBirth) {
+      showToast("Indiquez la date de naissance lue sur la pièce", "error");
+      return;
+    }
     setBusyId(id);
     try {
       await api(`/api/kyc/admin/${id}`, {
@@ -73,6 +91,7 @@ export function SellerKycAdminScreen() {
         body: JSON.stringify({
           action,
           rejectReason: action === "REJECT" ? rejectReason : undefined,
+          dateOfBirth: action === "APPROVE" ? dateOfBirth : undefined,
         }),
       });
       showToast(
@@ -158,6 +177,45 @@ export function SellerKycAdminScreen() {
                     <Image source={{ uri: front }} style={styles.photo} contentFit="cover" />
                   ) : null}
                 </View>
+                <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                  Date de naissance sur la pièce
+                </Text>
+                <TextInput
+                  value={
+                    births[d.id] ??
+                    (d.user.birthDate ? birthDateLabel(d.user.birthDate) : "")
+                  }
+                  onChangeText={(value) =>
+                    setBirths((prev) => ({
+                      ...prev,
+                      [d.id]: formatBirthDateInput(value),
+                    }))
+                  }
+                  placeholder="JJ/MM/AAAA"
+                  placeholderTextColor={c.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  style={[
+                    styles.input,
+                    { color: c.text, backgroundColor: "rgba(127,127,140,0.12)" },
+                  ]}
+                />
+                <Text
+                  style={{
+                    color:
+                      d.user.sellerStatus === "SELLER_UNDERAGE"
+                        ? "#FF453A"
+                        : c.textMuted,
+                    fontSize: 11,
+                    fontWeight:
+                      d.user.sellerStatus === "SELLER_UNDERAGE" ? "800" : "400",
+                  }}
+                >
+                  {d.user.age == null
+                    ? "Non déclarée"
+                    : `Déclaré : ${d.user.age} ans`}
+                  {` · ${d.user.sellerMinAge ?? 18} ans minimum pour vendre`}
+                </Text>
                 <TextInput
                   value={reasons[d.id] ?? ""}
                   onChangeText={(value) =>

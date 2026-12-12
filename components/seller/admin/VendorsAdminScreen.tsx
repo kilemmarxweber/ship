@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SearchField } from "@/components/ui/SearchField";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { safeBack } from "@/src/nav";
@@ -48,10 +49,13 @@ type Vendor = {
     name: string;
     email: string;
     phone: string | null;
+    ageRange?: string | null;
+    sellerStatus?: string;
     walletBalanceCents: number;
     liveAccessGranted?: boolean;
     memberId?: string | null;
     role?: string;
+    deletionRequestedAt?: string | null;
     kyc: { id: string; status: string; rejectReason: string | null } | null;
   } | null;
 };
@@ -63,11 +67,13 @@ type Client = {
   name: string;
   email: string;
   phone: string | null;
+  ageRange?: string | null;
+  sellerStatus?: string;
   ordersCount: number;
   walletBalanceCents: number;
   disabledAt: string | null;
   disabledReason: string | null;
-  canDelete?: boolean;
+  deletionRequestedAt?: string | null;
   liveAccessGranted?: boolean;
 };
 
@@ -83,6 +89,16 @@ type EditUser = {
   liveAccessGranted: boolean;
   kind: "client" | "vendor-owner";
 };
+
+/** « · 18-24 ans », signalé quand le compte est trop jeune pour vendre. */
+function ageText(
+  user: { ageRange?: string | null; sellerStatus?: string } | null,
+) {
+  if (!user?.ageRange) return "";
+  return user.sellerStatus === "SELLER_UNDERAGE"
+    ? ` · ${user.ageRange} ans · trop jeune pour vendre`
+    : ` · ${user.ageRange} ans`;
+}
 
 function Badge({ label, bg, fg }: { label: string; bg: string; fg: string }) {
   return (
@@ -282,6 +298,38 @@ export function VendorsAdminScreen() {
         cause instanceof Error ? friendlyError(cause) : "Réactivation impossible",
         "error",
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Répond à une demande de suppression faite depuis l'app. */
+  function confirmDelete(
+    user: { id: string; name: string; email: string },
+    kept: string,
+  ) {
+    Alert.alert(
+      "Supprimer le compte ?",
+      `« ${user.name} » (${user.email}) sera supprimé définitivement. ${kept}`,
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: () => void deleteAccount(user.id),
+        },
+      ],
+    );
+  }
+
+  async function deleteAccount(userId: string) {
+    setBusyId(userId);
+    try {
+      await api(`/api/admin/users/${userId}`, { method: "DELETE" });
+      showToast("Compte supprimé", "success");
+      await refresh();
+    } catch (cause) {
+      showToast(friendlyError(cause, "Suppression impossible"), "error");
     } finally {
       setBusyId(null);
     }
@@ -613,6 +661,13 @@ export function VendorsAdminScreen() {
                                 fg="#ff2d45"
                               />
                             ) : null}
+                            {v.owner?.deletionRequestedAt ? (
+                              <Badge
+                                label="Suppression demandée"
+                                bg="#E5484D22"
+                                fg="#E5484D"
+                              />
+                            ) : null}
                           </View>
                           <Text
                             style={{ color: c.textMuted, fontSize: 11 }}
@@ -623,6 +678,7 @@ export function VendorsAdminScreen() {
                               ? ` · ${v.owner.name} · ${v.owner.email}`
                               : ""}
                             {v.owner?.phone ? ` · ${v.owner.phone}` : ""}
+                            {ageText(v.owner)}
                           </Text>
                           <Text style={{ color: c.textMuted, fontSize: 11 }}>
                             {v.productsCount} produit(s)
@@ -683,6 +739,20 @@ export function VendorsAdminScreen() {
                             void shopAction(v.id, "activate_products")
                           }
                         />
+                        {v.owner?.deletionRequestedAt ? (
+                          <MiniBtn
+                            c={c}
+                            danger
+                            disabled={busy || busyId === v.owner.id}
+                            label="Supprimer le compte"
+                            onPress={() =>
+                              confirmDelete(
+                                v.owner!,
+                                "Toutes ses boutiques seront fermées et les articles jamais vendus effacés.",
+                              )
+                            }
+                          />
+                        ) : null}
                         {v.owner ? (
                           <>
                             <MiniBtn
@@ -830,6 +900,13 @@ export function VendorsAdminScreen() {
                                 fg="#E5484D"
                               />
                             ) : null}
+                            {row.deletionRequestedAt ? (
+                              <Badge
+                                label="Suppression demandée"
+                                bg="#E5484D22"
+                                fg="#E5484D"
+                              />
+                            ) : null}
                           </View>
                           <Text
                             style={{ color: c.textMuted, fontSize: 11 }}
@@ -837,6 +914,7 @@ export function VendorsAdminScreen() {
                           >
                             {row.email}
                             {row.phone ? ` · ${row.phone}` : ""}
+                            {ageText(row)}
                           </Text>
                           <Text style={{ color: c.textMuted, fontSize: 11 }}>
                             {row.ordersCount} commande(s) · Solde{" "}
@@ -931,6 +1009,22 @@ export function VendorsAdminScreen() {
                             resetPassword(row.id, `${row.name} (${row.email})`)
                           }
                         />
+                        {row.deletionRequestedAt ? (
+                          <MiniBtn
+                            c={c}
+                            danger
+                            disabled={busy}
+                            label="Supprimer le compte"
+                            onPress={() =>
+                              confirmDelete(
+                                row,
+                                row.ordersCount > 0
+                                  ? `Ses ${row.ordersCount} commande(s) restent, sans nom ni coordonnées.`
+                                  : "",
+                              )
+                            }
+                          />
+                        ) : null}
                       </View>
                     </View>
                   );
@@ -1012,20 +1106,12 @@ export function VendorsAdminScreen() {
             <Text style={[styles.fieldLabel, { color: c.textMuted }]}>
               Téléphone
             </Text>
-            <TextInput
-              keyboardType="phone-pad"
+            <PhoneField
               value={editing?.phone ?? ""}
-              onChangeText={(phone) =>
+              onChange={(phone) =>
                 setEditing((prev) => (prev ? { ...prev, phone } : prev))
               }
-              style={[
-                styles.field,
-                {
-                  color: c.text,
-                  borderColor: HAIRLINE,
-                  backgroundColor: c.card,
-                },
-              ]}
+              palette={c}
             />
 
             {isOrgOwner && editing?.memberId && editing.role !== "owner" ? (

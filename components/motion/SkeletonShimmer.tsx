@@ -25,6 +25,8 @@ type BlockProps = {
   height?: DimensionValue;
   radius?: number;
   style?: StyleProp<ViewStyle>;
+  /** `media` : reflet plus marqué, pour une image qui charge sur fond sombre. */
+  tone?: "soft" | "media";
 };
 
 /**
@@ -36,6 +38,7 @@ export function SkeletonShimmer({
   height = 14,
   radius = 8,
   style,
+  tone = "soft",
 }: BlockProps) {
   const c = useColors();
   const enabled = useMotionEnabled();
@@ -57,9 +60,14 @@ export function SkeletonShimmer({
     transform: [{ translateX: -w + x.value * w * 2 }],
   }));
 
-  const dark = c.background === "#000000";
-  const base = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)";
-  const shine = dark ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.65)";
+  const dark = tone === "media" || c.background === "#000000";
+  const media = tone === "media";
+  const base = dark
+    ? `rgba(255,255,255,${media ? 0.08 : 0.07})`
+    : "rgba(0,0,0,0.06)";
+  const shine = dark
+    ? `rgba(255,255,255,${media ? 0.2 : 0.1})`
+    : "rgba(255,255,255,0.65)";
 
   return (
     <View

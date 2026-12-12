@@ -93,7 +93,7 @@ import { compactCount, formatMoney } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { matchOpenLive } from "@/src/live";
 import { isSellerOfShop, useMe } from "@/src/me";
-import { coverOf, mediaList, playableMediaUrl, stillOf } from "@/src/media";
+import { coverOf, mediaList, stillOf } from "@/src/media";
 import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
@@ -1322,7 +1322,6 @@ export function FeedScreen() {
                   ? (live.viewerCount ?? live.viewerPeak ?? 0)
                   : (item.shop.followersCount ?? item.viewsCount ?? 0);
                 const slides = mediaList(item.images);
-                const cover = coverOf(item.images);
                 const still = stillOf(item.images);
                 const promo =
                   item.promoPercent && item.promoPercent > 0
@@ -1373,7 +1372,7 @@ export function FeedScreen() {
                         onTap={() => onMediaPress(item)}
                         dotsBottom={bottom + 100}
                         restartToken={item.id}
-                        poster={still ?? cover}
+                        poster={still}
                       />
                     ) : (
                       <Pressable
@@ -1384,7 +1383,6 @@ export function FeedScreen() {
                     {item.soundtrack?.audioUrl && mountMedia ? (
                       <ReelSoundtrack
                         uri={
-                          playableMediaUrl(item.soundtrack.audioUrl) ??
                           mediaUrl(item.soundtrack.audioUrl) ??
                           item.soundtrack.audioUrl
                         }

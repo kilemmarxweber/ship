@@ -7,6 +7,8 @@ export type ProfilePayload = {
   user?: { id?: string; name?: string; email?: string; image?: string | null };
   /** Compte ouvert sans vrai e-mail (TikTok, Facebook…) : proposer de le relier. */
   needsEmail?: boolean;
+  /** Date de naissance à demander d'abord (BirthDateHost). */
+  needsBirthDate?: boolean;
   /** Réseau qui a ouvert ce compte sans e-mail. */
   claimProvider?: string | null;
 };

@@ -40,6 +40,20 @@ export async function isOnline() {
   }
 }
 
+/** Wi-Fi ou câble : on peut télécharger d'avance sans user le forfait mobile. */
+export async function onWifi() {
+  try {
+    const Network = await import("expo-network");
+    const { type } = await Network.getNetworkStateAsync();
+    return (
+      type === Network.NetworkStateType.WIFI ||
+      type === Network.NetworkStateType.ETHERNET
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function watchNetwork(onChange: (online: boolean) => void) {
   try {
     const Network = await import("expo-network");

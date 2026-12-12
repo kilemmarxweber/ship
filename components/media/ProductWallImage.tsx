@@ -1,6 +1,8 @@
 import { Image, type ImageContentFit, type ImageProps } from "expo-image";
+import { useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
+import { SkeletonShimmer } from "@/components/motion/SkeletonShimmer";
 import { PRODUCT_WALL_BG } from "@/src/product-wall-image";
 
 type Props = {
@@ -10,7 +12,10 @@ type Props = {
   contentFit?: ImageContentFit;
   recyclingKey?: string;
   blurBackdrop?: boolean;
+  /** Reflet de chargement tant que l'image n'est pas affichée. */
+  loader?: boolean;
   onLoad?: ImageProps["onLoad"];
+  onError?: ImageProps["onError"];
 };
 
 const ratioCache = new Map<string, number>();
@@ -25,8 +30,12 @@ export function ProductWallImage({
   contentFit,
   recyclingKey,
   blurBackdrop = true,
+  loader = false,
   onLoad,
+  onError,
 }: Props) {
+  // Par URL : une cellule recyclée (FlashList) repart en chargement.
+  const [shownUri, setShownUri] = useState<string | null>(null);
   const ratio = ratioCache.get(uri) ?? null;
   const wide = ratio !== null && ratio > 1;
   const fit: ImageContentFit = contentFit ?? (wide ? "contain" : "cover");
@@ -57,9 +66,24 @@ export function ProductWallImage({
           if (nextW > 0 && nextH > 0) {
             ratioCache.set(uri, nextW / nextH);
           }
+          setShownUri(uri);
           onLoad?.(event);
         }}
+        onError={(event) => {
+          // Image absente : on montre le fond de la carte, pas un reflet sans fin.
+          setShownUri(uri);
+          onError?.(event);
+        }}
       />
+      {loader && shownUri !== uri ? (
+        <SkeletonShimmer
+          width="100%"
+          height="100%"
+          radius={0}
+          tone="media"
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
     </View>
   );
 }

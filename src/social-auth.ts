@@ -11,7 +11,8 @@ export type SocialProvider = "google" | "facebook" | "tiktok";
 const REDIRECT = "shipshop://auth/callback";
 
 function mobileCallbackUrl(mode?: "link") {
-  return `${apiOrigin()}/auth/mobile-callback${mode ? `?mode=${mode}` : ""}`;
+  // Sous /api/ : hors de la page anti-bot (Anubis) qui bloquait le retour.
+  return `${apiOrigin()}/api/mobile-auth/callback${mode ? `?mode=${mode}` : ""}`;
 }
 
 /** Ticket « Relier à ton compte » renvoyé avec account_not_linked. */

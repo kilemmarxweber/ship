@@ -1,10 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
 
-import { isVideoUrl, remoteMediaUrl } from "@/src/api";
+import { remoteMediaUrl } from "@/src/api";
 import { parseCart, type CartPayload } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import type { InboxSnapshot } from "@/src/inbox";
+import { coverOf } from "@/src/media";
+import { prefetchImages } from "@/src/media-prefetch";
 import {
   compactCart,
   compactComments,
@@ -29,6 +30,8 @@ import {
   inboxSnapKey,
   threadSnapKey,
 } from "@/src/offline/keys";
+import { warmMedia } from "@/src/offline/media-cache";
+import { onWifi } from "@/src/offline/network";
 import { unseenFirst } from "@/src/feed-seen";
 import type { CommentItem, FeedPage } from "@/src/types";
 
@@ -50,24 +53,31 @@ function later(key: string, write: () => void) {
   );
 }
 
-function prefetchFeedAvMedia(products: CompactProduct[]) {
-  try {
-    // Hors ligne il n'y a rien à charger, le scroll tient.
-    // En ligne, précharger toutes les vidéos du fil sature le décodeur vers le 5e produit.
-    const posters = products
-      .slice(-3)
-      .map((row) => remoteMediaUrl(row.poster))
-      .filter(
-        (url): url is string =>
-          typeof url === "string" && url.length > 0 && !isVideoUrl(url),
-      )
-      .slice(-2);
-    if (posters.length) {
-      void Image.prefetch(posters, { cachePolicy: "memory-disk" });
-    }
-  } catch {
-    /* never crash the UI while warming offline media */
-  }
+/** Produits préparés d'avance : [forfait mobile, Wi-Fi]. */
+const AHEAD = { posters: [6, 24], sounds: [8, 24], videos: [0, 8] } as const;
+
+/**
+ * Prépare le fil pour le mode hors ligne : affiches, puis sons (légers), puis
+ * vidéos en Wi-Fi seulement. Un fichier à la fois : tout charger d'un coup
+ * saturait le décodeur vers le 5e produit. Les vidéos regardées sont déjà
+ * gardées par le lecteur, même en données mobiles.
+ */
+async function warmFeedMedia(products: CompactProduct[]) {
+  const at = (await onWifi()) ? 1 : 0;
+  prefetchImages(
+    products
+      .slice(0, AHEAD.posters[at])
+      .map((row) => coverOf(row.poster ? [row.poster] : [])),
+  );
+  warmMedia([
+    ...products
+      .slice(0, AHEAD.sounds[at])
+      .map((row) => remoteMediaUrl(row.audioUrl)),
+    ...products
+      .filter((row) => row.videoUrl)
+      .slice(0, AHEAD.videos[at])
+      .map((row) => remoteMediaUrl(row.videoUrl)),
+  ]);
 }
 
 export function persistFeed(
@@ -78,7 +88,7 @@ export function persistFeed(
   later(feedSnapKey(token, tab), () => {
     const compact = compactFeedPages(pages);
     snapshotSet(feedSnapKey(token, tab), compact);
-    prefetchFeedAvMedia(compact.products);
+    void warmFeedMedia(compact.products);
   });
 }
 
@@ -89,7 +99,7 @@ export function persistDiscover(
   later(discoverSnapKey(token), () => {
     const compact = compactFeedPages(pages);
     snapshotSet(discoverSnapKey(token), compact);
-    prefetchFeedAvMedia(compact.products);
+    void warmFeedMedia(compact.products);
   });
 }
 
@@ -151,7 +161,7 @@ export function injectSnapshots(
       }
       queryClient.setQueryData(feedQueryKey(token, tab), expanded);
     }
-    prefetchFeedAvMedia(feed.products);
+    void warmFeedMedia(feed.products);
   }
 
   // Legacy snap key (pre-tab) → foryou guest/user
@@ -174,7 +184,7 @@ export function injectSnapshots(
     if (!queryClient.getQueryData(key)) {
       queryClient.setQueryData(key, expandFeedPages(discover));
     }
-    prefetchFeedAvMedia(discover.products);
+    void warmFeedMedia(discover.products);
   }
 
   const cart = snapshotGet<CompactCartLine[]>(cartSnapKey(token));

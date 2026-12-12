@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelCover, ReelVideo } from "@/components/feed/ReelVideo";
 import { isVideoUrl, mediaUrl } from "@/src/api";
+import { videoPoster } from "@/src/media";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { colors } from "@/src/theme";
 import type { GrowthStory } from "@/src/types";
@@ -251,7 +252,7 @@ function StoryPlayer({
         {uri ? (
           video ? (
             <>
-              <ReelCover uri={uri} />
+              <ReelCover uri={videoPoster(uri)} />
               <ReelVideo
                 key={`${story.id}:${cycle}`}
                 uri={uri}

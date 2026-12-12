@@ -31,7 +31,9 @@ import { EventTicketSettings } from "@/components/profile/EventTicketSettings";
 import { FlashPubSettings } from "@/components/profile/FlashPubSettings";
 import { ShopHoursSettings } from "@/components/profile/ShopHoursSettings";
 import { MediaStrip } from "@/components/publish/MediaStrip";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { api, mediaUrl } from "@/src/api";
+import { birthDateLabel } from "@/src/birth-date";
 import { formatMoney } from "@/src/format";
 import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
 import { useT } from "@/src/i18n";
@@ -143,15 +145,22 @@ function Row({
 
 type ProfileUser = {
   name: string;
+  /** « 1999-04-12 », saisie une fois. */
+  birthDate?: string | null;
   email: string;
   phone: string | null;
+  /** Compte créé par e-mail : numéro provisoire, à remplacer par le vrai. */
+  temporaryPhone?: string | null;
   image: string | null;
   locale?: string | null;
   theme?: string | null;
 };
 
 function isPhoneBackedEmail(email: string) {
-  return /@phone\.shipshop$/i.test(email) || /@users\.phone$/i.test(email);
+  // « 243…@phone.shipshop.cd » : adresse technique d'un compte par téléphone.
+  return (
+    /@phone\.shipshop(\.cd)?$/i.test(email) || /@users\.phone$/i.test(email)
+  );
 }
 
 const ADMIN_LINKS: [Href, string, IconName][] = [
@@ -231,7 +240,9 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const displayName = user?.name || "Utilisateur";
   const rawEmail = user?.email ?? "";
   const displayEmail = isPhoneBackedEmail(rawEmail) ? "" : rawEmail;
-  const displayPhone = user?.phone ?? "";
+  const temporaryPhone = user?.temporaryPhone ?? null;
+  const displayPhone =
+    user?.phone ?? (temporaryPhone ? `${temporaryPhone} · provisoire` : "");
   const displayImage = user?.image ?? null;
   const currency = parseWalletCurrency(
     wallet.data?.displayCurrency ?? wallet.data?.wallet?.currency,
@@ -382,14 +393,26 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               provider={profile.data?.claimProvider}
               onClose={() => setClaimOpen(false)}
             />
-            <TextInput
+            <PhoneField
               value={phone}
-              onChangeText={setPhone}
-              placeholder="Téléphone"
-              placeholderTextColor={c.textMuted}
-              keyboardType="phone-pad"
-              style={[styles.input, { color: c.text }]}
+              onChange={setPhone}
+              palette={c}
+              placeholder={
+                temporaryPhone ? "Ton vrai numéro WhatsApp" : undefined
+              }
             />
+            {temporaryPhone ? (
+              <Text style={[styles.lead, { color: c.textMuted }]}>
+                Numéro provisoire : {temporaryPhone}. Il ne permet ni de te
+                connecter ni de te joindre. Entre le tien avec l’indicatif.
+              </Text>
+            ) : null}
+            {user?.birthDate ? (
+              <Text style={[styles.lead, { color: c.textMuted }]}>
+                Date de naissance : {birthDateLabel(user.birthDate)}. Pour la
+                corriger, contacte le support avec ta pièce d’identité.
+              </Text>
+            ) : null}
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}
@@ -494,6 +517,14 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 onPress={go("/wallet" as Href)}
               />
             </Section>
+            <View style={[styles.groupCard, { backgroundColor: c.card }]}>
+              <Row
+                destructive
+                icon="trash"
+                label="Supprimer mon compte"
+                onPress={go("/profile/delete-account" as Href)}
+              />
+            </View>
           </>
         );
       case "privacy":
@@ -514,6 +545,14 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 onPress={go("/legal/cgu" as Href)}
               />
             </Section>
+            <View style={[styles.groupCard, { backgroundColor: c.card }]}>
+              <Row
+                destructive
+                icon="trash"
+                label="Supprimer mon compte"
+                onPress={needAuth(go("/profile/delete-account" as Href))}
+              />
+            </View>
           </>
         );
       case "content":

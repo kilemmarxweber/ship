@@ -16,8 +16,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { countries, digitsOnly, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
-import { composePhone, isValidNational, splitPhone } from "@/src/phone";
-import { colors } from "@/src/theme";
+import {
+  composePhone,
+  isValidNational,
+  parsePhoneInput,
+  splitPhone,
+} from "@/src/phone";
+import { colors, type ThemeColors } from "@/src/theme";
 
 function normalize(text: string) {
   return text
@@ -38,11 +43,14 @@ export function PhoneField({
   onChange,
   placeholder,
   accentColor = colors.emerald,
+  palette,
 }: {
   value: string;
   onChange: (e164: string) => void;
   placeholder?: string;
   accentColor?: string;
+  /** Écran qui suit le thème clair / sombre (sinon : style sombre). */
+  palette?: ThemeColors;
 }) {
   const insets = useSafeAreaInsets();
   const { country: here, locating: locatingHere } = useDeviceCountry();
@@ -81,8 +89,13 @@ export function PhoneField({
   }, [query, country, here]);
 
   function setNational(text: string) {
-    const digits = digitsOnly(text).replace(/^0+/, "").slice(0, country.max);
-    onChange(digits ? composePhone(country.dial, digits) : "");
+    // « 0812… », « +243 812… » collé : même lecture qu'à l'inscription
+    // (le 0 reste pour la Côte d'Ivoire et le Congo-Brazzaville).
+    const next = parsePhoneInput(text, country);
+    if (next.country.iso !== country.iso) setPickedIso(next.country.iso);
+    onChange(
+      next.national ? composePhone(next.country.dial, next.national) : "",
+    );
   }
 
   function pick(next: CountryDial) {
@@ -106,7 +119,7 @@ export function PhoneField({
       <View style={styles.row}>
         <Pressable
           onPress={() => setOpen(true)}
-          style={styles.dialBtn}
+          style={[styles.dialBtn, palette && themed.box]}
           accessibilityRole="button"
           accessibilityLabel={`Indicatif ${country.name} +${country.dial}, changer de pays`}
         >
@@ -118,7 +131,9 @@ export function PhoneField({
           ) : (
             <>
               <Flag country={country} />
-              <Text style={styles.dial}>+{country.dial}</Text>
+              <Text style={[styles.dial, palette && { color: palette.text }]}>
+                +{country.dial}
+              </Text>
               <Ionicons name="chevron-down" size={14} color={colors.muted} />
             </>
           )}
@@ -128,16 +143,28 @@ export function PhoneField({
           onChangeText={setNational}
           editable={!locating}
           keyboardType="phone-pad"
+          autoComplete="tel"
+          // Marge pour un numéro collé avec + et indicatif.
+          maxLength={country.max + 8}
           placeholder={placeholder ?? lengthLabel}
-          placeholderTextColor="rgba(255,255,255,0.35)"
+          placeholderTextColor={
+            palette ? palette.textMuted : "rgba(255,255,255,0.35)"
+          }
           style={[
             styles.input,
+            palette && [themed.box, { color: palette.text }],
             count > 0 && { borderColor: ok ? `${accentColor}88` : "#FF453A88" },
           ]}
           accessibilityLabel={placeholder ?? "Numéro de téléphone"}
         />
       </View>
-      <Text style={[styles.counter, count > 0 && ok && { color: accentColor }]}>
+      <Text
+        style={[
+          styles.counter,
+          palette && { color: palette.textMuted },
+          count > 0 && ok && { color: accentColor },
+        ]}
+      >
         {locating
           ? "Vérification de ta position pour l’indicatif…"
           : `${count}/${country.max} · ${country.name}${count > 0 && !ok ? ` · ${lengthLabel}` : ""}`}
@@ -211,6 +238,10 @@ export function PhoneField({
     </View>
   );
 }
+
+const themed = StyleSheet.create({
+  box: { backgroundColor: "rgba(127,127,140,0.12)" },
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8 },

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,12 +19,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ToastHost } from "@/components/Toast";
 import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
 import { ApiError, authRequest } from "@/src/api";
+import { authErrorCode, authErrorText, isAccountTaken } from "@/src/auth-errors";
 import {
-  countries,
-  digitsOnly,
-  type CountryDial,
-} from "@/src/countries";
+  AGE_TOO_YOUNG_TEXT,
+  birthDateHint,
+  birthDateIso,
+  blockSignUpAfterAgeRefusal,
+  formatBirthDateInput,
+  signUpBlockedByAge,
+} from "@/src/birth-date";
+import { countries, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
+import { keepsLeadingZero, parsePhoneInput } from "@/src/phone";
 import { useSession } from "@/src/session";
 import {
   signInWithSocial,
@@ -34,6 +41,9 @@ import { colors } from "@/src/theme";
 import { showToast, useToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+
+/** Minimum imposé par le serveur à la création d'un mot de passe. */
+const MIN_PASSWORD = 8;
 
 export function AuthSheet() {
   const open = useSession((state) => state.authOpen);
@@ -74,6 +84,7 @@ function AuthSheetContent({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [birth, setBirth] = useState("");
   const [password, setPassword] = useState("");
   const [hidePass, setHidePass] = useState(true);
   const [pending, setPending] = useState(false);
@@ -108,11 +119,13 @@ function AuthSheetContent({
   }, [query]);
 
   function onPhoneChange(value: string) {
-    setPhone(digitsOnly(value).slice(0, country.max));
+    const next = parsePhoneInput(value, country);
+    if (next.country.iso !== country.iso) setCountry(next.country);
+    setPhone(next.national);
   }
 
   function identifier() {
-    if (via === "email") return email.trim();
+    if (via === "email") return email.trim().toLowerCase();
     return `+${country.dial}${phone}`;
   }
 
@@ -127,7 +140,7 @@ function AuthSheetContent({
       }
       return true;
     }
-    if (!email.includes("@")) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       showToast("Entre un e-mail valide.", "error");
       return false;
     }
@@ -165,9 +178,9 @@ function AuthSheetContent({
       showToast("Entre le code à 6 chiffres.", "error");
       return;
     }
-    if (password.length < 8) {
+    if (password.length < MIN_PASSWORD) {
       showToast(
-        "Le mot de passe doit contenir au moins 8 caractères.",
+        `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`,
         "error",
       );
       return;
@@ -202,34 +215,51 @@ function AuthSheetContent({
 
   function pickCountry(next: CountryDial) {
     setCountry(next);
-    setPhone((current) => digitsOnly(current).slice(0, next.max));
+    setPhone((current) => parsePhoneInput(current, next).national);
     setPicking(false);
     setQuery("");
   }
 
   async function submit() {
     if (!identifierOk()) return;
-    if (password.length < 6) {
+    // À la connexion on ne juge pas la longueur : le serveur vérifie.
+    if (mode === "in" ? !password : password.length < MIN_PASSWORD) {
       showToast(
-        "Le mot de passe doit contenir au moins 6 caractères.",
+        mode === "in"
+          ? "Entre ton mot de passe."
+          : `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`,
         "error",
       );
       return;
     }
+    if (mode === "up" && name.trim().length < 2) {
+      showToast("Entre ton nom complet.", "error");
+      return;
+    }
+    const dateOfBirth = birthDateIso(birth);
+    if (mode === "up" && signUpBlockedByAge()) {
+      showToast(AGE_TOO_YOUNG_TEXT, "error");
+      return;
+    }
+    if (mode === "up" && !dateOfBirth) {
+      showToast("Entre ta date de naissance (JJ/MM/AAAA).", "error");
+      return;
+    }
     setPending(true);
     try {
-      const fullPhone = `+${country.dial}${phone}`;
       const path =
         mode === "in" ? "/api/auth/sign-in/email" : "/api/auth/sign-up/email";
       const body =
         mode === "in"
-          ? via === "email"
-            ? { email: email.trim(), password }
-            : { phone: fullPhone, password }
+          ? // Le serveur lit l'identifiant, e-mail ou numéro, dans `email`.
+            { email: identifier(), password }
           : {
-              email: via === "email" ? email.trim() : "",
-              phone: via === "phone" ? fullPhone : "",
-              name: name.trim() || "Client",
+              email: via === "email" ? identifier() : "",
+              phone: via === "phone" ? identifier() : "",
+              // Sans numéro : indicatif du numéro WhatsApp provisoire.
+              country: country.iso,
+              name: name.trim(),
+              dateOfBirth,
               password,
             };
       const result = await authRequest(path, body);
@@ -237,6 +267,12 @@ function AuthSheetContent({
         throw new Error("Le serveur n'a pas renvoyé de jeton de session.");
       }
       await setToken(result.token);
+      if (mode === "up" && via === "email") {
+        showToast(
+          "Compte créé. Ajoute ton vrai numéro WhatsApp dans ton profil.",
+          "success",
+        );
+      }
       if (linkHint) {
         showToast(
           "Compte connecté. Va dans Mes comptes connectés pour lier le réseau social.",
@@ -245,8 +281,16 @@ function AuthSheetContent({
         setLinkHint(null);
       }
     } catch (cause) {
+      if (mode === "up" && authErrorCode(cause) === "AGE_TOO_YOUNG") {
+        blockSignUpAfterAgeRefusal();
+      }
+      // Déjà inscrit : on passe à la connexion, l'identifiant reste rempli.
+      if (mode === "up" && isAccountTaken(cause)) setMode("in");
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Connexion impossible",
+        authErrorText(
+          cause,
+          mode === "in" ? "Connexion impossible" : "Inscription impossible",
+        ),
         "error",
       );
     } finally {
@@ -341,7 +385,7 @@ function AuthSheetContent({
               <Ionicons name="close" size={20} color={c.text} />
             </Pressable>
           </View>
-          <View style={[styles.body, { marginBottom: lift }]}>
+          <FormBody scroll={!picking} lift={lift}>
             <Text style={[styles.hint, { color: c.textMuted }]}>
               {step === "forgot"
                 ? "Un code part seulement si un compte existe."
@@ -349,7 +393,9 @@ function AuthSheetContent({
                   ? "Entre le code reçu, puis choisis un mot de passe."
                   : via === "phone"
                     ? "Numéro avec l'indicatif du pays"
-                    : "Connexion avec ton e-mail"}
+                    : mode === "up"
+                      ? `Sans numéro, tu reçois un numéro WhatsApp provisoire (+${country.dial}…). Il ne sert pas à te connecter : remplace-le par le tien dans ton profil.`
+                      : "Connexion avec ton e-mail"}
             </Text>
 
             {step === "auth" ? (
@@ -494,7 +540,9 @@ function AuthSheetContent({
                         value={phone}
                         onChangeText={onPhoneChange}
                         keyboardType="phone-pad"
-                        maxLength={country.max}
+                        // Marge pour un numéro collé avec + et indicatif.
+                        maxLength={country.max + 8}
+                        autoComplete="tel"
                         placeholder={`${country.min} chiffres`}
                         placeholderTextColor="rgba(255,255,255,0.35)"
                         style={styles.fieldInput}
@@ -518,7 +566,8 @@ function AuthSheetContent({
                 )}
                 {via === "phone" ? (
                   <Text style={styles.counter}>
-                    {phone.length}/{country.max} · {country.name}
+                    {phone.length}/{country.max} · {country.name} ·{" "}
+                    {keepsLeadingZero(country) ? "avec" : "sans"} le 0
                   </Text>
                 ) : null}
 
@@ -533,6 +582,32 @@ function AuthSheetContent({
                       style={styles.fieldInput}
                     />
                   </View>
+                ) : null}
+                {step === "auth" && mode === "up" ? (
+                  <>
+                    <View style={styles.field}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={18}
+                        color="#8d8d98"
+                      />
+                      <TextInput
+                        value={birth}
+                        onChangeText={(value) =>
+                          setBirth(formatBirthDateInput(value))
+                        }
+                        keyboardType="number-pad"
+                        autoComplete="birthdate-full"
+                        textContentType="birthdate"
+                        maxLength={10}
+                        placeholder="Date de naissance (JJ/MM/AAAA)"
+                        placeholderTextColor="rgba(255,255,255,0.35)"
+                        style={styles.fieldInput}
+                        accessibilityLabel="Date de naissance, jour mois année"
+                      />
+                    </View>
+                    <Text style={styles.counter}>{birthDateHint(birth)}</Text>
+                  </>
                 ) : null}
 
                 {step === "code" ? (
@@ -566,7 +641,9 @@ function AuthSheetContent({
                       placeholder={
                         step === "code"
                           ? "Nouveau mot de passe"
-                          : "Mot de passe"
+                          : mode === "up"
+                            ? `Mot de passe (${MIN_PASSWORD} caractères min.)`
+                            : "Mot de passe"
                       }
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
@@ -678,15 +755,44 @@ function AuthSheetContent({
                 </Pressable>
               </>
             )}
-          </View>
+          </FormBody>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
+/**
+ * Formulaire défilant : avec la date de naissance, l'inscription dépasse la
+ * hauteur des petits écrans. Pendant le choix du pays, la liste défile seule.
+ */
+function FormBody({
+  scroll,
+  lift,
+  children,
+}: {
+  scroll: boolean;
+  lift: number;
+  children: ReactNode;
+}) {
+  if (!scroll) {
+    return <View style={[styles.body, { marginBottom: lift }]}>{children}</View>;
+  }
+  return (
+    <ScrollView
+      style={{ flex: 1, marginBottom: lift }}
+      contentContainerStyle={[styles.body, styles.bodyScroll]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   frame: { flex: 1 },
+  bodyScroll: { flex: 0, flexGrow: 1, paddingVertical: 8 },
   page: {
     flex: 1,
     paddingHorizontal: 22,

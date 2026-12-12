@@ -6,13 +6,15 @@ import type {
     InboxSnapshot,
 } from "@/src/inbox";
 import { inboxTotals } from "@/src/inbox-totals";
-import { resolveCachedMedia } from "@/src/offline/media-cache";
 import type { CommentItem, FeedPage, Product } from "@/src/types";
 
-function localOrRemote(path: string | null | undefined) {
-  const remote = remoteMediaUrl(path);
-  if (!remote) return null;
-  return resolveCachedMedia(remote) ?? remote;
+/**
+ * Toujours l'adresse distante : le lecteur cherche lui-même le fichier local.
+ * Les anciens instantanés pouvaient contenir un chemin local, peut-être effacé.
+ */
+function remoteOnly(path: string | null | undefined) {
+  const url = remoteMediaUrl(path);
+  return url?.startsWith("file://") ? null : url;
 }
 
 export const FEED_CAP = 24;
@@ -32,6 +34,8 @@ export type CompactProduct = {
   poster: string | null;
   videoUrl: string | null;
   audioUrl: string | null;
+  audioTitle?: string;
+  audioStartMs?: number;
   colors?: string[];
   sizes?: string[];
   viewsCount?: number;
@@ -121,6 +125,8 @@ export function compactProduct(product: Product): CompactProduct {
     poster,
     videoUrl,
     audioUrl,
+    audioTitle: product.soundtrack?.title,
+    audioStartMs: product.soundtrackStartMs,
     colors: (product.colors ?? []).slice(0, 5),
     sizes: (product.sizes ?? []).slice(0, 4),
     viewsCount: Math.max(0, num(product.viewsCount, 0)),
@@ -128,9 +134,9 @@ export function compactProduct(product: Product): CompactProduct {
 }
 
 export function expandProduct(row: CompactProduct): Product {
-  const poster = localOrRemote(row.poster);
-  const videoUrl = localOrRemote(row.videoUrl);
-  const audioUrl = localOrRemote(row.audioUrl);
+  const poster = remoteOnly(row.poster);
+  const videoUrl = remoteOnly(row.videoUrl);
+  const audioUrl = remoteOnly(row.audioUrl);
   // Preserve reel order: poster then video so offline gallery keeps the same feel.
   const images = [poster, videoUrl].filter((url): url is string =>
     Boolean(url),
@@ -150,7 +156,8 @@ export function expandProduct(row: CompactProduct): Product {
     commentsCount: 0,
     viewsCount: row.viewsCount ?? 0,
     likedByMe: false,
-    soundtrack: audioUrl ? { audioUrl, title: undefined } : null,
+    soundtrack: audioUrl ? { audioUrl, title: row.audioTitle } : null,
+    soundtrackStartMs: row.audioStartMs,
     shop: {
       id: row.shopId,
       name: row.shopName,

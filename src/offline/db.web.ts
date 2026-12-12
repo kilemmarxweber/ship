@@ -122,10 +122,6 @@ export function cisOutboxRemove(id: string) {
   if (index >= 0) memCisOutbox.splice(index, 1);
 }
 
-export function mediaCacheGet(remoteUrl: string): MediaCacheRow | null {
-  return memMedia.get(remoteUrl) ?? null;
-}
-
 export function mediaCacheUpsert(row: MediaCacheRow) {
   memMedia.set(row.remoteUrl, row);
 }

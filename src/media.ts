@@ -1,14 +1,10 @@
 import { isVideoUrl, mediaUrl } from "@/src/api";
-import { resolveCachedMedia } from "@/src/offline/media-cache";
 
-/** Absolute remote URL, rewritten to local SQLite/file cache when available. */
-export function playableMediaUrl(path: string | null | undefined) {
-  const remote = mediaUrl(path);
-  if (!remote) return null;
-  if (remote.startsWith("file://") || remote.startsWith("content://")) {
-    return remote;
-  }
-  return resolveCachedMedia(remote) ?? remote;
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi|3gp)(\?|$)/i;
+
+/** Vignette d'une vidéo : le serveur crée un .jpg du même nom. */
+export function videoPoster(url: string) {
+  return url.replace(VIDEO_EXT, ".jpg$2");
 }
 
 export function mediaList(images: string[] | null | undefined) {
@@ -16,7 +12,7 @@ export function mediaList(images: string[] | null | undefined) {
   const urls: string[] = [];
   for (const raw of images ?? []) {
     if (typeof raw !== "string" || !raw.trim()) continue;
-    const url = playableMediaUrl(raw);
+    const url = mediaUrl(raw);
     if (!url || seen.has(url)) continue;
     seen.add(url);
     urls.push(url);
@@ -24,24 +20,20 @@ export function mediaList(images: string[] | null | undefined) {
   return urls;
 }
 
+/**
+ * Image fixe d'un produit : photo, sinon la vignette .jpg de la vidéo.
+ * Jamais la vidéo elle-même : un composant image la téléchargerait en entier.
+ */
 export function coverOf(images: string[] | null | undefined) {
-  const list = images ?? [];
-  const pick = list.find((url) => !isVideoUrl(url)) ?? list[0];
-  return playableMediaUrl(pick);
-}
-
-/** Image fixe pour le fil : photo, sinon la vignette .jpg de la vidéo. */
-export function stillOf(images: string[] | null | undefined) {
   const list = mediaList(images);
   const image = list.find((url) => !isVideoUrl(url));
   if (image) return image;
   const video = list.find((url) => isVideoUrl(url));
-  if (!video) return list[0] ?? null;
-  return video.replace(
-    /\.(mp4|webm|mov|m4v|mkv|avi|3gp)(\?|$)/i,
-    ".jpg$2",
-  );
+  return video ? videoPoster(video) : null;
 }
+
+/** Nom utilisé par les murs plein écran. */
+export const stillOf = coverOf;
 
 export function productHasAudio(product: {
   images?: string[] | null;

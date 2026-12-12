@@ -672,7 +672,7 @@ export function DiscoverScreen() {
                     ? [item.imageUrl]
                     : [],
               );
-              const cover = urls[0];
+              const cover = coverOf(urls);
               const creator = item.creator?.name?.trim() || "ShipShop";
               const avatar = mediaUrl(item.creator?.image ?? undefined);
               return (
@@ -693,6 +693,7 @@ export function DiscoverScreen() {
                       uri={cover}
                       style={StyleSheet.absoluteFill}
                       recyclingKey={`highlight-${item.id}`}
+                      loader
                     />
                   ) : (
                     <LinearGradient
@@ -969,6 +970,12 @@ export function DiscoverScreen() {
           rememberOffset(event.nativeEvent.contentOffset.y);
         }}
         scrollEventThrottle={80}
+        // Page suivante en route : cases de chargement au lieu du vide.
+        ListFooterComponent={
+          feed.isFetchingNextPage ? (
+            <ProductGridSkeleton columns={2} rows={1} style={styles.skeleton} />
+          ) : null
+        }
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={GRID_VIEWABILITY}
         ListEmptyComponent={

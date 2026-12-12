@@ -13,6 +13,7 @@ import {
 import { MediaStrip } from "@/components/publish/MediaStrip";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
+import { useSellerAge } from "@/src/birth-date";
 import { getDeviceCoords } from "@/src/geo";
 import {
     APP_CURRENCIES,
@@ -51,6 +52,7 @@ export function OnboardFlow({
   const [facebook, setFacebook] = useState("");
   const [instagram, setInstagram] = useState("");
   const [x, setX] = useState("");
+  const sellerAge = useSellerAge();
 
   useEffect(() => {
     void getDeviceCoords()
@@ -129,6 +131,13 @@ export function OnboardFlow({
         Crée ta boutique Business — ensuite tu publies en 3 gestes : vidéo,
         prix, poster. Mode, Aliment, Coiffure, Tech… tout s’y vend.
       </Text>
+
+      {sellerAge.underage ? (
+        <Text style={[styles.lead, { color: c.primary, fontWeight: "700" }]}>
+          Il faut avoir {sellerAge.minAge} ans dans ton pays pour vendre sur
+          ShipShop. Tu peux continuer à acheter.
+        </Text>
+      ) : null}
 
       <Text style={styles.label}>Logo (optionnel)</Text>
       <MediaStrip

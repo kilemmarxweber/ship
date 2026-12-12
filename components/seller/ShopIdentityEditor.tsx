@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MediaStrip } from "@/components/publish/MediaStrip";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { showToast } from "@/src/toast";
@@ -114,16 +115,11 @@ export function ShopIdentityEditor({
         style={input}
         accessibilityLabel="Nom de la boutique"
       />
-      <TextInput
+      <PhoneField
         value={draft.phone}
-        onChangeText={(phone) => setDraft((prev) => ({ ...prev, phone }))}
-        placeholder="Téléphone / WhatsApp (+243…)"
-        placeholderTextColor={c.textMuted}
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        maxLength={32}
-        style={input}
-        accessibilityLabel="Téléphone de la boutique"
+        onChange={(phone) => setDraft((prev) => ({ ...prev, phone }))}
+        placeholder="Téléphone / WhatsApp"
+        palette={c}
       />
       <TextInput
         value={draft.email}

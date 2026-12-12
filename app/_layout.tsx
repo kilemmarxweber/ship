@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthSheet } from "@/components/auth/AuthSheet";
+import { BirthDateHost } from "@/components/auth/BirthDateHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
@@ -199,6 +200,7 @@ function RootLayout() {
           <Stack.Screen name="profile/shipconnect-media" />
           <Stack.Screen name="profile/liked" />
           <Stack.Screen name="profile/notifications" />
+          <Stack.Screen name="profile/delete-account" />
           <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" />
           <Stack.Screen name="live" />
@@ -233,6 +235,8 @@ function RootLayout() {
         </Stack>
         <AuthSheet />
         <EmailClaimHost />
+        {/* Après l'écran de lancement : question obligatoire si besoin. */}
+        {showLaunch ? null : <BirthDateHost />}
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

@@ -29,6 +29,8 @@ export function EmailClaimHost() {
     Boolean(token) &&
     !authOpen &&
     profile.data?.needsEmail === true &&
+    // La date de naissance (obligatoire) passe d'abord.
+    profile.data?.needsBirthDate !== true &&
     !snoozed &&
     !closed;
 

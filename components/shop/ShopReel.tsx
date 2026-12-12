@@ -14,9 +14,10 @@ import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ReelPager } from "@/components/reel/ReelPager";
-import { apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { apiOrigin, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
-import { coverOf, mediaList, playableMediaUrl, stillOf } from "@/src/media";
+import { mediaList, stillOf } from "@/src/media";
+import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
 import { bumpComments, toggleProductLike } from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
@@ -63,17 +64,11 @@ export function ShopReel({
 
   // Les photos voisines sont prêtes avant le geste : pas d'écran noir.
   useEffect(() => {
-    const posters: string[] = [];
-    for (
-      let i = Math.max(0, active - 1);
-      i <= Math.min(products.length - 1, active + 2);
-      i += 1
-    ) {
-      const cover = coverOf(products[i]?.images);
-      if (cover && !isVideoUrl(cover)) posters.push(cover);
-    }
-    if (posters.length)
-      void Image.prefetch(posters, { cachePolicy: "memory-disk" });
+    const order = [
+      ...aheadIndexes(active, active, 1, 3, products.length),
+      ...aheadIndexes(active, active, -1, 1, products.length),
+    ];
+    prefetchImages(order.map((i) => stillOf(products[i]?.images)));
   }, [active, products]);
 
   async function like(product: Product) {
@@ -126,7 +121,6 @@ export function ShopReel({
           if (!item) return null;
           const isActive = i === active;
           const slides = mediaList(item.images);
-          const cover = coverOf(item.images);
           const still = stillOf(item.images);
           const playing = isActive && focused && !paused;
           const compare =
@@ -152,7 +146,7 @@ export function ShopReel({
                   onTap={() => setPaused((value) => !value)}
                   dotsBottom={bottom + 190}
                   restartToken={item.id}
-                  poster={still ?? cover}
+                  poster={still}
                 />
               ) : (
                 <Pressable
@@ -163,7 +157,6 @@ export function ShopReel({
               {item.soundtrack?.audioUrl && isActive ? (
                 <ReelSoundtrack
                   uri={
-                    playableMediaUrl(item.soundtrack.audioUrl) ??
                     mediaUrl(item.soundtrack.audioUrl) ??
                     item.soundtrack.audioUrl
                   }

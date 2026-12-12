@@ -14,9 +14,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PhoneField } from "@/components/ui/PhoneField";
 import { api, mediaUrl } from "@/src/api";
+import { useSellerAge } from "@/src/birth-date";
 import { isOnline } from "@/src/offline/network";
 import { captureKycPhoto, pickKycFromLibrary } from "@/src/kyc-upload";
+import { isValidContactPhone } from "@/src/phone";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -124,6 +127,7 @@ export function KycScreen() {
     queryFn: () => api<{ kyc?: Kyc | null }>("/api/kyc"),
   });
   const kyc = query.data?.kyc ?? null;
+  const sellerAge = useSellerAge();
 
   return (
     <ScrollView
@@ -165,6 +169,8 @@ export function KycScreen() {
             Votre badge PRO est actif sur votre profil.
           </Text>
         </View>
+      ) : sellerAge.underage ? (
+        <UnderageNotice minAge={sellerAge.minAge} />
       ) : (
         <KycForm
           key={kyc?.id ?? kyc?.status ?? "draft"}
@@ -177,6 +183,20 @@ export function KycScreen() {
         />
       )}
     </ScrollView>
+  );
+}
+
+function UnderageNotice({ minAge }: { minAge: number }) {
+  return (
+    <View style={styles.status}>
+      <Ionicons name="bag-handle-outline" size={28} color={colors.emerald} />
+      <Text style={styles.statusTitle}>Vendre est réservé aux majeurs</Text>
+      <Text style={[styles.lead, { textAlign: "center" }]}>
+        Il faut avoir {minAge} ans dans ton pays pour vendre sur ShipShop. Tu
+        peux continuer à acheter. Une erreur sur ta date de naissance ?
+        Contacte le support avec ta pièce d’identité.
+      </Text>
+    </View>
   );
 }
 
@@ -231,8 +251,8 @@ function KycForm({
       showToast("Nom légal trop court", "error");
       return;
     }
-    if (phone.trim().length < 9) {
-      showToast("Téléphone trop court", "error");
+    if (!isValidContactPhone(phone)) {
+      showToast("Numéro de téléphone invalide pour ce pays", "error");
       return;
     }
     if (idNumber.trim().length < 4) {
@@ -359,14 +379,7 @@ function KycForm({
             style={styles.input}
           />
           <Text style={styles.label}>Téléphone</Text>
-          <TextInput
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="+243 8XX XXX XXX"
-            placeholderTextColor={colors.muted}
-            keyboardType="phone-pad"
-            style={styles.input}
-          />
+          <PhoneField value={phone} onChange={setPhone} />
           <Text style={styles.label}>N° pièce d’identité</Text>
           <TextInput
             value={idNumber}

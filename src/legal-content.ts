@@ -100,6 +100,17 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
         ]
       },
       {
+        "title": "Précommander un produit (ShipDeal précommande)",
+        "body": [
+          "Une boutique vérifiée peut te proposer un produit qui n’est pas encore en stock.",
+          "1. Le ShipDeal porte la mention « Précommande » et une date de disponibilité estimée (pas une garantie).",
+          "2. Tu paies le produit maintenant ; ton argent reste bloqué jusqu’à la remise.",
+          "3. Suis les étapes dans Profil > Mes commandes > Précommandes : approvisionnement, réception, colis prêt.",
+          "4. Quand ton colis est prêt, choisis le retrait en boutique (QR de remise) ou la livraison : les frais te sont présentés, tu les acceptes et tu les paies à part.",
+          "5. Tu peux demander l’annulation avant la remise. Si le vendeur l’accepte, ou si le produit est indisponible, tu es remboursé."
+        ]
+      },
+      {
         "title": "Suivre et recevoir sa commande",
         "body": [
           "1. Ouvre Profil > Mes commandes : statut, suivi du livreur sur la carte, reçu.",
@@ -197,6 +208,12 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
         "title": "ShipDeal",
         "body": [
           "Une offre à prix négocié. Dans une conversation, le vendeur t’envoie un prix spécial pour un produit : prix, quantité, livraison, total, et parfois une date limite. Tu acceptes, tu refuses ou tu fais une contre-proposition. Tu paies par le lien sécurisé ShipShop, et ton argent reste protégé comme pour un achat normal. Où : Messages, ou le bouton de message sur la page d’une boutique."
+        ]
+      },
+      {
+        "title": "Précommande ShipDeal",
+        "body": [
+          "Un ShipDeal pour un produit pas encore en stock, proposé seulement par une boutique vérifiée. Tu paies le produit maintenant ; ton argent reste bloqué jusqu’à la remise. La date affichée est une estimation. Quand ton colis est prêt, tu es prévenu et tu choisis le retrait en boutique ou la livraison (frais calculés à ce moment, payés à part). Produit indisponible ou annulation acceptée : tu es remboursé. Où : Profil > Mes commandes > Précommandes, ou le lien du ShipDeal dans Messages."
         ]
       },
       {
@@ -604,8 +621,12 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
           "1. Un ShipDeal est une offre qu’un Vendeur envoie à un Client dans la messagerie, pour un produit de sa boutique. Il indique le prix unitaire négocié, la quantité, les frais de livraison éventuels, le total, une note et, le cas échéant, une date d’expiration.",
           "2. Le prix négocié ne dépasse jamais le prix public du produit au moment de l’offre. Ce prix public est enregistré avec l’offre et ne change plus.",
           "3. Le Client peut accepter, refuser ou faire une contre-proposition ; le Vendeur peut y répondre. Le Vendeur peut annuler une offre tant qu’elle n’est pas payée. Une offre expirée ne peut plus être payée.",
-          "4. L’offre est personnelle : seul le Client destinataire peut la payer, par le lien sécurisé ShipShop. Un ShipDeal payé devient une commande normale : Solde bloqué, QR de remise, Commission. Les articles 9 à 13 s’appliquent.",
-          "5. Négocier dans l’application puis payer en dehors est interdit et n’ouvre aucune protection (article 10.8)."
+          "4. L’offre est personnelle : seul le Client destinataire peut la payer, par le lien sécurisé ShipShop. Un ShipDeal payé sur un produit en stock devient aussitôt une commande normale : Solde bloqué, QR de remise, Commission. Les articles 9 à 13 s’appliquent. La précommande suit les points 6 à 9.",
+          "5. Négocier dans l’application puis payer en dehors est interdit et n’ouvre aucune protection (article 10.8).",
+          "6. Précommande. Seule une boutique vérifiée (identité du Vendeur contrôlée et approuvée par ShipShop) et autorisée par ShipShop peut proposer un ShipDeal en précommande, pour un produit pas encore en stock.",
+          "7. Le Client paie le prix du produit à l’avance. Ce montant reste bloqué jusqu’à la remise ; ce blocage interne à ShipShop n’est pas un séquestre réglementé. La date de disponibilité indiquée est une estimation, pas un engagement de délai ; le Vendeur informe le Client de tout retard.",
+          "8. La commande de remise n’est créée que lorsque le colis est prêt : le Client choisit alors le retrait en boutique ou la livraison. Les frais de livraison sont calculés à ce moment, présentés au Client et payés séparément ; le produit n’est jamais facturé deux fois.",
+          "9. Si le produit est indisponible, ou si le Vendeur accepte une demande d’annulation faite avant la remise, le Client est remboursé du prix payé dans son Portefeuille. Après la remise, les articles 9 à 13 s’appliquent."
         ]
       },
       {
@@ -1154,7 +1175,17 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
         "body": [
           "• Dans une conversation avec un Client, créez un ShipDeal : produit, prix unitaire négocié, quantité, frais de livraison éventuels, note et date d’expiration (facultative).",
           "• Le prix négocié ne peut pas dépasser le prix public. Le Client accepte, refuse ou fait une contre-proposition ; vous pouvez répondre ou annuler tant que l’offre n’est pas payée.",
-          "• Le Client paie par le lien sécurisé ShipShop ; le ShipDeal devient une commande normale (solde bloqué, QR de remise, commission)."
+          "• Le Client paie par le lien sécurisé ShipShop ; un ShipDeal sur un produit en stock devient aussitôt une commande normale (solde bloqué, QR de remise, commission).",
+          "# Précommande ShipDeal (boutiques vérifiées uniquement)",
+          "• La précommande permet de vendre un produit pas encore en stock : le Client paie le produit à l’avance, vous l’approvisionnez, puis il le retire en boutique ou se le fait livrer.",
+          "• Elle est réservée aux boutiques vérifiées : votre identité vendeur (KYC) doit être approuvée, et l’équipe ShipShop doit avoir activé la précommande pour votre boutique. Si la vérification est retirée, aucune nouvelle précommande ne peut être envoyée ni payée ; celles déjà payées vont jusqu’à la remise.",
+          "• Dans le ShipDeal, choisissez « Précommande » : variante exacte (couleur, taille), quantité, prix négocié et date de disponibilité estimée. Aucun frais de livraison à l’avance : ils sont calculés quand le colis est prêt et payés à part.",
+          "• La date est une estimation, jamais une garantie. En cas de retard, indiquez la nouvelle date et le motif : le Client est prévenu.",
+          "• L’argent du Client reste bloqué jusqu’à la remise, puis il vous est versé, moins la commission, comme pour une vente normale.",
+          "• Suivez tout dans l’espace vendeur, rubrique Précommandes : lots d’approvisionnement, réceptions (quantités reçues, acceptées, endommagées), attribution des unités à chaque Client, colis prêts.",
+          "• Une unité reçue ne rend aucune précommande prête tant qu’elle n’est pas contrôlée et attribuée à ce Client (même produit, même variante). Ne déclarez un colis prêt que s’il est physiquement en boutique.",
+          "• Le Client choisit alors le retrait en boutique (QR de remise) ou la livraison. Pour une livraison, vous indiquez les frais ; le Client les accepte et les paie à part.",
+          "• Produit introuvable : déclarez-le indisponible, le Client est remboursé intégralement. Une demande d’annulation faite avant la remise est acceptée (remboursement) ou refusée avec un motif."
         ]
       },
       {

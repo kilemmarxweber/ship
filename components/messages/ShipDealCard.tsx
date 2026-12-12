@@ -1,10 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, type Href } from "expo-router";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatMoneyShort } from "@/src/format";
-import { BRAND } from "@/src/theme";
-import { usePrefs } from "@/src/prefs";
+import {
+  BUYER_STAGE,
+  etaLabel,
+  SELLER_STAGE,
+  variantLabel,
+  type PreorderStage,
+} from "@/src/shipdeal";
+import { BRAND, HAIRLINE } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 
 export type ShipDealSnippet = {
   id: string;
@@ -20,10 +28,17 @@ export type ShipDealSnippet = {
   currency: string;
   note?: string | null;
   expiresAt?: string | null;
+  // ShipDeal 2.0 (précommande)
+  mode?: string | null;
+  stage?: PreorderStage | null;
+  optionColor?: string | null;
+  optionSize?: string | null;
+  estimatedReadyAt?: string | null;
+  orderId?: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Offre créée",
+  PENDING: "En attente",
   COUNTERED: "Contre-proposition",
   ACCEPTED: "Acceptée",
   PAID: "Payée",
@@ -40,92 +55,126 @@ export function ShipDealCard({
   deal: ShipDealSnippet;
   isBuyer: boolean;
 }) {
-  const dark = usePrefs((state) => state.theme) !== "light";
-  const unitDiscount = Math.round(
-    deal.discountCents / Math.max(1, deal.quantity),
-  );
-  const open = () => {
-    router.push(`/deal/${deal.token}` as Href);
-  };
+  const c = useColors();
+  const preorder = deal.mode === "PREORDER";
+  const accent = preorder ? BRAND.orange : BRAND.green;
+  const unitDiscount = Math.round(deal.discountCents / Math.max(1, deal.quantity));
+  const variant = variantLabel(deal);
+  const eta = etaLabel(deal.estimatedReadyAt);
+  const paid = deal.status === "PAID";
+  const badge =
+    preorder && paid && deal.stage
+      ? isBuyer
+        ? BUYER_STAGE[deal.stage].label
+        : SELLER_STAGE[deal.stage]
+      : (STATUS_LABEL[deal.status] ?? deal.status);
+  const open = () => router.push(`/deal/${deal.token}` as Href);
+  const payable = deal.status === "PENDING" || deal.status === "ACCEPTED";
+
+  const cta = isBuyer
+    ? payable
+      ? { label: preorder ? "Voir et précommander" : "Voir et payer", icon: "card" as const, onPress: open }
+      : preorder && paid
+        ? { label: "Suivre ma précommande", icon: "time" as const, onPress: open }
+        : paid && deal.orderId
+          ? {
+              label: "Voir ma commande",
+              icon: "receipt" as const,
+              onPress: () => router.push(`/orders/${deal.orderId}` as Href),
+            }
+          : null
+    : preorder && paid
+      ? {
+          label: "Gérer la précommande",
+          icon: "construct" as const,
+          onPress: () => router.push("/shops/shipdeals" as Href),
+        }
+      : null;
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: dark ? "#0B0B0B" : "#FFFFFF" },
-      ]}
-    >
+    <View style={[styles.card, { backgroundColor: c.card, borderColor: accent }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: dark ? "#fff" : "#111" }]}>
-          ShipDeal privé
-        </Text>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {STATUS_LABEL[deal.status] ?? deal.status}
+        <View style={styles.titleRow}>
+          <Ionicons name={preorder ? "time" : "pricetag"} size={14} color={accent} />
+          <Text style={[styles.title, { color: c.text }]}>
+            {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
+          </Text>
+        </View>
+        <View style={[styles.badge, { backgroundColor: `${accent}26` }]}>
+          <Text style={[styles.badgeText, { color: c.text }]} numberOfLines={1}>
+            {badge}
           </Text>
         </View>
       </View>
 
-      <View style={styles.row}>
-        <Text style={styles.muted}>Prix initial</Text>
-        <Text style={styles.strike}>
+      <Line label="Prix initial">
+        <Text style={[styles.strike, { color: c.textMuted }]}>
           {formatMoneyShort(deal.publicPriceCents, deal.currency)}
         </Text>
-      </View>
-      <View style={styles.row}>
-        <Text style={styles.muted}>Réduction</Text>
-        <Text style={styles.discount}>
+      </Line>
+      <Line label="Réduction">
+        <Text style={[styles.value, { color: c.emerald }]}>
           –{formatMoneyShort(unitDiscount, deal.currency)} ({deal.discountPercent} %)
         </Text>
-      </View>
+      </Line>
       {deal.quantity > 1 ? (
-        <View style={styles.row}>
-          <Text style={styles.muted}>Quantité</Text>
-          <Text style={[styles.value, { color: dark ? "#fff" : "#111" }]}>
-            {deal.quantity}
-          </Text>
-        </View>
+        <Line label="Quantité">
+          <Text style={[styles.value, { color: c.text }]}>{deal.quantity}</Text>
+        </Line>
       ) : null}
-      {deal.shippingCents > 0 ? (
-        <View style={styles.row}>
-          <Text style={styles.muted}>Livraison</Text>
-          <Text style={[styles.value, { color: dark ? "#fff" : "#111" }]}>
+      {variant ? (
+        <Line label="Variante">
+          <Text style={[styles.value, { color: c.text }]}>{variant}</Text>
+        </Line>
+      ) : null}
+      {preorder ? (
+        <Line label="Disponibilité">
+          <Text style={[styles.value, { color: c.text }]}>
+            {eta ? `vers le ${eta}` : "à confirmer"}
+          </Text>
+        </Line>
+      ) : deal.shippingCents > 0 ? (
+        <Line label="Livraison">
+          <Text style={[styles.value, { color: c.text }]}>
             {formatMoneyShort(deal.shippingCents, deal.currency)}
           </Text>
-        </View>
+        </Line>
       ) : null}
 
-      <View
-        style={[
-          styles.divider,
-          {
-            backgroundColor: dark
-              ? "rgba(255,255,255,0.12)"
-              : "rgba(0,0,0,0.08)",
-          },
-        ]}
-      />
+      <View style={[styles.divider, { backgroundColor: HAIRLINE }]} />
       <View style={styles.row}>
-        <Text
-          style={[styles.negotiatedLabel, { color: dark ? "#fff" : "#111" }]}
-        >
-          Prix négocié
-        </Text>
-        <Text style={styles.negotiated}>
+        <Text style={[styles.negotiatedLabel, { color: c.text }]}>Prix négocié</Text>
+        <Text style={[styles.negotiated, { color: accent }]}>
           {formatMoneyShort(deal.negotiatedCents, deal.currency)}
         </Text>
       </View>
 
-      <Text style={styles.exclusive}>
-        Offre réservée exclusivement à cet acheteur
+      <Text style={[styles.foot, { color: c.textMuted }]}>
+        {preorder
+          ? "Produit payé à l’avance, argent bloqué jusqu’à la remise. Livraison chiffrée quand le colis est prêt. Boutique vérifiée."
+          : "Offre réservée exclusivement à cet acheteur."}
       </Text>
 
-      {(deal.status === "PENDING" || deal.status === "ACCEPTED") && isBuyer ? (
-        <Pressable style={styles.cta} onPress={open}>
-          <Ionicons name="link" size={16} color={BRAND.green} />
-          <Text style={styles.ctaText}>Ouvrir le lien de paiement</Text>
+      {cta ? (
+        <Pressable
+          style={[styles.cta, { borderColor: accent }]}
+          onPress={cta.onPress}
+          accessibilityRole="button"
+        >
+          <Ionicons name={cta.icon} size={15} color={accent} />
+          <Text style={[styles.ctaText, { color: accent }]}>{cta.label}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={styles.row}>
+      <Text style={[styles.muted, { color: c.textMuted }]}>{label}</Text>
+      {children}
     </View>
   );
 }
@@ -133,9 +182,8 @@ export function ShipDealCard({
 const styles = StyleSheet.create({
   card: {
     width: "100%",
-    maxWidth: 280,
+    maxWidth: 290,
     borderWidth: 1.5,
-    borderColor: BRAND.green,
     borderRadius: 16,
     padding: 12,
     gap: 6,
@@ -144,43 +192,41 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     marginBottom: 4,
   },
-  title: { fontWeight: "700", fontSize: 14 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  title: { fontWeight: "800", fontSize: 14 },
   badge: {
-    backgroundColor: "rgba(0,200,83,0.18)",
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
+    flexShrink: 1,
+    maxWidth: 140,
   },
-  badgeText: { color: BRAND.greenDeep, fontSize: 10, fontWeight: "700" },
+  badgeText: { fontSize: 10, fontWeight: "800" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
-  muted: { color: "#8E8E93", fontSize: 12 },
-  strike: {
-    color: "#8E8E93",
-    fontSize: 12,
-    textDecorationLine: "line-through",
-  },
-  discount: { color: BRAND.greenDeep, fontSize: 12, fontWeight: "600" },
-  value: { fontSize: 12, fontWeight: "600" },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 4,
-  },
-  negotiatedLabel: { fontWeight: "600", fontSize: 13 },
-  negotiated: { color: BRAND.green, fontSize: 22, fontWeight: "800" },
-  exclusive: { color: "#8E8E93", fontSize: 11, marginTop: 2 },
+  muted: { fontSize: 12 },
+  strike: { fontSize: 12, textDecorationLine: "line-through" },
+  value: { fontSize: 12, fontWeight: "700", flexShrink: 1, textAlign: "right" },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  negotiatedLabel: { fontWeight: "700", fontSize: 13 },
+  negotiated: { fontSize: 22, fontWeight: "800" },
+  foot: { fontSize: 11, lineHeight: 15, marginTop: 2 },
   cta: {
     marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    paddingVertical: 8,
+    minHeight: 40,
+    borderRadius: 12,
+    borderWidth: 1,
   },
-  ctaText: { color: BRAND.greenDeep, fontWeight: "700", fontSize: 13 },
+  ctaText: { fontWeight: "800", fontSize: 13 },
 });

@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDealCard";
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
+import type { OfferOptions } from "@/src/shipdeal";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -196,6 +197,7 @@ export function ThreadScreen({ id }: { id: string }) {
         conversation?: Conversation;
         messages?: ChatMessage[];
         openIssues?: OpenIssue[];
+        offerOptions?: OfferOptions | null;
       }>(`/api/conversations/${id}`);
       if (data.messages) persistThread(id, data.messages);
       return data;
@@ -764,6 +766,7 @@ export function ThreadScreen({ id }: { id: string }) {
           conversationId={id}
           productId={conversation.product.id}
           publicPriceCents={conversation.product.priceCents}
+          offerOptions={thread.data?.offerOptions ?? null}
           onCreated={() => {
             void thread.refetch();
             setLocalMessages(null);

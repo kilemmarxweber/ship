@@ -2,7 +2,7 @@
  * Lien d'une notification → écran de l'app (fonction pure, testée).
  *
  * Le serveur partage ses liens avec le site web : certains n'existent pas
- * tels quels dans l'app (`/discover`, `/shops/shipdeals`, `/auth/…`) ou
+ * tels quels dans l'app (`/discover`, `/auth/…`) ou
  * portent le groupe `(tabs)`. Tout lien inconnu ou externe est refusé
  * (pas de navigation arbitraire depuis une notification).
  */
@@ -32,7 +32,6 @@ const ALLOWED_PREFIXES = [
 /** Liens web sans équivalent direct → écran de l'app le plus proche. */
 const ALIASES: Record<string, string> = {
   "/discover": "/boutique",
-  "/shops/shipdeals": "/messages",
   "/auth/forgot-password": "/profile",
   "/notifications": "/",
   "/": "/",

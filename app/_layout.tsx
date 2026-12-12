@@ -232,6 +232,7 @@ function RootLayout() {
           <Stack.Screen name="shops/contacts" />
           <Stack.Screen name="shops/orders" />
           <Stack.Screen name="shops/delivery" />
+          <Stack.Screen name="shops/shipdeals" />
           <Stack.Screen name="shops/kyc" />
           <Stack.Screen name="shops/messaging" />
           <Stack.Screen name="shops/admin/[page]" />

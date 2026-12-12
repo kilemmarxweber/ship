@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -25,6 +25,8 @@ import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Attente avant « Renvoyer le code » (le serveur en accepte 5 par 15 min). */
+const RESEND_S = 45;
 
 /**
  * Compte ouvert avec un réseau qui n'a pas partagé l'e-mail (TikTok, Facebook
@@ -53,27 +55,39 @@ export function EmailClaimSheet({
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // Erreur affichée dans la fiche : un toast resterait caché sous la Modal.
+  const [error, setError] = useState<string | null>(null);
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait((left) => left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
   function reset() {
     setStep("email");
     setCode("");
     setBusy(false);
+    setError(null);
   }
 
   async function send() {
     const value = email.trim().toLowerCase();
     if (!EMAIL_RE.test(value)) {
-      showToast("Entre une adresse e-mail valide", "error");
+      setError("Entre une adresse e-mail valide.");
       return;
     }
     setBusy(true);
+    setError(null);
     try {
       await requestEmailClaim(value);
       setEmail(value);
+      setCode("");
       setStep("code");
-      showToast(`Code envoyé à ${value}`, "success");
+      setWait(RESEND_S);
     } catch (cause) {
-      showToast(claimErrorText(cause, "Envoi impossible"), "error");
+      setError(claimErrorText(cause, "Envoi impossible, réessaie."));
     } finally {
       setBusy(false);
     }
@@ -81,10 +95,11 @@ export function EmailClaimSheet({
 
   async function confirm() {
     if (!/^\d{6}$/.test(code.trim())) {
-      showToast("Le code fait 6 chiffres", "error");
+      setError("Le code fait 6 chiffres.");
       return;
     }
     setBusy(true);
+    setError(null);
     try {
       const result = await confirmEmailClaim(code.trim());
       if (result.status === "merged") {
@@ -98,7 +113,7 @@ export function EmailClaimSheet({
       reset();
       onClose();
     } catch (cause) {
-      showToast(claimErrorText(cause, "Vérification impossible"), "error");
+      setError(claimErrorText(cause, "Vérification impossible, réessaie."));
       setBusy(false);
     }
   }
@@ -146,15 +161,23 @@ export function EmailClaimSheet({
               <Text style={[styles.sub, { color: c.textMuted }]}>
                 {step === "email"
                   ? `${network ? `${network} ne partage pas ton e-mail.` : "Ton compte n’a pas encore d’e-mail."} Relie-le pour retrouver ton compte, tes commandes et récupérer l’accès.`
-                  : `Code à 6 chiffres envoyé à ${email}. Si cet e-mail a déjà un compte ShipShop, ${network ?? "ce réseau"} y sera relié.`}
+                  : `Code à 6 chiffres envoyé à ${email}. Si cet e-mail a déjà un compte ShipShop, ${network ?? "ce réseau"} y sera relié avec tes commandes.`}
               </Text>
+              {step === "code" ? (
+                <Text style={[styles.sub, { color: c.textMuted }]}>
+                  Pas reçu ? Regarde dans « Spam » ou « Courrier indésirable ».
+                </Text>
+              ) : null}
             </View>
           </View>
 
           {step === "email" ? (
             <TextInput
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => {
+                setEmail(value);
+                setError(null);
+              }}
               placeholder="ton.email@exemple.com"
               placeholderTextColor={c.textMuted}
               keyboardType="email-address"
@@ -169,9 +192,10 @@ export function EmailClaimSheet({
           ) : (
             <TextInput
               value={code}
-              onChangeText={(value) =>
-                setCode(value.replace(/\D/g, "").slice(0, 6))
-              }
+              onChangeText={(value) => {
+                setCode(value.replace(/\D/g, "").slice(0, 6));
+                setError(null);
+              }}
               placeholder="000000"
               placeholderTextColor={c.textMuted}
               keyboardType="number-pad"
@@ -185,6 +209,13 @@ export function EmailClaimSheet({
             />
           )}
 
+          {error ? (
+            <View style={styles.errorRow} accessibilityLiveRegion="polite">
+              <Ionicons name="alert-circle" size={16} color={c.live} />
+              <Text style={[styles.error, { color: c.live }]}>{error}</Text>
+            </View>
+          ) : null}
+
           <ShipButton
             label={step === "email" ? "Recevoir le code" : "Vérifier"}
             icon={step === "email" ? "send" : "checkmark-circle"}
@@ -194,33 +225,49 @@ export function EmailClaimSheet({
             onPress={() => void (step === "email" ? send() : confirm())}
           />
 
-          <View style={styles.links}>
-            {step === "code" ? (
-              <Pressable onPress={reset} hitSlop={8} disabled={busy}>
+          {/* Liens pleine largeur : certains Android (OnePlus, OPPO…) mesurent
+              mal le texte gras et coupaient le dernier mot (« Plus tard »). */}
+          {step === "code" ? (
+            <View style={styles.links}>
+              <Pressable
+                style={styles.linkHit}
+                onPress={reset}
+                disabled={busy}
+                accessibilityRole="button"
+              >
                 <Text style={[styles.link, { color: c.text }]}>
                   Changer d’e-mail
                 </Text>
               </Pressable>
-            ) : null}
-            {step === "code" ? (
-              <Pressable onPress={() => void send()} hitSlop={8} disabled={busy}>
-                <Text style={[styles.link, { color: c.text }]}>
-                  Renvoyer le code
+              <Pressable
+                style={styles.linkHit}
+                onPress={() => void send()}
+                disabled={busy || wait > 0}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    styles.link,
+                    { color: wait > 0 ? c.textMuted : c.text },
+                  ]}
+                >
+                  {wait > 0 ? `Renvoyer dans ${wait} s` : "Renvoyer le code"}
                 </Text>
               </Pressable>
-            ) : null}
-            <Pressable
-              onPress={() => {
-                reset();
-                (onLater ?? onClose)();
-              }}
-              hitSlop={8}
-            >
-              <Text style={[styles.link, { color: c.textMuted }]}>
-                {onLater ? "Plus tard" : "Fermer"}
-              </Text>
-            </Pressable>
-          </View>
+            </View>
+          ) : null}
+          <Pressable
+            style={styles.linkSolo}
+            onPress={() => {
+              reset();
+              (onLater ?? onClose)();
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.link, { color: c.textMuted }]}>
+              {onLater ? "Plus tard" : "Fermer"}
+            </Text>
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -266,12 +313,11 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 8,
   },
-  links: {
-    flexDirection: "row",
-    justifyContent: "center",
-    flexWrap: "wrap",
-    gap: 18,
-    paddingVertical: 4,
-  },
-  link: { fontSize: 13, fontWeight: "700" },
+  errorRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  error: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  links: { flexDirection: "row", gap: 8 },
+  linkHit: { flex: 1, paddingVertical: 10 },
+  // Colonne : étiré sur toute la largeur (pas de flex: 1, la fiche n'a pas de hauteur fixe).
+  linkSolo: { paddingVertical: 10 },
+  link: { fontSize: 13, fontWeight: "700", textAlign: "center" },
 });

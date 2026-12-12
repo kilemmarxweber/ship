@@ -7,8 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { readFeedZone } from "@/src/feed-zone";
+import { coverOf } from "@/src/media";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { showToast } from "@/src/toast";
 
@@ -27,6 +28,8 @@ export type NearbyShop = {
     image: string | null;
     likes: number;
   } | null;
+  /** Vitrine (jusqu'à 4 photos) ; absente sur un serveur pas encore à jour. */
+  previews?: { id: string; image: string }[];
 };
 
 export type NearbyAlert = {
@@ -108,7 +111,8 @@ export function useNearbyAlert(alert: NearbyAlert | undefined) {
           params: { slug: alert.slug, product: alert.productId },
         },
         label: "Voir",
-        image: mediaUrl(alert.image),
+        // Vidéo seule : sa vignette .jpg (une image ne lit pas un .mp4).
+        image: alert.image ? coverOf([alert.image]) : null,
       },
       { duration: 9000 },
     );

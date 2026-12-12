@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,39 +15,31 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PreorderTracker } from "@/components/shipdeal/PreorderTracker";
 import { IconBackButton } from "@/components/ui/IconBackButton";
-import { api } from "@/src/api";
+import { PhoneField } from "@/components/ui/PhoneField";
+import { ShipButton } from "@/components/ui/ShipButton";
+import { api, mediaUrl } from "@/src/api";
+import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import { useSession } from "@/src/session";
-import { BRAND } from "@/src/theme";
+import {
+  etaLabel,
+  isPreorder,
+  variantLabel,
+  type ShipDealDetail,
+} from "@/src/shipdeal";
+import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
-import { friendlyError } from "@/src/errors";
 
-type Deal = {
-  id: string;
-  token: string;
-  status: string;
-  publicPriceCents: number;
-  negotiatedCents: number;
-  discountCents: number;
-  discountPercent: number;
-  quantity: number;
-  shippingCents: number;
-  totalCents: number;
-  currency: string;
-  note: string | null;
-  expiresAt: string | null;
-  orderId: string | null;
-  product: { id: string; title: string; images: string[] };
-  shop: { id: string; name: string; verified: boolean };
-  display: { exclusiveLabel: string };
-};
+const E164 = /^\+[0-9]{8,20}$/;
 
 export default function DealPayScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const insets = useSafeAreaInsets();
   const c = useColors();
+  const queryClient = useQueryClient();
   const sessionToken = useSession((s) => s.token);
   const openAuth = useSession((s) => s.openAuth);
   const [phone, setPhone] = useState("");
@@ -54,14 +47,30 @@ export default function DealPayScreen() {
   const [mode, setMode] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [city, setCity] = useState("Kinshasa");
 
+  const queryKey = ["shipdeal", token, sessionToken ?? "guest"];
   const dealQuery = useQuery({
-    queryKey: ["shipdeal", token, sessionToken ?? "guest"],
+    queryKey,
     enabled: Boolean(token && sessionToken),
     queryFn: async () => {
-      const data = await api<{ deal: Deal }>(`/api/shipdeals/token/${token}`);
+      const data = await api<{ deal: ShipDealDetail }>(`/api/shipdeals/token/${token}`);
       return data.deal;
     },
   });
+
+  // Téléphone joignable du profil (jamais le numéro WhatsApp temporaire).
+  useEffect(() => {
+    if (!sessionToken) return;
+    let alive = true;
+    void api<{ user?: { phone?: string | null } }>("/api/profile")
+      .then((data) => {
+        const own = data.user?.phone?.trim();
+        if (alive && own && E164.test(own)) setPhone((prev) => prev || own);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [sessionToken]);
 
   // Heure courante, rafraîchie chaque 30 s : le lien expire même écran ouvert.
   const [now, setNow] = useState(() => Date.now());
@@ -71,59 +80,68 @@ export default function DealPayScreen() {
   }, []);
 
   const deal = dealQuery.data;
-  const expired =
-    deal?.expiresAt != null && new Date(deal.expiresAt).getTime() <= now;
+  const preorder = isPreorder(deal);
+  const expired = deal?.expiresAt != null && new Date(deal.expiresAt).getTime() <= now;
   const payable =
     deal &&
     !expired &&
     !deal.orderId &&
     (deal.status === "PENDING" || deal.status === "ACCEPTED");
 
+  function replaceDeal(next: ShipDealDetail) {
+    queryClient.setQueryData(queryKey, next);
+    void queryClient.invalidateQueries({ queryKey: ["my-preorders"] });
+  }
+
   async function pay() {
     if (!deal || !payable) return;
-    const contactPhone = phone.trim();
-    if (!/^\+?[0-9]{8,20}$/.test(contactPhone)) {
-      showToast("Téléphone invalide", "error");
+    if (!E164.test(phone)) {
+      showToast("Indique un téléphone joignable", "error");
       return;
     }
     setPaying(true);
     try {
-      const result = await api<{ orderId: string }>(
-        `/api/shipdeals/token/${deal.token}/checkout`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            fulfillmentType: mode,
-            contactPhone,
-            deliveryCity: mode === "DELIVERY" ? city : null,
-            idempotencyKey: `shipdeal-${deal.id}-${Date.now()}`,
-          }),
-        },
-      );
-      showToast("Paiement confirmé", "success");
-      router.replace(`/orders/${result.orderId}` as Href);
+      const result = await api<{
+        orderId: string | null;
+        preorder?: boolean;
+        deal?: ShipDealDetail;
+      }>(`/api/shipdeals/token/${deal.token}/checkout`, {
+        method: "POST",
+        body: JSON.stringify({
+          // Précommande : retrait ou livraison se choisit quand le colis est prêt.
+          fulfillmentType: preorder ? "PICKUP" : mode,
+          contactPhone: phone,
+          deliveryCity: !preorder && mode === "DELIVERY" ? city : null,
+          idempotencyKey: `shipdeal-${deal.id}-${Date.now()}`,
+        }),
+      });
+      if (result.orderId) {
+        showToast("Paiement confirmé", "success");
+        router.replace(`/orders/${result.orderId}` as Href);
+        return;
+      }
+      showToast("Précommande payée : tu seras prévenu à chaque étape", "success");
+      if (result.deal) replaceDeal(result.deal);
+      else void dealQuery.refetch();
     } catch (cause) {
-      showToast(
-        cause instanceof Error ? friendlyError(cause) : "Paiement impossible",
-        "error",
-      );
+      showToast(friendlyError(cause, "Paiement impossible"), "error");
       void dealQuery.refetch();
     } finally {
       setPaying(false);
     }
   }
 
+  const shell = [styles.wrap, { backgroundColor: c.background, paddingTop: insets.top + 4 }];
+
   if (!sessionToken) {
     return (
-      <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
-        <IconBackButton onPress={() => router.back()} />
+      <View style={shell}>
+        <IconBackButton color={c.text} onPress={() => router.back()} />
         <View style={styles.center}>
           <Text style={[styles.lead, { color: c.text }]}>
-            Connecte-toi avec le compte acheteur destinataire.
+            Connecte-toi avec le compte acheteur destinataire de l’offre.
           </Text>
-          <Pressable style={styles.authBtn} onPress={openAuth}>
-            <Text style={styles.authText}>Se connecter</Text>
-          </Pressable>
+          <ShipButton label="Se connecter" onPress={openAuth} />
         </View>
       </View>
     );
@@ -131,7 +149,7 @@ export default function DealPayScreen() {
 
   if (dealQuery.isLoading) {
     return (
-      <View style={[styles.wrap, styles.center, { paddingTop: insets.top }]}>
+      <View style={[shell, styles.center]}>
         <ActivityIndicator color={BRAND.green} />
       </View>
     );
@@ -139,252 +157,277 @@ export default function DealPayScreen() {
 
   if (dealQuery.isError || !deal) {
     return (
-      <View style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
-        <IconBackButton onPress={() => router.back()} />
+      <View style={shell}>
+        <IconBackButton color={c.text} onPress={() => router.back()} />
         <View style={styles.center}>
-          <Text style={{ color: "#ff6b6b", textAlign: "center" }}>
-            {dealQuery.error instanceof Error
-              ? dealQuery.error.message
-              : "Offre inaccessible"}
+          <Ionicons name="lock-closed-outline" size={28} color={c.textMuted} />
+          <Text style={[styles.lead, { color: c.text }]}>
+            {friendlyError(dealQuery.error, "Offre inaccessible")}
           </Text>
         </View>
       </View>
     );
   }
 
-  const image = deal.product.images[0];
-  const unitDiscount = Math.round(
-    deal.discountCents / Math.max(1, deal.quantity),
-  );
+  const image = mediaUrl(deal.product.images[0]);
+  const accent = preorder ? BRAND.orange : BRAND.green;
+  const unitDiscount = Math.round(deal.discountCents / Math.max(1, deal.quantity));
+  const variant = variantLabel(deal);
+  const eta = etaLabel(deal.estimatedReadyAt);
+  const productCents = deal.negotiatedCents * deal.quantity;
+  const paidPreorder = preorder && deal.status === "PAID";
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 4 }]}>
+    <View style={shell}>
       <View style={styles.header}>
-        <IconBackButton onPress={() => router.back()} />
-        <Text style={[styles.title, { color: c.text }]}>ShipDeal privé</Text>
+        <IconBackButton color={c.text} onPress={() => router.back()} />
+        <Text style={[styles.title, { color: c.text }]}>
+          {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
+        </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.card}>
+      <ScrollView
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={dealQuery.isRefetching}
+            onRefresh={() => void dealQuery.refetch()}
+            tintColor={accent}
+          />
+        }
+      >
+        <View style={[styles.card, { borderColor: accent, backgroundColor: c.card }]}>
           <View style={styles.productRow}>
             {image ? (
               <Image source={{ uri: image }} style={styles.thumb} />
             ) : (
-              <View style={[styles.thumb, styles.thumbEmpty]} />
+              <View style={[styles.thumb, { backgroundColor: HAIRLINE }]} />
             )}
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={styles.productTitle} numberOfLines={2}>
+              <Text style={[styles.productTitle, { color: c.text }]} numberOfLines={2}>
                 {deal.product.title}
               </Text>
-              <Text style={styles.shop}>
-                {deal.shop.name}
-                {deal.shop.verified ? " · Vérifié" : ""}
-              </Text>
+              <View style={styles.shopRow}>
+                <Text style={[styles.shop, { color: c.textMuted }]} numberOfLines={1}>
+                  {deal.shop.name}
+                </Text>
+                {deal.shop.verified ? (
+                  <View style={styles.verified}>
+                    <Ionicons name="shield-checkmark" size={12} color={c.emerald} />
+                    <Text style={[styles.verifiedText, { color: c.emerald }]}>Vérifiée</Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           </View>
 
-          <View style={styles.row}>
-            <Text style={styles.muted}>Prix initial</Text>
-            <Text style={styles.strike}>
+          <Row label="Prix initial">
+            <Text style={[styles.strike, { color: c.textMuted }]}>
               {formatMoneyShort(deal.publicPriceCents, deal.currency)}
             </Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.muted}>Réduction</Text>
-            <Text style={styles.green}>
-              –{formatMoneyShort(unitDiscount, deal.currency)} (
-              {deal.discountPercent} %)
+          </Row>
+          <Row label="Réduction">
+            <Text style={[styles.value, { color: c.emerald }]}>
+              –{formatMoneyShort(unitDiscount, deal.currency)} ({deal.discountPercent} %)
             </Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.muted}>Quantité</Text>
-            <Text style={styles.value}>{deal.quantity}</Text>
-          </View>
-          {deal.shippingCents > 0 ? (
-            <View style={styles.row}>
-              <Text style={styles.muted}>Livraison</Text>
-              <Text style={styles.value}>
+          </Row>
+          <Row label="Quantité">
+            <Text style={[styles.value, { color: c.text }]}>{deal.quantity}</Text>
+          </Row>
+          {variant ? (
+            <Row label="Variante">
+              <Text style={[styles.value, { color: c.text }]}>{variant}</Text>
+            </Row>
+          ) : null}
+          {preorder ? (
+            <Row label="Disponibilité estimée">
+              <Text style={[styles.value, { color: c.text }]}>{eta || "à confirmer"}</Text>
+            </Row>
+          ) : deal.shippingCents > 0 ? (
+            <Row label="Livraison">
+              <Text style={[styles.value, { color: c.text }]}>
                 {formatMoneyShort(deal.shippingCents, deal.currency)}
               </Text>
-            </View>
+            </Row>
           ) : null}
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <Text style={styles.value}>Prix négocié</Text>
-            <Text style={styles.big}>
+          <View style={[styles.divider, { backgroundColor: HAIRLINE }]} />
+          <Row label="Prix négocié" strong>
+            <Text style={[styles.big, { color: accent }]}>
               {formatMoneyShort(deal.negotiatedCents, deal.currency)}
             </Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.value}>Total à payer</Text>
-            <Text style={styles.value}>
-              {formatMoneyShort(deal.totalCents, deal.currency)}
+          </Row>
+          <Row label={preorder ? (paidPreorder ? "Payé" : "À payer maintenant") : "Total à payer"} strong>
+            <Text style={[styles.value, { color: c.text, fontSize: 15 }]}>
+              {formatMoneyShort(preorder ? productCents : deal.totalCents, deal.currency)}
             </Text>
-          </View>
-          <Text style={styles.exclusive}>{deal.display.exclusiveLabel}</Text>
+          </Row>
+          <Text style={[styles.exclusive, { color: c.textMuted }]}>
+            {deal.display?.exclusiveLabel ?? "Offre réservée exclusivement à cet acheteur."}
+          </Text>
         </View>
 
-        {payable ? (
+        {paidPreorder ? (
+          <PreorderTracker deal={deal} onChanged={replaceDeal} />
+        ) : payable ? (
           <View style={styles.form}>
-            <View style={styles.modes}>
-              {(["PICKUP", "DELIVERY"] as const).map((item) => (
-                <Pressable
-                  key={item}
-                  onPress={() => setMode(item)}
-                  style={[styles.mode, mode === item && styles.modeActive]}
-                >
-                  <Text
-                    style={[
-                      styles.modeText,
-                      mode === item && styles.modeTextActive,
-                    ]}
-                  >
-                    {item === "PICKUP" ? "Retrait" : "Livraison"}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={styles.label}>Téléphone</Text>
-            <TextInput
-              style={styles.input}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              placeholder="+243…"
-              placeholderTextColor="#666"
-            />
-            {mode === "DELIVERY" ? (
+            {preorder ? (
+              <View style={[styles.how, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
+                <Text style={[styles.howTitle, { color: c.text }]}>Comment marche la précommande</Text>
+                {[
+                  "Tu paies le produit maintenant : ton argent reste bloqué jusqu’à la remise.",
+                  `Le vendeur l’approvisionne${eta ? ` (estimation : ${eta}, pas une garantie)` : ""}. Tu es prévenu à chaque étape, retards compris.`,
+                  "Colis prêt : retrait en boutique, ou livraison avec des frais calculés à ce moment et payés à part.",
+                  "Produit indisponible ou annulation acceptée : tu es remboursé.",
+                ].map((line, index) => (
+                  <View key={line} style={styles.howRow}>
+                    <View style={[styles.howNum, { backgroundColor: BRAND.orange }]}>
+                      <Text style={styles.howNumText}>{index + 1}</Text>
+                    </View>
+                    <Text style={[styles.howText, { color: c.textMuted }]}>{line}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={[styles.modes, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
+                {(["PICKUP", "DELIVERY"] as const).map((item) => {
+                  const on = mode === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      onPress={() => setMode(item)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      style={[styles.mode, on && { backgroundColor: BRAND.green }]}
+                    >
+                      <Text style={[styles.modeText, { color: on ? "#000" : c.textMuted }]}>
+                        {item === "PICKUP" ? "Retrait" : "Livraison"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <Text style={[styles.label, { color: c.textMuted }]}>Téléphone joignable</Text>
+            <PhoneField value={phone} onChange={setPhone} palette={c} accentColor={accent} />
+            {!preorder && mode === "DELIVERY" ? (
               <>
-                <Text style={styles.label}>Ville</Text>
+                <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: c.card, color: c.text, borderColor: HAIRLINE }]}
                   value={city}
                   onChangeText={setCity}
-                  placeholderTextColor="#666"
+                  placeholderTextColor={c.textMuted}
                 />
               </>
             ) : null}
-            <Pressable
-              style={[styles.payBtn, { opacity: paying ? 0.6 : 1 }]}
-              disabled={paying}
+            <ShipButton
+              label={
+                preorder
+                  ? `Payer la précommande · ${formatMoneyShort(productCents, deal.currency)}`
+                  : "Accepter et payer"
+              }
+              variant={preorder ? "orange" : "green"}
+              icon="checkmark-circle"
+              busy={paying}
               onPress={() => void pay()}
-            >
-              {paying ? (
-                <ActivityIndicator color="#000" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle" size={18} color="#000" />
-                  <Text style={styles.payText}>Accepter et payer</Text>
-                </>
-              )}
-            </Pressable>
+              style={{ marginTop: 10 }}
+            />
           </View>
         ) : (
-          <Text style={styles.blocked}>
-            {deal.status === "PAID"
-              ? "Offre déjà payée."
-              : expired || deal.status === "EXPIRED"
-                ? "Offre expirée."
-                : deal.status === "CANCELLED"
-                  ? "Offre annulée."
-                  : "Offre non payable."}
-          </Text>
+          <View style={[styles.blocked, { backgroundColor: c.card }]}>
+            <Text style={[styles.blockedText, { color: c.textMuted }]}>
+              {deal.status === "PAID"
+                ? "Offre déjà payée."
+                : expired || deal.status === "EXPIRED"
+                  ? "Offre expirée : demande une nouvelle offre au vendeur."
+                  : deal.status === "CANCELLED"
+                    ? "Offre annulée par le vendeur."
+                    : deal.status === "REJECTED"
+                      ? "Offre refusée."
+                      : "Offre non payable."}
+            </Text>
+            {deal.orderId ? (
+              <ShipButton
+                label="Voir ma commande"
+                variant="green"
+                icon="receipt"
+                onPress={() => router.push(`/orders/${deal.orderId}` as Href)}
+              />
+            ) : null}
+          </View>
         )}
       </ScrollView>
     </View>
   );
 }
 
+function Row({
+  label,
+  strong,
+  children,
+}: {
+  label: string;
+  strong?: boolean;
+  children: ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.row}>
+      <Text
+        style={[
+          strong ? styles.rowStrong : styles.muted,
+          { color: strong ? c.text : c.textMuted },
+        ]}
+      >
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: BRAND.black, paddingHorizontal: 14 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 8,
-  },
-  title: { fontSize: 17, fontWeight: "700" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  lead: { textAlign: "center", paddingHorizontal: 24 },
-  authBtn: {
-    backgroundColor: BRAND.green,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  authText: { color: "#000", fontWeight: "800" },
-  body: { paddingBottom: 40, gap: 16 },
-  card: {
-    borderWidth: 1.5,
-    borderColor: BRAND.green,
-    borderRadius: 18,
-    padding: 14,
-    gap: 8,
-  },
+  wrap: { flex: 1, paddingHorizontal: 14 },
+  header: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 8 },
+  title: { fontSize: 17, fontWeight: "800" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingHorizontal: 24 },
+  lead: { textAlign: "center", fontSize: 15, lineHeight: 21 },
+  body: { gap: 16 },
+  card: { borderWidth: 1.5, borderRadius: 18, padding: 14, gap: 8 },
   productRow: { flexDirection: "row", gap: 12, marginBottom: 6 },
   thumb: { width: 64, height: 64, borderRadius: 12 },
-  thumbEmpty: { backgroundColor: "#1C1C1E" },
-  productTitle: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  shop: { color: "#8E8E93", fontSize: 12 },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  muted: { color: "#8E8E93", fontSize: 13 },
-  strike: {
-    color: "#8E8E93",
-    textDecorationLine: "line-through",
-    fontSize: 13,
-  },
-  green: { color: BRAND.green, fontWeight: "700", fontSize: 13 },
-  value: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    marginVertical: 4,
-  },
-  big: { color: BRAND.green, fontSize: 24, fontWeight: "800" },
-  exclusive: { color: "#8E8E93", fontSize: 11, marginTop: 4 },
-  form: { gap: 8 },
-  modes: { flexDirection: "row", gap: 8 },
-  mode: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#333",
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  modeActive: {
-    borderColor: BRAND.orange,
-    backgroundColor: "rgba(255,102,0,0.12)",
-  },
-  modeText: { color: "#8E8E93", fontWeight: "600" },
-  modeTextActive: { color: BRAND.orange },
-  label: { color: "#8E8E93", fontSize: 12, marginTop: 4 },
-  input: {
-    backgroundColor: "#1C1C1E",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: "#fff",
-  },
-  payBtn: {
-    marginTop: 8,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: BRAND.green,
-    flexDirection: "row",
+  productTitle: { fontWeight: "800", fontSize: 15 },
+  shopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  shop: { fontSize: 12, flexShrink: 1 },
+  verified: { flexDirection: "row", alignItems: "center", gap: 3 },
+  verifiedText: { fontSize: 11, fontWeight: "800" },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
+  muted: { fontSize: 13 },
+  rowStrong: { fontSize: 13, fontWeight: "700" },
+  strike: { textDecorationLine: "line-through", fontSize: 13 },
+  value: { fontWeight: "700", fontSize: 13, flexShrink: 1, textAlign: "right" },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  big: { fontSize: 24, fontWeight: "800" },
+  exclusive: { fontSize: 11, marginTop: 4 },
+  form: { gap: 6 },
+  how: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+  howTitle: { fontSize: 15, fontWeight: "800" },
+  howRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  howNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    marginTop: 1,
   },
-  payText: { color: "#000", fontWeight: "800", fontSize: 16 },
-  blocked: {
-    color: "#8E8E93",
-    textAlign: "center",
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: "#1C1C1E",
-  },
+  howNumText: { color: "#000", fontWeight: "900", fontSize: 12 },
+  howText: { flex: 1, fontSize: 13, lineHeight: 19 },
+  modes: { flexDirection: "row", gap: 4, borderWidth: 1, borderRadius: 14, padding: 4 },
+  mode: { flex: 1, borderRadius: 10, minHeight: 40, alignItems: "center", justifyContent: "center" },
+  modeText: { fontWeight: "800" },
+  label: { fontSize: 12, fontWeight: "600", marginTop: 8 },
+  input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
+  blocked: { padding: 16, borderRadius: 14, gap: 12 },
+  blockedText: { textAlign: "center", fontSize: 14 },
 });

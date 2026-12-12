@@ -353,7 +353,7 @@ export function SellerShopsScreen() {
                   `/api/admin/users/${user.id}/reset-password`,
                   { method: "POST" },
                 );
-                showToast("Mot de passe réinitialisé et envoyé", "success");
+                showToast("Mot de passe réinitialisé · envoi en cours", "success");
                 if (data.temporaryPassword) {
                   showToast(
                     `MDP temporaire : ${data.temporaryPassword}`,
@@ -378,6 +378,7 @@ export function SellerShopsScreen() {
   const shortcuts = [
     { href: "/seller/products", label: "Produits" },
     { href: "/shops/orders", label: "Commandes" },
+    { href: "/shops/shipdeals", label: "Précommandes" },
     { href: "/seller/reports", label: "Rapports" },
     { href: "/shops/contacts", label: "Contacts" },
     { href: "/shops/delivery", label: "Livraison" },

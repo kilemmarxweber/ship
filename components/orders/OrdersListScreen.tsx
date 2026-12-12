@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { safeBack } from "@/src/nav";
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { formatMoney } from "@/src/format";
 import { useT } from "@/src/i18n";
 import { statusLabel, type OrderListItem } from "@/src/orders";
 import { useSession } from "@/src/session";
+import { BUYER_STAGE, etaLabel, variantLabel, type ShipDealDetail } from "@/src/shipdeal";
 import { colors } from "@/src/theme";
 
 export function OrdersListScreen() {
@@ -26,16 +27,26 @@ export function OrdersListScreen() {
   const t = useT();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [tab, setTab] = useState<"active" | "history">("active");
+  const [tab, setTab] = useState<"active" | "history" | "preorders">("active");
 
   const orders = useQuery({
     queryKey: ["orders", tab, token ?? "guest"],
-    enabled: Boolean(token),
+    enabled: Boolean(token) && tab !== "preorders",
     queryFn: () =>
       api<{ orders: OrderListItem[] }>(`/api/orders?status=${tab}`),
   });
+  // Précommandes ShipDeal payées : suivies à part (pas encore de commande).
+  const preorders = useQuery({
+    queryKey: ["my-preorders", token ?? "guest"],
+    enabled: Boolean(token) && tab === "preorders",
+    queryFn: () =>
+      api<{ deals: ShipDealDetail[] }>(
+        "/api/shipdeals?role=buyer&mode=PREORDER&status=PAID",
+      ),
+  });
 
   const rows = orders.data?.orders ?? [];
+  const preorderRows = preorders.data?.deals ?? [];
 
   if (!token) {
     return (
@@ -60,6 +71,7 @@ export function OrdersListScreen() {
           [
             ["active", t("ordersActive")],
             ["history", t("ordersHistory")],
+            ["preorders", t("ordersPreorders")],
           ] as const
         ).map(([key, label]) => {
           const on = tab === key;
@@ -69,14 +81,65 @@ export function OrdersListScreen() {
               onPress={() => setTab(key)}
               style={[styles.tab, on && styles.tabOn]}
             >
-              <Text style={[styles.tabText, on && styles.tabTextOn]}>
+              <Text
+                style={[styles.tabText, on && styles.tabTextOn]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
                 {label}
               </Text>
             </Pressable>
           );
         })}
       </View>
-      {orders.isLoading ? (
+      {tab === "preorders" ? (
+        preorders.isLoading ? (
+          <ListSkeleton rows={4} avatar={52} style={{ paddingHorizontal: 16, marginTop: 16 }} />
+        ) : (
+          <FlatList
+            data={preorderRows}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 10 }}
+            ListEmptyComponent={<Text style={styles.empty}>{t("noPreorders")}</Text>}
+            renderItem={({ item }) => {
+              const cover = mediaUrl(item.product?.images?.[0]);
+              const stage = item.stage ? BUYER_STAGE[item.stage] : null;
+              const eta = etaLabel(item.estimatedReadyAt);
+              const variant = variantLabel(item);
+              const ready = item.stage === "READY" || item.stage === "DELIVERY_FEE_PENDING";
+              return (
+                <Pressable
+                  style={[styles.row, ready && styles.rowReady]}
+                  onPress={() => router.push(`/deal/${item.token}` as Href)}
+                  accessibilityRole="button"
+                >
+                  {cover ? (
+                    <Image source={{ uri: cover }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={styles.thumb} />
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.product?.title ?? t("ordersPreorders")}
+                    </Text>
+                    <Text style={[styles.meta, ready && styles.metaReady]} numberOfLines={1}>
+                      {stage?.label ?? "Précommande"}
+                    </Text>
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {[variant, eta && !ready ? `prévu ${eta}` : ""].filter(Boolean).join(" · ") ||
+                        item.shop?.name}
+                    </Text>
+                  </View>
+                  <Text style={styles.price}>
+                    {formatMoney(item.negotiatedCents * item.quantity, item.currency)}
+                  </Text>
+                </Pressable>
+              );
+            }}
+          />
+        )
+      ) : orders.isLoading ? (
         <ListSkeleton rows={6} avatar={52} style={{ paddingHorizontal: 16, marginTop: 16 }} />
       ) : (
         <FlatList
@@ -160,14 +223,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     alignItems: "center",
   },
   tabOn: { backgroundColor: "rgba(255,255,255,0.12)" },
   tabText: {
     color: "rgba(255,255,255,0.62)",
     fontWeight: "800",
-    fontSize: 13,
+    fontSize: 12.5,
     includeFontPadding: false,
   },
   tabTextOn: { color: "#fff" },
@@ -180,6 +243,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 10,
   },
+  rowReady: { borderWidth: 1, borderColor: "#FF6600" },
+  metaReady: { color: "#FF6600", fontWeight: "800" },
   thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: "#222" },
   name: { color: "#fff", fontWeight: "700" },
   meta: { color: colors.muted, fontSize: 12, marginTop: 2 },

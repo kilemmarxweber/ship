@@ -1,12 +1,5 @@
-import { LegalArticle } from "@/components/legal/LegalArticle";
-import { SHIPREWARDS_SECTIONS } from "@/src/legal";
+import { LegalDocScreen } from "@/components/legal/LegalDocScreen";
 
 export default function ShipRewardsRoute() {
-  return (
-    <LegalArticle
-      title="Programme ShipRewards"
-      intro="Baisse un prix via l’outil Réduction : points, visibilité, ShipCash à la livraison. Les baisses hors app ne comptent pas."
-      sections={SHIPREWARDS_SECTIONS}
-    />
-  );
+  return <LegalDocScreen slug="shiprewards" />;
 }

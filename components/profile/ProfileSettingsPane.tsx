@@ -544,6 +544,16 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 label={t("terms")}
                 onPress={go("/legal/cgu" as Href)}
               />
+              <Row
+                icon="checkmark-circle"
+                label={t("usagePolicy")}
+                onPress={go("/legal/utilisation" as Href)}
+              />
+              <Row
+                icon="information-circle"
+                label={t("legalNotice")}
+                onPress={go("/legal/mentions-legales" as Href)}
+              />
             </Section>
             <View style={[styles.groupCard, { backgroundColor: c.card }]}>
               <Row
@@ -814,8 +824,13 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
             <Section title="Aide et informations">
               <Row
                 icon="help-circle"
-                label={t("helpVendor")}
+                label={t("helpGuide")}
                 onPress={go("/legal/aide" as Href)}
+              />
+              <Row
+                icon="book"
+                label={t("lexicon")}
+                onPress={go("/legal/lexique" as Href)}
               />
               <Row
                 icon="gift"
@@ -824,8 +839,8 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               />
               <Row
                 icon="document-text"
-                label={t("terms")}
-                onPress={go("/legal/cgu" as Href)}
+                label={t("policies")}
+                onPress={go("/legal" as Href)}
               />
             </Section>
 

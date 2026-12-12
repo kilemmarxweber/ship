@@ -30,7 +30,9 @@ import {
 } from "@/src/birth-date";
 import { countries, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
+import { translate, useT } from "@/src/i18n";
 import { keepsLeadingZero, parsePhoneInput } from "@/src/phone";
+import { usePrefs, type UserLocale } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import {
   signInWithSocial,
@@ -44,6 +46,13 @@ import { friendlyError } from "@/src/errors";
 
 /** Minimum imposé par le serveur à la création d'un mot de passe. */
 const MIN_PASSWORD = 8;
+
+/** Choix de langue en haut de l'écran, avant même de se connecter. */
+const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
+  { value: "fr", label: "Français", code: "FR" },
+  { value: "en", label: "English", code: "EN" },
+  { value: "pt", label: "Português", code: "PT" },
+];
 
 export function AuthSheet() {
   const open = useSession((state) => state.authOpen);
@@ -70,6 +79,10 @@ function AuthSheetContent({
   const setToken = useSession((state) => state.setToken);
   const insets = useSafeAreaInsets();
   const c = useColors();
+  const t = useT();
+  const locale = usePrefs((state) => state.locale);
+  const chooseGuestLocale = usePrefs((state) => state.chooseGuestLocale);
+  const [langOpen, setLangOpen] = useState(false);
   const [mode, setMode] = useState<"in" | "up">("in");
   const [step, setStep] = useState<"auth" | "forgot" | "code">("auth");
   const [code, setCode] = useState("");
@@ -133,7 +146,9 @@ function AuthSheetContent({
     if (via === "phone") {
       if (phone.length < country.min) {
         showToast(
-          `Le numéro ${country.name} doit avoir ${country.min} chiffre${country.min > 1 ? "s" : ""}.`,
+          t("authPhoneTooShort")
+            .replace("{country}", country.name)
+            .replace("{n}", String(country.min)),
           "error",
         );
         return false;
@@ -141,7 +156,7 @@ function AuthSheetContent({
       return true;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      showToast("Entre un e-mail valide.", "error");
+      showToast(t("authEmailInvalid"), "error");
       return false;
     }
     return true;
@@ -157,14 +172,14 @@ function AuthSheetContent({
       const minutes = Number(result.data.expiresInMinutes);
       showToast(
         Number.isFinite(minutes) && minutes > 0
-          ? `Si un compte existe, un code a été envoyé. Il expire dans ${minutes} minutes.`
-          : "Si un compte existe, un code a été envoyé.",
+          ? t("authResetSentIn").replace("{minutes}", String(minutes))
+          : t("authResetSent"),
         "success",
       );
       setStep("code");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Envoi impossible",
+        cause instanceof Error ? friendlyError(cause) : t("authSendFailed"),
         "error",
       );
     } finally {
@@ -175,18 +190,18 @@ function AuthSheetContent({
   async function confirmReset() {
     if (!identifierOk()) return;
     if (!/^\d{6}$/.test(code)) {
-      showToast("Entre le code à 6 chiffres.", "error");
+      showToast(t("authCodeRequired"), "error");
       return;
     }
     if (password.length < MIN_PASSWORD) {
       showToast(
-        `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`,
+        t("authPasswordShort").replace("{n}", String(MIN_PASSWORD)),
         "error",
       );
       return;
     }
     if (password !== confirmPassword) {
-      showToast("Les deux mots de passe ne correspondent pas.", "error");
+      showToast(t("authPasswordMismatch"), "error");
       return;
     }
     setPending(true);
@@ -202,10 +217,10 @@ function AuthSheetContent({
       setCode("");
       setStep("auth");
       setMode("in");
-      showToast("Mot de passe mis à jour. Connecte-toi.", "success");
+      showToast(t("authResetDone"), "success");
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Réinitialisation impossible",
+        cause instanceof Error ? friendlyError(cause) : t("authResetFailed"),
         "error",
       );
     } finally {
@@ -226,14 +241,14 @@ function AuthSheetContent({
     if (mode === "in" ? !password : password.length < MIN_PASSWORD) {
       showToast(
         mode === "in"
-          ? "Entre ton mot de passe."
-          : `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`,
+          ? t("authPasswordRequired")
+          : t("authPasswordShort").replace("{n}", String(MIN_PASSWORD)),
         "error",
       );
       return;
     }
     if (mode === "up" && name.trim().length < 2) {
-      showToast("Entre ton nom complet.", "error");
+      showToast(t("authNameRequired"), "error");
       return;
     }
     const dateOfBirth = birthDateIso(birth);
@@ -242,7 +257,7 @@ function AuthSheetContent({
       return;
     }
     if (mode === "up" && !dateOfBirth) {
-      showToast("Entre ta date de naissance (JJ/MM/AAAA).", "error");
+      showToast(t("authBirthRequired"), "error");
       return;
     }
     setPending(true);
@@ -264,20 +279,14 @@ function AuthSheetContent({
             };
       const result = await authRequest(path, body);
       if (!result.token) {
-        throw new Error("Le serveur n'a pas renvoyé de jeton de session.");
+        throw new Error(t("authNoToken"));
       }
       await setToken(result.token);
       if (mode === "up" && via === "email") {
-        showToast(
-          "Compte créé. Ajoute ton vrai numéro WhatsApp dans ton profil.",
-          "success",
-        );
+        showToast(t("authCreatedEmail"), "success");
       }
       if (linkHint) {
-        showToast(
-          "Compte connecté. Va dans Mes comptes connectés pour lier le réseau social.",
-          "success",
-        );
+        showToast(t("authLinkedHint"), "success");
         setLinkHint(null);
       }
     } catch (cause) {
@@ -289,7 +298,7 @@ function AuthSheetContent({
       showToast(
         authErrorText(
           cause,
-          mode === "in" ? "Connexion impossible" : "Inscription impossible",
+          mode === "in" ? t("authSignInFailed") : t("authSignUpFailed"),
         ),
         "error",
       );
@@ -322,19 +331,33 @@ function AuthSheetContent({
           return;
         }
         setLinkHint(provider);
-        showToast(
-          "Ce compte social existe déjà ailleurs. Connecte-toi d’abord avec e-mail ou téléphone, puis lie le compte dans Paramètres.",
-          "error",
-        );
+        showToast(t("authSocialTaken"), "error");
         return;
       }
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Connexion sociale impossible",
+        cause instanceof Error ? friendlyError(cause) : t("authSocialFailed"),
         "error",
       );
     } finally {
       setPending(false);
     }
+  }
+
+  async function pickLocale(next: UserLocale) {
+    setLangOpen(false);
+    if (next === locale) return;
+    await chooseGuestLocale(next);
+    showToast(
+      translate(
+        next === "en"
+          ? "languageUpdatedEn"
+          : next === "pt"
+            ? "languageUpdatedPt"
+            : "languageUpdatedFr",
+        next,
+      ),
+      "success",
+    );
   }
 
   const lift = Platform.OS === "android" ? keyboard : 0;
@@ -371,40 +394,116 @@ function AuthSheetContent({
               <View style={[styles.brandIcon, { backgroundColor: c.emerald }]}>
                 <Ionicons name="bag-handle" size={18} color="#04281c" />
               </View>
-              <Text style={[styles.title, { color: c.text }]}>
+              <Text
+                style={[styles.title, { color: c.text }]}
+                numberOfLines={1}
+              >
                 {step === "forgot"
-                  ? "Mot de passe oublié"
+                  ? t("authTitleForgot")
                   : step === "code"
-                    ? "Nouveau mot de passe"
+                    ? t("authTitleCode")
                     : mode === "in"
-                      ? "Se connecter"
-                      : "Créer un compte"}
+                      ? t("authTitleIn")
+                      : t("authTitleUp")}
               </Text>
             </View>
-            <Pressable onPress={closeAuth} hitSlop={12} style={styles.close}>
-              <Ionicons name="close" size={20} color={c.text} />
-            </Pressable>
+            <View style={styles.headActions}>
+              <Pressable
+                onPress={() => setLangOpen((value) => !value)}
+                hitSlop={6}
+                style={styles.langBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`${t("language")} : ${
+                  LANGUAGES.find((item) => item.value === locale)?.label ?? ""
+                }`}
+                accessibilityState={{ expanded: langOpen }}
+              >
+                <Ionicons name="language-outline" size={16} color={c.text} />
+                <Text style={[styles.langCode, { color: c.text }]}>
+                  {locale.toUpperCase()}
+                </Text>
+                <Ionicons
+                  name={langOpen ? "chevron-up" : "chevron-down"}
+                  size={12}
+                  color={c.textMuted}
+                />
+              </Pressable>
+              <Pressable
+                onPress={closeAuth}
+                hitSlop={12}
+                style={styles.close}
+                accessibilityRole="button"
+                accessibilityLabel={t("authClose")}
+              >
+                <Ionicons name="close" size={20} color={c.text} />
+              </Pressable>
+            </View>
           </View>
+          {langOpen ? (
+            <>
+              {/* Toucher ailleurs ferme le menu (au-dessus du formulaire). */}
+              <Pressable
+                style={[StyleSheet.absoluteFill, { zIndex: 9 }]}
+                onPress={() => setLangOpen(false)}
+                accessibilityLabel={t("authClose")}
+              />
+              <View
+                style={[
+                  styles.langMenu,
+                  {
+                    top: insets.top + 50,
+                    backgroundColor: c.sheet,
+                    borderColor: c.cardBorder,
+                  },
+                ]}
+              >
+                {LANGUAGES.map((item) => {
+                  const on = item.value === locale;
+                  return (
+                    <Pressable
+                      key={item.value}
+                      style={styles.langRow}
+                      onPress={() => void pickLocale(item.value)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.langLabel, { color: c.text }]}>
+                          {item.label}
+                        </Text>
+                        <Text style={[styles.langSub, { color: c.textMuted }]}>
+                          {item.code}
+                        </Text>
+                      </View>
+                      {on ? (
+                        <Ionicons name="checkmark" size={18} color={c.emerald} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
           <FormBody scroll={!picking} lift={lift}>
             <Text style={[styles.hint, { color: c.textMuted }]}>
               {step === "forgot"
-                ? "Un code part seulement si un compte existe."
+                ? t("authHintForgot")
                 : step === "code"
-                  ? "Entre le code reçu, puis choisis un mot de passe."
+                  ? t("authHintCode")
                   : via === "phone"
-                    ? "Numéro avec l'indicatif du pays"
+                    ? t("authHintPhone")
                     : mode === "up"
-                      ? `Sans numéro, tu reçois un numéro WhatsApp provisoire (+${country.dial}…). Il ne sert pas à te connecter : remplace-le par le tien dans ton profil.`
-                      : "Connexion avec ton e-mail"}
+                      ? t("authHintEmailUp").replace("{dial}", country.dial)
+                      : t("authHintEmailIn")}
             </Text>
 
             {step === "auth" ? (
               <View style={styles.socialStack}>
                 {(
                   [
-                    { id: "google" as const, label: "Continuer avec Google", icon: "logo-google" as const },
-                    { id: "facebook" as const, label: "Continuer avec Facebook", icon: "logo-facebook" as const },
-                    { id: "tiktok" as const, label: "Continuer avec TikTok", icon: "logo-tiktok" as const },
+                    { id: "google" as const, label: t("authGoogle"), icon: "logo-google" as const },
+                    { id: "facebook" as const, label: t("authFacebook"), icon: "logo-facebook" as const },
+                    { id: "tiktok" as const, label: t("authTiktok"), icon: "logo-tiktok" as const },
                   ] as const
                 ).map((item) => (
                   <Pressable
@@ -435,16 +534,16 @@ function AuthSheetContent({
                   </Pressable>
                 ))}
                 <Text style={[styles.linkHint, { color: c.textMuted }]}>
-                  E-mail déjà inscrit ? On te propose de relier le réseau à ton
-                  compte. Sans e-mail (TikTok…), tu l’ajoutes par un code.
+                  {t("authSocialHint")}
                 </Text>
                 {linkHint ? (
                   <Text style={[styles.linkHint, { color: "#F59E0B" }]}>
-                    Lie {linkHint} après connexion e-mail/téléphone (pas de fusion
-                    automatique).
+                    {t("authLinkLater").replace("{provider}", linkHint)}
                   </Text>
                 ) : null}
-                <Text style={[styles.orLine, { color: c.textMuted }]}>ou</Text>
+                <Text style={[styles.orLine, { color: c.textMuted }]}>
+                  {t("authOr")}
+                </Text>
               </View>
             ) : null}
 
@@ -461,7 +560,7 @@ function AuthSheetContent({
                 <Text
                   style={[styles.tabText, via === "phone" && styles.tabTextOn]}
                 >
-                  Téléphone
+                  {t("authPhone")}
                 </Text>
               </Pressable>
               <Pressable
@@ -476,7 +575,7 @@ function AuthSheetContent({
                 <Text
                   style={[styles.tabText, via === "email" && styles.tabTextOn]}
                 >
-                  E-mail
+                  {t("authEmail")}
                 </Text>
               </Pressable>
             </View>
@@ -488,7 +587,7 @@ function AuthSheetContent({
                   <TextInput
                     value={query}
                     onChangeText={setQuery}
-                    placeholder="Pays ou indicatif"
+                    placeholder={t("authCountrySearch")}
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     style={styles.fieldInput}
                     autoFocus
@@ -511,7 +610,7 @@ function AuthSheetContent({
                   )}
                 />
                 <Pressable onPress={() => setPicking(false)}>
-                  <Text style={styles.switch}>Fermer la liste</Text>
+                  <Text style={styles.switch}>{t("authCloseList")}</Text>
                 </Pressable>
               </View>
             ) : (
@@ -543,7 +642,10 @@ function AuthSheetContent({
                         // Marge pour un numéro collé avec + et indicatif.
                         maxLength={country.max + 8}
                         autoComplete="tel"
-                        placeholder={`${country.min} chiffres`}
+                        placeholder={t("authDigits").replace(
+                          "{n}",
+                          String(country.min),
+                        )}
                         placeholderTextColor="rgba(255,255,255,0.35)"
                         style={styles.fieldInput}
                       />
@@ -558,7 +660,7 @@ function AuthSheetContent({
                       autoCapitalize="none"
                       autoCorrect={false}
                       keyboardType="email-address"
-                      placeholder="ex.  toi@mail.com"
+                      placeholder={t("authEmailPlaceholder")}
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
                     />
@@ -567,7 +669,9 @@ function AuthSheetContent({
                 {via === "phone" ? (
                   <Text style={styles.counter}>
                     {phone.length}/{country.max} · {country.name} ·{" "}
-                    {keepsLeadingZero(country) ? "avec" : "sans"} le 0
+                    {keepsLeadingZero(country)
+                      ? t("authWithZero")
+                      : t("authWithoutZero")}
                   </Text>
                 ) : null}
 
@@ -577,7 +681,7 @@ function AuthSheetContent({
                     <TextInput
                       value={name}
                       onChangeText={setName}
-                      placeholder="Nom complet"
+                      placeholder={t("authFullName")}
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
                     />
@@ -600,10 +704,10 @@ function AuthSheetContent({
                         autoComplete="birthdate-full"
                         textContentType="birthdate"
                         maxLength={10}
-                        placeholder="Date de naissance (JJ/MM/AAAA)"
+                        placeholder={t("authBirthPlaceholder")}
                         placeholderTextColor="rgba(255,255,255,0.35)"
                         style={styles.fieldInput}
-                        accessibilityLabel="Date de naissance, jour mois année"
+                        accessibilityLabel={t("authBirthA11y")}
                       />
                     </View>
                     <Text style={styles.counter}>{birthDateHint(birth)}</Text>
@@ -619,7 +723,7 @@ function AuthSheetContent({
                         setCode(value.replace(/\D/g, "").slice(0, 6))
                       }
                       keyboardType="number-pad"
-                      placeholder="Code à 6 chiffres"
+                      placeholder={t("authCode6")}
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
                       maxLength={6}
@@ -640,10 +744,13 @@ function AuthSheetContent({
                       secureTextEntry={hidePass}
                       placeholder={
                         step === "code"
-                          ? "Nouveau mot de passe"
+                          ? t("authTitleCode")
                           : mode === "up"
-                            ? `Mot de passe (${MIN_PASSWORD} caractères min.)`
-                            : "Mot de passe"
+                            ? t("authPasswordMin").replace(
+                                "{n}",
+                                String(MIN_PASSWORD),
+                              )
+                            : t("authPassword")
                       }
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
@@ -672,7 +779,7 @@ function AuthSheetContent({
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       secureTextEntry={hidePass}
-                      placeholder="Confirmer le mot de passe"
+                      placeholder={t("authConfirmPassword")}
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.fieldInput}
                     />
@@ -707,12 +814,12 @@ function AuthSheetContent({
                       />
                       <Text style={styles.primaryText}>
                         {step === "forgot"
-                          ? "Envoyer le code"
+                          ? t("authSendCode")
                           : step === "code"
-                            ? "Enregistrer"
+                            ? t("authSave")
                             : mode === "in"
-                              ? "Se connecter"
-                              : "Créer le compte"}
+                              ? t("authTitleIn")
+                              : t("authCreate")}
                       </Text>
                     </>
                   )}
@@ -726,7 +833,7 @@ function AuthSheetContent({
                     style={styles.linkHit}
                   >
                     <Text style={[styles.switch, { color: c.text }]}>
-                      Mot de passe oublié
+                      {t("authTitleForgot")}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -747,10 +854,10 @@ function AuthSheetContent({
                 >
                   <Text style={styles.switch}>
                     {step !== "auth"
-                      ? "Retour à la connexion"
+                      ? t("authBackToSignIn")
                       : mode === "in"
-                        ? "Créer un compte"
-                        : "J'ai déjà un compte"}
+                        ? t("authTitleUp")
+                        : t("authHaveAccount")}
                   </Text>
                 </Pressable>
               </>
@@ -811,7 +918,46 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 8,
   },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flexShrink: 1,
+  },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  langBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  langCode: { fontSize: 13, fontWeight: "800" },
+  langMenu: {
+    position: "absolute",
+    right: 22,
+    zIndex: 10,
+    elevation: 8,
+    minWidth: 190,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  langRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+  },
+  langLabel: { fontSize: 15, fontWeight: "700" },
+  langSub: { fontSize: 11, fontWeight: "600" },
   brandIcon: {
     width: 34,
     height: 34,

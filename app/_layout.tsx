@@ -150,13 +150,22 @@ function RootLayout() {
 
   useEffect(() => {
     if (!token) return;
+    // Langue choisie sur l'écran de connexion : elle devient celle du compte.
+    const chosen = usePrefs.getState().pendingLocale;
+    if (chosen) {
+      usePrefs.setState({ pendingLocale: null });
+      void api("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ locale: chosen }),
+      }).catch(() => undefined);
+    }
     void api<{ user?: { locale?: string | null; theme?: string | null } }>(
       "/api/profile",
     )
       .then((data) => {
         if (data.user) {
           void applyRemote({
-            locale: data.user.locale,
+            locale: chosen ?? data.user.locale,
             theme: data.user.theme,
           });
         }
@@ -227,10 +236,15 @@ function RootLayout() {
           <Stack.Screen name="shops/messaging" />
           <Stack.Screen name="shops/admin/[page]" />
           <Stack.Screen name="creator" />
+          <Stack.Screen name="legal/index" />
           <Stack.Screen name="legal/cgu" />
           <Stack.Screen name="legal/aide" />
+          <Stack.Screen name="legal/lexique" />
           <Stack.Screen name="legal/shiprewards" />
           <Stack.Screen name="legal/confidentialite" />
+          <Stack.Screen name="legal/utilisation" />
+          <Stack.Screen name="legal/vendeur" />
+          <Stack.Screen name="legal/mentions-legales" />
           <Stack.Screen name="+not-found" />
         </Stack>
         <AuthSheet />

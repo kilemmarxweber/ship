@@ -1,12 +1,5 @@
-import { LegalArticle } from "@/components/legal/LegalArticle";
-import { HELP_VENDOR_INDEX } from "@/src/legal";
+import { LegalDocScreen } from "@/components/legal/LegalDocScreen";
 
-export default function HelpVendorRoute() {
-  return (
-    <LegalArticle
-      title="Aide vendeur"
-      intro="Publiez, livrez, puis encaissez à la confirmation de réception. Les récompenses passent par l’outil Réduction dans l’app."
-      sections={HELP_VENDOR_INDEX}
-    />
-  );
+export default function HelpRoute() {
+  return <LegalDocScreen slug="aide" />;
 }

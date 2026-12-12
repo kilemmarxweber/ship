@@ -36,6 +36,12 @@ type PrefsState = {
   theme: UserTheme;
   hydrate: () => Promise<void>;
   setLocale: (locale: UserLocale) => Promise<void>;
+  /**
+   * Langue choisie sur l'écran de connexion : reportée sur le compte à la
+   * connexion, sinon sa langue enregistrée (fr par défaut) la remplacerait.
+   */
+  pendingLocale: UserLocale | null;
+  chooseGuestLocale: (locale: UserLocale) => Promise<void>;
   setTheme: (theme: UserTheme) => Promise<void>;
   applyRemote: (input: { locale?: unknown; theme?: unknown }) => Promise<void>;
 };
@@ -107,6 +113,11 @@ export const usePrefs = create<PrefsState>((set, get) => ({
     const theme = get().theme;
     await writePrefs(locale, theme);
     set({ locale });
+  },
+  pendingLocale: null,
+  chooseGuestLocale: async (locale) => {
+    await get().setLocale(locale);
+    set({ pendingLocale: locale });
   },
   setTheme: async (theme) => {
     const locale = get().locale;

@@ -56,11 +56,11 @@ const RULES: Record<ShipDealMode, string[]> = {
   ],
   PREORDER: [
     "Réservée aux boutiques vérifiées : vendez un produit pas encore en stock.",
-    "Le client paie le produit maintenant ; l'argent reste bloqué jusqu'à la remise.",
+    "Le client paie maintenant : le prix net (commission déduite) arrive tout de suite sur votre portefeuille pour préparer la commande.",
+    "Annulation ou produit introuvable : le client est remboursé en entier et ce montant est repris sur votre portefeuille. Gardez-le disponible.",
     "La date est une estimation, pas une garantie : prévenez le client en cas de retard.",
     "Pas de livraison à l'avance : les frais sont calculés quand le colis est prêt et payés à part.",
     "Suivez approvisionnement, réception et colis prêts dans Boutique > Précommandes.",
-    "Produit introuvable : déclarez-le indisponible, le client est remboursé.",
   ],
 };
 

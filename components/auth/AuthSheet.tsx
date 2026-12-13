@@ -1,5 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Image } from "expo-image";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -12,26 +19,37 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
 import { ToastHost } from "@/components/Toast";
+import {
+  BOX_BORDER,
+  CguDrawer,
+  MIN_PASSWORD,
+  NO_OUTLINE,
+  PLACEHOLDER,
+  SignUpForm,
+  type DocTab,
+} from "@/components/auth/SignUpForm";
 import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
 import { ApiError, authRequest } from "@/src/api";
 import { authErrorCode, authErrorText, isAccountTaken } from "@/src/auth-errors";
 import {
-  AGE_TOO_YOUNG_TEXT,
-  birthDateHint,
   birthDateIso,
   blockSignUpAfterAgeRefusal,
+  clearSignUpAgeBlock,
   formatBirthDateInput,
   signUpBlockedByAge,
 } from "@/src/birth-date";
 import { countries, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
-import { translate, useT } from "@/src/i18n";
-import { keepsLeadingZero, parsePhoneInput } from "@/src/phone";
+import { translate, useT, type MsgKey } from "@/src/i18n";
+import { useLegalDoc } from "@/src/legal";
+import { parsePhoneInput } from "@/src/phone";
 import { usePrefs, type UserLocale } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import {
@@ -39,13 +57,10 @@ import {
   type SocialLinkTicket,
   type SocialProvider,
 } from "@/src/social-auth";
-import { colors } from "@/src/theme";
+import { colors, HAIRLINE } from "@/src/theme";
 import { showToast, useToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
-
-/** Minimum imposé par le serveur à la création d'un mot de passe. */
-const MIN_PASSWORD = 8;
 
 /** Choix de langue en haut de l'écran, avant même de se connecter. */
 const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
@@ -53,6 +68,67 @@ const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
   { value: "en", label: "English", code: "EN" },
   { value: "pt", label: "Português", code: "PT" },
 ];
+
+const LOGO = require("@/assets/images/shipshop-logo.png");
+
+/** Boutons réseaux aux couleurs de chaque marque (même rendu clair/sombre). */
+const SOCIALS: {
+  id: SocialProvider;
+  label: MsgKey;
+  icon: ComponentProps<typeof Ionicons>["name"];
+  bg: string;
+  border: string;
+  ink: string;
+}[] = [
+  {
+    id: "google",
+    label: "authGoogle",
+    icon: "logo-google",
+    bg: "#FFFFFF",
+    border: "#DADCE0",
+    ink: "#1F1F1F",
+  },
+  {
+    id: "facebook",
+    label: "authFacebook",
+    icon: "logo-facebook",
+    bg: "#1877F2",
+    border: "#1877F2",
+    ink: "#FFFFFF",
+  },
+  {
+    id: "tiktok",
+    label: "authTiktok",
+    icon: "logo-tiktok",
+    bg: "#000000",
+    border: "rgba(255,255,255,0.22)",
+    ink: "#FFFFFF",
+  },
+];
+
+/** « G » Google en couleurs, comme sur le bouton officiel. */
+function GoogleMark({ size = 19 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <Path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <Path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </Svg>
+  );
+}
 
 export function AuthSheet() {
   const open = useSession((state) => state.authOpen);
@@ -77,10 +153,19 @@ function AuthSheetContent({
   hideToast: () => void;
 }) {
   const setToken = useSession((state) => state.setToken);
+  const showWelcome = useSession((state) => state.showWelcome);
   const insets = useSafeAreaInsets();
   const c = useColors();
   const t = useT();
   const locale = usePrefs((state) => state.locale);
+  // Champs de connexion aux couleurs du thème (clair ou sombre), comme ceux
+  // de l'inscription.
+  const box = { backgroundColor: c.card, borderColor: BOX_BORDER };
+  const input = [styles.fieldInput, { color: c.text }, NO_OUTLINE];
+  // Version des CGU affichée (et acceptée) : conservée par le serveur.
+  const cgu = useLegalDoc("cgu");
+  // Texte ouvert depuis la mention sous Google, Facebook, TikTok.
+  const [legalTab, setLegalTab] = useState<DocTab | null>(null);
   const chooseGuestLocale = usePrefs((state) => state.chooseGuestLocale);
   const [langOpen, setLangOpen] = useState(false);
   const [mode, setMode] = useState<"in" | "up">("in");
@@ -104,6 +189,17 @@ function AuthSheetContent({
   const [keyboard, setKeyboard] = useState(0);
   const [linkHint, setLinkHint] = useState<SocialProvider | null>(null);
   const [linkTicket, setLinkTicket] = useState<SocialLinkTicket | null>(null);
+  // Création de compte : CGU cochées (après lecture possible dans le tiroir).
+  const [acceptedCgu, setAcceptedCgu] = useState(false);
+  // Refus d'âge récent sur l'appareil (24 h) : annoncé dès l'ouverture.
+  const [ageBlocked, setAgeBlocked] = useState(signUpBlockedByAge);
+  const signingUp = step === "auth" && mode === "up";
+  // Connexion d'un seul bloc : on resserre sur les écrans bas et, clavier
+  // ouvert, on ne garde que le formulaire.
+  const { height: winHeight } = useWindowDimensions();
+  const tight = winHeight < 760;
+  const tiny = winHeight < 680;
+  const typing = keyboard > 0;
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -235,73 +331,117 @@ function AuthSheetContent({
     setQuery("");
   }
 
+  /** Connexion (e-mail ou numéro + mot de passe). */
   async function submit() {
     if (!identifierOk()) return;
     // À la connexion on ne juge pas la longueur : le serveur vérifie.
-    if (mode === "in" ? !password : password.length < MIN_PASSWORD) {
-      showToast(
-        mode === "in"
-          ? t("authPasswordRequired")
-          : t("authPasswordShort").replace("{n}", String(MIN_PASSWORD)),
-        "error",
-      );
-      return;
-    }
-    if (mode === "up" && name.trim().length < 2) {
-      showToast(t("authNameRequired"), "error");
-      return;
-    }
-    const dateOfBirth = birthDateIso(birth);
-    if (mode === "up" && signUpBlockedByAge()) {
-      showToast(AGE_TOO_YOUNG_TEXT, "error");
-      return;
-    }
-    if (mode === "up" && !dateOfBirth) {
-      showToast(t("authBirthRequired"), "error");
+    if (!password) {
+      showToast(t("authPasswordRequired"), "error");
       return;
     }
     setPending(true);
     try {
-      const path =
-        mode === "in" ? "/api/auth/sign-in/email" : "/api/auth/sign-up/email";
-      const body =
-        mode === "in"
-          ? // Le serveur lit l'identifiant, e-mail ou numéro, dans `email`.
-            { email: identifier(), password }
-          : {
-              email: via === "email" ? identifier() : "",
-              phone: via === "phone" ? identifier() : "",
-              // Sans numéro : indicatif du numéro WhatsApp provisoire.
-              country: country.iso,
-              name: name.trim(),
-              dateOfBirth,
-              password,
-            };
-      const result = await authRequest(path, body);
+      // Le serveur lit l'identifiant, e-mail ou numéro, dans `email`.
+      const result = await authRequest("/api/auth/sign-in/email", {
+        email: identifier(),
+        password,
+      });
       if (!result.token) {
         throw new Error(t("authNoToken"));
       }
       await setToken(result.token);
-      if (mode === "up" && via === "email") {
-        showToast(t("authCreatedEmail"), "success");
-      }
       if (linkHint) {
         showToast(t("authLinkedHint"), "success");
         setLinkHint(null);
       }
     } catch (cause) {
-      if (mode === "up" && authErrorCode(cause) === "AGE_TOO_YOUNG") {
-        blockSignUpAfterAgeRefusal();
-      }
-      // Déjà inscrit : on passe à la connexion, l'identifiant reste rempli.
-      if (mode === "up" && isAccountTaken(cause)) setMode("in");
+      showToast(authErrorText(cause, t("authSignInFailed")), "error");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /**
+   * Création de compte : numéro, e-mail ou les deux (un seul suffit), dans
+   * l'ordre du formulaire, puis les CGU.
+   */
+  async function signUp() {
+    const mail = email.trim().toLowerCase();
+    if (name.trim().length < 2) {
+      showToast(t("authNameRequired"), "error");
+      return;
+    }
+    if (!phone && !mail) {
+      showToast(t("signUpContactRequired"), "error");
+      return;
+    }
+    if (phone && phone.length < country.min) {
       showToast(
-        authErrorText(
-          cause,
-          mode === "in" ? t("authSignInFailed") : t("authSignUpFailed"),
-        ),
+        t("authPhoneTooShort")
+          .replace("{country}", country.name)
+          .replace("{n}", String(country.min)),
         "error",
       );
+      return;
+    }
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
+      showToast(t("authEmailInvalid"), "error");
+      return;
+    }
+    if (ageBlocked || signUpBlockedByAge()) {
+      setAgeBlocked(true);
+      showToast(t("signUpAgeBlocked"), "error");
+      return;
+    }
+    const dateOfBirth = birthDateIso(birth);
+    if (!dateOfBirth) {
+      showToast(t("authBirthRequired"), "error");
+      return;
+    }
+    if (password.length < MIN_PASSWORD) {
+      showToast(
+        t("authPasswordShort").replace("{n}", String(MIN_PASSWORD)),
+        "error",
+      );
+      return;
+    }
+    if (!acceptedCgu) {
+      showToast(t("cguRequired"), "error");
+      return;
+    }
+    setPending(true);
+    try {
+      const result = await authRequest("/api/auth/sign-up/email", {
+        email: mail,
+        phone: phone ? `+${country.dial}${phone}` : "",
+        // Sans numéro : indicatif du numéro WhatsApp provisoire.
+        country: country.iso,
+        name: name.trim(),
+        dateOfBirth,
+        acceptedTermsVersion: cgu.version,
+        password,
+      });
+      if (!result.token) {
+        throw new Error(t("authNoToken"));
+      }
+      // Page « Compte créé ! » (effet, puis le nom et « Découvrir ShipFeed »)
+      // au lieu d'un toast ; posée avant le jeton : pas d'écran intermédiaire.
+      showWelcome({ name: name.trim(), noPhone: !phone });
+      hideToast();
+      await setToken(result.token);
+    } catch (cause) {
+      const code = authErrorCode(cause);
+      if (code === "AGE_TOO_YOUNG") {
+        blockSignUpAfterAgeRefusal();
+        setAgeBlocked(true);
+      }
+      // Déjà inscrit : on passe à la connexion, l'identifiant reste rempli
+      // (le numéro s'il est pris, sinon l'e-mail).
+      if (isAccountTaken(cause)) {
+        setVia(code === "PHONE_TAKEN" || !mail ? "phone" : "email");
+        setMode("in");
+      }
+      showToast(authErrorText(cause, t("authSignUpFailed")), "error");
     } finally {
       setPending(false);
     }
@@ -390,23 +530,39 @@ function AuthSheetContent({
           ]}
         >
           <View style={styles.head}>
-            <View style={styles.brand}>
-              <View style={[styles.brandIcon, { backgroundColor: c.emerald }]}>
-                <Ionicons name="bag-handle" size={18} color="#04281c" />
+            {signingUp ? (
+              <View style={styles.brand}>
+                <View style={[styles.brandIcon, { backgroundColor: c.emerald }]}>
+                  <Ionicons name="bag-handle" size={18} color="#04281c" />
+                </View>
+                <Text
+                  style={[styles.title, { color: c.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {/* Inscription : le grand titre est dans le formulaire. */}
+                  <Text style={{ color: c.primary }}>Ship</Text>
+                  <Text style={{ color: c.emerald }}>Shop</Text>
+                </Text>
               </View>
-              <Text
-                style={[styles.title, { color: c.text }]}
-                numberOfLines={1}
-              >
-                {step === "forgot"
-                  ? t("authTitleForgot")
-                  : step === "code"
-                    ? t("authTitleCode")
-                    : mode === "in"
-                      ? t("authTitleIn")
-                      : t("authTitleUp")}
-              </Text>
-            </View>
+            ) : (
+              // Connexion : logo, nom et accroche (le titre est dessous).
+              <View style={[styles.brand, styles.brandLogin]}>
+                <Image
+                  source={LOGO}
+                  style={[styles.logo, tight && styles.logoTight]}
+                  contentFit="contain"
+                  accessibilityIgnoresInvertColors
+                />
+                <View style={styles.brandText}>
+                  <Text style={styles.wordmark} numberOfLines={1}>
+                    <Text style={{ color: c.primary }}>Ship</Text>
+                    <Text style={{ color: c.emerald }}>Shop</Text>
+                  </Text>
+                </View>
+              </View>
+            )}
             <View style={styles.headActions}>
               <Pressable
                 onPress={() => setLangOpen((value) => !value)}
@@ -484,386 +640,471 @@ function AuthSheetContent({
               </View>
             </>
           ) : null}
-          <FormBody scroll={!picking} lift={lift}>
-            <Text style={[styles.hint, { color: c.textMuted }]}>
-              {step === "forgot"
-                ? t("authHintForgot")
-                : step === "code"
-                  ? t("authHintCode")
-                  : via === "phone"
-                    ? t("authHintPhone")
-                    : mode === "up"
-                      ? t("authHintEmailUp").replace("{dial}", country.dial)
-                      : t("authHintEmailIn")}
-            </Text>
-
-            {step === "auth" ? (
-              <View style={styles.socialStack}>
-                {(
-                  [
-                    { id: "google" as const, label: t("authGoogle"), icon: "logo-google" as const },
-                    { id: "facebook" as const, label: t("authFacebook"), icon: "logo-facebook" as const },
-                    { id: "tiktok" as const, label: t("authTiktok"), icon: "logo-tiktok" as const },
-                  ] as const
-                ).map((item) => (
+          {signingUp ? (
+            <FormBody scroll lift={lift}>
+              <SignUpForm
+                country={country}
+                onCountry={pickCountry}
+                phone={phone}
+                onPhone={onPhoneChange}
+                email={email}
+                onEmail={setEmail}
+                name={name}
+                onName={setName}
+                birth={birth}
+                onBirth={(value) => setBirth(formatBirthDateInput(value))}
+                password={password}
+                onPassword={setPassword}
+                accepted={acceptedCgu}
+                onAccepted={setAcceptedCgu}
+                pending={pending}
+                onSubmit={() => void signUp()}
+                ageBlocked={ageBlocked}
+                onUnblock={
+                  __DEV__
+                    ? () => {
+                        clearSignUpAgeBlock();
+                        setAgeBlocked(false);
+                        hideToast();
+                      }
+                    : undefined
+                }
+                onSignIn={() => {
+                  // Connexion avec ce qui est déjà saisi (numéro d'abord).
+                  setVia(phone || !email.trim() ? "phone" : "email");
+                  setMode("in");
+                  hideToast();
+                }}
+              />
+            </FormBody>
+          ) : picking ? (
+            // Choix de l'indicatif : la liste prend toute la hauteur libre.
+            <View style={[styles.body, styles.bodyPick, { marginBottom: lift }]}>
+              <View style={[styles.field, box]}>
+                <Ionicons name="search" size={18} color="#8d8d98" />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={t("authCountrySearch")}
+                  placeholderTextColor={PLACEHOLDER}
+                  style={input}
+                  autoFocus
+                />
+              </View>
+              <FlatList
+                data={filtered}
+                keyExtractor={(item) => item.iso + item.dial}
+                keyboardShouldPersistTaps="handled"
+                style={styles.pickList}
+                renderItem={({ item }) => (
                   <Pressable
-                    key={item.id}
-                    style={[styles.socialBtn, { borderColor: c.cardBorder }]}
-                    onPress={() => void social(item.id)}
-                    disabled={pending}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.label}
+                    style={styles.countryRow}
+                    onPress={() => pickCountry(item)}
                   >
-                    <Ionicons
-                      name={item.icon}
-                      size={18}
-                      color={c.text}
-                      style={styles.socialIcon}
-                    />
-                    {/* Pleine largeur + une ligne : sur Android 11 et moins le
-                        gras est dessiné plus large que mesuré, le dernier mot
-                        passait à la ligne et disparaissait. */}
-                    <Text
-                      style={[styles.socialText, { color: c.text }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.8}
-                    >
-                      {item.label}
+                    <Text style={[styles.flag, { color: c.text }]}>
+                      {item.flag}
+                    </Text>
+                    <Text style={[styles.countryName, { color: c.text }]}>
+                      {item.name}
+                    </Text>
+                    <Text style={[styles.dial, { color: c.text }]}>
+                      +{item.dial}
                     </Text>
                   </Pressable>
-                ))}
-                <Text style={[styles.linkHint, { color: c.textMuted }]}>
-                  {t("authSocialHint")}
-                </Text>
-                {linkHint ? (
-                  <Text style={[styles.linkHint, { color: "#F59E0B" }]}>
-                    {t("authLinkLater").replace("{provider}", linkHint)}
-                  </Text>
-                ) : null}
-                <Text style={[styles.orLine, { color: c.textMuted }]}>
-                  {t("authOr")}
-                </Text>
-              </View>
-            ) : null}
-
-            <View style={styles.tabs}>
-              <Pressable
-                style={[styles.tab, via === "phone" && styles.tabOn]}
-                onPress={() => setVia("phone")}
-              >
-                <Ionicons
-                  name="call-outline"
-                  size={16}
-                  color={via === "phone" ? "#fff" : colors.muted}
-                />
-                <Text
-                  style={[styles.tabText, via === "phone" && styles.tabTextOn]}
-                >
-                  {t("authPhone")}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.tab, via === "email" && styles.tabOn]}
-                onPress={() => setVia("email")}
-              >
-                <Ionicons
-                  name="mail-outline"
-                  size={16}
-                  color={via === "email" ? "#fff" : colors.muted}
-                />
-                <Text
-                  style={[styles.tabText, via === "email" && styles.tabTextOn]}
-                >
-                  {t("authEmail")}
+                )}
+              />
+              <Pressable onPress={() => setPicking(false)} style={styles.linkHit}>
+                <Text style={[styles.switch, { color: c.emerald }]}>
+                  {t("authCloseList")}
                 </Text>
               </Pressable>
             </View>
+          ) : (
+            <LoginBody lift={lift} gap={tiny ? 6 : tight ? 8 : 10}>
+              {step !== "auth" ? (
+                // Mot de passe oublié / nouveau mot de passe : titre et aide.
+                <View style={styles.heading}>
+                  <Text
+                    style={[
+                      styles.loginTitle,
+                      tight && styles.loginTitleTight,
+                      { color: c.text },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                    accessibilityRole="header"
+                  >
+                    {step === "forgot" ? t("authTitleForgot") : t("authTitleCode")}
+                  </Text>
+                  <Text style={[styles.loginSubtitle, { color: c.textMuted }]}>
+                    {step === "forgot" ? t("authHintForgot") : t("authHintCode")}
+                  </Text>
+                </View>
+              ) : typing || tiny ? null : (
+                // Connexion : pas de grand titre, une phrase d'accueil.
+                <Text style={[styles.loginSubtitle, { color: c.textMuted }]}>
+                  {t("loginSubtitle")}
+                </Text>
+              )}
 
-            {picking ? (
-              <View style={styles.picker}>
-                <View style={styles.field}>
-                  <Ionicons name="search" size={18} color="#8d8d98" />
+              {/* Google, Facebook, TikTok : à la connexion, clavier fermé. */}
+              {step === "auth" && !typing ? (
+                <>
+                  <View style={[styles.socialStack, tight && styles.socialStackTight]}>
+                    {SOCIALS.map((item) => {
+                      const label = t(item.label);
+                      return (
+                        <Pressable
+                          key={item.id}
+                          style={({ pressed }) => [
+                            styles.socialBtn,
+                            tight && styles.socialBtnTight,
+                            { backgroundColor: item.bg, borderColor: item.border },
+                            (pressed || pending) && styles.dim,
+                          ]}
+                          onPress={() => void social(item.id)}
+                          disabled={pending}
+                          accessibilityRole="button"
+                          accessibilityLabel={label}
+                        >
+                          <View style={styles.socialIcon}>
+                            {item.id === "google" ? (
+                              <GoogleMark />
+                            ) : (
+                              <Ionicons name={item.icon} size={20} color={item.ink} />
+                            )}
+                          </View>
+                          {/* Pleine largeur + une ligne : sur Android 11 et moins
+                              le gras est dessiné plus large que mesuré, le
+                              dernier mot passait à la ligne et disparaissait. */}
+                          <Text
+                            style={[styles.socialText, { color: item.ink }]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.8}
+                          >
+                            {label}
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={item.ink}
+                            style={styles.socialChevron}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {/* Continuer avec un réseau vaut acceptation : le serveur
+                      conserve la version des CGU à la création du compte. */}
+                  <View
+                    style={[
+                      styles.notice,
+                      { backgroundColor: c.card, borderColor: BOX_BORDER },
+                    ]}
+                  >
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={16}
+                      color={c.emerald}
+                    />
+                    <Text style={[styles.noticeText, { color: c.textMuted }]}>
+                      {t("loginTermsNotice")
+                        .split(/(\{terms\}|\{privacy\})/)
+                        .map((part, index) =>
+                          part === "{terms}" || part === "{privacy}" ? (
+                            <Text
+                              key={index}
+                              onPress={() =>
+                                setLegalTab(
+                                  part === "{terms}" ? "cgu" : "confidentialite",
+                                )
+                              }
+                              accessibilityRole="link"
+                              style={[styles.noticeLink, { color: c.emerald }]}
+                            >
+                              {part === "{terms}"
+                                ? t("cguShort")
+                                : t("cguPrivacyLink")}
+                            </Text>
+                          ) : (
+                            part
+                          ),
+                        )}
+                    </Text>
+                  </View>
+                  {linkHint ? (
+                    <Text style={[styles.linkHint, { color: "#F59E0B" }]}>
+                      {t("authLinkLater").replace("{provider}", linkHint)}
+                    </Text>
+                  ) : null}
+                  <View style={styles.divider}>
+                    <View
+                      style={[styles.dividerLine, { backgroundColor: BOX_BORDER }]}
+                    />
+                    <Text
+                      style={[
+                        styles.dividerText,
+                        { color: c.textMuted, backgroundColor: c.background },
+                      ]}
+                    >
+                      {t("authOr")}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+
+              <View style={styles.tabs}>
+                {(["phone", "email"] as const).map((kind) => {
+                  const on = via === kind;
+                  const ink = on ? "#fff" : c.textMuted;
+                  return (
+                    <Pressable
+                      key={kind}
+                      style={[
+                        styles.tab,
+                        tight && styles.tabTight,
+                        on && { backgroundColor: c.emerald },
+                      ]}
+                      onPress={() => setVia(kind)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                    >
+                      {/* Icône dans le texte, texte étiré : rien n'est coupé. */}
+                      <Text
+                        style={[styles.tabText, { color: ink }]}
+                        numberOfLines={1}
+                      >
+                        <Ionicons
+                          name={kind === "phone" ? "call-outline" : "mail-outline"}
+                          size={15}
+                          color={ink}
+                        />
+                        {"  "}
+                        {kind === "phone" ? t("authPhone") : t("authEmail")}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {via === "phone" ? (
+                <View style={[styles.field, tight && styles.fieldTight, box]}>
+                  <Pressable
+                    style={styles.dialHit}
+                    onPress={() => setPicking(true)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t("signUpCountryTitle")} : ${country.name} +${country.dial}`}
+                  >
+                    <Text
+                      style={[styles.dialText, { color: c.text }]}
+                      numberOfLines={1}
+                    >
+                      {country.flag}
+                      {` +${country.dial} `}
+                      <Ionicons name="chevron-down" size={13} color={c.textMuted} />
+                    </Text>
+                  </Pressable>
+                  <View
+                    style={[styles.fieldDivider, { backgroundColor: BOX_BORDER }]}
+                  />
                   <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder={t("authCountrySearch")}
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    style={styles.fieldInput}
-                    autoFocus
+                    value={phone}
+                    onChangeText={onPhoneChange}
+                    keyboardType="phone-pad"
+                    // Marge pour un numéro collé avec + et indicatif.
+                    maxLength={country.max + 8}
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    placeholder={t("loginPhonePlaceholder")}
+                    placeholderTextColor={PLACEHOLDER}
+                    accessibilityLabel={t("authPhone")}
+                    style={input}
+                  />
+                  {phone ? (
+                    <Text
+                      style={[
+                        styles.fieldCount,
+                        {
+                          color:
+                            phone.length >= country.min ? c.emerald : c.textMuted,
+                        },
+                      ]}
+                    >
+                      {phone.length}/{country.max}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : (
+                <View style={[styles.field, tight && styles.fieldTight, box]}>
+                  <Ionicons name="mail-outline" size={18} color="#8d8d98" />
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    placeholder={t("authEmailPlaceholder")}
+                    placeholderTextColor={PLACEHOLDER}
+                    style={input}
                   />
                 </View>
-                <FlatList
-                  data={filtered}
-                  keyExtractor={(item) => item.iso + item.dial}
-                  keyboardShouldPersistTaps="handled"
-                  style={{ maxHeight: 220 }}
-                  renderItem={({ item }) => (
-                    <Pressable
-                      style={styles.countryRow}
-                      onPress={() => pickCountry(item)}
-                    >
-                      <Text style={styles.flag}>{item.flag}</Text>
-                      <Text style={styles.countryName}>{item.name}</Text>
-                      <Text style={styles.dial}>+{item.dial}</Text>
-                    </Pressable>
-                  )}
-                />
-                <Pressable onPress={() => setPicking(false)}>
-                  <Text style={styles.switch}>{t("authCloseList")}</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <>
-                {via === "phone" ? (
-                  <View style={styles.phoneRow}>
-                    <Pressable
-                      style={styles.dialBtn}
-                      onPress={() => setPicking(true)}
-                    >
-                      <Text style={styles.flag}>{country.flag}</Text>
-                      <Text style={styles.dial}>+{country.dial}</Text>
-                      <Ionicons
-                        name="chevron-down"
-                        size={14}
-                        color={colors.muted}
-                      />
-                    </Pressable>
-                    <View style={[styles.field, { flex: 1 }]}>
-                      <Ionicons
-                        name="phone-portrait-outline"
-                        size={18}
-                        color="#8d8d98"
-                      />
-                      <TextInput
-                        value={phone}
-                        onChangeText={onPhoneChange}
-                        keyboardType="phone-pad"
-                        // Marge pour un numéro collé avec + et indicatif.
-                        maxLength={country.max + 8}
-                        autoComplete="tel"
-                        placeholder={t("authDigits").replace(
-                          "{n}",
-                          String(country.min),
-                        )}
-                        placeholderTextColor="rgba(255,255,255,0.35)"
-                        style={styles.fieldInput}
-                      />
-                    </View>
-                  </View>
-                ) : (
-                  <View style={styles.field}>
-                    <Ionicons name="mail-outline" size={18} color="#8d8d98" />
-                    <TextInput
-                      value={email}
-                      onChangeText={setEmail}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      placeholder={t("authEmailPlaceholder")}
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      style={styles.fieldInput}
-                    />
-                  </View>
-                )}
-                {via === "phone" ? (
-                  <Text style={styles.counter}>
-                    {phone.length}/{country.max} · {country.name} ·{" "}
-                    {keepsLeadingZero(country)
-                      ? t("authWithZero")
-                      : t("authWithoutZero")}
-                  </Text>
-                ) : null}
+              )}
 
-                {step === "auth" && mode === "up" ? (
-                  <View style={styles.field}>
-                    <Ionicons name="person-outline" size={18} color="#8d8d98" />
-                    <TextInput
-                      value={name}
-                      onChangeText={setName}
-                      placeholder={t("authFullName")}
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      style={styles.fieldInput}
-                    />
-                  </View>
-                ) : null}
-                {step === "auth" && mode === "up" ? (
-                  <>
-                    <View style={styles.field}>
-                      <Ionicons
-                        name="calendar-outline"
-                        size={18}
-                        color="#8d8d98"
-                      />
-                      <TextInput
-                        value={birth}
-                        onChangeText={(value) =>
-                          setBirth(formatBirthDateInput(value))
-                        }
-                        keyboardType="number-pad"
-                        autoComplete="birthdate-full"
-                        textContentType="birthdate"
-                        maxLength={10}
-                        placeholder={t("authBirthPlaceholder")}
-                        placeholderTextColor="rgba(255,255,255,0.35)"
-                        style={styles.fieldInput}
-                        accessibilityLabel={t("authBirthA11y")}
-                      />
-                    </View>
-                    <Text style={styles.counter}>{birthDateHint(birth)}</Text>
-                  </>
-                ) : null}
+              {step === "code" ? (
+                <View style={[styles.field, tight && styles.fieldTight, box]}>
+                  <Ionicons name="key-outline" size={18} color="#8d8d98" />
+                  <TextInput
+                    value={code}
+                    onChangeText={(value) =>
+                      setCode(value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    keyboardType="number-pad"
+                    placeholder={t("authCode6")}
+                    placeholderTextColor={PLACEHOLDER}
+                    style={input}
+                    maxLength={6}
+                  />
+                </View>
+              ) : null}
 
-                {step === "code" ? (
-                  <View style={styles.field}>
-                    <Ionicons name="key-outline" size={18} color="#8d8d98" />
-                    <TextInput
-                      value={code}
-                      onChangeText={(value) =>
-                        setCode(value.replace(/\D/g, "").slice(0, 6))
-                      }
-                      keyboardType="number-pad"
-                      placeholder={t("authCode6")}
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      style={styles.fieldInput}
-                      maxLength={6}
-                    />
-                  </View>
-                ) : null}
-
-                {step === "forgot" ? null : (
-                  <View style={styles.field}>
+              {step === "forgot" ? null : (
+                <View style={[styles.field, tight && styles.fieldTight, box]}>
+                  <Ionicons name="lock-closed-outline" size={18} color="#8d8d98" />
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={hidePass}
+                    autoComplete={step === "code" ? "new-password" : "current-password"}
+                    placeholder={
+                      step === "code" ? t("authTitleCode") : t("authPassword")
+                    }
+                    placeholderTextColor={PLACEHOLDER}
+                    style={input}
+                  />
+                  <Pressable
+                    onPress={() => setHidePass((value) => !value)}
+                    hitSlop={8}
+                  >
                     <Ionicons
-                      name="lock-closed-outline"
-                      size={18}
+                      name={hidePass ? "eye-off-outline" : "eye-outline"}
+                      size={20}
                       color="#8d8d98"
                     />
-                    <TextInput
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={hidePass}
-                      placeholder={
-                        step === "code"
-                          ? t("authTitleCode")
-                          : mode === "up"
-                            ? t("authPasswordMin").replace(
-                                "{n}",
-                                String(MIN_PASSWORD),
-                              )
-                            : t("authPassword")
-                      }
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      style={styles.fieldInput}
-                    />
-                    <Pressable
-                      onPress={() => setHidePass((value) => !value)}
-                      hitSlop={8}
-                    >
-                      <Ionicons
-                        name={hidePass ? "eye-off-outline" : "eye-outline"}
-                        size={20}
-                        color="#8d8d98"
-                      />
-                    </Pressable>
-                  </View>
-                )}
+                  </Pressable>
+                </View>
+              )}
 
-                {step === "code" ? (
-                  <View style={styles.field}>
-                    <Ionicons
-                      name="lock-closed-outline"
-                      size={18}
-                      color="#8d8d98"
-                    />
-                    <TextInput
-                      value={confirmPassword}
-                      onChangeText={setConfirmPassword}
-                      secureTextEntry={hidePass}
-                      placeholder={t("authConfirmPassword")}
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      style={styles.fieldInput}
-                    />
-                  </View>
-                ) : null}
+              {step === "code" ? (
+                <View style={[styles.field, tight && styles.fieldTight, box]}>
+                  <Ionicons name="lock-closed-outline" size={18} color="#8d8d98" />
+                  <TextInput
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    secureTextEntry={hidePass}
+                    autoComplete="new-password"
+                    placeholder={t("authConfirmPassword")}
+                    placeholderTextColor={PLACEHOLDER}
+                    style={input}
+                  />
+                </View>
+              ) : null}
 
+              {step === "auth" ? (
                 <Pressable
-                  style={styles.primary}
-                  onPress={() =>
-                    void (step === "forgot"
-                      ? requestReset()
-                      : step === "code"
-                        ? confirmReset()
-                        : submit())
-                  }
-                  disabled={pending}
+                  onPress={() => {
+                    setStep("forgot");
+                    hideToast();
+                  }}
+                  style={styles.forgotHit}
+                  accessibilityRole="button"
                 >
-                  {pending ? (
-                    <ActivityIndicator color="#04281c" />
+                  <Text style={[styles.forgotText, { color: c.emerald }]}>
+                    {t("loginForgot")}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.primary,
+                  tight && styles.primaryTight,
+                  (pressed || pending) && styles.dim,
+                ]}
+                onPress={() =>
+                  void (step === "forgot"
+                    ? requestReset()
+                    : step === "code"
+                      ? confirmReset()
+                      : submit())
+                }
+                disabled={pending}
+                accessibilityRole="button"
+              >
+                {pending ? (
+                  <ActivityIndicator color="#04281c" style={styles.spinner} />
+                ) : (
+                  <Text style={styles.primaryText} numberOfLines={1}>
+                    <Ionicons
+                      name={step === "auth" ? "log-in-outline" : "key-outline"}
+                      size={19}
+                      color="#04281c"
+                    />
+                    {"  "}
+                    {step === "forgot"
+                      ? t("authSendCode")
+                      : step === "code"
+                        ? t("authSave")
+                        : t("authTitleIn")}
+                  </Text>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  if (step !== "auth") {
+                    setStep("auth");
+                    setCode("");
+                    setPassword("");
+                    setConfirmPassword("");
+                    hideToast();
+                    return;
+                  }
+                  setMode("up");
+                  hideToast();
+                }}
+                style={styles.footerHit}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.footerText, { color: c.textMuted }]}>
+                  {step !== "auth" ? (
+                    <Text style={[styles.footerLink, { color: c.emerald }]}>
+                      <Ionicons name="arrow-back" size={14} color={c.emerald} />
+                      {"  "}
+                      {t("authBackToSignIn")}
+                    </Text>
                   ) : (
                     <>
-                      <Ionicons
-                        name={
-                          step === "auth" && mode === "up"
-                            ? "person-add-outline"
-                            : step === "auth"
-                              ? "log-in-outline"
-                              : "key-outline"
-                        }
-                        size={20}
-                        color="#04281c"
-                      />
-                      <Text style={styles.primaryText}>
-                        {step === "forgot"
-                          ? t("authSendCode")
-                          : step === "code"
-                            ? t("authSave")
-                            : mode === "in"
-                              ? t("authTitleIn")
-                              : t("authCreate")}
+                      {t("loginNoAccount")}{" "}
+                      <Text style={[styles.footerLink, { color: c.emerald }]}>
+                        {t("authTitleUp")}{"  "}
+                        <Ionicons name="arrow-forward" size={14} color={c.emerald} />
                       </Text>
                     </>
                   )}
-                </Pressable>
-                {step === "auth" && mode === "in" ? (
-                  <Pressable
-                    onPress={() => {
-                      setStep("forgot");
-                      hideToast();
-                    }}
-                    style={styles.linkHit}
-                  >
-                    <Text style={[styles.switch, { color: c.text }]}>
-                      {t("authTitleForgot")}
-                    </Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  onPress={() => {
-                    if (step !== "auth") {
-                      setStep("auth");
-                      setCode("");
-                      setPassword("");
-                      setConfirmPassword("");
-                      hideToast();
-                      return;
-                    }
-                    setMode(mode === "in" ? "up" : "in");
-                    hideToast();
-                  }}
-                  style={styles.linkHit}
-                >
-                  <Text style={styles.switch}>
-                    {step !== "auth"
-                      ? t("authBackToSignIn")
-                      : mode === "in"
-                        ? t("authTitleUp")
-                        : t("authHaveAccount")}
-                  </Text>
-                </Pressable>
-              </>
-            )}
-          </FormBody>
+                </Text>
+              </Pressable>
+            </LoginBody>
+          )}
         </View>
+        <CguDrawer
+          open={legalTab !== null}
+          initialTab={legalTab ?? "cgu"}
+          onClose={() => setLegalTab(null)}
+        />
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -897,9 +1138,42 @@ function FormBody({
   );
 }
 
+/**
+ * Connexion : un seul bloc centré qui tient dans l'écran. Le défilement ne
+ * s'active que si le contenu dépasse vraiment (très petit écran, grande
+ * police système), pour ne jamais couper un bouton.
+ */
+function LoginBody({
+  lift,
+  gap,
+  children,
+}: {
+  lift: number;
+  gap: number;
+  children: ReactNode;
+}) {
+  const [frame, setFrame] = useState(0);
+  const [content, setContent] = useState(0);
+  return (
+    <ScrollView
+      style={{ flex: 1, marginBottom: lift }}
+      contentContainerStyle={[styles.body, styles.bodyScroll, { gap }]}
+      onLayout={(event) => setFrame(event.nativeEvent.layout.height)}
+      onContentSizeChange={(_, height) => setContent(height)}
+      scrollEnabled={frame > 0 && content > frame + 1}
+      bounces={false}
+      overScrollMode="never"
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   frame: { flex: 1 },
-  bodyScroll: { flex: 0, flexGrow: 1, paddingVertical: 8 },
+  bodyScroll: { flex: 0, flexGrow: 1, paddingVertical: 4 },
   page: {
     flex: 1,
     paddingHorizontal: 22,
@@ -932,7 +1206,7 @@ const styles = StyleSheet.create({
     height: 34,
     paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(127,127,140,0.16)",
   },
   langCode: { fontSize: 13, fontWeight: "800" },
   langMenu: {
@@ -971,23 +1245,34 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(127,127,140,0.16)",
     alignItems: "center",
     justifyContent: "center",
   },
-  hint: { color: colors.muted, fontSize: 13 },
-  socialStack: { gap: 8, marginBottom: 4 },
+  brandLogin: { flex: 1 },
+  logo: { width: 42, height: 42 },
+  logoTight: { width: 36, height: 36 },
+  brandText: { flex: 1, gap: 1 },
+  wordmark: { fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
+  bodyPick: { justifyContent: "flex-start", paddingTop: 8, gap: 8 },
+  pickList: { flex: 1 },
+  heading: { gap: 4, marginBottom: 2 },
+  loginTitle: { fontSize: 28, fontWeight: "800", letterSpacing: -0.5 },
+  loginTitleTight: { fontSize: 24 },
+  loginSubtitle: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
+  socialStack: { gap: 8 },
+  socialStackTight: { gap: 7 },
   socialBtn: {
     flexDirection: "row",
     alignItems: "center",
     minHeight: 48,
     borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    // Place réservée à l'icône (à gauche) et symétrique à droite.
-    paddingHorizontal: 44,
+    borderWidth: 1,
+    // Place réservée à l'icône (à gauche) et au chevron (à droite).
+    paddingHorizontal: 48,
   },
-  socialIcon: { position: "absolute", left: 16 },
+  socialBtnTight: { minHeight: 44 },
+  socialIcon: { position: "absolute", left: 16, width: 22, alignItems: "center" },
   socialText: {
     flex: 1,
     textAlign: "center",
@@ -995,41 +1280,45 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     includeFontPadding: false,
   },
+  socialChevron: { position: "absolute", right: 14, opacity: 0.75 },
+  dim: { opacity: 0.7 },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  noticeText: { flex: 1, fontSize: 12, lineHeight: 16 },
+  noticeLink: { fontWeight: "700" },
   linkHint: { fontSize: 12, lineHeight: 16, textAlign: "center" },
-  orLine: {
+  divider: { height: 18, justifyContent: "center" },
+  dividerLine: { position: "absolute", left: 0, right: 0, height: 1 },
+  dividerText: {
+    alignSelf: "center",
+    minWidth: 56,
+    paddingHorizontal: 10,
     textAlign: "center",
     fontSize: 12,
     fontWeight: "600",
-    marginTop: 2,
   },
   tabs: {
     flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(127,127,140,0.14)",
     borderRadius: 12,
     padding: 4,
     gap: 4,
   },
   tab: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 10,
   },
-  tabOn: { backgroundColor: colors.emerald },
-  tabText: { fontWeight: "700", color: colors.muted, fontSize: 13 },
-  tabTextOn: { color: "#fff" },
-  phoneRow: { flexDirection: "row", gap: 8 },
-  dialBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
+  tabTight: { paddingVertical: 7 },
+  tabText: { fontWeight: "700", fontSize: 13, textAlign: "center" },
   flag: { fontSize: 18 },
   dial: { fontWeight: "700", color: "#fff" },
   field: {
@@ -1039,30 +1328,50 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     minHeight: 50,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
   },
+  fieldTight: { minHeight: 46 },
   fieldInput: { flex: 1, fontSize: 16, color: "#fff", paddingVertical: 10 },
-  counter: { color: colors.muted, fontSize: 12, marginTop: -4 },
-  picker: { gap: 8 },
+  // Largeur de réserve : le gras n'est jamais coupé (Android).
+  dialHit: { minWidth: 84, alignSelf: "stretch", justifyContent: "center" },
+  dialText: { fontSize: 15, fontWeight: "700" },
+  fieldDivider: { width: 1, alignSelf: "stretch", marginVertical: 12 },
+  fieldCount: { minWidth: 34, textAlign: "right", fontSize: 12, fontWeight: "600" },
   countryRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: HAIRLINE,
   },
   countryName: { flex: 1, color: "#fff", fontWeight: "600" },
+  forgotHit: {
+    alignSelf: "center",
+    width: "70%",
+    minHeight: 30,
+    justifyContent: "center",
+    marginTop: -2,
+  },
+  forgotText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
   primary: {
     backgroundColor: colors.emerald,
     borderRadius: 14,
     minHeight: 50,
-    alignItems: "center",
     justifyContent: "center",
-    flexDirection: "row",
-    gap: 8,
+    paddingHorizontal: 16,
   },
-  primaryText: { color: "#04281c", fontWeight: "800", fontSize: 16 },
+  primaryTight: { minHeight: 46 },
+  primaryText: {
+    color: "#04281c",
+    fontWeight: "800",
+    fontSize: 16,
+    textAlign: "center",
+  },
+  spinner: { alignSelf: "center" },
+  footerHit: { minHeight: 40, justifyContent: "center" },
+  footerText: { textAlign: "center", fontSize: 14, fontWeight: "600" },
+  footerLink: { fontWeight: "800" },
   linkHit: { minHeight: 44, justifyContent: "center" },
   switch: {
     textAlign: "center",

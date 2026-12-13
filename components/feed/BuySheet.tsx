@@ -27,13 +27,13 @@ import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { api, apiOrigin, isVideoUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
-import { colorHex, isLightColor } from "@/src/color";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
@@ -584,7 +584,6 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   <View style={styles.swatches}>
                     {product!.colors.map((item) => {
                       const selected = color === item;
-                      const fill = colorHex(item);
                       return (
                         <Pressable
                           key={item}
@@ -598,17 +597,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                             },
                           ]}
                         >
-                          <View
-                            style={[
-                              styles.swatch,
-                              {
-                                backgroundColor: fill,
-                                borderColor: isLightColor(item)
-                                  ? "rgba(0,0,0,0.18)"
-                                  : "rgba(255,255,255,0.22)",
-                              },
-                            ]}
-                          />
+                          <ColorSwatch name={item} size={20} />
                         </Pressable>
                       );
                     })}
@@ -994,12 +983,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 2,
     borderColor: "transparent",
-  },
-  swatch: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {

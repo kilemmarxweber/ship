@@ -194,7 +194,8 @@ function UnderageNotice({ minAge }: { minAge: number }) {
       <Text style={[styles.lead, { textAlign: "center" }]}>
         Il faut avoir {minAge} ans dans ton pays pour vendre sur ShipShop. Tu
         peux continuer à acheter. Une erreur sur ta date de naissance ?
-        Contacte le support avec ta pièce d’identité.
+        Corrige-la dans Profil › Modifier le profil : elle sera comparée à ta
+        pièce d’identité.
       </Text>
     </View>
   );

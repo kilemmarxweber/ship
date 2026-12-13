@@ -57,6 +57,8 @@ export type StoryAuthor = {
   canManage?: boolean;
   onAdd?: () => void;
   onDelete?: (storyId: string) => void;
+  /** Visiteur : signaler la story (Google Play, contenus publiés). */
+  onReport?: (storyId: string) => void;
 };
 
 function timeAgo(iso: string | null | undefined) {
@@ -367,6 +369,17 @@ function StoryPlayer({
                 accessibilityLabel="Retirer cette story"
               >
                 <Ionicons name="trash-outline" size={18} color="#fff" />
+              </Pressable>
+            ) : null}
+            {!author?.canManage && author?.onReport ? (
+              <Pressable
+                onPress={() => author.onReport?.(story.id)}
+                hitSlop={8}
+                style={styles.headBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Signaler cette story"
+              >
+                <Ionicons name="flag-outline" size={18} color="#fff" />
               </Pressable>
             ) : null}
             <View style={styles.autoPill}>

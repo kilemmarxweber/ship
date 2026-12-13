@@ -11,7 +11,11 @@ import {
 } from "react-native";
 
 import { mediaUrl } from "@/src/api";
-import type { LiveChat } from "@/src/live";
+import {
+    LIVE_PURCHASE_CHAT,
+    livePurchaseBuyerName,
+    type LiveChat,
+} from "@/src/live";
 
 const NAME_COLORS = [
   "#5B8CFF",
@@ -71,6 +75,21 @@ export function LiveComments({
       {chats.map((row) => {
         const seller = Boolean(hostUserId && row.user.id === hostUserId);
         const face = mediaUrl(row.user.image);
+        if (LIVE_PURCHASE_CHAT.test(row.body)) {
+          // Achat d'un viewer : mis en avant pour encourager les autres.
+          return (
+            <View key={row.id} style={styles.purchaseRow}>
+              <Text style={styles.purchaseIcon}>🛍️</Text>
+              <Text style={styles.purchaseBody}>
+                <Text style={styles.purchaseName}>
+                  {livePurchaseBuyerName(row.user.name)}
+                </Text>{" "}
+                vient d&apos;acheter{" "}
+                {row.body.replace(LIVE_PURCHASE_CHAT, "")}
+              </Text>
+            </View>
+          );
+        }
         return (
           <View key={row.id} style={styles.row}>
             {face ? (
@@ -160,6 +179,28 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   sellerBadgeText: { color: "#fff", fontWeight: "800", fontSize: 11 },
+  purchaseRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,176,32,0.22)",
+    borderWidth: 1,
+    borderColor: "rgba(255,196,80,0.55)",
+  },
+  purchaseIcon: { fontSize: 15 },
+  purchaseBody: {
+    flexShrink: 1,
+    color: "#FFF4D6",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  purchaseName: { color: "#FFC24D", fontWeight: "900" },
   sellerBody: {
     color: "#fff",
     fontSize: 14,

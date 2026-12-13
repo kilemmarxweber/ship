@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { api } from "@/src/api";
+import { tileUrl, useMapTiles } from "@/src/map-tiles";
 import { colors } from "@/src/theme";
 
 export type MapPoint = { lat: number; lng: number };
@@ -18,14 +19,6 @@ export const TILE_HEADERS = {
   Accept: "image/png",
   "User-Agent": "ShipShop/1.0 (live-tracking; mobile)",
 };
-export const TILE_HOSTS = [
-  (z: number, x: number, y: number) =>
-    `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-  (z: number, x: number, y: number) =>
-    `https://tile.openstreetmap.de/${z}/${x}/${y}.png`,
-  (z: number, x: number, y: number) =>
-    `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-];
 
 export function lonToX(lon: number, zoom: number) {
   return ((lon + 180) / 360) * TILE_SIZE * 2 ** zoom;
@@ -249,7 +242,8 @@ export function ParcelMap({
     [centerLat, centerLng, zoom, box.width, box.height],
   );
 
-  const tileUrl = TILE_HOSTS[Math.min(hostIndex, TILE_HOSTS.length - 1)];
+  const { hosts, ready: configReady } = useMapTiles();
+  const source = hosts[Math.min(hostIndex, hosts.length - 1)];
 
   const shown =
     courierLat != null && courierLng != null
@@ -271,7 +265,7 @@ export function ParcelMap({
           )
       : [];
   function onTileError() {
-    setHostIndex((index) => Math.min(index + 1, TILE_HOSTS.length - 1));
+    setHostIndex((index) => Math.min(index + 1, hosts.length - 1));
   }
 
   if (!courier && !destination) {
@@ -292,11 +286,11 @@ export function ParcelMap({
       }}
     >
       <View style={styles.canvas}>
-        {tiles.map((tile) => (
+        {(configReady ? tiles : []).map((tile) => (
           <Image
-            key={`${hostIndex}-${tile.key}`}
+            key={`${source.provider}-${hostIndex}-${tile.key}`}
             source={{
-              uri: tileUrl(zoom, tile.x, tile.y),
+              uri: tileUrl(source, zoom, tile.x, tile.y),
               headers: TILE_HEADERS,
             }}
             style={[styles.tile, { left: tile.left, top: tile.top }]}
@@ -354,7 +348,7 @@ export function ParcelMap({
           </View>
         ) : null}
       </View>
-      <Text style={styles.attrib}>© OpenStreetMap</Text>
+      <Text style={styles.attrib}>{source.attribution}</Text>
       <View style={styles.hud}>
         <Text style={styles.hudLive}>
           {mode === "pin"

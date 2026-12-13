@@ -20,21 +20,32 @@ async function writeToken(token: string | null) {
   else await SecureStore.deleteItemAsync(KEY);
 }
 
+/** Page « Compte créé ! » affichée juste après l'inscription (pas un toast). */
+export type Welcome = {
+  name: string;
+  /** Inscrit sans numéro : rappel d'ajouter son vrai WhatsApp. */
+  noPhone: boolean;
+};
+
 type SessionState = {
   token: string | null;
   ready: boolean;
   authOpen: boolean;
+  welcome: Welcome | null;
   hydrate: () => Promise<void>;
   setToken: (token: string | null) => Promise<void>;
   logout: () => Promise<void>;
   openAuth: () => void;
   closeAuth: () => void;
+  showWelcome: (welcome: Welcome) => void;
+  closeWelcome: () => void;
 };
 
 export const useSession = create<SessionState>((set) => ({
   token: null,
   ready: false,
   authOpen: false,
+  welcome: null,
   hydrate: async () => {
     try {
       const token = await readToken();
@@ -58,8 +69,10 @@ export const useSession = create<SessionState>((set) => ({
     await writeToken(null);
     const { wipeUserCache } = await import("@/src/offline/db");
     wipeUserCache();
-    set({ token: null, authOpen: true });
+    set({ token: null, authOpen: true, welcome: null });
   },
   openAuth: () => set({ authOpen: true }),
   closeAuth: () => set({ authOpen: false }),
+  showWelcome: (welcome) => set({ welcome }),
+  closeWelcome: () => set({ welcome: null }),
 }));

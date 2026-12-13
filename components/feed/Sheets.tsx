@@ -24,6 +24,7 @@ import { snapshotGet } from "@/src/offline/db";
 import { commentsSnapKey } from "@/src/offline/keys";
 import { persistComments } from "@/src/offline/persist";
 import { requestOrQueue } from "@/src/offline/writes";
+import { openReport } from "@/src/report";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import { colors, HAIRLINE } from "@/src/theme";
@@ -373,6 +374,26 @@ function CommentsBody({
                       Répondre
                     </Text>
                   </Pressable>
+                  {myId && item.user.id !== myId && !item.id.startsWith("temp:") ? (
+                    <Pressable
+                      onPress={() => {
+                        // Ferme les commentaires : une seule fenêtre modale à la fois.
+                        onClose();
+                        openReport({
+                          type: "COMMENT",
+                          id: item.id,
+                          label: `Commentaire de ${item.user.name}`,
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Signaler le commentaire de ${item.user.name}`}
+                      hitSlop={8}
+                    >
+                      <Text style={[styles.commentReply, { color: c.textMuted }]}>
+                        Signaler
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
               <View style={styles.commentActs}>

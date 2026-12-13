@@ -77,6 +77,7 @@ import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
 import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
 import { haptic } from "@/src/animations/haptics";
@@ -88,7 +89,6 @@ import {
 } from "@/src/challenge-place";
 import { trackCisEvent } from "@/src/cis/events";
 import { openShopPage } from "@/src/shop-nav";
-import { colorHex } from "@/src/color";
 import { compactCount, formatMoney } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { matchOpenLive } from "@/src/live";
@@ -254,9 +254,14 @@ export function FeedScreen() {
   const tabSize = compact ? { fontSize: tiny ? 11.5 : 12 } : null;
   const tabCenterSize = compact ? { fontSize: tiny ? 14 : 15 } : null;
   const focused = useIsFocused();
-  const params = useLocalSearchParams<{ focus?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    focus?: string | string[];
+    feed?: string | string[];
+  }>();
   const focusRaw = params.focus;
   const focusId = Array.isArray(focusRaw) ? focusRaw[0] : focusRaw;
+  const feedRaw = params.feed;
+  const feedParam = Array.isArray(feedRaw) ? feedRaw[0] : feedRaw;
   const token = useSession((state) => state.token);
   // Session relue (jeton) : évite un 1er chargement « invité » puis un 2e
   // une fois connecté, qui remplaçait le produit déjà affiché.
@@ -601,6 +606,17 @@ export function FeedScreen() {
     }, 60);
     return () => clearTimeout(timer);
   }, [focusId, focused, tab, feedRows, height, setActive]);
+
+  /** « Découvrir ShipFeed » (page « Compte créé ! ») : ouvrir sur Pour toi. */
+  useEffect(() => {
+    if (feedParam !== "foryou" || !focused) return;
+    const timer = setTimeout(() => {
+      setTab("foryou");
+      setActive(0);
+      router.setParams({ feed: "" });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [feedParam, focused, setActive]);
 
   useEffect(() => {
     const row = feedRows[active];
@@ -1605,13 +1621,7 @@ export function FeedScreen() {
                                 {(item.colors ?? [])
                                   .slice(0, 5)
                                   .map((swatch) => (
-                                    <View
-                                      key={swatch}
-                                      style={[
-                                        styles.colorDot,
-                                        { backgroundColor: colorHex(swatch) },
-                                      ]}
-                                    />
+                                    <ColorSwatch key={swatch} name={swatch} />
                                   ))}
                               </View>
                             ) : null}
@@ -2396,13 +2406,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
-  },
-  colorDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.35)",
   },
   sizeChip: {
     borderRadius: 6,

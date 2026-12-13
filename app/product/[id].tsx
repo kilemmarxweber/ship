@@ -19,17 +19,22 @@ import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AddToCartButton } from "@/components/motion/AddToCartButton";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import {
+  ProductToolsSheet,
+  type ProductToolsTab,
+} from "@/components/seller/ProductToolsSheet";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
-import { colorHex } from "@/src/color";
 import { friendlyError } from "@/src/errors";
 import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
 import { coverOf, mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
+import { openReport } from "@/src/report";
 import {
   bumpComments,
   cachedViews,
@@ -66,7 +71,11 @@ const G = {
 const NEW_DAYS = 14;
 const DESC_PREVIEW = 220;
 
-type ProductWithDate = Product & { createdAt?: string | null };
+type ProductWithDate = Product & {
+  createdAt?: string | null;
+  /** Propriétaire ou équipe de la boutique (renvoyé par le serveur). */
+  canManage?: boolean;
+};
 
 function isNew(product: ProductWithDate | undefined, now: number) {
   const created = product?.createdAt ? Date.parse(product.createdAt) : NaN;
@@ -87,7 +96,8 @@ export default function PublishedProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   // Stock toujours relu à l'ouverture de la fiche.
   const query = useQuery({
-    queryKey: ["product", id],
+    // Compte dans la clé : « j’aime » et outils vendeur dépendent de la session.
+    queryKey: ["product", id, token ?? "guest"],
     enabled: Boolean(id),
     staleTime: 0,
     refetchOnMount: "always",
@@ -107,6 +117,7 @@ export default function PublishedProductScreen() {
   });
 
   const [now] = useState(() => Date.now());
+  const [tools, setTools] = useState<ProductToolsTab | null>(null);
   const gallery = useMemo(
     () => (product ? mediaList(product.images) : []),
     [product],
@@ -287,6 +298,19 @@ export default function PublishedProductScreen() {
           >
             <Ionicons name="share-outline" size={21} color={G.ink} />
           </Pressable>
+          {product && !product.canManage ? (
+            <Pressable
+              onPress={() =>
+                openReport({ type: "PRODUCT", id: product.id, label: product.title })
+              }
+              hitSlop={8}
+              style={ui.headBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Signaler cet article"
+            >
+              <Ionicons name="flag-outline" size={20} color={G.ink} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push("/(tabs)/cart" as Href)}
             hitSlop={8}
@@ -437,6 +461,34 @@ export default function PublishedProductScreen() {
               </View>
             </View>
 
+            {/* Vendeur : réduction, ShipBoost, ShipCreator */}
+            {product.canManage ? (
+              <View style={ui.card}>
+                <Text style={ui.toolsTitle}>Promo et visibilité</Text>
+                <View style={ui.toolsRow}>
+                  {(
+                    [
+                      ["promo", "Réduction", "pricetag-outline"],
+                      ["boost", "ShipBoost", "flash-outline"],
+                      ["creator", "ShipCreator", "people-outline"],
+                    ] as const
+                  ).map(([key, label, icon]) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => setTools(key)}
+                      style={ui.toolBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name={icon} size={18} color={G.green} />
+                      <Text style={ui.toolText} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {/* Stock */}
             <View style={ui.card}>
               <View style={ui.rowBetween}>
@@ -567,12 +619,7 @@ export default function PublishedProductScreen() {
                             onPress={() => choose({ color: col })}
                             style={[ui.chip, on && ui.chipOn]}
                           >
-                            <View
-                              style={[
-                                ui.swatch,
-                                { backgroundColor: colorHex(col) },
-                              ]}
-                            />
+                            <ColorSwatch name={col} />
                             <Text style={[ui.chipText, on && ui.chipTextOn]}>
                               {col}
                             </Text>
@@ -734,6 +781,14 @@ export default function PublishedProductScreen() {
             onPosted={(pid) => bumpComments(queryClient, pid, 1)}
             onDeleted={(pid) => bumpComments(queryClient, pid, -1)}
           />
+          {product.canManage ? (
+            <ProductToolsSheet
+              productId={tools ? product.id : null}
+              initialTab={tools ?? "promo"}
+              onClose={() => setTools(null)}
+              onChanged={() => void query.refetch()}
+            />
+          ) : null}
         </>
       )}
     </View>
@@ -903,6 +958,24 @@ const ui = StyleSheet.create({
   },
   barFill: { height: "100%", borderRadius: 4 },
   hint: { color: G.muted, fontSize: 12, lineHeight: 17 },
+  toolsTitle: { color: G.ink, fontSize: 15, fontWeight: "900" },
+  toolsRow: { flexDirection: "row", gap: 8 },
+  toolBtn: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: G.greenSoft,
+  },
+  // Texte étiré : jamais ajusté à son contenu (gras coupé sur OnePlus/OPPO).
+  toolText: {
+    alignSelf: "stretch",
+    textAlign: "center",
+    color: G.ink,
+    fontSize: 12,
+    fontWeight: "800",
+  },
   shopCard: { flexDirection: "row", alignItems: "center", gap: 12 },
   shopLogo: {
     width: 46,
@@ -936,13 +1009,6 @@ const ui = StyleSheet.create({
   chipOn: { borderColor: G.green, backgroundColor: G.greenSoft },
   chipText: { color: G.ink, fontWeight: "700", fontSize: 13 },
   chipTextOn: { color: G.green, fontWeight: "900" },
-  swatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.15)",
-  },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   qtyBtn: {
     width: 42,

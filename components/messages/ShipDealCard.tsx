@@ -150,9 +150,11 @@ export function ShipDealCard({
       </View>
 
       <Text style={[styles.foot, { color: c.textMuted }]}>
-        {preorder
-          ? "Produit payé à l’avance, argent bloqué jusqu’à la remise. Livraison chiffrée quand le colis est prêt. Boutique vérifiée."
-          : "Offre réservée exclusivement à cet acheteur."}
+        {!preorder
+          ? "Offre réservée exclusivement à cet acheteur."
+          : isBuyer
+            ? "Paiement versé à cette boutique vérifiée pour préparer la commande, remboursé en entier si elle annule ou si le produit est indisponible. Livraison chiffrée quand le colis est prêt."
+            : "Le prix net vous est versé dès le paiement, et repris si la précommande est annulée. Livraison chiffrée quand le colis est prêt."}
       </Text>
 
       {cta ? (
@@ -190,9 +192,11 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    columnGap: 8,
+    rowGap: 4,
     marginBottom: 4,
   },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
@@ -201,8 +205,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    flexShrink: 1,
-    maxWidth: 140,
+    // passe à la ligne sous le titre plutôt que d'être tronqué
+    flexShrink: 0,
+    maxWidth: "100%",
   },
   badgeText: { fontSize: 10, fontWeight: "800" },
   row: {

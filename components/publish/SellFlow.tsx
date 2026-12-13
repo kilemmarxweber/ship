@@ -19,6 +19,7 @@ import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSh
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { MyStorySheet } from "@/components/publish/MyStorySheet";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
@@ -536,9 +537,7 @@ export function SellFlow({
                         }
                         style={[styles.swatchWrap, on && styles.swatchWrapOn]}
                       >
-                        <View
-                          style={[styles.swatch, { backgroundColor: item.hex }]}
-                        />
+                        <ColorSwatch name={item.hex} size={28} />
                         <Text style={styles.swatchName}>{item.name}</Text>
                       </Pressable>
                     );
@@ -644,17 +643,16 @@ export function SellFlow({
               </Text>
               {pickedColors.length > 0 ? (
                 <View style={styles.rowWrap}>
-                  {pickedColors.map((name) => {
-                    const hex =
-                      PRESET_COLORS.find((item) => item.name === name)?.hex ??
-                      "#888";
-                    return (
-                      <View
-                        key={name}
-                        style={[styles.previewDot, { backgroundColor: hex }]}
-                      />
-                    );
-                  })}
+                  {pickedColors.map((name) => (
+                    <ColorSwatch
+                      key={name}
+                      name={
+                        PRESET_COLORS.find((item) => item.name === name)?.hex ??
+                        name
+                      }
+                      size={18}
+                    />
+                  ))}
                 </View>
               ) : null}
               {pickedSizes.length > 0 ? (
@@ -878,7 +876,6 @@ function makeSellStyles(c: ThemeColors = colors) {
       borderColor: c.primary,
       backgroundColor: `${c.primary}22`,
     },
-    swatch: { width: 28, height: 28, borderRadius: 14 },
     swatchName: { color: c.text, fontSize: 10, fontWeight: "700" },
     location: { color: c.textMuted, fontSize: 12 },
     preview: {
@@ -892,13 +889,6 @@ function makeSellStyles(c: ThemeColors = colors) {
     previewPrice: { color: c.emerald, fontWeight: "800", fontSize: 22 },
     previewMeta: { color: c.textMuted },
     previewDesc: { color: c.text, marginTop: 4 },
-    previewDot: {
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
-    },
     escrow: {
       borderRadius: 14,
       padding: 12,

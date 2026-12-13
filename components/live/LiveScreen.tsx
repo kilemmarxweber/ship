@@ -31,7 +31,11 @@ import { LiveComments } from "@/components/live/LiveComments";
 import { LiveGiftSheet } from "@/components/live/LiveGiftSheet";
 import { LiveGuestQueue } from "@/components/live/LiveGuestQueue";
 import { LiveKitGate } from "@/components/live/LiveKitGate";
-import { LiveLikeRise, type LiveFx } from "@/components/live/LiveLikeRise";
+import {
+    LIVE_PURCHASE_FX_MS,
+    LiveLikeRise,
+    type LiveFx,
+} from "@/components/live/LiveLikeRise";
 import {
     LiveCatalogSync,
     LiveHostAvButtons,
@@ -50,6 +54,7 @@ import {
     type LiveChat,
     type LiveDetail,
     type LiveGuest,
+    type LivePurchaseBurst,
     type LiveSfuToken,
     type LiveViewer,
 } from "@/src/live";
@@ -63,6 +68,7 @@ import {
     clearPaymentIdempotencyKey,
     paymentIdempotencyKey,
 } from "@/src/pay-idempotency";
+import { openReport } from "@/src/report";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -105,24 +111,86 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const [stageFx, setStageFx] = useState<LiveFx[]>([]);
   const skipLikeFx = useRef(0);
   const skipGiftFx = useRef(0);
+  /** Cadeaux / achats déjà joués (ids serveur) : chacun une seule fois. */
+  const seenFx = useRef(new Set<string>());
+  /** Prochain créneau libre : les achats s'enchaînent sans se chevaucher. */
+  const purchaseSlot = useRef(0);
   const lastTap = useRef(0);
   const prevPending = useRef(0);
   const sessionKey = token ?? "guest";
   const rtcAvailable = isLiveRtcAvailable();
 
+  const spawnFx = useCallback(
+    (
+      kind: LiveFx["kind"],
+      amountCents?: number,
+      purchase?: LivePurchaseBurst,
+      durationMs = 2100,
+    ) => {
+      const id = `fx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setStageFx((prev) => [
+        ...prev.slice(-3),
+        { id, kind, amountCents, purchase },
+      ]);
+      setTimeout(() => {
+        setStageFx((prev) => prev.filter((row) => row.id !== id));
+      }, durationMs);
+    },
+    [],
+  );
+
+  /**
+   * Effets envoyés par le serveur (cadeau, achat d'un viewer) : joués chez
+   * tout le monde. Au premier chargement on marque l'existant comme vu.
+   */
+  const playStageBursts = useCallback(
+    (next: LiveDetail, play: boolean) => {
+      const seen = seenFx.current;
+      const gift = next.lastGiftBurst;
+      if (gift?.id && !seen.has(gift.id)) {
+        seen.add(gift.id);
+        if (play && Date.now() - skipGiftFx.current > 900) {
+          spawnFx("gift", gift.amountCents);
+        }
+      }
+      for (const purchase of next.purchaseBursts ?? []) {
+        if (seen.has(purchase.id)) continue;
+        seen.add(purchase.id);
+        if (!play) continue;
+        const now = Date.now();
+        const start = Math.max(now, purchaseSlot.current);
+        purchaseSlot.current = start + LIVE_PURCHASE_FX_MS;
+        setTimeout(() => {
+          spawnFx(
+            "purchase",
+            purchase.amountCents,
+            purchase,
+            LIVE_PURCHASE_FX_MS,
+          );
+        }, start - now);
+      }
+    },
+    [spawnFx],
+  );
+
   const liveQuery = useQuery({
     queryKey: ["live", liveId, sessionKey],
-    queryFn: () => {
+    queryFn: async () => {
       const seen = queryClient.getQueryData(["live", liveId, sessionKey]);
       const qs = seen ? "" : "?countView=1";
-      return api<{ live: LiveDetail }>(`/api/growth/lives/${liveId}${qs}`);
+      const data = await api<{ live: LiveDetail }>(
+        `/api/growth/lives/${liveId}${qs}`,
+      );
+      if (data.live) playStageBursts(data.live, Boolean(seen));
+      return data;
     },
     refetchInterval: (query) =>
       query.state.data?.live?.status === "ENDED" ? false : 1200,
   });
 
   const live = liveQuery.data?.live;
-  const shop = live?.product?.shop;
+  // Boutique qui diffuse (même sans produit présenté).
+  const shop = live?.shop ?? live?.product?.shop;
   const isHost = Boolean(
     !hostDenied &&
     live &&
@@ -137,8 +205,8 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const paused = live?.status === "PAUSED";
   const hostPending = Boolean(token && me.isLoading && !hostDenied);
   const showPaused = paused && !isHost && !hostPending;
-  const shopName = live?.product?.shop?.name?.trim() || "Boutique";
-  const shopAvatar = mediaUrl(live?.product?.shop?.logoUrl);
+  const shopName = shop?.name?.trim() || "Boutique";
+  const shopAvatar = mediaUrl(shop?.logoUrl);
 
   const sfuQuery = useQuery({
     queryKey: ["live-sfu", liveId, sessionKey],
@@ -152,29 +220,14 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const sfuReady = Boolean(sfu);
   const canPublish = Boolean(isHost || sfu?.canPublish);
 
-  const spawnFx = useCallback((kind: LiveFx["kind"], amountCents?: number) => {
-    const id = `fx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setStageFx((prev) => [...prev.slice(-3), { id, kind, amountCents }]);
-    setTimeout(() => {
-      setStageFx((prev) => prev.filter((row) => row.id !== id));
-    }, 2100);
-  }, []);
-
   const applyLive = useCallback(
     (next: LiveDetail) => {
       queryClient.setQueryData<{ live: LiveDetail }>(
         ["live", liveId, sessionKey],
         (prev) => {
           const before = prev?.live;
+          playStageBursts(next, Boolean(before));
           if (before) {
-            const giftId = next.lastGiftBurst?.id ?? null;
-            if (
-              giftId &&
-              giftId !== (before.lastGiftBurst?.id ?? null) &&
-              Date.now() - skipGiftFx.current > 900
-            ) {
-              spawnFx("gift", next.lastGiftBurst?.amountCents ?? 0);
-            }
             const likeDelta = (next.likeCount ?? 0) - (before.likeCount ?? 0);
             if (likeDelta > 0 && Date.now() - skipLikeFx.current > 900) {
               spawnFx("like");
@@ -218,12 +271,16 @@ export function LiveScreen({ liveId }: { liveId: string }) {
                 next.lastGiftBurst !== undefined
                   ? next.lastGiftBurst
                   : (prev?.live.lastGiftBurst ?? null),
+              purchaseBursts: Array.isArray(next.purchaseBursts)
+                ? next.purchaseBursts
+                : (prev?.live.purchaseBursts ?? []),
+              shop: next.shop !== undefined ? next.shop : prev?.live.shop,
             },
           };
         },
       );
     },
-    [liveId, queryClient, sessionKey, spawnFx],
+    [liveId, playStageBursts, queryClient, sessionKey, spawnFx],
   );
 
   const hostPost = useCallback(
@@ -465,7 +522,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     setBusy(true);
     try {
       const key = await paymentIdempotencyKey(intent);
-      await apiPayment(`/api/growth/lives/${liveId}`, {
+      const sent = await apiPayment<{
+        lastGiftBurst?: { id?: string } | null;
+      }>(`/api/growth/lives/${liveId}`, {
         method: "POST",
         body: JSON.stringify({
           action: "gift",
@@ -478,6 +537,8 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       await clearPaymentIdempotencyKey(intent);
       setGiftOpen(false);
       skipGiftFx.current = Date.now();
+      // Déjà joué ici : le prochain poll ne le rejoue pas.
+      if (sent?.lastGiftBurst?.id) seenFx.current.add(sent.lastGiftBurst.id);
       spawnFx("gift", amountCents);
       await liveQuery.refetch();
     } catch (cause) {
@@ -982,6 +1043,18 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           <Pressable style={styles.railBtn} onPress={() => void shareLive()}>
             <Ionicons name="share-social" size={20} color="#fff" />
           </Pressable>
+          {!isHost ? (
+            <Pressable
+              style={styles.railBtn}
+              onPress={() =>
+                openReport({ type: "LIVE", id: liveId, label: live?.title ?? null })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Signaler ce live"
+            >
+              <Ionicons name="flag-outline" size={19} color="#fff" />
+            </Pressable>
+          ) : null}
           {canPublish ? (
             <>
               <LiveHostAvButtons
@@ -1056,7 +1129,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         <LiveProductsSheet
           open={catalogSheetOpen}
           liveId={liveId}
-          shopId={live.product?.shop?.id}
+          shopId={shop?.id}
           isHost={isHost}
           featured={featured}
           presentedProductId={presentedProductId}

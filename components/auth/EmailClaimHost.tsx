@@ -17,6 +17,7 @@ import { useSession } from "@/src/session";
 export function EmailClaimHost() {
   const token = useSession((state) => state.token);
   const authOpen = useSession((state) => state.authOpen);
+  const welcome = useSession((state) => state.welcome);
   const [snoozed, setSnoozed] = useState(emailClaimSnoozed);
   const [closed, setClosed] = useState(false);
   const profile = useQuery({
@@ -28,6 +29,8 @@ export function EmailClaimHost() {
   const open =
     Boolean(token) &&
     !authOpen &&
+    // Pas par-dessus la page « Compte créé ! ».
+    !welcome &&
     profile.data?.needsEmail === true &&
     // La date de naissance (obligatoire) passe d'abord.
     profile.data?.needsBirthDate !== true &&

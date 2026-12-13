@@ -120,6 +120,33 @@ export function OnboardFlow({
     }
   }
 
+  // Compte mineur (sous la majorité du pays, jamais moins de 18 ans) : pas
+  // de formulaire, le serveur refuserait la boutique. Le compte reste actif.
+  if (sellerAge.underage) {
+    return (
+      <ScrollView contentContainerStyle={styles.wrap}>
+        <IconBackButton color={c.text} onPress={onBack} />
+        <Text style={styles.title}>Devenir Business</Text>
+        <View style={styles.ageCard}>
+          <Ionicons name="storefront-outline" size={28} color={c.primary} />
+          <Text style={styles.ageTitle}>
+            Boutique réservée aux {sellerAge.minAge} ans et plus
+          </Text>
+          <Text style={[styles.lead, styles.ageText]}>
+            Il faut avoir {sellerAge.minAge} ans dans ton pays pour vendre sur
+            ShipShop. Ton compte reste actif : tu peux acheter, suivre des
+            boutiques et commander.
+          </Text>
+        </View>
+        <Pressable style={styles.ctaPress} onPress={onBack}>
+          <View style={[styles.cta, { backgroundColor: c.primary }]}>
+            <Text style={styles.ctaText}>Retour</Text>
+          </View>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={styles.wrap}
@@ -131,13 +158,6 @@ export function OnboardFlow({
         Crée ta boutique Business — ensuite tu publies en 3 gestes : vidéo,
         prix, poster. Mode, Aliment, Coiffure, Tech… tout s’y vend.
       </Text>
-
-      {sellerAge.underage ? (
-        <Text style={[styles.lead, { color: c.primary, fontWeight: "700" }]}>
-          Il faut avoir {sellerAge.minAge} ans dans ton pays pour vendre sur
-          ShipShop. Tu peux continuer à acheter.
-        </Text>
-      ) : null}
 
       <Text style={styles.label}>Logo (optionnel)</Text>
       <MediaStrip
@@ -335,5 +355,22 @@ function makeOnboardStyles(c: ThemeColors = colors) {
       alignItems: "center",
     },
     ctaText: { color: c.primaryForeground, fontWeight: "800" },
+    ageCard: {
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: c.card,
+      borderRadius: 18,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: HAIRLINE,
+      padding: 20,
+      marginTop: 6,
+    },
+    ageTitle: {
+      color: c.text,
+      fontSize: 17,
+      fontWeight: "800",
+      textAlign: "center",
+    },
+    ageText: { textAlign: "center", marginBottom: 0 },
   });
 }

@@ -33,7 +33,12 @@ import { ShopHoursSettings } from "@/components/profile/ShopHoursSettings";
 import { MediaStrip } from "@/components/publish/MediaStrip";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { api, mediaUrl } from "@/src/api";
-import { birthDateLabel } from "@/src/birth-date";
+import {
+  ageFromIso,
+  birthDateIso,
+  birthDateLabel,
+  formatBirthDateInput,
+} from "@/src/birth-date";
 import { formatMoney } from "@/src/format";
 import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
 import { useT } from "@/src/i18n";
@@ -145,8 +150,12 @@ function Row({
 
 type ProfileUser = {
   name: string;
-  /** « 1999-04-12 », saisie une fois. */
+  /** « 1999-04-12 ». */
   birthDate?: string | null;
+  /** Vérifiée sur la pièce d'identité (vendeur approuvé) : support seulement. */
+  birthDateVerified?: boolean;
+  /** Âge requis pour vendre dans le pays du compte (18 ans au moins). */
+  sellerMinAge?: number;
   email: string;
   phone: string | null;
   /** Compte créé par e-mail : numéro provisoire, à remplacer par le vrai. */
@@ -194,6 +203,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [birth, setBirth] = useState("");
   const [avatar, setAvatar] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -253,6 +263,23 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const isOwner = Boolean(kyc.data?.isOwner);
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
   const isSeller = (me.data?.shopIds.length ?? 0) > 0 || isPro || isOwner;
+  // Date de naissance : ajout ou modification ; vendeur = âge du pays (18+).
+  const sellerMin = user?.sellerMinAge ?? 18;
+  const birthLocked = Boolean(user?.birthDateVerified && user.birthDate);
+  const birthDraft = birthDateIso(birth);
+  const birthAge = birthDraft ? ageFromIso(birthDraft) : null;
+  const birthTooYoung = isSeller && birthAge !== null && birthAge < sellerMin;
+  const birthWarn = birthTooYoung || (birth.length === 10 && !birthDraft);
+  const birthHelp =
+    birthAge !== null
+      ? birthTooYoung
+        ? `${birthAge} ans : il faut au moins ${sellerMin} ans pour vendre.`
+        : `${birthAge} ans${isSeller ? ` · vendeur : ${sellerMin} ans minimum` : ""}.`
+      : birth.length === 10
+        ? "Cette date n’existe pas."
+        : isSeller
+          ? `Vendeur : ${sellerMin} ans minimum. Les autres ne la voient pas.`
+          : "Sert aux règles d’âge. Les autres ne la voient pas.";
   const kycLabel =
     kycStatus === "APPROVED"
       ? "Vérifié"
@@ -284,6 +311,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
     setName(user?.name ?? "");
     setEmail(isPhoneBackedEmail(user?.email ?? "") ? "" : (user?.email ?? ""));
     setPhone(user?.phone ?? "");
+    setBirth(user?.birthDate ? birthDateLabel(user.birthDate) : "");
     setAvatar(user?.image ? [user.image] : []);
     setPage("edit");
   }
@@ -293,8 +321,34 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       showToast("Nom trop court", "error");
       return;
     }
+    const birthChanged =
+      !birthLocked && (birthDraft ?? "") !== (user?.birthDate ?? "");
+    if (birthChanged) {
+      if (!birth.trim()) {
+        showToast("Indique ta date de naissance (JJ/MM/AAAA)", "error");
+        return;
+      }
+      if (!birthDraft) {
+        showToast("Date de naissance invalide (JJ/MM/AAAA)", "error");
+        return;
+      }
+      if (birthTooYoung) {
+        showToast(`Il faut au moins ${sellerMin} ans pour vendre`, "error");
+        return;
+      }
+    }
     setSaving(true);
+    let birthSaved = false;
     try {
+      // D'abord la date : le serveur applique les règles d'âge (vendeur,
+      // âge minimum, 2 changements par an) ; refusée, rien d'autre ne part.
+      if (birthChanged && birthDraft) {
+        await api("/api/account/birth-date", {
+          method: "POST",
+          body: JSON.stringify({ dateOfBirth: birthDraft }),
+        });
+        birthSaved = true;
+      }
       const data = await api<{ user?: ProfileUser }>("/api/profile", {
         method: "PATCH",
         body: JSON.stringify({
@@ -315,6 +369,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         cause instanceof Error ? friendlyError(cause) : "Échec enregistrement",
         "error",
       );
+      if (birthSaved) {
+        await queryClient.invalidateQueries({
+          queryKey: ["profile", token ?? "guest"],
+        });
+      }
     } finally {
       setSaving(false);
     }
@@ -407,12 +466,52 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 connecter ni de te joindre. Entre le tien avec l’indicatif.
               </Text>
             ) : null}
-            {user?.birthDate ? (
-              <Text style={[styles.lead, { color: c.textMuted }]}>
-                Date de naissance : {birthDateLabel(user.birthDate)}. Pour la
-                corriger, contacte le support avec ta pièce d’identité.
-              </Text>
-            ) : null}
+            {birthLocked && user?.birthDate ? (
+              <View style={[styles.input, styles.claimRow]}>
+                <Ionicons name="shield-checkmark" size={18} color={c.emerald} />
+                <Text style={[styles.lead, styles.flex1, { color: c.text }]}>
+                  Date de naissance : {birthDateLabel(user.birthDate)}, vérifiée
+                  avec ta pièce d’identité. Pour la corriger, contacte le
+                  support.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.birthField}>
+                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>
+                  Date de naissance
+                </Text>
+                <TextInput
+                  value={birth}
+                  onChangeText={(value) => setBirth(formatBirthDateInput(value))}
+                  placeholder="JJ/MM/AAAA"
+                  placeholderTextColor={c.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  autoComplete="birthdate-full"
+                  textContentType="birthdate"
+                  accessibilityLabel="Date de naissance (JJ/MM/AAAA)"
+                  style={[
+                    styles.input,
+                    { color: c.text },
+                    birthWarn && styles.inputWarn,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.lead,
+                    { color: birthWarn ? "#EF4444" : c.textMuted },
+                  ]}
+                >
+                  {birthHelp}
+                </Text>
+                {user?.birthDate ? (
+                  <Text style={[styles.birthNote, { color: c.textMuted }]}>
+                    Modifiable 2 fois par an. Une fois ton identité vendeur
+                    vérifiée, seul le support peut la corriger.
+                  </Text>
+                ) : null}
+              </View>
+            )}
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}
@@ -1020,6 +1119,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   claimRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  flex1: { flex: 1 },
+  birthField: { gap: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", letterSpacing: 0.2 },
+  inputWarn: { borderWidth: 1, borderColor: "#EF4444" },
+  birthNote: { fontSize: 12, lineHeight: 16 },
   claimText: { flex: 1, fontSize: 14, fontWeight: "700" },
   editRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   ghost: {

@@ -16,6 +16,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthSheet } from "@/components/auth/AuthSheet";
+import { WelcomeHost } from "@/components/auth/WelcomeHost";
+import { ReportSheet } from "@/components/report/ReportSheet";
 import { BirthDateHost } from "@/components/auth/BirthDateHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
@@ -249,6 +251,9 @@ function RootLayout() {
           <Stack.Screen name="+not-found" />
         </Stack>
         <AuthSheet />
+        {/* Juste après l'inscription : « Compte créé ! » (au lieu d'un toast). */}
+        <WelcomeHost />
+        <ReportSheet />
         <EmailClaimHost />
         {/* Après l'écran de lancement : question obligatoire si besoin. */}
         {showLaunch ? null : <BirthDateHost />}

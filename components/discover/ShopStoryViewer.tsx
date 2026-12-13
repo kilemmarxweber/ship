@@ -11,6 +11,7 @@ import {
   useShopStories,
   type ShopStoriesPayload,
 } from "@/src/shop-stories";
+import { openReport } from "@/src/report";
 import { showToast } from "@/src/toast";
 
 /**
@@ -85,6 +86,17 @@ export function ShopStoryViewer({
         logoUrl: data?.shop.logoUrl ?? fallbackLogoUrl,
         canManage,
         onDelete: canManage ? (id) => void remove(id) : undefined,
+        onReport: canManage
+          ? undefined
+          : (id) => {
+              // Ferme la story d'abord : une seule fenêtre modale à la fois.
+              onClose();
+              openReport({
+                type: "STORY",
+                id,
+                label: `Story de ${data?.shop.name ?? fallbackName ?? "la boutique"}`,
+              });
+            },
         onAdd: canManage
           ? () => {
               onClose();

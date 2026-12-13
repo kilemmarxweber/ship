@@ -39,6 +39,7 @@ import { matchOpenLive } from "@/src/live";
 import { coverOf } from "@/src/media";
 import { thumbUrl } from "@/src/media-thumb";
 import { useOnline } from "@/src/offline/network";
+import { openReport } from "@/src/report";
 import { useSession } from "@/src/session";
 import { syncShopFollowInFeed, whatsAppUrl } from "@/src/shop-nav";
 import { HAIRLINE, lightColors, type ThemeColors } from "@/src/theme";
@@ -64,6 +65,8 @@ type ShopDetail = ShopCard & {
   facebookUrl?: string | null;
   instagramUrl?: string | null;
   xUrl?: string | null;
+  /** Propriétaire ou équipe : pas de « Signaler » sur sa propre boutique. */
+  canManage?: boolean;
 };
 
 /** Boutique vérifiée : fond blanc, vert confiance, accents jaunes. */
@@ -806,6 +809,21 @@ ${shopUrl}`,
                     location={shop.addressHint}
                     style={ui.iconBtn}
                   />
+                  {!shop.canManage ? (
+                    <Pressable
+                      style={[
+                        ui.iconBtn,
+                        { borderColor: HAIRLINE, backgroundColor: c.card },
+                      ]}
+                      onPress={() =>
+                        openReport({ type: "SHOP", id: shop.id, label: shop.name })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel="Signaler cette boutique"
+                    >
+                      <Ionicons name="flag-outline" size={18} color={c.text} />
+                    </Pressable>
+                  ) : null}
                 </View>
 
                 <View style={ui.contactRow}>

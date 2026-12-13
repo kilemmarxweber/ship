@@ -21,11 +21,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api, mediaUrl } from "@/src/api";
+import { api, ApiError, mediaUrl } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import { useSession } from "@/src/session";
 import {
+  activeAdvanceCents,
   createSupply,
   etaInputIso,
   etaLabel,
@@ -59,6 +60,7 @@ type Editing =
   | { kind: "supply"; id: string; need: PreorderNeed };
 
 const WAITING = new Set(["SUPPLY_PENDING", "SUPPLYING", "PARTIALLY_RECEIVED"]);
+const DANGER = "#FF4D4F";
 
 function intOf(text: string) {
   const n = Number(text.replace(/\D/g, ""));
@@ -122,12 +124,35 @@ export function SellerPreordersScreen() {
   async function act(key: string, fn: () => Promise<unknown>, done: string) {
     setBusy(key);
     try {
-      await fn();
-      showToast(done, "success");
+      const result = await fn();
+      const due =
+        result && typeof result === "object" && "refundDue" in result
+          ? (result as { refundDue?: { deadline?: string } | null }).refundDue
+          : null;
+      if (due) {
+        // Annulation enregistrée, mais l'acheteur attend que l'avance revienne.
+        showToast(
+          `Annulation enregistrée. Remboursement en attente : recharge ton portefeuille avant le ${etaLabel(due.deadline) || "délai indiqué"}, sinon tes boutiques seront suspendues.`,
+          "warning",
+          { href: "/wallet" as Href, label: "Portefeuille" },
+          { duration: 12_000 },
+        );
+      } else {
+        showToast(done, "success");
+      }
       setEditing(null);
       await queryClient.invalidateQueries({ queryKey: dashKey });
     } catch (cause) {
-      showToast(friendlyError(cause, "Action impossible"), "error");
+      // Avance déjà versée et portefeuille trop bas : le remboursement attend un rechargement.
+      // REFUND_DUE : un remboursement attend déjà, la précommande est bloquée jusque-là.
+      const code = cause instanceof ApiError ? cause.body?.code : undefined;
+      const short = code === "SELLER_FUNDS_INSUFFICIENT" || code === "REFUND_DUE";
+      showToast(
+        friendlyError(cause, "Action impossible"),
+        "error",
+        short ? { href: "/wallet" as Href, label: "Portefeuille" } : null,
+        short ? { duration: 10_000 } : undefined,
+      );
     } finally {
       setBusy(null);
     }
@@ -186,6 +211,14 @@ export function SellerPreordersScreen() {
     );
   }
 
+  /** Texte de remboursement, avec la reprise de l'avance si elle a été versée. */
+  function refundNote(row: PreorderRow, lead: string) {
+    const advance = activeAdvanceCents(row);
+    return advance > 0
+      ? `${lead} Les ${formatMoneyShort(advance, row.currency)} déjà reçus sont repris sur ton portefeuille.`
+      : lead;
+  }
+
   function dealCard(row: PreorderRow) {
     const image = mediaUrl(row.product.images[0]);
     const variant = variantLabel(row);
@@ -217,6 +250,13 @@ export function SellerPreordersScreen() {
           <Badge text={SELLER_STAGE[stage]} tone={canReady || stage === "DELIVERY_REQUESTED" || stage === "CANCEL_REQUESTED" ? "action" : "info"} />
           {WAITING.has(stage) ? <Badge text={`${row.allocatedQty}/${row.quantity} reçues`} tone="info" /> : null}
           {row.late ? <Badge text="En retard" tone="warn" /> : null}
+          {row.sellerAdvancedAt ? (
+            row.sellerAdvanceReclaimedAt ? (
+              <Badge text="Avance reprise" tone="info" />
+            ) : (
+              <Badge text={`Avance reçue · ${formatMoneyShort(row.sellerAdvanceCents ?? 0, row.currency)}`} tone="ok" />
+            )
+          ) : null}
         </View>
 
         {row.fulfillment?.type === "DELIVERY" && row.fulfillment.deliveryAddress ? (
@@ -253,7 +293,7 @@ export function SellerPreordersScreen() {
                 onPress={() =>
                   setConfirm({
                     title: "Accepter l’annulation ?",
-                    message: `Le client est remboursé de ${formatMoneyShort(row.negotiatedCents * row.quantity, row.currency)}.`,
+                    message: refundNote(row, `Le client est remboursé de ${formatMoneyShort(row.negotiatedCents * row.quantity, row.currency)}.`),
                     label: "Rembourser",
                     run: () =>
                       act(`resolve-${row.id}`, () => preorderAction(row.id, { action: "resolve_cancel", accept: true }), "Annulation acceptée : client remboursé"),
@@ -329,7 +369,7 @@ export function SellerPreordersScreen() {
         {isOpen("unavailable", row.id) ? (
           <View style={formBox}>
             {input({ k: "reason", label: "Motif (vu par le client)", multiline: true })}
-            <Text style={[styles.help, { color: c.textMuted }]}>Le client est remboursé intégralement du prix payé.</Text>
+            <Text style={[styles.help, { color: c.textMuted }]}>{refundNote(row, "Le client est remboursé intégralement du prix payé.")}</Text>
             <FormActions
               label="Déclarer indisponible"
               k={`unavailable-${row.id}`}
@@ -618,6 +658,16 @@ export function SellerPreordersScreen() {
   // ─── Écran ─────────────────────────────────────────────────────────
 
   const att = dash?.attention;
+  const refundsDue = dash?.refundsDue ?? [];
+  const dueTotals = new Map<string, number>();
+  for (const row of refundsDue) {
+    dueTotals.set(row.currency, (dueTotals.get(row.currency) ?? 0) + (row.sellerAdvanceCents ?? 0));
+  }
+  const dueDeadline = refundsDue
+    .map((row) => row.refundDueDeadline)
+    .filter((value): value is string => Boolean(value))
+    .sort()[0];
+  const suspended = shop?.suspendedReason === "PREORDER_REFUND_OVERDUE";
   const access = !dash
     ? null
     : !dash.featureEnabled
@@ -691,6 +741,52 @@ export function SellerPreordersScreen() {
               </View>
             ) : dash ? (
               <>
+                {refundsDue.length ? (
+                  <View
+                    style={[styles.notice, { backgroundColor: c.card, borderColor: DANGER }]}
+                    accessibilityRole="alert"
+                  >
+                    <Ionicons name="alert-circle-outline" size={18} color={DANGER} />
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={[styles.noticeTitle, { color: DANGER }]}>
+                        {refundsDue.length > 1
+                          ? `${refundsDue.length} remboursements en attente`
+                          : "Remboursement en attente"}
+                      </Text>
+                      <Text style={[styles.noticeText, { color: c.text }]}>
+                        Précommande annulée alors que ton portefeuille ne couvrait plus l’avance reçue. Recharge-le de{" "}
+                        <Text style={{ fontWeight: "800" }}>
+                          {[...dueTotals.entries()].map(([currency, cents]) => formatMoneyShort(cents, currency)).join(" + ")}
+                        </Text>
+                        {dueDeadline ? (
+                          <>
+                            {" "}avant le <Text style={{ fontWeight: "800" }}>{etaLabel(dueDeadline)}</Text>
+                          </>
+                        ) : null}
+                        {" "}: l’acheteur est alors remboursé automatiquement. D’ici là, retraits, transferts et nouvelles précommandes sont bloqués ; passé ce délai, tes boutiques sont suspendues jusqu’au remboursement.
+                      </Text>
+                      {refundsDue.map((row) => (
+                        <Text key={row.id} style={[styles.cardMeta, { color: c.textMuted }]} numberOfLines={1}>
+                          {row.product.title} · {row.buyer.name ?? "Client"} · {formatMoneyShort(row.sellerAdvanceCents ?? 0, row.currency)}
+                          {row.refundDueSuspendedAt ? " · délai dépassé" : ""}
+                        </Text>
+                      ))}
+                      <Pressable onPress={() => router.push("/wallet" as Href)} accessibilityRole="link">
+                        <Text style={styles.link}>Recharger mon portefeuille</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+
+                {suspended ? (
+                  <View style={[styles.notice, { backgroundColor: c.card, borderColor: DANGER }]}>
+                    <Ionicons name="pause-circle-outline" size={18} color={DANGER} />
+                    <Text style={[styles.noticeText, { color: c.text, flex: 1 }]}>
+                      Boutique suspendue : une avance de précommande n’a pas été rendue à temps. Elle est réactivée dès que l’acheteur est remboursé.
+                    </Text>
+                  </View>
+                ) : null}
+
                 {att ? (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.kpis}>
                     <Kpi label="À approvisionner" value={dash.needs.reduce((sum, need) => sum + (need.uncoveredQty > 0 ? 1 : 0), 0)} hot />
@@ -821,6 +917,7 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", fontSize: 13, lineHeight: 19, paddingVertical: 16 },
   notice: { flexDirection: "row", gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
   noticeText: { fontSize: 13, lineHeight: 19 },
+  noticeTitle: { fontSize: 14, fontWeight: "800" },
   link: { color: BRAND.orange, fontWeight: "800", fontSize: 13 },
   kpis: { gap: 8, paddingRight: 8 },
   kpi: { width: 112, borderWidth: 1, borderRadius: 14, padding: 10, gap: 2 },

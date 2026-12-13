@@ -17,12 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
-import {
-    badgeKey,
-    badgeLabel,
-    INFLUENCER_FOLLOWERS,
-    type GrowthBadge,
-} from "@/src/growth";
+import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
+import { useMe } from "@/src/me";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -36,7 +32,10 @@ type GrowthMe = {
   kycApproved?: boolean;
   isPlatformOwner?: boolean;
   liveAccessGranted?: boolean;
+  /** Tout vendeur avec une boutique active (calculé par l'API). */
   canGoLive?: boolean;
+  /** Boutiques qui peuvent diffuser (vendeur avec plusieurs boutiques). */
+  liveShops?: { id: string; name: string }[];
 };
 
 type GiftRow = {
@@ -63,6 +62,8 @@ export function CreatorStudioScreen() {
   /** Défaut off = live host-only. */
   const [allowGuests, setAllowGuests] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pickedShopId, setPickedShopId] = useState<string | null>(null);
+  const account = useMe();
 
   const me = useQuery({
     queryKey: ["growth-me", token ?? "guest"],
@@ -89,19 +90,21 @@ export function CreatorStudioScreen() {
   const badges = Array.isArray(me.data?.badges) ? me.data.badges : [];
   const received = gifts.data?.received ?? [];
   const pagedGifts = usePaged(received, String(received.length), 10);
-  const influencer = badges.some(
-    (badge) => badge.kind === "INFLUENCER" && badge.active,
-  );
-  const canGoLive = Boolean(
-    me.data?.canGoLive ??
-      (me.data?.liveAccessGranted ||
-        influencer ||
-        me.data?.isPlatformOwner),
-  );
+  // Live ouvert à tous les vendeurs : pas de badge ni de seuil d'abonnés.
+  const canGoLive = Boolean(me.data?.canGoLive);
+  const liveShops = me.data?.liveShops ?? [];
+  const shopId =
+    liveShops.find((row) => row.id === pickedShopId)?.id ??
+    liveShops[0]?.id ??
+    null;
   const subscribers = me.data?.subscribers ?? 0;
-  const need = Math.max(0, INFLUENCER_FOLLOWERS - subscribers);
+  const myId = account.data?.id;
+  // Mon live en cours seulement (pas celui d'un autre vendeur).
   const activeLive = (lives.data?.lives ?? []).find(
-    (row) => row.status === "LIVE" || row.status === "PAUSED",
+    (row) =>
+      Boolean(myId) &&
+      row.user?.id === myId &&
+      (row.status === "LIVE" || row.status === "PAUSED"),
   );
 
   async function startLive() {
@@ -113,6 +116,7 @@ export function CreatorStudioScreen() {
         body: JSON.stringify({
           title: title.trim() || "Live shopping",
           allowGuests,
+          shopId,
         }),
       });
       if (!data.live?.id) throw new Error("Live impossible");
@@ -240,6 +244,38 @@ export function CreatorStudioScreen() {
               </Pressable>
             ) : canGoLive ? (
               <View style={{ gap: 8 }}>
+                {liveShops.length > 1 ? (
+                  <View style={styles.shopPicks}>
+                    {liveShops.map((row) => {
+                      const on = row.id === shopId;
+                      return (
+                        <Pressable
+                          key={row.id}
+                          onPress={() => setPickedShopId(row.id)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: on }}
+                          style={[
+                            styles.shopPick,
+                            {
+                              borderColor: on ? c.live : HAIRLINE,
+                              backgroundColor: on ? `${c.live}22` : "transparent",
+                            },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.shopPickText,
+                              { color: on ? c.text : c.textMuted },
+                            ]}
+                          >
+                            {row.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
                 <TextInput
                   value={title}
                   onChangeText={setTitle}
@@ -289,13 +325,21 @@ export function CreatorStudioScreen() {
                 </Pressable>
               </View>
             ) : (
-              <Text
-                style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }}
-              >
-                {need > 0
-                  ? `Encore ${need.toLocaleString("fr-FR")} abonnés + KYC`
-                  : "Finalisez le KYC Influenceur pour passer en live."}
-              </Text>
+              <View style={{ gap: 10 }}>
+                <Text
+                  style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }}
+                >
+                  Le live est ouvert à tous les vendeurs : crée ta boutique
+                  pour présenter tes produits en direct.
+                </Text>
+                <Pressable
+                  onPress={() => router.push("/shops/new" as Href)}
+                  style={[styles.goLive, { backgroundColor: c.live }]}
+                >
+                  <Ionicons name="storefront" size={16} color="#fff" />
+                  <Text style={styles.goLiveText}>Créer ma boutique</Text>
+                </Pressable>
+              </View>
             )}
           </View>
 
@@ -395,6 +439,15 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   guestToggleText: { flex: 1, fontSize: 12, fontWeight: "700", lineHeight: 16 },
+  shopPicks: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  shopPick: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    maxWidth: "100%",
+  },
+  shopPickText: { fontSize: 12, fontWeight: "800" },
   card: { borderRadius: 16, borderWidth: 1, padding: 16 },
   section: { fontSize: 14, fontWeight: "800" },
   giftRow: {

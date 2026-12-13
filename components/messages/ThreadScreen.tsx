@@ -36,6 +36,7 @@ import { useMe } from "@/src/me";
 import { snapshotGet } from "@/src/offline/db";
 import { threadSnapKey } from "@/src/offline/keys";
 import { persistThread } from "@/src/offline/persist";
+import { openReport } from "@/src/report";
 import { requestOrQueue } from "@/src/offline/writes";
 import { dismissConversationNotifications, setActiveConversation } from "@/src/push";
 import { usePrefs } from "@/src/prefs";
@@ -521,6 +522,23 @@ export function ThreadScreen({ id }: { id: string }) {
             <Ionicons name="warning" size={12} color="#fcd34d" />
             <Text style={styles.urgentText}>Urgent</Text>
           </View>
+        ) : null}
+        {conversation ? (
+          <Pressable
+            onPress={() =>
+              openReport({
+                type: "CONVERSATION",
+                id,
+                label: title ? `Conversation avec ${title}` : null,
+              })
+            }
+            hitSlop={8}
+            style={styles.headerAction}
+            accessibilityRole="button"
+            accessibilityLabel="Signaler cette conversation"
+          >
+            <Ionicons name="flag-outline" size={18} color={c.textMuted} />
+          </Pressable>
         ) : null}
         {conversation && canDeleteConversation() ? (
           <Pressable

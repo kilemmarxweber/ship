@@ -28,6 +28,7 @@ import {
   MusicStudio,
   uploadLocalSoundtrack,
 } from "@/components/publish/MusicStudio";
+import { ProductToolsSheet } from "@/components/seller/ProductToolsSheet";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
@@ -111,6 +112,8 @@ export function SellerProductsScreen() {
   const [motions, setMotions] = useState<string[]>([]);
   const [musicOpen, setMusicOpen] = useState(false);
   const [soundLabel, setSoundLabel] = useState<string | null>(null);
+  // Outils Réduction / ShipBoost / ShipCreator du produit choisi.
+  const [toolsId, setToolsId] = useState<string | null>(null);
 
   const shopsQ = useQuery({
     queryKey: ["seller-shops", token ?? "guest"],
@@ -553,6 +556,24 @@ export function SellerProductsScreen() {
                         </Text>
                       </Pressable>
 
+                      {item.status === "ACTIVE" ? (
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => setToolsId(item.id)}
+                          style={[
+                            styles.chip,
+                            { backgroundColor: "rgba(0,200,83,0.14)" },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Réduction, ShipBoost et ShipCreator"
+                        >
+                          <Ionicons name="rocket-outline" size={13} color={c.text} />
+                          <Text style={[styles.chipText, { color: c.text }]}>
+                            Promo & boost
+                          </Text>
+                        </Pressable>
+                      ) : null}
+
                       {item.status === "DRAFT" ? (
                         <Pressable
                           disabled={busy}
@@ -670,6 +691,12 @@ export function SellerProductsScreen() {
           )}
         </ScrollView>
       )}
+
+      <ProductToolsSheet
+        productId={toolsId}
+        onClose={() => setToolsId(null)}
+        onChanged={() => void refresh()}
+      />
 
       <Modal
         visible={Boolean(editing)}

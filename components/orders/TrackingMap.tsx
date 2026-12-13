@@ -24,15 +24,8 @@ import {
   type MapPoint,
 } from "@/components/orders/ParcelMap";
 import { RIDER_MARKER_SIZE, RiderMarker } from "@/components/orders/RiderMarker";
+import { tileUrl, useMapTiles } from "@/src/map-tiles";
 import { BRAND } from "@/src/theme";
-
-/** Fond clair façon « navigation » (Carto Voyager), repli OSM. */
-const LIGHT_TILE_HOSTS = [
-  (z: number, x: number, y: number) =>
-    `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`,
-  (z: number, x: number, y: number) =>
-    `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-];
 
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 18;
@@ -147,7 +140,9 @@ export function TrackingMap({
     () => tilesFor(center, zoom, box.width, box.height),
     [center, zoom, box.width, box.height],
   );
-  const tileUrl = LIGHT_TILE_HOSTS[Math.min(hostIndex, LIGHT_TILE_HOSTS.length - 1)];
+  // Fond clair façon « navigation » (Carto Voyager avec la clé serveur), repli OSM.
+  const { hosts, ready: tilesReady } = useMapTiles();
+  const source = hosts[Math.min(hostIndex, hosts.length - 1)];
 
   const commitPan = useCallback(
     (dx: number, dy: number) => {
@@ -242,16 +237,16 @@ export function TrackingMap({
     >
       <GestureDetector gesture={gestures}>
         <Animated.View style={[StyleSheet.absoluteFill, layerStyle]}>
-          {tiles.map((tile) => (
+          {(tilesReady ? tiles : []).map((tile) => (
             <Image
-              key={`${hostIndex}-${tile.key}`}
-              source={{ uri: tileUrl(zoom, tile.x, tile.y), headers: TILE_HEADERS }}
+              key={`${source.provider}-${hostIndex}-${tile.key}`}
+              source={{ uri: tileUrl(source, zoom, tile.x, tile.y), headers: TILE_HEADERS }}
               style={[styles.tile, { left: tile.left, top: tile.top }]}
               contentFit="cover"
               cachePolicy="memory-disk"
               transition={0}
               onError={() =>
-                setHostIndex((i) => Math.min(i + 1, LIGHT_TILE_HOSTS.length - 1))
+                setHostIndex((i) => Math.min(i + 1, hosts.length - 1))
               }
             />
           ))}
@@ -322,7 +317,7 @@ export function TrackingMap({
         </Animated.View>
       </GestureDetector>
 
-      <Text style={styles.attrib}>© OpenStreetMap · © CARTO</Text>
+      <Text style={styles.attrib}>{source.attribution}</Text>
 
       <Pressable
         onPress={recenter}

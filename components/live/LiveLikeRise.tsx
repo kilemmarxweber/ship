@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useEffect, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -8,13 +9,20 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 
+import { mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import type { LivePurchaseBurst } from "@/src/live";
 
 export type LiveFx = {
   id: string;
-  kind: "like" | "gift";
+  kind: "like" | "gift" | "purchase";
   amountCents?: number;
+  /** Achat d'un viewer : bannière nom du client + produit + prix. */
+  purchase?: LivePurchaseBurst;
 };
+
+/** Durée d'affichage d'un achat (le temps de lire le nom et le prix). */
+export const LIVE_PURCHASE_FX_MS = 3600;
 
 const FLOWERS = ["🌸", "🌺", "🌼", "💮", "🌹", "🌷"];
 const BILLS = ["💵", "💸"];
@@ -26,6 +34,8 @@ export function LiveLikeRise({ events }: { events: LiveFx[] }) {
       {events.map((event) =>
         event.kind === "like" ? (
           <LikeFx key={event.id} id={event.id} />
+        ) : event.kind === "purchase" && event.purchase ? (
+          <PurchaseFx key={event.id} id={event.id} purchase={event.purchase} />
         ) : (
           <GiftFx
             key={event.id}
@@ -116,6 +126,125 @@ function GiftFx({ id, amountCents }: { id: string; amountCents: number }) {
       })}
       {amountCents > 0 ? <PopLabel text={formatMoney(amountCents)} /> : null}
     </>
+  );
+}
+
+const PURCHASE_BITS = ["🎁", "🛍️", "🎉", "✨"];
+
+/** Achat pendant le live : effet cadeau + bannière qui encourage les autres. */
+function PurchaseFx({
+  id,
+  purchase,
+}: {
+  id: string;
+  purchase: LivePurchaseBurst;
+}) {
+  const bits = useMemo(() => hashBits(id, 40), [id]);
+  const photo = mediaUrl(purchase.productImage ?? undefined);
+  const price = formatMoney(purchase.amountCents, purchase.currency);
+  return (
+    <>
+      <Flash color="rgba(255,190,60,0.6)" />
+      <Rays tint="#FFE3A3" />
+      {Array.from({ length: 18 }, (_, i) => {
+        const ang = (i / 18) * Math.PI * 2 + bits[i] * 0.4;
+        const dist = 90 + bits[i + 18] * 150;
+        return (
+          <Fly
+            key={`p-${i}`}
+            dx={Math.cos(ang) * dist}
+            dy={Math.sin(ang) * dist - 20}
+            delay={bits[i] * 120}
+            duration={1200 + bits[i] * 500}
+          >
+            <Text style={styles.emoji}>
+              {PURCHASE_BITS[i % PURCHASE_BITS.length]}
+            </Text>
+          </Fly>
+        );
+      })}
+      {Array.from({ length: 10 }, (_, i) => {
+        const ang = (i / 10) * Math.PI * 2 + 0.3;
+        const dist = 60 + bits[i + 4] * 140;
+        return (
+          <Fly
+            key={`m-${i}`}
+            dx={Math.cos(ang) * dist}
+            dy={Math.sin(ang) * dist}
+            delay={80 + bits[i] * 90}
+            duration={1100}
+          >
+            <Text style={styles.emoji}>{BILLS[i % BILLS.length]}</Text>
+          </Fly>
+        );
+      })}
+      <PurchaseBanner
+        buyer={purchase.buyerName}
+        title={purchase.productTitle}
+        quantity={purchase.quantity}
+        price={price}
+        photo={photo}
+      />
+    </>
+  );
+}
+
+function PurchaseBanner({
+  buyer,
+  title,
+  quantity,
+  price,
+  photo,
+}: {
+  buyer: string;
+  title: string;
+  quantity: number;
+  price: string;
+  photo: string | null | undefined;
+}) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withTiming(1, {
+      duration: LIVE_PURCHASE_FX_MS,
+      easing: Easing.linear,
+    });
+  }, [p]);
+  const style = useAnimatedStyle(() => {
+    // Entrée rapide (pop), lecture, sortie douce.
+    const enter = Math.min(1, p.value / 0.1);
+    const leave = p.value > 0.85 ? (1 - p.value) / 0.15 : 1;
+    return {
+      opacity: Math.min(enter, leave),
+      transform: [
+        { translateY: (1 - enter) * 26 - (1 - leave) * 18 },
+        { scale: 0.86 + enter * 0.14 },
+      ],
+    };
+  });
+  return (
+    <Animated.View
+      style={[styles.banner, style]}
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${buyer} vient d'acheter ${title} pour ${price}`}
+    >
+      {photo ? (
+        <Image source={{ uri: photo }} style={styles.bannerPhoto} />
+      ) : (
+        <View style={[styles.bannerPhoto, styles.bannerPhotoEmpty]}>
+          <Text style={styles.emoji}>🛍️</Text>
+        </View>
+      )}
+      <View style={styles.bannerText}>
+        <Text style={styles.bannerKicker} numberOfLines={1}>
+          🎉 {buyer} vient d&apos;acheter
+        </Text>
+        <Text style={styles.bannerTitle} numberOfLines={2}>
+          {quantity > 1 ? `${quantity} × ` : ""}
+          {title}
+        </Text>
+        <Text style={styles.bannerPrice}>{price}</Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -279,6 +408,42 @@ const styles = StyleSheet.create({
     textShadowRadius: 8,
   },
   emoji: { fontSize: 26 },
+  banner: {
+    position: "absolute",
+    top: "24%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    maxWidth: "88%",
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 16,
+    borderRadius: 20,
+    backgroundColor: "rgba(20,14,4,0.82)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,196,80,0.85)",
+    shadowColor: "#FFB020",
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 12,
+  },
+  bannerPhoto: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  bannerPhotoEmpty: { alignItems: "center", justifyContent: "center" },
+  bannerText: { flexShrink: 1, gap: 2 },
+  bannerKicker: { color: "#FFC24D", fontSize: 13, fontWeight: "900" },
+  bannerTitle: {
+    color: "#fff",
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: "800",
+  },
+  bannerPrice: { color: "#7dffb3", fontSize: 17, fontWeight: "900" },
   amountWrap: { position: "absolute" },
   amount: {
     color: "#7dffb3",

@@ -749,7 +749,7 @@ export function SellerShopsScreen() {
                 style={{ color: c.textMuted, fontSize: 11, lineHeight: 16 }}
               >
                 {isOwner
-                  ? "Owner : nom, rôle et accès live boutique. Sinon badge Influenceur requis pour le live."
+                  ? "Owner : nom, rôle et accès. Le live est ouvert à tous les vendeurs."
                   : "Vous voyez uniquement votre compte et les personnes que vous avez invitées. Acheteurs / abonnés → Contacts."}
               </Text>
               <View style={styles.tabs}>

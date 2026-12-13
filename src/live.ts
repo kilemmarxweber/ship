@@ -98,6 +98,15 @@ export type LiveDetail = {
   presentedProductId?: string | null;
   catalogScrollY?: number;
   lastGiftBurst?: { id: string; amountCents: number } | null;
+  /** Achats récents des viewers : effet cadeau + bannière chez tout le monde. */
+  purchaseBursts?: LivePurchaseBurst[];
+  /** Boutique qui diffuse (nom, logo) — seul catalogue du live. */
+  shop?: {
+    id: string;
+    name: string;
+    slug?: string;
+    logoUrl?: string | null;
+  } | null;
   catalogProducts?: {
     id: string;
     title: string;
@@ -108,6 +117,32 @@ export type LiveDetail = {
     shop?: { id?: string; name?: string; slug?: string };
   }[];
 };
+
+/** Achat annoncé à tout le live (nom du client, produit, prix). */
+export type LivePurchaseBurst = {
+  id: string;
+  buyerName: string;
+  buyerImage?: string | null;
+  productId: string;
+  productTitle: string;
+  productImage?: string | null;
+  amountCents: number;
+  currency: string;
+  quantity: number;
+  at: number;
+};
+
+/** Ligne de chat créée par le serveur quand un viewer achète. */
+export const LIVE_PURCHASE_CHAT = /^🛍️\s*vient d'acheter\s*/u;
+
+/** « Marie Kabila » → « Marie K. » (même règle que l'annonce serveur). */
+export function livePurchaseBuyerName(name: string | null | undefined) {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Un client";
+  const first = parts[0].slice(0, 24);
+  const last = parts.length > 1 ? parts[parts.length - 1] : "";
+  return last ? `${first} ${last.charAt(0).toUpperCase()}.` : first;
+}
 
 export type LiveOverlay =
   | {

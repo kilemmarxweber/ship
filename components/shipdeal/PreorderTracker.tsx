@@ -42,6 +42,10 @@ export function PreorderTracker({
   const step = preorderStep(stage);
   const exit = isExitStage(stage);
   const eta = etaLabel(deal.estimatedReadyAt);
+  // Annulée, mais la boutique doit d'abord rendre l'avance reçue avant le remboursement.
+  const refundPending =
+    (stage === "CANCELLED" || stage === "UNAVAILABLE") && Boolean(deal.refundDueAt) && !deal.refundedCents;
+  const dueDate = etaLabel(deal.refundDueDeadline);
   const fulfillment = activeFulfillment(deal);
   const allocated = deal.allocatedQty ?? 0;
 
@@ -135,7 +139,11 @@ export function PreorderTracker({
           />
           <Text style={[styles.statusTitle, { color: c.text }]}>{info.label}</Text>
         </View>
-        <Text style={[styles.statusHint, { color: c.textMuted }]}>{info.hint}</Text>
+        <Text style={[styles.statusHint, { color: c.textMuted }]}>
+          {refundPending
+            ? `Remboursement en attente : la boutique doit d'abord rendre l'avance reçue${dueDate ? `, au plus tard le ${dueDate}` : ""}. Tu seras remboursé en entier, automatiquement, sur ton portefeuille. Passé ce délai, la boutique est suspendue et le support ShipShop suit ton dossier.`
+            : info.hint}
+        </Text>
         {!exit && step < 3 ? (
           <Text style={[styles.meta, { color: c.text }]}>
             Disponibilité estimée : {eta || "à confirmer"}

@@ -25,6 +25,7 @@ import { ParcelMap } from "@/components/orders/ParcelMap";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { openReport } from "@/src/report";
 import {
     countries,
     digitsOnly,
@@ -384,7 +385,22 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           gap: 12,
         }}
       >
-        <IconBackButton color={c.text} style={styles.back} />
+        <View style={styles.topRow}>
+          <IconBackButton color={c.text} style={styles.back} />
+          {!isOwner ? (
+            <Pressable
+              onPress={() =>
+                openReport({ type: "WANTED", id: request.id, label: request.title })
+              }
+              hitSlop={8}
+              style={styles.reportBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Signaler cette demande"
+            >
+              <Ionicons name="flag-outline" size={20} color={c.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
         {request.images.length ? (
           <ScrollView
             horizontal
@@ -777,6 +793,8 @@ const styles = StyleSheet.create({
   },
   retryText: { color: "#fff", fontWeight: "800" },
   back: { marginLeft: -6 },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  reportBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   gallery: { width: "100%", borderRadius: 20, overflow: "hidden" },
   hero: { height: 210 },
   heroFallback: {

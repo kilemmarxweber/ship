@@ -65,7 +65,7 @@ export function birthDateHint(text: string) {
   const iso = birthDateIso(text);
   if (iso) {
     const age = ageFromIso(iso);
-    return `${age} an${age > 1 ? "s" : ""}. Vérifie bien : tu ne pourras plus la changer toi-même.`;
+    return `${age} an${age > 1 ? "s" : ""} · vérifie bien : elle sert aux règles d’âge.`;
   }
   return text.length === 10
     ? "Cette date n’existe pas."
@@ -79,6 +79,11 @@ const REFUSED_MS = 24 * 60 * 60 * 1000;
 
 export function blockSignUpAfterAgeRefusal() {
   kvSet(REFUSED_KEY, String(Date.now() + REFUSED_MS));
+}
+
+/** Lève le verrou (build de dev seulement : tests d'inscription). */
+export function clearSignUpAgeBlock() {
+  kvSet(REFUSED_KEY, "0");
 }
 
 export function signUpBlockedByAge() {

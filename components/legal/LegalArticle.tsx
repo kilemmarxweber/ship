@@ -35,7 +35,8 @@ function matches(section: LegalSection, query: string) {
   return fold([section.title, ...section.body].join(" ")).includes(q);
 }
 
-function BodyLine({ line }: { line: string }) {
+/** Une ligne de « body » (sous-titre, puce, tableau ou paragraphe). */
+export function BodyLine({ line }: { line: string }) {
   const c = useColors();
   if (line.startsWith("# ")) {
     return (

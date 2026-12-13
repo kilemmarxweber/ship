@@ -210,10 +210,12 @@ export function DeliveryTrackingScreen({
             style={styles.moreLink}
             accessibilityRole="button"
           >
+            {/* Icône dans le texte, texte pleine largeur (voir EtaCard). */}
             <Text style={styles.moreText}>
               {qrPayload && !handedOver ? "QR de remise et historique" : "Voir l’historique"}
+              {"  "}
+              <Ionicons name="chevron-up" size={16} color={BRAND.greenDeep} />
             </Text>
-            <Ionicons name="chevron-up" size={16} color={BRAND.greenDeep} />
           </Pressable>
         )}
       </View>
@@ -242,19 +244,22 @@ function EtaCard({ view }: { view: TrackingView }) {
     <View style={styles.etaWrap} pointerEvents="none">
       <View style={styles.etaCard}>
         <MaterialCommunityIcons name="clock-outline" size={28} color={BRAND.greenDeep} />
-        <View>
-          <Text style={styles.etaLabel}>
+        {/* Textes étirés (jamais ajustés à leur contenu) : certains Android
+            (OnePlus, OPPO…) mesurent le gras trop étroit et coupaient
+            « 400 m » en « 400 ». */}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.etaLabel} numberOfLines={1}>
             {active ? "Livraison estimée" : view.stageLabel}
           </Text>
-          <View style={styles.etaLine}>
+          <Text style={styles.etaLine} numberOfLines={1}>
             <Text style={styles.etaValue}>{active && eta ? eta : "—"}</Text>
             {active && distance ? (
-              <>
-                <View style={styles.etaSep} />
-                <Text style={styles.etaDistance}>{distance}</Text>
-              </>
+              <Text style={styles.etaDistance}>
+                <Text style={{ color: MUTED }}>{"   |   "}</Text>
+                {distance}
+              </Text>
             ) : null}
-          </View>
+          </Text>
         </View>
       </View>
       {view.position?.stale ? (
@@ -408,7 +413,7 @@ const styles = StyleSheet.create({
   mapLoadingText: { color: MUTED, fontWeight: "600" },
   etaWrap: { position: "absolute", top: 14, left: 14, right: 90, gap: 8 },
   etaCard: {
-    alignSelf: "flex-start",
+    maxWidth: 300,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
@@ -423,9 +428,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   etaLabel: { color: MUTED, fontSize: 12, fontWeight: "600" },
-  etaLine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
+  etaLine: { marginTop: 2 },
   etaValue: { color: INK, fontSize: 24, fontWeight: "800" },
-  etaSep: { width: 1, height: 20, backgroundColor: LINE },
   etaDistance: { color: INK, fontSize: 14, fontWeight: "600" },
   stale: {
     alignSelf: "flex-start",
@@ -476,7 +480,15 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: "rgba(0,200,83,0.25)",
   },
-  stepLabel: { color: MUTED, fontSize: 12, textAlign: "center", marginTop: 6, fontWeight: "600" },
+  stepLabel: {
+    alignSelf: "stretch",
+    paddingHorizontal: 2,
+    color: MUTED,
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: 6,
+    fontWeight: "600",
+  },
   stepLabelDone: { color: INK },
   failed: { color: "#B91C1C", fontWeight: "800", textAlign: "center", marginTop: 8 },
   divider: { height: 1, backgroundColor: LINE, marginVertical: 14 },
@@ -520,7 +532,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     minHeight: 32,
   },
-  moreText: { color: BRAND.greenDeep, fontWeight: "700" },
+  moreText: { flex: 1, color: BRAND.greenDeep, fontWeight: "700", textAlign: "center" },
   historyEmpty: { color: MUTED },
   historyRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   historyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BRAND.green, marginTop: 6 },

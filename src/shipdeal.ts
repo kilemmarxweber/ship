@@ -6,7 +6,11 @@
  * Règles (le serveur décide, l'app n'affiche que ce qu'il permet) :
  * - précommande réservée aux boutiques vérifiées (KYC vendeur approuvé)
  *   et activées par l'équipe ShipShop ;
- * - le produit est payé à l'avance, l'argent reste bloqué jusqu'à la remise ;
+ * - le produit est payé à l'avance ; la boutique vérifiée reçoit aussitôt le
+ *   prix net (commission déduite) sur son portefeuille vendeur pour préparer
+ *   la commande. Annulation ou produit indisponible : cette avance est reprise
+ *   et le client est remboursé en entier (refusé tant que le portefeuille du
+ *   vendeur ne la couvre pas : SELLER_FUNDS_INSUFFICIENT) ;
  * - la date de disponibilité est une estimation, jamais une garantie ;
  * - retrait ou livraison se choisit quand le colis est prêt ; la livraison
  *   est chiffrée à ce moment et payée à part.
@@ -78,6 +82,11 @@ export type ShipDealDetail = {
   cancelReason?: string | null;
   refundedAt?: string | null;
   refundedCents?: number | null;
+  /** Le prix net a déjà été versé à la boutique (montant réservé au vendeur). */
+  sellerAdvanced?: boolean;
+  /** Annulée, remboursement en attente que la boutique rende l'avance. */
+  refundDueAt?: string | null;
+  refundDueDeadline?: string | null;
   fulfillments?: PreorderFulfillment[];
   product: { id: string; title: string; images: string[] };
   shop: { id: string; name: string; verified: boolean };
@@ -294,6 +303,15 @@ export type PreorderRow = {
   cancelReason: string | null;
   supplyId: string | null;
   orderId: string | null;
+  /** Avance versée au vendeur (prix net), null tant qu'elle n'est pas versée. */
+  sellerAdvanceCents?: number | null;
+  sellerAdvanceFeeCents?: number | null;
+  sellerAdvancedAt?: string | null;
+  sellerAdvanceReclaimedAt?: string | null;
+  /** Annulée alors que le portefeuille ne couvrait plus l'avance : à rendre avant refundDueDeadline. */
+  refundDueAt?: string | null;
+  refundDueDeadline?: string | null;
+  refundDueSuspendedAt?: string | null;
   product: { id: string; title: string; images: string[] };
   buyer: { id: string; name: string | null; image: string | null };
   fulfillment: {
@@ -306,6 +324,13 @@ export type PreorderRow = {
     orderId: string | null;
   } | null;
 };
+
+/** Avance encore détenue par le vendeur (versée, pas reprise), en centimes. */
+export function activeAdvanceCents(row: PreorderRow) {
+  return row.sellerAdvancedAt && !row.sellerAdvanceReclaimedAt
+    ? (row.sellerAdvanceCents ?? 0)
+    : 0;
+}
 
 export type SupplyReceipt = {
   id: string;
@@ -390,6 +415,8 @@ export type PreorderShop = {
   verified: boolean;
   canPreorder: boolean;
   preorderBlock: OfferOptions["preorder"]["block"];
+  /** PREORDER_REFUND_OVERDUE : boutique suspendue, avance non rendue à temps. */
+  suspendedReason?: string | null;
 };
 
 export type PreorderDashboard = {
@@ -397,6 +424,8 @@ export type PreorderDashboard = {
   shops: PreorderShop[];
   counts: Partial<Record<PreorderStage, number>>;
   deals: PreorderRow[];
+  /** Annulées dont le remboursement attend que le vendeur rende l'avance. */
+  refundsDue?: PreorderRow[];
   needs: PreorderNeed[];
   supplies: PreorderSupply[];
   attention: {
@@ -405,6 +434,7 @@ export type PreorderDashboard = {
     readyToDeclare: number;
     deliveryToQuote: number;
     cancelRequests: number;
+    refundsDue?: number;
   };
 };
 
@@ -433,7 +463,13 @@ type PreorderActionBody =
   | { action: "unavailable"; reason: string };
 
 export function preorderAction(dealId: string, body: PreorderActionBody) {
-  return api<{ deal: ShipDealDetail; orderId?: string; refundCents?: number }>(
+  return api<{
+    deal: ShipDealDetail;
+    orderId?: string;
+    refundCents?: number;
+    /** Annulation enregistrée, mais l'avance reste à rendre avant `deadline`. */
+    refundDue?: { missingCents: number; deadline: string } | null;
+  }>(
     `/api/shipdeals/${dealId}/preorder`,
     { method: "POST", body: JSON.stringify(body) },
   );

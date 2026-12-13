@@ -274,10 +274,10 @@ export default function DealPayScreen() {
               <View style={[styles.how, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
                 <Text style={[styles.howTitle, { color: c.text }]}>Comment marche la précommande</Text>
                 {[
-                  "Tu paies le produit maintenant : ton argent reste bloqué jusqu’à la remise.",
+                  "Tu paies le produit maintenant : la somme est versée à cette boutique vérifiée pour préparer ta commande.",
                   `Le vendeur l’approvisionne${eta ? ` (estimation : ${eta}, pas une garantie)` : ""}. Tu es prévenu à chaque étape, retards compris.`,
                   "Colis prêt : retrait en boutique, ou livraison avec des frais calculés à ce moment et payés à part.",
-                  "Produit indisponible ou annulation acceptée : tu es remboursé.",
+                  "Produit indisponible ou annulation acceptée : tu es remboursé en entier sur ton portefeuille.",
                 ].map((line, index) => (
                   <View key={line} style={styles.howRow}>
                     <View style={[styles.howNum, { backgroundColor: BRAND.orange }]}>

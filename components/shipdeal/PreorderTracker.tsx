@@ -426,7 +426,8 @@ const styles = StyleSheet.create({
   wrap: { gap: 14 },
   status: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 6 },
   statusHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  statusTitle: { fontSize: 16, fontWeight: "800", flexShrink: 1 },
+  // Étiré (flex: 1) : un gras ajusté à son contenu est coupé sur certains Android.
+  statusTitle: { fontSize: 16, fontWeight: "800", flex: 1 },
   statusHint: { fontSize: 13, lineHeight: 18 },
   meta: { fontSize: 13, fontWeight: "600" },
   steps: { flexDirection: "row" },

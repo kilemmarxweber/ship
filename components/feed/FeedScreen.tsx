@@ -105,6 +105,7 @@ import {
   normalizeFeedPage,
   safeNextCursor,
 } from "@/src/product-normalize";
+import { useMediaHold } from "@/src/media-hold";
 import { useSession } from "@/src/session";
 import { useStoryShops } from "@/src/shop-stories";
 import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
@@ -267,6 +268,8 @@ export function FeedScreen() {
   // une fois connecté, qui remplaçait le produit déjà affiché.
   const sessionReady = useSession((state) => state.ready);
   const openAuth = useSession((state) => state.openAuth);
+  /** Connexion ou « Compte créé ! » par-dessus : le regard ne compte pas. */
+  const mediaHeld = useMediaHold();
   const queryClient = useQueryClient();
   const me = useMe();
   const [tab, setTab] = useState<FeedTab>(readLastTab);
@@ -564,7 +567,7 @@ export function FeedScreen() {
   const dwellRow = feedRows[active];
   useFeedDwell(
     isReelTab && dwellRow?.kind === "item" ? dwellRow.item.id : null,
-    focused && !paused && !storyOpen && !commentProduct,
+    focused && !paused && !storyOpen && !commentProduct && !mediaHeld,
   );
 
   const remainingProductsByRow = useMemo(() => {

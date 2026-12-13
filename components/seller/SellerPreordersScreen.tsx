@@ -81,11 +81,15 @@ export function SellerPreordersScreen() {
   const insets = useSafeAreaInsets();
   const c = useColors();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  // Depuis la carte du fil : `shop` (bonne boutique) et `deal` (mise en avant).
+  const params = useLocalSearchParams<{ tab?: string; shop?: string; deal?: string }>();
+  const focusDeal = typeof params.deal === "string" ? params.deal : "";
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [shopId, setShopId] = useState("");
-  const [tab, setTab] = useState<Tab>(params.tab === "supply" ? "supply" : "preorders");
+  const [shopId, setShopId] = useState(typeof params.shop === "string" ? params.shop : "");
+  const [tab, setTab] = useState<Tab>(
+    params.tab === "supply" && !focusDeal ? "supply" : "preorders",
+  );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -99,7 +103,9 @@ export function SellerPreordersScreen() {
     queryFn: () => api<{ shops?: ShopRow[] }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? [];
-  const activeShopId = shopId || shops[0]?.id || "";
+  // Une boutique inconnue (lien ancien, autre compte) retombe sur la première.
+  const activeShopId =
+    (shopId && shops.some((row) => row.id === shopId) ? shopId : "") || shops[0]?.id || "";
 
   const dashKey = ["preorders-dashboard", token ?? "guest", activeShopId];
   const dashQ = useQuery({
@@ -110,7 +116,14 @@ export function SellerPreordersScreen() {
   });
   const dash = dashQ.data;
   const shop = dash?.shops.find((row) => row.id === activeShopId) ?? dash?.shops[0];
-  const deals = dash?.deals ?? [];
+  const allDeals = dash?.deals ?? [];
+  // La précommande ouverte depuis la discussion passe en tête.
+  const deals = focusDeal
+    ? [
+        ...allDeals.filter((row) => row.id === focusDeal),
+        ...allDeals.filter((row) => row.id !== focusDeal),
+      ]
+    : allDeals;
   const pagedDeals = usePaged(deals, `d-${activeShopId}-${deals.length}`);
 
   const set = (key: string) => (value: string) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -226,7 +239,14 @@ export function SellerPreordersScreen() {
     const eta = etaLabel(row.estimatedReadyAt);
     const canReady = stage === "RECEIVED" && row.allocatedQty >= row.quantity;
     return (
-      <View key={row.id} style={[styles.card, { backgroundColor: c.card, borderColor: row.late ? BRAND.orange : HAIRLINE }]}>
+      <View
+        key={row.id}
+        style={[
+          styles.card,
+          { backgroundColor: c.card, borderColor: row.late ? BRAND.orange : HAIRLINE },
+          row.id === focusDeal && styles.cardFocus,
+        ]}
+      >
         <View style={styles.cardHead}>
           {image ? (
             <Image source={{ uri: image }} style={styles.thumb} contentFit="cover" />
@@ -286,8 +306,9 @@ export function SellerPreordersScreen() {
           ) : null}
           {stage === "CANCEL_REQUESTED" && !isOpen("resolve", row.id) ? (
             <View style={styles.row2}>
-              <Pill label="Refuser" onPress={() => open({ kind: "resolve", id: row.id })} />
+              <Pill grow label="Refuser" onPress={() => open({ kind: "resolve", id: row.id })} />
               <Pill
+                grow
                 label="Accepter et rembourser"
                 tone="danger"
                 onPress={() =>
@@ -641,16 +662,33 @@ export function SellerPreordersScreen() {
     );
   }
 
-  function Pill({ label, onPress, tone }: { label: string; onPress: () => void; tone?: "action" | "danger" }) {
+  function Pill({
+    label,
+    onPress,
+    tone,
+    grow,
+  }: {
+    label: string;
+    onPress: () => void;
+    tone?: "action" | "danger";
+    /** Côte à côte : chaque bouton prend la moitié, texte sur 2 lignes si besoin. */
+    grow?: boolean;
+  }) {
     const color = tone === "action" ? BRAND.orange : tone === "danger" ? "#FF4D4F" : c.text;
     return (
       <Pressable
         onPress={onPress}
         disabled={busy != null}
         accessibilityRole="button"
-        style={[styles.pill, { borderColor: tone ? color : HAIRLINE, opacity: busy != null ? 0.6 : 1 }]}
+        style={[
+          styles.pill,
+          grow && styles.pillGrow,
+          { borderColor: tone ? color : HAIRLINE, opacity: busy != null ? 0.6 : 1 },
+        ]}
       >
-        <Text style={[styles.pillText, { color }]}>{label}</Text>
+        <Text style={[styles.pillText, { color }]} numberOfLines={2}>
+          {label}
+        </Text>
       </Pressable>
     );
   }
@@ -930,17 +968,19 @@ const styles = StyleSheet.create({
   tabText: { fontWeight: "800", fontSize: 12.5 },
   section: { fontSize: 15, fontWeight: "800", marginTop: 4 },
   card: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 8 },
+  cardFocus: { borderWidth: 2, borderColor: BRAND.orange },
   cardHead: { flexDirection: "row", gap: 10 },
   thumb: { width: 52, height: 52, borderRadius: 12 },
   cardTitle: { fontSize: 14, fontWeight: "800" },
   cardMeta: { fontSize: 12, lineHeight: 17 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, maxWidth: "100%" },
-  badgeText: { fontSize: 11, fontWeight: "800" },
+  badgeText: { fontSize: 11, fontWeight: "700" },
   actions: { gap: 8 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" },
-  pillText: { fontSize: 12.5, fontWeight: "800" },
+  pillGrow: { flex: 1, borderRadius: 14, paddingVertical: 6 },
+  pillText: { fontSize: 12.5, fontWeight: "700", textAlign: "center" },
   row2: { flexDirection: "row", gap: 8 },
   formBox: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },
   formActions: { gap: 2, marginTop: 2 },

@@ -35,6 +35,8 @@ export type ShipDealSnippet = {
   optionSize?: string | null;
   estimatedReadyAt?: string | null;
   orderId?: string | null;
+  /** Boutique du deal : le bouton vendeur ouvre la bonne liste. */
+  shopId?: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -85,9 +87,14 @@ export function ShipDealCard({
           : null
     : preorder && paid
       ? {
-          label: "Gérer la précommande",
-          icon: "construct" as const,
-          onPress: () => router.push("/shops/shipdeals" as Href),
+          label: "Gérer cette précommande",
+          icon: "settings-outline" as const,
+          // Bonne boutique, et cette précommande en tête de liste.
+          onPress: () =>
+            router.push({
+              pathname: "/shops/shipdeals",
+              params: { deal: deal.id, ...(deal.shopId ? { shop: deal.shopId } : {}) },
+            } as Href),
         }
       : null;
 
@@ -96,7 +103,7 @@ export function ShipDealCard({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Ionicons name={preorder ? "time" : "pricetag"} size={14} color={accent} />
-          <Text style={[styles.title, { color: c.text }]}>
+          <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
             {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
           </Text>
         </View>
@@ -162,9 +169,14 @@ export function ShipDealCard({
           style={[styles.cta, { borderColor: accent }]}
           onPress={cta.onPress}
           accessibilityRole="button"
+          accessibilityLabel={cta.label}
         >
-          <Ionicons name={cta.icon} size={15} color={accent} />
-          <Text style={[styles.ctaText, { color: accent }]}>{cta.label}</Text>
+          {/* Icône dans le texte, texte pleine largeur : jamais coupé. */}
+          <Text style={[styles.ctaText, { color: accent }]} numberOfLines={2}>
+            <Ionicons name={cta.icon} size={15} color={accent} />
+            {"  "}
+            {cta.label}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -199,8 +211,10 @@ const styles = StyleSheet.create({
     rowGap: 4,
     marginBottom: 4,
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  title: { fontWeight: "800", fontSize: 14 },
+  // Titre étiré (flex: 1) : un gras ajusté à son contenu est coupé sur
+  // certains Android (OnePlus, OPPO…). Le badge passe dessous si besoin.
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 150 },
+  title: { fontWeight: "800", fontSize: 14, flex: 1 },
   badge: {
     borderRadius: 999,
     paddingHorizontal: 8,
@@ -209,7 +223,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     maxWidth: "100%",
   },
-  badgeText: { fontSize: 10, fontWeight: "800" },
+  badgeText: { fontSize: 10, fontWeight: "700" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -217,21 +231,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   muted: { fontSize: 12 },
-  strike: { fontSize: 12, textDecorationLine: "line-through" },
-  value: { fontSize: 12, fontWeight: "700", flexShrink: 1, textAlign: "right" },
+  // Valeurs étirées à droite (jamais ajustées à leur contenu).
+  strike: { fontSize: 12, textDecorationLine: "line-through", flex: 1, textAlign: "right" },
+  value: { fontSize: 12, fontWeight: "700", flex: 1, textAlign: "right" },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   negotiatedLabel: { fontWeight: "700", fontSize: 13 },
-  negotiated: { fontSize: 22, fontWeight: "800" },
+  negotiated: { fontSize: 22, fontWeight: "800", flex: 1, textAlign: "right" },
   foot: { fontSize: 11, lineHeight: 15, marginTop: 2 },
   cta: {
     marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: 40,
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 12,
     borderWidth: 1,
   },
-  ctaText: { fontWeight: "800", fontSize: 13 },
+  ctaText: { flex: 1, textAlign: "center", fontWeight: "800", fontSize: 13.5 },
 });

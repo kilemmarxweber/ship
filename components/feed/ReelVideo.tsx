@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 
+import { useMediaHold } from "@/src/media-hold";
 import { thumbUrl } from "@/src/media-thumb";
 import {
   dropCachedMedia,
@@ -94,7 +95,9 @@ function useAppActive() {
 function usePlayerLife(wantsPlay: boolean, onGiveUp?: () => void) {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const playing = wantsPlay && appActive;
+  // Connexion / inscription ouverte : pause (le lecteur reste prêt à reprendre).
+  const held = useMediaHold();
+  const playing = wantsPlay && appActive && !held;
   const keep = focused || wantsPlay;
   const [mounted, setMounted] = useState(wantsPlay);
   const [failed, setFailed] = useState(false);

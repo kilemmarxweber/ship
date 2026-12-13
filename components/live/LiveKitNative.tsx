@@ -10,6 +10,7 @@ import {
     startLiveQualityManager,
     type LiveQualityManager,
 } from "@/src/live-quality-manager";
+import { useMediaHold } from "@/src/media-hold";
 import { useMe } from "@/src/me";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -899,6 +900,26 @@ export function LiveKitRoomGate({
       void AudioSession.stopAudioSession();
     };
   }, []);
+
+  // Connexion / inscription ouverte : le son du live se coupe, sans quitter
+  // la salle (image et reprise immédiates). Les arrivants suivent la règle.
+  const held = useMediaHold();
+  useEffect(() => {
+    const volume = held ? 0 : 1;
+    const apply = () => {
+      room.remoteParticipants.forEach((participant) => {
+        participant.setVolume(volume, Track.Source.Microphone);
+        participant.setVolume(volume, Track.Source.ScreenShareAudio);
+      });
+    };
+    apply();
+    room.on(RoomEvent.ParticipantConnected, apply);
+    room.on(RoomEvent.TrackSubscribed, apply);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, apply);
+      room.off(RoomEvent.TrackSubscribed, apply);
+    };
+  }, [held, room]);
 
   const shouldConnect =
     connect && (audioOn || !canPublish) && !(paused && !canPublish);

@@ -181,7 +181,7 @@ export default function DealPayScreen() {
     <View style={shell}>
       <View style={styles.header}>
         <IconBackButton color={c.text} onPress={() => router.back()} />
-        <Text style={[styles.title, { color: c.text }]}>
+        <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
           {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
         </Text>
       </View>
@@ -389,7 +389,9 @@ function Row({
 const styles = StyleSheet.create({
   wrap: { flex: 1, paddingHorizontal: 14 },
   header: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 8 },
-  title: { fontSize: 17, fontWeight: "800" },
+  // Textes étirés (jamais ajustés à leur contenu) : certains Android
+  // (OnePlus, OPPO…) mesurent le gras trop étroit et coupaient la fin.
+  title: { fontSize: 17, fontWeight: "800", flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingHorizontal: 24 },
   lead: { textAlign: "center", fontSize: 15, lineHeight: 21 },
   body: { gap: 16 },
@@ -400,14 +402,14 @@ const styles = StyleSheet.create({
   shopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   shop: { fontSize: 12, flexShrink: 1 },
   verified: { flexDirection: "row", alignItems: "center", gap: 3 },
-  verifiedText: { fontSize: 11, fontWeight: "800" },
+  verifiedText: { fontSize: 11, fontWeight: "700" },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   muted: { fontSize: 13 },
   rowStrong: { fontSize: 13, fontWeight: "700" },
-  strike: { textDecorationLine: "line-through", fontSize: 13 },
-  value: { fontWeight: "700", fontSize: 13, flexShrink: 1, textAlign: "right" },
+  strike: { textDecorationLine: "line-through", fontSize: 13, flex: 1, textAlign: "right" },
+  value: { fontWeight: "700", fontSize: 13, flex: 1, textAlign: "right" },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
-  big: { fontSize: 24, fontWeight: "800" },
+  big: { fontSize: 24, fontWeight: "800", flex: 1, textAlign: "right" },
   exclusive: { fontSize: 11, marginTop: 4 },
   form: { gap: 6 },
   how: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
@@ -424,8 +426,8 @@ const styles = StyleSheet.create({
   howNumText: { color: "#000", fontWeight: "900", fontSize: 12 },
   howText: { flex: 1, fontSize: 13, lineHeight: 19 },
   modes: { flexDirection: "row", gap: 4, borderWidth: 1, borderRadius: 14, padding: 4 },
-  mode: { flex: 1, borderRadius: 10, minHeight: 40, alignItems: "center", justifyContent: "center" },
-  modeText: { fontWeight: "800" },
+  mode: { flex: 1, borderRadius: 10, minHeight: 40, justifyContent: "center" },
+  modeText: { fontWeight: "800", textAlign: "center" },
   label: { fontSize: 12, fontWeight: "600", marginTop: 8 },
   input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
   blocked: { padding: 16, borderRadius: 14, gap: 12 },

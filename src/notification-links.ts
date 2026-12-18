@@ -10,6 +10,7 @@
 const ALLOWED_PREFIXES = [
   "/orders",
   "/courier",
+  "/partner",
   "/messages",
   "/product",
   "/shop",

@@ -382,6 +382,7 @@ export function SellerShopsScreen() {
     { href: "/seller/reports", label: "Rapports" },
     { href: "/shops/contacts", label: "Contacts" },
     { href: "/shops/delivery", label: "Livraison" },
+    { href: "/shops/users", label: "Utilisateurs" },
     ...(isOwner
       ? [
           { href: "/shops/messaging", label: "Messages" },

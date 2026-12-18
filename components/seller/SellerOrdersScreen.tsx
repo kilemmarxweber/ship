@@ -184,7 +184,7 @@ export function SellerOrdersScreen() {
   async function assignCourier(orderId: string, courierId?: string) {
     try {
       const data = await api<{
-        eta?: { etaText: string; distanceKm: number };
+        eta?: { etaText: string; distanceKm: number; pickupKm?: number };
         order?: { courier?: { name: string; address?: string | null } | null };
       }>(`/api/orders/${orderId}/assign-courier`, {
         method: "POST",
@@ -193,7 +193,9 @@ export function SellerOrdersScreen() {
       const who = data.order?.courier?.name ?? "Livreur";
       showToast(
         data.eta
-          ? `${who} · ${data.eta.distanceKm} km · ETA ${data.eta.etaText}`
+          ? data.eta.pickupKm != null
+            ? `${who} · à ${data.eta.pickupKm} km de la boutique · livraison ≈ ${data.eta.etaText}`
+            : `${who} · ${data.eta.distanceKm} km · ETA ${data.eta.etaText}`
           : `${who} assigné`,
         "success",
       );

@@ -46,6 +46,7 @@ import { useMe } from "@/src/me";
 import { usePrefs } from "@/src/prefs";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
+import { usePartnerRole } from "@/src/shop-users";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -261,6 +262,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const kycStatus = kyc.data?.kyc?.status ?? "NONE";
   const isPro = kycStatus === "APPROVED";
   const isOwner = Boolean(kyc.data?.isOwner);
+  const partnerRole = usePartnerRole();
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
   const isSeller = (me.data?.shopIds.length ?? 0) > 0 || isPro || isOwner;
   // Date de naissance : ajout ou modification ; vendeur = âge du pays (18+).
@@ -709,6 +711,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 onPress={go("/shops/contacts" as Href)}
               />
               <Row
+                icon="people-circle"
+                label="Gestion des utilisateurs"
+                onPress={go("/shops/users" as Href)}
+              />
+              <Row
                 icon="bar-chart"
                 label={t("reports")}
                 onPress={go("/seller/reports" as Href)}
@@ -870,6 +877,17 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 label={t("courier")}
                 onPress={go("/courier" as Href)}
               />
+              {partnerRole.data === "partner" || partnerRole.data === "platform" ? (
+                <Row
+                  icon="briefcase"
+                  label={
+                    partnerRole.data === "platform"
+                      ? "Partenaires de livraison"
+                      : "Espace partenaire"
+                  }
+                  onPress={go("/partner" as Href)}
+                />
+              ) : null}
             </Section>
 
             <Section title="Contenu et affichage">

@@ -1,0 +1,2526 @@
+import { Ionicons } from "@expo/vector-icons";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  router,
+  useIsFocused,
+  useLocalSearchParams,
+  type Href,
+} from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  RefreshControl,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import Animated, {
+  Easing,
+  FadeOut,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  ZoomIn,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
+import { ChallengesBoardCard } from "@/components/growth/ChallengesBoardCard";
+import { ReelGallery } from "@/components/feed/ReelGallery";
+import { useFeedDwell } from "@/src/feed-dwell";
+import {
+  useNearbyAlert,
+  useNearbyShops,
+  type NearbyShop,
+} from "@/src/feed-nearby";
+import { feedSkipIds, markFeedSeen, renewFeedSkip } from "@/src/feed-seen";
+import {
+  appendFeedZone,
+  feedSeed,
+  refreshFeedZone,
+  renewFeedSeed,
+} from "@/src/feed-zone";
+import {
+  ReelCover,
+  ReelSafeArea,
+  ReelSoundtrack,
+} from "@/components/feed/ReelVideo";
+import { ShopStoryViewer } from "@/components/discover/ShopStoryViewer";
+import { BuySheet, CommentsSheet } from "@/components/feed/Sheets";
+import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
+import { NotificationsSheet } from "@/components/inbox/NotificationsSheet";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
+import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import { PressableScale } from "@/components/motion/PressableScale";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
+import { WantedHomePane } from "@/components/wanted/WantedHomePane";
+import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
+import { haptic } from "@/src/animations/haptics";
+import { prefetchEvent } from "@/src/public-events";
+import {
+  emptyWeaveMemory,
+  weaveChallenges,
+  type MixedRow,
+} from "@/src/challenge-place";
+import { trackCisEvent } from "@/src/cis/events";
+import { openShopPage } from "@/src/shop-nav";
+import { compactCount, formatMoney } from "@/src/format";
+import { useInbox } from "@/src/inbox";
+import { matchOpenLive } from "@/src/live";
+import { isSellerOfShop, useMe } from "@/src/me";
+import { coverOf, mediaList, stillOf } from "@/src/media";
+import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
+import { kvGet, kvSet } from "@/src/offline/db";
+import { feedQueryKey } from "@/src/offline/keys";
+import { useOnline } from "@/src/offline/network";
+import { persistFeed } from "@/src/offline/persist";
+import {
+  flattenUniqueProducts,
+  isLocalFeedCursor,
+  normalizeFeedPage,
+  safeNextCursor,
+} from "@/src/product-normalize";
+import { useMediaHold } from "@/src/media-hold";
+import { useSession } from "@/src/session";
+import { useStoryShops } from "@/src/shop-stories";
+import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
+import { useWheelPaging } from "@/src/use-wheel-paging";
+import { stockAlertColor, stockFraction } from "@/src/stock";
+import { colors } from "@/src/theme";
+import { showToast } from "@/src/toast";
+import type { FeedPage, GrowthSurface, LiveTeaser, Product } from "@/src/types";
+import { useColors } from "@/src/use-colors";
+import {
+  fetchWantedFeed,
+  useWantedOfferSync,
+  WANTED_FEED_KEY,
+} from "@/src/wanted";
+import { friendlyError } from "@/src/errors";
+
+type FeedTab = "foryou" | "following" | "search";
+
+/** Lignes du mur : produits, challenges, carte « Boutiques près de toi ». */
+type FeedRow =
+  | MixedRow<Product>
+  | { kind: "nearby"; key: string; shops: NearbyShop[] };
+
+/** Carte boutiques proches : après le 5e produit, puis tous les 30. */
+const NEARBY_FIRST = 5;
+const NEARBY_EVERY = 30;
+/** Tirer vers le bas sur le 1er produit : distance du geste (px). */
+const PULL_REFRESH_PX = 90;
+/**
+ * Android : la liste native prend le geste dès que le doigt glisse et JS ne
+ * reçoit qu'un onTouchCancel (jamais onTouchEnd) → tirer-vers-le-bas natif
+ * (RefreshControl). Web / iOS : geste mesuré au toucher + molette.
+ */
+const NATIVE_PULL = Platform.OS === "android";
+
+/** Position d'un doigt (natif : pageX/Y ; web : changedTouches). */
+function touchPoint(event: GestureResponderEvent) {
+  const native = event.nativeEvent as GestureResponderEvent["nativeEvent"] & {
+    changedTouches?: { pageX: number; pageY: number }[];
+  };
+  const touch = native.changedTouches?.[0];
+  const x = touch?.pageX ?? native.pageX;
+  const y = touch?.pageY ?? native.pageY;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/**
+ * 1re page rechargée automatiquement (ouverture, retour réseau, publication) :
+ * les cartes déjà montrées restent en tête, telles qu'affichées, puis la
+ * nouvelle sélection. Le produit à l'écran ne change jamais sous les yeux.
+ */
+function keepFeedHead(
+  fresh: FeedPage,
+  current: { pages?: FeedPage[] } | undefined,
+  headIds: string[] | undefined,
+): FeedPage {
+  if (!headIds?.length || !current?.pages?.length) return fresh;
+  const shown = new Map<string, Product>();
+  for (const page of current.pages) {
+    for (const product of page.products ?? []) shown.set(product.id, product);
+  }
+  const freshById = new Map(fresh.products.map((item) => [item.id, item]));
+  const head: Product[] = [];
+  for (const id of headIds) {
+    const product = shown.get(id) ?? freshById.get(id);
+    if (product) head.push(product);
+  }
+  if (!head.length) return fresh;
+  const inHead = new Set(head.map((item) => item.id));
+  return {
+    ...fresh,
+    products: [
+      ...head,
+      ...fresh.products.filter((item) => !inHead.has(item.id)),
+    ],
+  };
+}
+
+function readLastTab(): FeedTab {
+  const value = kvGet("lastTab");
+  if (value === "foryou" || value === "following" || value === "search") {
+    return value;
+  }
+  return "foryou";
+}
+
+function OfflineConnLoader() {
+  const spin = useSharedValue(0);
+  useEffect(() => {
+    spin.value = withRepeat(
+      withTiming(1, { duration: 1100, easing: Easing.linear }),
+      -1,
+      false,
+    );
+  }, [spin]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${spin.value * 360}deg` }],
+  }));
+  return (
+    <View style={styles.offlinePill} accessibilityLabel="Connexion">
+      <Animated.View style={style}>
+        <Ionicons name="sync-outline" size={14} color="#FBBF24" />
+      </Animated.View>
+    </View>
+  );
+}
+
+function AiChatRailButton({ onPress }: { onPress: () => void }) {
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    pulse.value = withRepeat(
+      withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      true,
+    );
+  }, [pulse]);
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(pulse.value, [0, 1], [0.55, 0]),
+    transform: [{ scale: interpolate(pulse.value, [0, 1], [1, 1.55]) }],
+  }));
+  const btnStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: interpolate(pulse.value, [0, 1], [1, 1.08]) }],
+  }));
+  return (
+    <Pressable
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="IA Chat"
+      onPress={onPress}
+      style={styles.aiRailHit}
+    >
+      <Animated.View style={[styles.aiRailRing, ringStyle]} />
+      <Animated.View style={[styles.aiRailBtn, btnStyle]}>
+        <Ionicons name="sparkles" size={18} color="#fff" />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+export function FeedScreen() {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { height, width } = useWindowDimensions();
+  // Petits téléphones : en-tête et carte produit plus compacts.
+  const compact = width < 400;
+  const tiny = width < 350;
+  const tabSize = compact ? { fontSize: tiny ? 11.5 : 12 } : null;
+  const tabCenterSize = compact ? { fontSize: tiny ? 14 : 15 } : null;
+  const focused = useIsFocused();
+  const params = useLocalSearchParams<{
+    focus?: string | string[];
+    feed?: string | string[];
+  }>();
+  const focusRaw = params.focus;
+  const focusId = Array.isArray(focusRaw) ? focusRaw[0] : focusRaw;
+  const feedRaw = params.feed;
+  const feedParam = Array.isArray(feedRaw) ? feedRaw[0] : feedRaw;
+  const token = useSession((state) => state.token);
+  // Session relue (jeton) : évite un 1er chargement « invité » puis un 2e
+  // une fois connecté, qui remplaçait le produit déjà affiché.
+  const sessionReady = useSession((state) => state.ready);
+  const openAuth = useSession((state) => state.openAuth);
+  /** Connexion ou « Compte créé ! » par-dessus : le regard ne compte pas. */
+  const mediaHeld = useMediaHold();
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const [tab, setTab] = useState<FeedTab>(readLastTab);
+  const focusHandled = useRef<string | null>(null);
+  const profileAvatar = useQuery({
+    queryKey: ["profile", token ?? "guest"],
+    enabled: Boolean(token),
+    staleTime: 60_000,
+    queryFn: () => api<{ user?: { image?: string | null } }>("/api/profile"),
+  });
+  const avatarUri = mediaUrl(profileAvatar.data?.user?.image ?? undefined);
+  const online = useOnline();
+  const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
+  const listRef = useRef<FlashListRef<FeedRow>>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const lastRefreshAt = useRef(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const reelRef = useRef<ComponentRef<typeof View>>(null);
+  const weaveMemory = useMemo(() => emptyWeaveMemory(), []);
+  // Placement des challenges : suit la graine du fil (nouvelle à l'ouverture
+  // et à chaque refresh), appliquée une fois la nouvelle sélection chargée.
+  const [weaveSeed, setWeaveSeed] = useState(() => feedSeed());
+  // Ouverture sans flash : un rechargement automatique de la 1re page garde
+  // en tête les cartes déjà montrées (jusqu'à la suivante). Seul le « tirer
+  // vers le bas » remplace toute la sélection.
+  const feedHeadIds = useRef(new Map<string, string[]>());
+  const replaceFeedHead = useRef(false);
+  const syncedFeedKeys = useRef(new Set<string>());
+  const fetchingNextPage = useRef(false);
+  const pendingFollowShopIds = useRef(new Set<string>());
+  const messagingShopId = useRef<string | null>(null);
+  const [busyChallengeId, setBusyChallengeId] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [likeBurstId, setLikeBurstId] = useState<string | null>(null);
+  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [commentProduct, setCommentProduct] = useState<Product | null>(null);
+  const [buyProduct, setBuyProduct] = useState<Product | null>(null);
+  /** Boutique dont on regarde les stories (avatar du mur). */
+  const [storyShop, setStoryShop] = useState<Product["shop"] | null>(null);
+  const [expandedCaptionId, setExpandedCaptionId] = useState<string | null>(
+    null,
+  );
+  const [startingLiveId, setStartingLiveId] = useState<string | null>(null);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [railEpoch, setRailEpoch] = useState(0);
+  const inbox = useInbox();
+  const inboxBadge = inbox.data?.badge ?? 0;
+  const inboxUrgent = (inbox.data?.urgentCount ?? 0) > 0;
+
+  const wanted = useQuery({
+    queryKey: WANTED_FEED_KEY,
+    enabled: tab === "search",
+    staleTime: 0,
+    refetchOnMount: "always",
+    queryFn: fetchWantedFeed,
+  });
+  const wantedItems = wanted.data?.requests ?? [];
+  useWantedOfferSync(Boolean(token) && focused);
+
+  const feedTab = tab === "following" ? "following" : "foryou";
+  const feedKeyId = feedQueryKey(token, feedTab).join("|");
+  const feed = useInfiniteQuery({
+    queryKey: feedQueryKey(token, feedTab),
+    enabled:
+      sessionReady &&
+      tab !== "search" &&
+      (tab !== "following" || Boolean(token)),
+    initialPageParam: "",
+    staleTime: 45_000,
+    gcTime: 24 * 60 * 60 * 1000,
+    networkMode: "offlineFirst",
+    queryFn: async ({ pageParam, queryKey }) => {
+      if (isLocalFeedCursor(pageParam)) {
+        return { products: [], nextCursor: null };
+      }
+      const params = new URLSearchParams({ status: "ACTIVE", limit: "16" });
+      if (pageParam) params.set("cursor", String(pageParam));
+      if (tab === "following") {
+        params.set("following", "1");
+      } else {
+        // Pour toi : zone (proximité, boosts locaux) + graine de session.
+        if (!pageParam) {
+          await Promise.race([
+            refreshFeedZone(),
+            new Promise((resolve) => setTimeout(resolve, 1500)),
+          ]);
+          params.set("seed", feedSeed());
+        }
+        appendFeedZone(params);
+        // Déjà vus sur ce téléphone : même liste pour toutes les pages.
+        const skip = feedSkipIds();
+        if (skip.length) params.set("skip", skip.join(","));
+      }
+      try {
+        const page = await api<FeedPage>(`/api/products?${params.toString()}`);
+        const fresh = normalizeFeedPage(page);
+        if (pageParam) return fresh;
+        const keyId = queryKey.join("|");
+        syncedFeedKeys.current.add(keyId);
+        if (replaceFeedHead.current) return fresh;
+        return keepFeedHead(
+          fresh,
+          queryClient.getQueryData<{ pages?: FeedPage[] }>(queryKey),
+          feedHeadIds.current.get(keyId),
+        );
+      } catch (error) {
+        // Offline / flaky network: keep prior pages; don't hard-crash the reel.
+        if (!pageParam) throw error;
+        return { products: [], nextCursor: null };
+      }
+    },
+    getNextPageParam: (last, _pages, _lastPageParam, pageParams) =>
+      safeNextCursor(last, pageParams),
+    retry: 1,
+  });
+
+  useEffect(() => {
+    kvSet("lastTab", tab);
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab === "search" || !feed.data?.pages) return;
+    persistFeed(token, feed.data.pages, feedTab);
+  }, [tab, feedTab, token, feed.data]);
+
+  const surface = useQuery({
+    queryKey: ["growth-surface"],
+    queryFn: () => api<GrowthSurface>("/api/growth/surface"),
+    staleTime: 20_000,
+  });
+
+  const lives = useQuery({
+    queryKey: ["lives"],
+    queryFn: () => api<{ lives: LiveTeaser[] }>("/api/growth/lives"),
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const open = (query.state.data?.lives ?? []).some(
+        (row) => row.status !== "ENDED",
+      );
+      return open ? 8000 : 15000;
+    },
+  });
+
+  const products = useMemo(
+    () => flattenUniqueProducts(feed.data?.pages),
+    [feed.data],
+  );
+  const isReelTab = tab === "foryou" || tab === "following";
+  const storyShops = useStoryShops(
+    isReelTab ? products.map((item) => item.shop.id) : [],
+  );
+  const storyShopIds = storyShops.data;
+  const storyOpen = storyShop !== null;
+  // Boutiques proches (position déjà autorisée) : relu après chaque 1re page,
+  // quand la zone vient d'être rafraîchie.
+  const nearby = useNearbyShops(tab === "foryou", feed.dataUpdatedAt);
+  const nearbyShops = nearby.data?.shops;
+  useNearbyAlert(
+    tab === "foryou" && focused ? nearby.data?.alerts?.[0] : undefined,
+  );
+  const feedRows = useMemo(() => {
+    const challenges = tab === "foryou" ? (surface.data?.challenges ?? []) : [];
+    const seed = `${me.data?.id ?? "anon"}:${weaveSeed}`;
+    const woven: FeedRow[] = weaveChallenges(
+      products,
+      challenges,
+      (item) => item.id,
+      seed,
+      weaveMemory,
+      "feed",
+    );
+    if (tab !== "foryou" || !nearbyShops || nearbyShops.length < 2) {
+      return woven;
+    }
+    // Carte « Boutiques près de toi » : chaque fois avec d'autres en tête.
+    const out: FeedRow[] = [];
+    let items = 0;
+    let shown = 0;
+    for (const row of woven) {
+      out.push(row);
+      if (row.kind !== "item") continue;
+      items += 1;
+      if (
+        items === NEARBY_FIRST ||
+        (items > NEARBY_FIRST && (items - NEARBY_FIRST) % NEARBY_EVERY === 0)
+      ) {
+        const shift = (shown * 3) % nearbyShops.length;
+        out.push({
+          kind: "nearby",
+          key: `nearby:${items}`,
+          shops: [...nearbyShops.slice(shift), ...nearbyShops.slice(0, shift)],
+        });
+        shown += 1;
+      }
+    }
+    return out;
+  }, [
+    products,
+    tab,
+    surface.data?.challenges,
+    me.data?.id,
+    weaveSeed,
+    weaveMemory,
+    nearbyShops,
+  ]);
+  const active = Math.min(activeState.index, Math.max(0, feedRows.length - 1));
+  const setActive = useCallback(
+    (next: number | ((current: number) => number)) => {
+      setActiveState((current) => {
+        // Une page de plus (en ligne) ne doit pas ramener le fil au 1er produit.
+        const index = Math.min(current.index, Math.max(0, feedRows.length - 1));
+        return {
+          rowCount: feedRows.length,
+          index: typeof next === "function" ? next(index) : next,
+        };
+      });
+    },
+    [feedRows.length],
+  );
+
+  // Une carte arrivée après l'ouverture au-dessus de celle qu'on regarde
+  // (challenges, boutiques proches) ne doit pas la remplacer à l'écran : on
+  // reste sur la même carte, la nouvelle est simplement au-dessus. Pas
+  // d'ancrage sur un changement d'onglet ou une nouvelle sélection (refresh).
+  const [rowsSeen, setRowsSeen] = useState({
+    rows: feedRows,
+    context: `${tab}:${weaveSeed}`,
+    anchorOffset: null as number | null,
+  });
+  if (rowsSeen.rows !== feedRows) {
+    const context = `${tab}:${weaveSeed}`;
+    const before = rowsSeen.rows;
+    const watched =
+      rowsSeen.context === context && !refreshing && isReelTab
+        ? before[Math.min(activeState.index, Math.max(0, before.length - 1))]
+            ?.key
+        : undefined;
+    const moved =
+      watched && feedRows[active]?.key !== watched
+        ? feedRows.findIndex((row) => row.key === watched)
+        : -1;
+    setRowsSeen({
+      rows: feedRows,
+      context,
+      anchorOffset: moved >= 0 && height > 0 ? moved * height : null,
+    });
+    if (moved >= 0) setActiveState({ rowCount: feedRows.length, index: moved });
+  }
+  useLayoutEffect(() => {
+    if (rowsSeen.anchorOffset === null) return;
+    listRef.current?.scrollToOffset({
+      offset: rowsSeen.anchorOffset,
+      animated: false,
+    });
+  }, [rowsSeen]);
+
+  // Cartes déjà montrées (jusqu'à la suivante) : gardées en tête si la 1re
+  // page est rechargée automatiquement.
+  useEffect(() => {
+    if (!isReelTab) return;
+    const ids: string[] = [];
+    const last = Math.min(active + 1, feedRows.length - 1);
+    for (let index = 0; index <= last; index += 1) {
+      const row = feedRows[index];
+      if (row?.kind === "item") ids.push(row.item.id);
+    }
+    feedHeadIds.current.set(feedKeyId, ids);
+  }, [active, feedRows, feedKeyId, isReelTab]);
+
+  // Ouverture sur le cache hors ligne (1 page) : un seul recalage silencieux
+  // par fil, qui garde la carte visible en tête — plus de « flash ».
+  const feedPageCount = feed.data?.pages?.length ?? 0;
+  const { isFetching: feedFetching, refetch: refetchFeed } = feed;
+  useEffect(() => {
+    if (!sessionReady || !online || !focused || !isReelTab) return;
+    if (!products.length || feedFetching) return;
+    if (syncedFeedKeys.current.has(feedKeyId)) return;
+    syncedFeedKeys.current.add(feedKeyId);
+    // Plusieurs pages = déjà chargées du réseau pendant cette session.
+    if (feedPageCount === 1) void refetchFeed();
+  }, [
+    sessionReady,
+    online,
+    focused,
+    isReelTab,
+    products.length,
+    feedFetching,
+    feedKeyId,
+    feedPageCount,
+    refetchFeed,
+  ]);
+
+  // Temps de regard (≥ 30 s = vrai intérêt) → classement « Pour toi ».
+  const dwellRow = feedRows[active];
+  useFeedDwell(
+    isReelTab && dwellRow?.kind === "item" ? dwellRow.item.id : null,
+    focused && !paused && !storyOpen && !commentProduct && !mediaHeld,
+  );
+
+  const remainingProductsByRow = useMemo(() => {
+    const remaining = new Array<number>(feedRows.length);
+    let productCount = 0;
+    for (let index = feedRows.length - 1; index >= 0; index -= 1) {
+      if (feedRows[index]?.kind === "item") productCount += 1;
+      remaining[index] = productCount;
+    }
+    return remaining;
+  }, [feedRows]);
+
+  useEffect(() => {
+    const row = feedRows[active];
+    if (row?.kind !== "item") return;
+    kvSet("lastProductId", row.item.id);
+    // Vu ici → passe derrière à la prochaine ouverture (Pour toi).
+    if (tab === "foryou") markFeedSeen(row.item.id);
+  }, [active, feedRows, tab]);
+
+  /** Après publication : ouvrir Pour toi et scroller jusqu’à l’article. */
+  useEffect(() => {
+    if (!focusId || !focused) return;
+    if (focusHandled.current === focusId) return;
+    if (tab !== "foryou") {
+      const switchTab = setTimeout(() => setTab("foryou"), 0);
+      return () => clearTimeout(switchTab);
+    }
+    const index = feedRows.findIndex(
+      (row) => row.kind === "item" && row.item.id === focusId,
+    );
+    if (index < 0) return;
+    focusHandled.current = focusId;
+    const offset = index * height;
+    const timer = setTimeout(() => {
+      setActive(index);
+      listRef.current?.scrollToOffset({ offset, animated: true });
+      router.setParams({ focus: "" });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [focusId, focused, tab, feedRows, height, setActive]);
+
+  /** « Découvrir ShipFeed » (page « Compte créé ! ») : ouvrir sur Pour toi. */
+  useEffect(() => {
+    if (feedParam !== "foryou" || !focused) return;
+    const timer = setTimeout(() => {
+      setTab("foryou");
+      setActive(0);
+      router.setParams({ feed: "" });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [feedParam, focused, setActive]);
+
+  useEffect(() => {
+    const row = feedRows[active];
+    if (row?.kind !== "item") return;
+    const item = row.item;
+    trackCisEvent({
+      type: "product_view",
+      productId: item.id,
+      shopId: item.shop?.id,
+      category: item.category,
+      payload: { source: "feed", tab },
+    });
+  }, [active, feedRows, tab]);
+
+  // Comme TikTok : les 4 prochains produits dans le sens du geste (le plus
+  // proche d'abord) + le précédent sont déjà en mémoire avant le swipe.
+  // Vidéo : son affiche .jpg, pour ne jamais voir d'écran noir.
+  const lastActive = useRef(active);
+  useEffect(() => {
+    const direction: 1 | -1 = active < lastActive.current ? -1 : 1;
+    lastActive.current = active;
+    const order = [
+      ...aheadIndexes(active, active, direction, 4, feedRows.length),
+      ...aheadIndexes(
+        active,
+        active,
+        direction === 1 ? -1 : 1,
+        1,
+        feedRows.length,
+      ),
+    ];
+    prefetchImages(
+      order.map((index) => {
+        const row = feedRows[index];
+        return row?.kind === "item" ? stillOf(row.item.images) : null;
+      }),
+    );
+  }, [active, feedRows]);
+
+  function selectTab(next: FeedTab) {
+    setTab(next);
+    setActive(0);
+    setPaused(false);
+    setMuted(false);
+  }
+
+  /**
+   * Tirer vers le bas sur le 1er produit : nouvelle sélection (nouvel ordre,
+   * les produits déjà vus passent derrière).
+   */
+  const refreshFeed = useCallback(async () => {
+    if (!isReelTab || refreshing) return;
+    if (Date.now() - lastRefreshAt.current < 2500) return;
+    lastRefreshAt.current = Date.now();
+    setRefreshing(true);
+    try {
+      if (feedTab === "foryou") {
+        renewFeedSeed();
+        renewFeedSkip();
+      }
+      // On garde la liste affichée pendant le chargement : seule la 1re page
+      // est rechargée (nouvelle graine), les suivantes viendront après.
+      const key = feedQueryKey(token, feedTab);
+      queryClient.setQueryData<{ pages: FeedPage[]; pageParams: unknown[] }>(
+        key,
+        (current) =>
+          current
+            ? {
+                pages: current.pages.slice(0, 1),
+                pageParams: current.pageParams.slice(0, 1),
+              }
+            : current,
+      );
+      // Geste volontaire : toute la sélection est remplacée (pas de tête gardée).
+      replaceFeedHead.current = true;
+      try {
+        await queryClient.refetchQueries({ queryKey: key, exact: true });
+      } finally {
+        replaceFeedHead.current = false;
+      }
+      // Nouvelle sélection affichée : les challenges prennent une autre place.
+      setWeaveSeed(feedSeed());
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      setActiveState((current) => ({ ...current, index: 0 }));
+      setPaused(false);
+      // Rechargement silencieux : pas de toast, la nouvelle sélection suffit.
+      if (feedTab === "foryou") {
+        void queryClient.invalidateQueries({ queryKey: ["feed-nearby"] });
+      }
+    } catch {
+      showToast("Pas de connexion : réessaie dans un instant", "error");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [feedTab, isReelTab, queryClient, refreshing, token]);
+
+  const settleCard = useCallback(
+    (offsetY: number) => {
+      if (!isReelTab || height <= 0) return;
+      const last = Math.max(0, feedRows.length - 1);
+      const next = Math.max(0, Math.min(last, Math.round(offsetY / height)));
+      setActive((current) => (current === next ? current : next));
+      setPaused(false);
+    },
+    [height, isReelTab, feedRows.length, setActive],
+  );
+
+  const onMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      settleCard(event.nativeEvent.contentOffset.y);
+    },
+    [settleCard],
+  );
+  // Web : molette / trackpad → exactement une carte par geste.
+  const stepReel = useCallback(
+    (direction: 1 | -1) => {
+      const last = Math.max(0, feedRows.length - 1);
+      const next = Math.max(0, Math.min(last, active + direction));
+      if (direction === -1 && active === 0) {
+        void refreshFeed();
+        return;
+      }
+      if (next === active) return;
+      setActive(next);
+      setPaused(false);
+      listRef.current?.scrollToOffset({
+        offset: next * height,
+        animated: true,
+      });
+    },
+    [active, feedRows.length, height, setActive, refreshFeed],
+  );
+
+  // Abonnements : chaque entrée (depuis un autre onglet) démarre au premier
+  // produit, remis hors écran. Une page ouverte par-dessus (boutique,
+  // produit) ne remonte rien : au retour, Pour toi comme Abonnements sont
+  // remis exactement sur le produit d'où l'on est parti.
+  useResetOnTabLeave(
+    () => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      setActiveState((current) => ({ ...current, index: 0 }));
+    },
+    {
+      enabled: tab === "following",
+      onReturn: () => {
+        if (!isReelTab || height <= 0) return;
+        listRef.current?.scrollToOffset({
+          offset: active * height,
+          animated: false,
+        });
+      },
+    },
+  );
+  useWheelPaging(reelRef, stepReel, isReelTab && feedRows.length > 0);
+
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, isError } = feed;
+  const fetchNextPageSilently = useCallback(() => {
+    if (
+      !online ||
+      !focused ||
+      !hasNextPage ||
+      isFetchingNextPage ||
+      isError ||
+      fetchingNextPage.current
+    ) {
+      return;
+    }
+    fetchingNextPage.current = true;
+    void fetchNextPage({ cancelRefetch: false })
+      .catch(() => undefined)
+      .finally(() => {
+        fetchingNextPage.current = false;
+      });
+  }, [
+    fetchNextPage,
+    focused,
+    hasNextPage,
+    isError,
+    isFetchingNextPage,
+    online,
+  ]);
+
+  useEffect(() => {
+    if (
+      isReelTab &&
+      remainingProductsByRow[active] !== undefined &&
+      remainingProductsByRow[active] <= 6
+    ) {
+      fetchNextPageSilently();
+    }
+  }, [active, fetchNextPageSilently, isReelTab, remainingProductsByRow]);
+
+  const feedExtraData = useMemo(
+    () => ({
+      active,
+      paused,
+      muted,
+      focused,
+      likeBurstId,
+      expandedCaptionId,
+      startingLiveId,
+      liveStamp: lives.dataUpdatedAt,
+      meId: me.data?.id,
+      railEpoch,
+      busyChallengeId,
+      storyShopIds,
+      storyOpen,
+    }),
+    [
+      active,
+      busyChallengeId,
+      expandedCaptionId,
+      focused,
+      likeBurstId,
+      lives.dataUpdatedAt,
+      me.data?.id,
+      muted,
+      paused,
+      railEpoch,
+      startingLiveId,
+      storyOpen,
+      storyShopIds,
+    ],
+  );
+
+  const closeStory = useCallback(() => setStoryShop(null), []);
+
+  const requireAuth = useCallback(() => {
+    if (token) return true;
+    openAuth();
+    return false;
+  }, [openAuth, token]);
+
+  async function joinChallenge(id: string, eventId?: string | null) {
+    if (!requireAuth()) return;
+    // Événement lié : on ouvre la fiche tout de suite (préchargée), la
+    // participation est enregistrée en arrière-plan.
+    if (eventId) {
+      haptic("tap");
+      void prefetchEvent(queryClient, eventId);
+      router.push(`/events/${eventId}` as Href);
+    }
+    setBusyChallengeId(id);
+    try {
+      const data = await api<{
+        eventId?: string | null;
+        event?: { id: string } | null;
+      }>("/api/growth/challenge", {
+        method: "POST",
+        body: JSON.stringify({ challengeId: id }),
+      });
+      queryClient.setQueryData<GrowthSurface>(["growth-surface"], (current) =>
+        current
+          ? {
+              ...current,
+              challenges: (current.challenges ?? []).map((row) =>
+                row.id === id ? { ...row, done: true } : row,
+              ),
+            }
+          : current,
+      );
+      showToast("Challenge relevé.", "success");
+      const nextEventId = data.eventId ?? data.event?.id;
+      if (nextEventId && !eventId) {
+        router.push(`/events/${nextEventId}` as Href);
+      }
+    } catch {
+      showToast("Connecte-toi pour relever le challenge.", "info");
+    } finally {
+      setBusyChallengeId(null);
+    }
+  }
+
+  function patchFeed(recipe: (product: Product) => Product) {
+    queryClient.setQueriesData<{ pages: FeedPage[]; pageParams: unknown[] }>(
+      { queryKey: ["feed"] },
+      (current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          pages: current.pages.map((page) => ({
+            ...page,
+            products: page.products.map(recipe),
+          })),
+        };
+      },
+    );
+    setRailEpoch((value) => value + 1);
+  }
+
+  function liveProduct(id: string, fallback: Product) {
+    const cached = queryClient.getQueryData<{ pages: FeedPage[] }>([
+      "feed",
+      tab,
+      token ?? "guest",
+    ]);
+    return (
+      cached?.pages
+        .flatMap((page) => page.products)
+        .find((row) => row.id === id) ?? fallback
+    );
+  }
+
+  async function toggleLike(product: Product, opts?: { forceLike?: boolean }) {
+    if (!requireAuth()) return false;
+    const current = liveProduct(product.id, product);
+    if (opts?.forceLike && current.likedByMe) return true;
+    const liked = current.likedByMe;
+    patchFeed((item) =>
+      item.id === current.id
+        ? {
+            ...item,
+            likedByMe: !liked,
+            likesCount: Math.max(0, item.likesCount + (liked ? -1 : 1)),
+          }
+        : item,
+    );
+    try {
+      const data = await api<{ liked?: boolean; likesCount?: number }>(
+        `/api/products/${current.id}/like`,
+        { method: liked ? "DELETE" : "POST" },
+      );
+      if (!liked) {
+        trackCisEvent({
+          type: "product_like",
+          productId: current.id,
+          shopId: current.shop?.id,
+          category: current.category,
+          payload: { source: "feed" },
+        });
+      }
+      patchFeed((item) =>
+        item.id === current.id
+          ? {
+              ...item,
+              likedByMe: typeof data.liked === "boolean" ? data.liked : !liked,
+              likesCount:
+                typeof data.likesCount === "number"
+                  ? data.likesCount
+                  : item.likesCount,
+            }
+          : item,
+      );
+    } catch (cause) {
+      patchFeed((item) =>
+        item.id === current.id
+          ? {
+              ...item,
+              likedByMe: liked,
+              likesCount: current.likesCount,
+            }
+          : item,
+      );
+      if (cause instanceof ApiError && cause.status === 401) openAuth();
+      else showToast("J'aime non enregistré. Réessaie.", "error");
+      return false;
+    }
+    return true;
+  }
+
+  function onMediaPress(product: Product) {
+    if (pendingTap.current) {
+      clearTimeout(pendingTap.current);
+      pendingTap.current = null;
+      setMuted(false);
+      if (!requireAuth()) return;
+      void toggleLike(product, { forceLike: true });
+      setLikeBurstId(product.id);
+      setTimeout(
+        () =>
+          setLikeBurstId((current) =>
+            current === product.id ? null : current,
+          ),
+        650,
+      );
+      return;
+    }
+    pendingTap.current = setTimeout(() => {
+      pendingTap.current = null;
+      setPaused((value) => !value);
+      setMuted(false);
+    }, 280);
+  }
+
+  async function messageShop(product: Product) {
+    if (!requireAuth()) return;
+    const shopId = product.shop.id;
+    if (messagingShopId.current === shopId) return;
+    messagingShopId.current = shopId;
+    try {
+      const data = await api<{ conversation?: { id: string } }>(
+        "/api/conversations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            shopId,
+            productId: product.id,
+            message: `Bonjour, je suis intéressé(e) par ${product.title}.`,
+          }),
+        },
+      );
+      if (!data.conversation?.id) {
+        throw new Error("Conversation introuvable.");
+      }
+      router.push({
+        pathname: "/(tabs)/messages/[id]",
+        params: { id: data.conversation.id },
+      });
+    } catch (cause) {
+      showToast(
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Impossible d'ouvrir la conversation.",
+        "error",
+      );
+    } finally {
+      messagingShopId.current = null;
+    }
+  }
+
+  async function toggleFollow(product: Product) {
+    if (!requireAuth()) return;
+    const current = liveProduct(product.id, product);
+    const followed = Boolean(current.shop.followedByMe);
+    const shopId = current.shop.id;
+    if (pendingFollowShopIds.current.has(shopId)) return;
+    pendingFollowShopIds.current.add(shopId);
+    patchFeed((item) => {
+      if (item.shop.id !== shopId) return item;
+      const was = Boolean(item.shop.followedByMe);
+      return {
+        ...item,
+        shop: {
+          ...item.shop,
+          followedByMe: !followed,
+          followersCount: Math.max(
+            0,
+            (item.shop.followersCount ?? 0) +
+              (followed === was ? 0 : followed ? -1 : 1),
+          ),
+        },
+      };
+    });
+    try {
+      const data = await api<{
+        followedByMe?: boolean;
+        followersCount?: number;
+      }>(`/api/shops/${current.shop.slug}/follow`, {
+        method: followed ? "DELETE" : "POST",
+      });
+      if (!followed) {
+        trackCisEvent({
+          type: "shop_follow",
+          shopId,
+          payload: { source: "feed", slug: current.shop.slug },
+        });
+      }
+      patchFeed((item) => {
+        if (item.shop.id !== shopId) return item;
+        return {
+          ...item,
+          shop: {
+            ...item.shop,
+            followedByMe:
+              typeof data.followedByMe === "boolean"
+                ? data.followedByMe
+                : !followed,
+            followersCount:
+              typeof data.followersCount === "number"
+                ? data.followersCount
+                : item.shop.followersCount,
+          },
+        };
+      });
+    } catch (cause) {
+      patchFeed((item) => {
+        if (item.shop.id !== shopId) return item;
+        return {
+          ...item,
+          shop: {
+            ...item.shop,
+            followedByMe: followed,
+            followersCount: current.shop.followersCount,
+          },
+        };
+      });
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Abonnement impossible",
+        "error",
+      );
+    } finally {
+      pendingFollowShopIds.current.delete(shopId);
+    }
+  }
+
+  async function shareProduct(product: Product) {
+    const link = `${apiOrigin()}/product/${product.id}`;
+    await Share.share({ message: `${product.title}\n${link}` });
+    if (!token) return;
+    try {
+      await api(`/api/products/${product.id}/share`, { method: "POST" });
+      patchFeed((item) =>
+        item.id === product.id
+          ? { ...item, sharesCount: (item.sharesCount ?? 0) + 1 }
+          : item,
+      );
+    } catch {
+      showToast("Partage enregistré sur l'appareil seulement.", "info");
+    }
+  }
+
+  function openLive(id: string) {
+    router.push({ pathname: "/live/[id]", params: { id } });
+  }
+
+  async function onLivePress(
+    product: Product,
+    live: LiveTeaser | null | undefined,
+  ) {
+    if (live) {
+      openLive(live.id);
+      return;
+    }
+    if (!requireAuth()) return;
+    const seller = isSellerOfShop(me.data, product.shop);
+    if (!seller) {
+      showToast(
+        "Seul le vendeur de cette boutique peut lancer le live.",
+        "info",
+      );
+      return;
+    }
+    if (startingLiveId) return;
+    setStartingLiveId(product.id);
+    try {
+      const created = await api<{ live?: { id: string } }>(
+        "/api/growth/lives",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            productId: product.id,
+            shopId: product.shop.id,
+            title: product.title,
+          }),
+        },
+      );
+      await lives.refetch();
+      if (created.live?.id) {
+        openLive(created.live.id);
+        return;
+      }
+      showToast("Live lancé.", "success");
+    } catch (cause) {
+      showToast(
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Impossible de lancer le live.",
+        "error",
+      );
+    } finally {
+      setStartingLiveId(null);
+    }
+  }
+
+  const bottom = 72 + insets.bottom;
+  // Zone libre du mur : sous l’en-tête, au-dessus de la carte produit.
+  const reelSafe = useMemo(
+    () => ({ top: insets.top + 52, bottom: bottom + 100 }),
+    [insets.top, bottom],
+  );
+
+  const wantedHeaderPad = insets.top + 58;
+
+  return (
+    <View style={[styles.root, { backgroundColor: c.background }]}>
+      {tab === "search" ? (
+        <WantedHomePane
+          items={wantedItems}
+          loading={wanted.isLoading}
+          error={wanted.isError}
+          onRetry={() => void wanted.refetch()}
+          paddingTop={wantedHeaderPad}
+        />
+      ) : tab === "following" && !token ? (
+        <View style={styles.center}>
+          <Text style={styles.emptyTitle}>Abonnements</Text>
+          <Text style={styles.emptyText}>
+            Connecte-toi pour voir le fil des boutiques que tu suis, comme Pour
+            toi.
+          </Text>
+          <Pressable style={styles.retry} onPress={openAuth}>
+            <Text style={styles.retryText}>Se connecter</Text>
+          </Pressable>
+        </View>
+      ) : (feed.isLoading || !sessionReady) && products.length === 0 ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.emerald} />
+        </View>
+      ) : feed.isError && products.length === 0 ? (
+        <View style={styles.center}>
+          <Text style={styles.emptyTitle}>Fil indisponible</Text>
+          <Text style={styles.emptyText}>
+            {feed.error instanceof Error ? feed.error.message : "Erreur réseau"}
+          </Text>
+          <Pressable style={styles.retry} onPress={() => void feed.refetch()}>
+            <Text style={styles.retryText}>Réessayer</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <ReelSafeArea.Provider value={reelSafe}>
+          <View
+            ref={reelRef}
+            style={[styles.reel, { height }]}
+            onTouchStart={(event) => {
+              touchStart.current = active === 0 ? touchPoint(event) : null;
+            }}
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              const end = touchPoint(event);
+              if (!start || !end || active !== 0) return;
+              const dy = end.y - start.y;
+              const dx = Math.abs(end.x - start.x);
+              if (dy > PULL_REFRESH_PX && dx < dy / 2) void refreshFeed();
+            }}
+          >
+            <FlashList
+              ref={listRef}
+              key={`${tab}:${token ?? "guest"}`}
+              style={{ height, width }}
+              refreshControl={
+                NATIVE_PULL && isReelTab ? (
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={() => void refreshFeed()}
+                    progressViewOffset={reelSafe.top + 40}
+                    colors={[colors.emerald]}
+                    progressBackgroundColor="#11161C"
+                  />
+                ) : undefined
+              }
+              data={feedRows}
+              pagingEnabled={false}
+              snapToInterval={isReelTab ? height : undefined}
+              snapToAlignment="start"
+              // Un geste = un produit : pas d'inertie qui saute une carte.
+              disableIntervalMomentum={isReelTab}
+              decelerationRate={isReelTab ? "fast" : "normal"}
+              drawDistance={isReelTab ? height : 280}
+              maxItemsInRecyclePool={2}
+              bounces={false}
+              overScrollMode="never"
+              showsVerticalScrollIndicator={false}
+              keyExtractor={(item) => item.key}
+              getItemType={(item) => item.kind}
+              onScrollEndDrag={onMomentumScrollEnd}
+              onMomentumScrollEnd={onMomentumScrollEnd}
+              extraData={feedExtraData}
+              ListEmptyComponent={
+                <View style={[styles.center, { paddingTop: 180 }]}>
+                  <Text style={[styles.emptyTitle, { color: c.text }]}>
+                    Vide
+                  </Text>
+                  <Text style={[styles.emptyText, { color: c.textMuted }]}>
+                    La liste est vide.
+                  </Text>
+                </View>
+              }
+              renderItem={({ item: row, index }) => {
+                if (row.kind === "nearby") {
+                  return (
+                    <View style={[styles.page, { height, width }]}>
+                      <NearbyShopsCard
+                        shops={row.shops}
+                        top={reelSafe.top}
+                        bottom={bottom}
+                      />
+                    </View>
+                  );
+                }
+                if (row.kind === "challenge") {
+                  // Tableau « Challenges du moment » : celui de cet
+                  // emplacement en avant, puis les autres encore ouverts.
+                  const all = surface.data?.challenges ?? [];
+                  const board = [
+                    row.challenge,
+                    ...all.filter(
+                      (other) => other.id !== row.challenge.id && !other.done,
+                    ),
+                  ];
+                  return (
+                    <View style={[styles.page, { height, width }]}>
+                      <ChallengesBoardCard
+                        challenges={board}
+                        top={reelSafe.top}
+                        bottom={bottom}
+                        busyId={busyChallengeId}
+                        onJoin={(challenge) =>
+                          void joinChallenge(challenge.id, challenge.event?.id)
+                        }
+                      />
+                    </View>
+                  );
+                }
+                const item = row.item;
+                const live = matchOpenLive(lives.data?.lives, {
+                  productId: item.id,
+                  ownerUserId: item.shop.ownerUserId,
+                });
+                const shopSeller = isSellerOfShop(me.data, item.shop);
+                const canSeeGoLive = Boolean(
+                  shopSeller ||
+                  me.data?.roles.includes("ADMIN") ||
+                  me.data?.roles.includes("OWNER"),
+                );
+                const liveOn = Boolean(live);
+                const showGoLive = canSeeGoLive && !liveOn;
+                const viewers = live
+                  ? (live.viewerCount ?? live.viewerPeak ?? 0)
+                  : (item.shop.followersCount ?? item.viewsCount ?? 0);
+                const slides = mediaList(item.images);
+                const still = stillOf(item.images);
+                const promo =
+                  item.promoPercent && item.promoPercent > 0
+                    ? item.promoPercent
+                    : item.compareAtCents &&
+                        item.compareAtCents > item.priceCents
+                      ? Math.round(
+                          (1 - item.priceCents / item.compareAtCents) * 100,
+                        )
+                      : null;
+                const tendance =
+                  item.promoTier === "FLASH" ||
+                  item.promoTier === "FORTE" ||
+                  Boolean(promo);
+                const followed = Boolean(item.shop.followedByMe);
+                const hasStory = Boolean(storyShopIds?.has(item.shop.id));
+                // Avatar : stories de cette boutique seulement, sinon sa page.
+                const onAvatar = () =>
+                  hasStory
+                    ? setStoryShop(item.shop)
+                    : openShopPage(item.shop, item.id);
+                // Carte affichée + suivante (préchargée en pause) : la lecture
+                // démarre dès l'arrivée à l'écran, sans attendre le réseau.
+                const isCurrent = index === active;
+                const mountMedia = isCurrent || index === active + 1;
+                const mediaPlaying =
+                  isCurrent &&
+                  !paused &&
+                  !storyOpen &&
+                  (focused || commentProduct?.id === item.id);
+                return (
+                  <View style={[styles.page, { height, width }]}>
+                    {still ? (
+                      <View
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      >
+                        <ReelCover uri={still} />
+                      </View>
+                    ) : null}
+                    {mountMedia && slides.length > 0 ? (
+                      <ReelGallery
+                        urls={slides}
+                        playing={mediaPlaying}
+                        muted={muted || Boolean(item.soundtrack?.audioUrl)}
+                        width={width}
+                        height={height}
+                        onTap={() => onMediaPress(item)}
+                        dotsBottom={bottom + 100}
+                        restartToken={item.id}
+                        poster={still}
+                      />
+                    ) : (
+                      <Pressable
+                        style={StyleSheet.absoluteFill}
+                        onPress={() => onMediaPress(item)}
+                      />
+                    )}
+                    {item.soundtrack?.audioUrl && mountMedia ? (
+                      <ReelSoundtrack
+                        uri={
+                          mediaUrl(item.soundtrack.audioUrl) ??
+                          item.soundtrack.audioUrl
+                        }
+                        playing={mediaPlaying}
+                        muted={muted}
+                        startMs={item.soundtrackStartMs ?? 0}
+                      />
+                    ) : null}
+                    <LinearGradient
+                      colors={[
+                        "rgba(0,0,0,0.5)",
+                        "transparent",
+                        "transparent",
+                        "rgba(0,0,0,0.55)",
+                        "rgba(0,0,0,0.85)",
+                      ]}
+                      locations={[0, 0.16, 0.5, 0.75, 1]}
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                    />
+                    <View style={styles.playCatch} pointerEvents="none">
+                      {paused && index === active ? (
+                        <Animated.View
+                          entering={ZoomIn.springify()
+                            .damping(14)
+                            .stiffness(180)}
+                          exiting={FadeOut.duration(140)}
+                          style={styles.play}
+                        >
+                          <Ionicons name="play" size={34} color="#fff" />
+                        </Animated.View>
+                      ) : null}
+                      {likeBurstId === item.id ? (
+                        <Animated.View
+                          entering={ZoomIn.springify()
+                            .damping(11)
+                            .stiffness(220)}
+                          exiting={FadeOut.duration(180)}
+                        >
+                          <Ionicons
+                            name="heart"
+                            size={92}
+                            color={colors.buyStart}
+                          />
+                        </Animated.View>
+                      ) : null}
+                    </View>
+                    {tendance ? (
+                      <View style={[styles.trend, { top: insets.top + 58 }]}>
+                        <Ionicons name="flame" size={14} color="#ffb020" />
+                        <Text style={styles.trendText}>Tendance</Text>
+                      </View>
+                    ) : null}
+                    {showGoLive ? (
+                      <Pressable
+                        onPress={() => void onLivePress(item, live)}
+                        disabled={startingLiveId === item.id}
+                        style={[
+                          styles.liveCluster,
+                          { top: insets.top + 58 },
+                          startingLiveId === item.id && styles.liveBusy,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.liveBadge,
+                            { backgroundColor: colors.live },
+                          ]}
+                        >
+                          <Ionicons name="radio" size={13} color="#fff" />
+                          <Text style={styles.liveText}>LIVE</Text>
+                        </View>
+                        <View style={styles.viewerPill}>
+                          <Ionicons name="eye" size={12} color="#fff" />
+                          <Text style={styles.liveCount}>
+                            {compactCount(viewers)}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ) : null}
+                    <View style={[styles.rail, { bottom: bottom + 118 }]}>
+                      <AiChatRailButton
+                        onPress={() =>
+                          token
+                            ? router.push(
+                                `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
+                              )
+                            : openAuth()
+                        }
+                      />
+                      <View style={styles.avatarWrap}>
+                        <ShopLiveAvatar
+                          live={liveOn}
+                          logoUrl={item.shop.logoUrl}
+                          name={item.shop.name}
+                          size={44}
+                          story={hasStory}
+                          accentColor={colors.buyEnd}
+                          accessibilityLabel={
+                            hasStory
+                              ? `Voir les stories de ${item.shop.name}`
+                              : `Ouvrir la boutique ${item.shop.name}`
+                          }
+                          onPress={onAvatar}
+                        />
+                        <Pressable
+                          style={[
+                            styles.avatarAction,
+                            followed
+                              ? styles.avatarActionSend
+                              : styles.avatarActionFollow,
+                          ]}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            followed
+                              ? `Écrire à ${item.shop.name}`
+                              : `Suivre ${item.shop.name}, ${compactCount(item.shop.followersCount ?? 0)} abonnés`
+                          }
+                          onPress={() => {
+                            if (followed) void messageShop(item);
+                            else void toggleFollow(item);
+                          }}
+                        >
+                          <Ionicons
+                            name={followed ? "paper-plane" : "add"}
+                            size={followed ? 11 : 14}
+                            color="#fff"
+                          />
+                        </Pressable>
+                        <Text style={styles.railLabel}>
+                          {compactCount(item.shop.followersCount ?? 0)}
+                        </Text>
+                      </View>
+                      <View style={styles.railBtn}>
+                        <FavoriteButton
+                          liked={item.likedByMe}
+                          onToggle={() => toggleLike(item)}
+                          size={28}
+                          diameter={40}
+                          likedColor={colors.buyStart}
+                        />
+                        <AnimatedCounter
+                          value={item.likesCount}
+                          format={compactCount}
+                          style={styles.railLabel}
+                        />
+                      </View>
+                      <RailButton
+                        icon="chatbubble"
+                        label={compactCount(item.commentsCount)}
+                        onPress={() =>
+                          requireAuth() ? setCommentProduct(item) : undefined
+                        }
+                      />
+                      <RailButton
+                        icon="arrow-redo"
+                        label={compactCount(item.sharesCount ?? 0)}
+                        onPress={() => void shareProduct(item)}
+                      />
+                      {liveOn && live ? (
+                        <Pressable
+                          style={styles.railBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Envoyer un cadeau en live"
+                          onPress={() => void onLivePress(item, live)}
+                        >
+                          <Ionicons name="gift" size={26} color="#ff8a3d" />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    <View style={[styles.meta, { bottom: bottom + 100 }]}>
+                      <View style={styles.shopCopy}>
+                        <View style={styles.sellerRow}>
+                          <View style={styles.shopFaceWrap}>
+                            <ShopLiveAvatar
+                              live={liveOn}
+                              logoUrl={item.shop.logoUrl}
+                              name={item.shop.name}
+                              size={28}
+                              story={hasStory}
+                              accentColor={colors.buyEnd}
+                              accessibilityLabel={
+                                hasStory
+                                  ? `Voir les stories de ${item.shop.name}`
+                                  : `Ouvrir la boutique ${item.shop.name}`
+                              }
+                              onPress={onAvatar}
+                            />
+                          </View>
+                          <Pressable
+                            onPress={() => openShopPage(item.shop, item.id)}
+                            style={styles.sellerHit}
+                          >
+                            <Text
+                              style={styles.seller}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {item.shop.name.trim()}
+                            </Text>
+                            {item.shop.verified !== false ? (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={15}
+                                color={colors.emerald}
+                                style={styles.shadowIcon}
+                              />
+                            ) : null}
+                          </Pressable>
+                        </View>
+                        <Text style={styles.viewsLine}>
+                          {compactCount(item.viewsCount ?? 0)} vues
+                        </Text>
+                        {(item.colors?.length ?? 0) > 0 ||
+                        (item.sizes?.length ?? 0) > 0 ? (
+                          <View style={styles.optionsBlock}>
+                            {(item.colors?.length ?? 0) > 0 ? (
+                              <View style={styles.optionsRow}>
+                                {(item.colors ?? [])
+                                  .slice(0, 5)
+                                  .map((swatch) => (
+                                    <ColorSwatch key={swatch} name={swatch} />
+                                  ))}
+                              </View>
+                            ) : null}
+                            {(item.sizes?.length ?? 0) > 0 ? (
+                              <View style={styles.optionsRow}>
+                                {(item.sizes ?? []).slice(0, 4).map((size) => (
+                                  <View key={size} style={styles.sizeChip}>
+                                    <Text style={styles.sizeChipText}>
+                                      {size}
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            ) : null}
+                          </View>
+                        ) : null}
+                        {item.description ? (
+                          <Pressable
+                            onPress={() =>
+                              setExpandedCaptionId((current) =>
+                                current === item.id ? null : item.id,
+                              )
+                            }
+                          >
+                            <Text
+                              style={styles.caption}
+                              numberOfLines={
+                                expandedCaptionId === item.id ? 6 : 2
+                              }
+                            >
+                              {item.description.trim()}
+                              {item.description.trim().length > 52 &&
+                              expandedCaptionId !== item.id ? (
+                                <Text style={styles.captionMore}> Plus</Text>
+                              ) : null}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable
+                          style={styles.soundRow}
+                          onPress={() => setMuted((value) => !value)}
+                        >
+                          <Text style={styles.sound} numberOfLines={1}>
+                            ♪{" "}
+                            {item.soundtrack?.title ??
+                              `Son original - ${item.shop.name}`}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                    <View style={[styles.card, { bottom: bottom + 8 }]}>
+                      {coverOf(item.images) ? (
+                        <ProductWallImage
+                          uri={coverOf(item.images)!}
+                          style={styles.thumb}
+                          blurBackdrop={false}
+                          recyclingKey={`feed-thumb-${item.id}`}
+                        />
+                      ) : (
+                        <View style={[styles.thumb, styles.thumbEmpty]}>
+                          <Ionicons
+                            name="bag-handle-outline"
+                            size={22}
+                            color="rgba(255,255,255,0.5)"
+                          />
+                        </View>
+                      )}
+                      <View style={styles.cardBody}>
+                        <Text style={styles.cardTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.reviews} numberOfLines={1}>
+                          {compactCount(item.commentsCount)} avis
+                          {"  ·  "}
+                          <Text
+                            style={[
+                              styles.cardStock,
+                              { color: stockAlertColor(item) },
+                            ]}
+                          >
+                            Stock {stockFraction(item)}
+                          </Text>
+                        </Text>
+                        <View style={styles.priceRow}>
+                          <Text
+                            style={[styles.price, tiny && { fontSize: 14 }]}
+                            numberOfLines={1}
+                          >
+                            {formatMoney(item.priceCents, item.currency)}
+                          </Text>
+                          {!compact &&
+                          item.compareAtCents &&
+                          item.compareAtCents > item.priceCents ? (
+                            <Text style={styles.compare} numberOfLines={1}>
+                              {formatMoney(item.compareAtCents, item.currency)}
+                            </Text>
+                          ) : null}
+                          {promo ? (
+                            <Text style={styles.badge} numberOfLines={1}>
+                              -{promo}%
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={() => setBuyProduct(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Acheter ${item.title}`}
+                        style={({ pressed }) => [
+                          styles.buyHit,
+                          pressed && styles.buyPressed,
+                        ]}
+                      >
+                        <LinearGradient
+                          colors={[colors.buyStart, colors.buyEnd]}
+                          start={{ x: 0, y: 0.5 }}
+                          end={{ x: 1, y: 0.5 }}
+                          style={[
+                            styles.buy,
+                            compact && { paddingHorizontal: tiny ? 11 : 13 },
+                          ]}
+                        >
+                          <Ionicons name="bag-handle" size={16} color="#000" />
+                          <Text
+                            style={[styles.buyText, tiny && { fontSize: 13 }]}
+                          >
+                            Acheter
+                          </Text>
+                        </LinearGradient>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              }}
+            />
+            {refreshing && !NATIVE_PULL ? (
+              <View
+                pointerEvents="none"
+                accessibilityLabel="Chargement"
+                style={[styles.refreshPill, { top: reelSafe.top + 44 }]}
+              >
+                <ActivityIndicator size="small" color="#fff" />
+              </View>
+            ) : null}
+          </View>
+        </ReelSafeArea.Provider>
+      )}
+
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + 6,
+            backgroundColor: tab === "search" ? "#05080D" : "transparent",
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.headerRow}>
+          <View style={styles.headerSide}>
+            {tab === "search" ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retour"
+                onPress={() => selectTab("foryou")}
+                hitSlop={8}
+                style={styles.backHit}
+              >
+                <Ionicons name="chevron-back" size={22} color="#F5F7FA" />
+              </Pressable>
+            ) : (
+              <>
+                <Image
+                  source={require("@/assets/images/shipshop-logo.png")}
+                  style={styles.logo}
+                  contentFit="contain"
+                />
+                {!online ? <OfflineConnLoader /> : null}
+              </>
+            )}
+          </View>
+          <View style={[styles.headerTabs, compact && { gap: tiny ? 6 : 9 }]}>
+            {tab === "search" ? (
+              <Text style={styles.wantedHeaderTitle}>Je cherche</Text>
+            ) : (
+              <>
+                <Pressable
+                  style={styles.tabSlot}
+                  onPress={() => {
+                    if (!token) {
+                      openAuth();
+                      return;
+                    }
+                    selectTab("following");
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.tab,
+                      tabSize,
+                      tab === "following" && styles.tabOn,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {tiny ? "Abonnés" : "Abonnements"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.tabSlot}
+                  onPress={() => selectTab("foryou")}
+                >
+                  <Text
+                    style={[
+                      styles.tab,
+                      styles.tabCenter,
+                      tabCenterSize,
+                      tab === "foryou" && styles.tabOn,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Pour toi
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.tabSlot}
+                  onPress={() => selectTab("search")}
+                >
+                  <Text style={[styles.tab, tabSize]} numberOfLines={1}>
+                    Je cherche
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+          <View style={styles.headerActions}>
+            {tab === "search" ? (
+              <Pressable
+                hitSlop={8}
+                onPress={() => {
+                  if (!token) {
+                    openAuth();
+                    return;
+                  }
+                  router.push({
+                    pathname: "/(tabs)/publish",
+                    params: { mode: "wanted" },
+                  });
+                }}
+                style={styles.wantedPlus}
+                accessibilityLabel="Créer une demande"
+              >
+                <Ionicons name="add" size={22} color="#fff" />
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => (token ? setInboxOpen(true) : openAuth())}
+                  style={styles.iconHit}
+                >
+                  <Ionicons
+                    name="notifications-outline"
+                    size={22}
+                    color="#fff"
+                    style={styles.shadowIcon}
+                  />
+                  {token && inboxBadge > 0 ? (
+                    <View
+                      style={[
+                        styles.bellBadge,
+                        inboxUrgent && styles.bellBadgeUrgent,
+                      ]}
+                      accessibilityLabel={`${compactCount(inboxBadge)} notification${inboxBadge > 1 ? "s" : ""} en attente`}
+                    >
+                      <Text style={styles.bellBadgeText}>
+                        {inboxBadge > 9 ? "9+" : compactCount(inboxBadge)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+                <Pressable
+                  hitSlop={8}
+                  onPress={() =>
+                    token ? router.push("/profile" as Href) : openAuth()
+                  }
+                  style={styles.iconHit}
+                  accessibilityLabel="Profil"
+                >
+                  {avatarUri ? (
+                    <Image
+                      source={{ uri: avatarUri }}
+                      style={styles.headerAvatar}
+                      contentFit="cover"
+                      recyclingKey={avatarUri}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="person-circle-outline"
+                      size={24}
+                      color="#fff"
+                      style={styles.shadowIcon}
+                    />
+                  )}
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+
+      <NotificationsSheet
+        open={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+      />
+      <CommentsSheet
+        product={commentProduct}
+        onClose={() => setCommentProduct(null)}
+        onPosted={(productId) => {
+          patchFeed((item) =>
+            item.id === productId
+              ? { ...item, commentsCount: item.commentsCount + 1 }
+              : item,
+          );
+        }}
+        onDeleted={(productId) => {
+          patchFeed((item) =>
+            item.id === productId
+              ? {
+                  ...item,
+                  commentsCount: Math.max(0, item.commentsCount - 1),
+                }
+              : item,
+          );
+        }}
+      />
+      <BuySheet
+        product={buyProduct}
+        onClose={() => setBuyProduct(null)}
+        onAdded={() => undefined}
+      />
+      <ShopStoryViewer
+        shopId={storyShop?.id ?? null}
+        fallbackName={storyShop?.name}
+        fallbackLogoUrl={storyShop?.logoUrl}
+        onClose={closeStory}
+      />
+    </View>
+  );
+}
+
+function RailButton({
+  icon,
+  label,
+  filled,
+  color = "#fff",
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  filled?: boolean;
+  color?: string;
+  onPress: () => void;
+}) {
+  return (
+    <PressableScale
+      style={styles.railBtn}
+      onPress={onPress}
+      scaleTo={0.88}
+      pressedOpacity={1}
+      accessibilityRole="button"
+    >
+      <Ionicons
+        name={filled ? icon : (`${icon}-outline` as typeof icon)}
+        size={28}
+        color={color}
+        style={styles.shadowIcon}
+      />
+      <Text style={styles.railLabel}>{label}</Text>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  refreshPill: {
+    position: "absolute",
+    alignSelf: "center",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    zIndex: 30,
+  },
+  shadowIcon: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  reel: {
+    overflow: "hidden",
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  page: {
+    overflow: "hidden",
+  },
+  media: {
+    ...StyleSheet.absoluteFill,
+    width: "100%",
+    height: "100%",
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 8,
+  },
+  emptyTitle: { fontSize: 20, fontWeight: "700" },
+  emptyText: { textAlign: "center" },
+  wantedPane: { flex: 1 },
+  wantedCard: {
+    flexDirection: "row",
+    gap: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 10,
+  },
+  wantedCover: {
+    width: 88,
+    height: 88,
+    borderRadius: 16,
+    backgroundColor: "rgba(127,127,140,0.16)",
+  },
+  wantedCoverEmpty: { alignItems: "center", justifyContent: "center" },
+  wantedBody: { flex: 1, justifyContent: "center", gap: 4, minWidth: 0 },
+  wantedTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  wantedTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontWeight: "800",
+    fontSize: 16,
+  },
+  wantedMine: {
+    flexShrink: 0,
+    marginLeft: "auto",
+    backgroundColor: "rgba(0,214,143,0.18)",
+    borderColor: "rgba(0,214,143,0.55)",
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  wantedMineText: {
+    color: colors.emerald,
+    fontSize: 12,
+    fontWeight: "800",
+    lineHeight: 16,
+  },
+  wantedBudget: { fontWeight: "700", fontSize: 13 },
+  wantedMeta: { fontSize: 12 },
+  wantedStats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginTop: 4,
+  },
+  wantedStat: { flexDirection: "row", alignItems: "center", gap: 4 },
+  wantedStatText: { fontSize: 12, fontWeight: "700" },
+  retry: {
+    marginTop: 8,
+    backgroundColor: colors.emeraldDeep,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  retryText: { color: "#fff", fontWeight: "700" },
+  header: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 20 },
+  offlinePill: {
+    marginTop: 4,
+    alignSelf: "flex-start",
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+  },
+  headerSide: {
+    width: 36,
+    alignItems: "flex-start",
+    justifyContent: "center",
+    paddingLeft: 2,
+  },
+  headerActions: {
+    width: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 0,
+    flexShrink: 0,
+  },
+  wantedHeaderTitle: {
+    color: "#F5F7FA",
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+    textAlign: "center",
+  },
+  wantedPlus: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#111722",
+    borderWidth: 1.5,
+    borderColor: "#FF5A1F",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backHit: {
+    width: 44,
+    height: 44,
+    marginLeft: -6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconHit: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.85)",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  bellBadge: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: colors.buyStart,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellBadgeUrgent: { backgroundColor: "#f59e0b" },
+  bellBadgeText: { color: "#fff", fontSize: 9, fontWeight: "800" },
+  logo: { width: 28, height: 28 },
+  headerTabs: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "center",
+    gap: 12,
+    paddingHorizontal: 2,
+  },
+  tabSlot: {
+    flexShrink: 1,
+    alignItems: "center",
+    paddingVertical: 6,
+  },
+  tab: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  tabCenter: {
+    fontSize: 16,
+  },
+  tabOn: {
+    color: colors.primary,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.primary,
+  },
+  trend: {
+    position: "absolute",
+    left: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  trendText: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  liveCluster: {
+    position: "absolute",
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  liveBusy: { opacity: 0.7 },
+  liveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  viewerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(12,12,16,0.72)",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  liveText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 11,
+    letterSpacing: 0.3,
+  },
+  liveCount: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  playCatch: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  play: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rail: {
+    position: "absolute",
+    right: 4,
+    alignItems: "center",
+    gap: 8,
+    width: 52,
+  },
+  railBtn: { alignItems: "center", width: 52, gap: 2 },
+  railLabel: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "800",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  aiRailHit: {
+    width: 52,
+    height: 52,
+    marginBottom: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiRailRing: {
+    position: "absolute",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: `${colors.primary}33`,
+  },
+  aiRailBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: "#fff",
+    shadowColor: colors.primary,
+    shadowOpacity: 0.55,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  avatarWrap: {
+    marginBottom: 2,
+    alignItems: "center",
+    paddingBottom: 14,
+  },
+  avatarAction: {
+    position: "absolute",
+    bottom: 14,
+    alignSelf: "center",
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
+    zIndex: 2,
+  },
+  avatarActionFollow: { backgroundColor: colors.buyStart },
+  avatarActionSend: { backgroundColor: colors.emeraldDeep },
+  meta: { position: "absolute", left: 12, right: 58 },
+  shopCopy: { minWidth: 0, gap: 3 },
+  sellerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+  },
+  shopFaceWrap: { flexShrink: 0 },
+  shopFace: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#222",
+    borderWidth: 1.5,
+    borderColor: "#fff",
+  },
+  shopFaceFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.emeraldDeep,
+  },
+  shopFaceLetter: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  sellerHit: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    maxWidth: "88%",
+  },
+  seller: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
+    flexShrink: 1,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  viewsLine: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 11,
+    fontWeight: "600",
+    marginLeft: 34,
+    marginTop: 2,
+  },
+  optionsBlock: {
+    marginLeft: 34,
+    marginTop: 4,
+    gap: 6,
+  },
+  optionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
+  sizeChip: {
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  sizeChipText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  caption: {
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    color: "#fff",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+  },
+  captionMore: { color: "#fff", fontWeight: "800" },
+  soundRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 1,
+  },
+  sound: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 12,
+    fontWeight: "600",
+    flex: 1,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  card: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    backgroundColor: "rgba(18,18,18,0.94)",
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+    padding: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  thumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: "#262626",
+    overflow: "hidden",
+  },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  cardBody: { flex: 1, minWidth: 0 },
+  cardTitle: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  cardStock: { fontWeight: "800" },
+  reviews: { color: "rgba(255,255,255,0.75)", fontSize: 11, marginTop: 2 },
+  priceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 2,
+  },
+  price: {
+    color: colors.emerald,
+    fontWeight: "900",
+    fontSize: 15,
+    flexShrink: 0,
+  },
+  compare: {
+    color: "rgba(255,255,255,0.55)",
+    textDecorationLine: "line-through",
+    fontSize: 11,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  badge: {
+    flexShrink: 0,
+    color: "#000",
+    backgroundColor: "#FFD600",
+    overflow: "hidden",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "800",
+    includeFontPadding: false,
+  },
+  buyHit: {
+    borderRadius: 999,
+    shadowColor: colors.buyStart,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  buyPressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
+  buy: {
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  buyText: { color: "#000", fontWeight: "900", fontSize: 14 },
+});

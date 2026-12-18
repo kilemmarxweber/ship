@@ -1,0 +1,184 @@
+{
+  "expo": {
+    "name": "ShipShop",
+    "slug": "ShipShop",
+    "version": "1.0.3",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/59f9fb0f-efd9-4070-bc3f-8122df037e7a",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "shipshop",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "ShipShop utilise la caméra pour le live shopping, le KYC et le scan des billets à l’entrée.",
+        "NSMicrophoneUsageDescription": "ShipShop utilise le micro pour le son de ton live shopping.",
+        "NSPhotoLibraryUsageDescription": "ShipShop accède à tes photos et vidéos pour publier un article et le KYC.",
+        "UIBackgroundModes": ["audio", "location"]
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "POST_NOTIFICATIONS",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_EXTERNAL_STORAGE"
+      ],
+      "softwareKeyboardLayoutMode": "resize",
+      "icon": "./assets/images/icon.png",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0A0F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.kilemmarxweber.ShipShop",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/product"
+            },
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/shop"
+            },
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/live"
+            },
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/orders"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withCmakeObjectPathMax",
+      "./plugins/withLiveKitAndroidSetup",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-dontwarn livekit.org.jni_zero.**\n-keep class livekit.org.jni_zero.** { *; }\n-dontwarn livekit.org.webrtc.**\n-keep class livekit.org.webrtc.** { *; }\n-dontwarn org.webrtc.**\n-keep class org.webrtc.** { *; }\n-dontwarn com.livekit.**\n-keep class com.livekit.** { *; }"
+          }
+        }
+      ],
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0A0A0F",
+          "imageWidth": 200
+        }
+      ],
+      "./plugins/withAndroidSplashBranding",
+      "expo-video",
+      "expo-updates",
+      "expo-image",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "ShipShop utilise ta position pour livrer à l’adresse GPS.",
+          "locationAlwaysAndWhenInUsePermission": "Pendant une course, ShipShop partage ta position avec le client, même écran éteint. Le suivi s’arrête à la fin de la livraison.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ShipShop accède à tes photos et vidéos pour publier un article.",
+          "cameraPermission": "ShipShop utilise la caméra pour publier un article et pour le KYC vendeur.",
+          "microphonePermission": "ShipShop utilise le micro pour tes vidéos et le son du live shopping."
+        }
+      ],
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication"
+          }
+        }
+      ],
+      "@config-plugins/react-native-webrtc",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ShipShop utilise la caméra pour scanner les billets à l’entrée, le live shopping et le KYC."
+        }
+      ],
+      "expo-document-picker",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#00D68F",
+          "defaultChannel": "default_v2"
+        }
+      ],
+      "expo-file-system",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "ShipShop utilise le micro pour le son de ton live shopping.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "./plugins/withLivePermissions",
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://shipshop.klambocore.com",
+      "router": {
+        "origin": "https://shipshop.klambocore.com",
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "59f9fb0f-efd9-4070-bc3f-8122df037e7a"
+      }
+    }
+  }
+}

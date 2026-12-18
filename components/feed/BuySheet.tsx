@@ -1,0 +1,1037 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
+import { router, type Href } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  FlatList,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { ToastHost } from "@/components/Toast";
+import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import { PressableScale } from "@/components/motion/PressableScale";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
+import { ShipButton } from "@/components/ui/ShipButton";
+import { haptic } from "@/src/animations/haptics";
+import { SCALE } from "@/src/animations/motion.tokens";
+import { api, apiOrigin, isVideoUrl } from "@/src/api";
+import { parseCart } from "@/src/cart";
+import { cartQueryKey } from "@/src/cart-store";
+import { compactCount, formatMoney } from "@/src/format";
+import { mediaList } from "@/src/media";
+import { saveCartLine } from "@/src/offline/writes";
+import { usePrefs } from "@/src/prefs";
+import { useSession } from "@/src/session";
+import { productInStock, productStock, stockLabel } from "@/src/stock";
+import { showToast } from "@/src/toast";
+import type { Product } from "@/src/types";
+import { useColors } from "@/src/use-colors";
+import { friendlyError } from "@/src/errors";
+import { translate } from "@/src/i18n";
+
+function productImageGallery(images: string[] | null | undefined) {
+  const all = mediaList(images);
+  const photos = all.filter((url) => !isVideoUrl(url));
+  if (photos.length) return photos;
+  // Produit vidéo seule : affiche la vignette jpg si possible.
+  return all
+    .map((url) =>
+      isVideoUrl(url)
+        ? url.replace(/\.(mp4|webm|mov|m4v|mkv|avi|3gp)(\?|$)/i, ".jpg$2")
+        : url,
+    )
+    .filter((url, index, list) => url && list.indexOf(url) === index);
+}
+
+function mediaPagerLabel(current: number, total: number) {
+  if (total <= 0) return "0 / 0";
+  const safe = Math.min(Math.max(1, current), total);
+  return `${safe} / ${total}`;
+}
+
+type BuySheetProps = {
+  product: Product | null;
+  onClose: () => void;
+  onAdded: () => void;
+};
+
+export function BuySheet(props: BuySheetProps) {
+  return <BuySheetContent key={props.product?.id ?? "closed"} {...props} />;
+}
+
+function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const c = useColors();
+  const theme = usePrefs((state) => state.theme);
+  const isDark = theme !== "light";
+  const mutedSurface = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+  const queryClient = useQueryClient();
+  const token = useSession((state) => state.token);
+  const openAuth = useSession((state) => state.openAuth);
+  const galleryRef = useRef<FlatList<string>>(null);
+  const zoomListRef = useRef<FlatList<string>>(null);
+
+  const compact = windowHeight < 720;
+  const panelRadius = compact ? 22 : 28;
+
+  const gallery = useMemo(
+    () => (product ? productImageGallery(product.images) : []),
+    [product],
+  );
+  const imageTotal = gallery.length;
+  const [imageIndex, setImageIndex] = useState(0);
+  const imageCurrent =
+    imageTotal > 0 ? Math.min(imageIndex + 1, imageTotal) : 0;
+  const pagerLabel = mediaPagerLabel(imageCurrent, imageTotal);
+
+  const initialStock = product ? productStock(product) : 0;
+  const [size, setSize] = useState<string | null>(product?.sizes[0] ?? null);
+  const [color, setColor] = useState<string | null>(product?.colors[0] ?? null);
+  const [qty, setQty] = useState(initialStock > 0 ? 1 : 0);
+  const [stock, setStock] = useState(initialStock);
+  const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
+  const [pending, setPending] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [chatting, setChatting] = useState(false);
+  const [reserving, setReserving] = useState(false);
+  const [liked, setLiked] = useState(Boolean(product?.likedByMe));
+  const [likesCount, setLikesCount] = useState(product?.likesCount ?? 0);
+  const [heroH, setHeroH] = useState(Math.round(windowHeight * 0.55));
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const messagingLock = useRef(false);
+
+  useEffect(() => {
+    if (!product) return;
+    void api<{
+      product?: {
+        quantity?: number;
+        status?: string;
+        soldCount?: number;
+        likedByMe?: boolean;
+        likesCount?: number;
+      };
+    }>(`/api/products/${product.id}`)
+      .then((data) => {
+        if (!data.product) return;
+        const next = productStock(data.product);
+        setStock(next);
+        setSoldCount(data.product.soldCount ?? 0);
+        if (typeof data.product.likedByMe === "boolean") {
+          setLiked(data.product.likedByMe);
+        }
+        if (typeof data.product.likesCount === "number") {
+          setLikesCount(data.product.likesCount);
+        }
+        setQty((current) => {
+          if (next <= 0) return 0;
+          return Math.min(Math.max(1, current), next);
+        });
+      })
+      .catch(() => undefined);
+  }, [product]);
+
+  async function addToBag(): Promise<boolean> {
+    if (!product) return false;
+    if (!token) {
+      openAuth();
+      return false;
+    }
+    if (!productInStock({ ...product, quantity: stock }) || qty < 1) {
+      showToast(translate("productOutOfStock"), "error");
+      return false;
+    }
+    try {
+      const cached = parseCart(
+        queryClient.getQueryData(cartQueryKey(token)) ?? {},
+      );
+      const already =
+        cached.items.find((item) => item.productId === product.id)?.quantity ??
+        0;
+      const room = Math.max(0, stock - already);
+      const addQty = Math.min(qty, room);
+      if (addQty < 1) {
+        showToast(
+          already > 0
+            ? translate("maxQtyInBag")
+            : translate("productOutOfStock"),
+          "error",
+        );
+        return false;
+      }
+      await saveCartLine(queryClient, token, {
+        productId: product.id,
+        quantity: addQty,
+        increment: true,
+        product,
+      });
+      onAdded();
+      return true;
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : translate("addFailed"),
+        "error",
+      );
+      return false;
+    }
+  }
+
+  async function onAddToBag() {
+    setAdded(false);
+    setPending(true);
+    try {
+      const ok = await addToBag();
+      if (ok) {
+        haptic("success");
+        setAdded(true);
+        showToast(translate("addedToBag"), "cart");
+        setTimeout(onClose, 700);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onBuyNow() {
+    setBuying(true);
+    try {
+      const ok = await addToBag();
+      if (ok) {
+        onClose();
+        router.push("/(tabs)/cart" as Href);
+      }
+    } finally {
+      setBuying(false);
+    }
+  }
+
+  async function openShopChat(message: string) {
+    if (!product) return null;
+    if (!token) {
+      openAuth();
+      return null;
+    }
+    if (messagingLock.current) return null;
+    messagingLock.current = true;
+    try {
+      const data = await api<{ conversation?: { id: string } }>(
+        "/api/conversations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            shopId: product.shop.id,
+            productId: product.id,
+            message,
+          }),
+        },
+      );
+      if (!data.conversation?.id) {
+        throw new Error("Conversation introuvable.");
+      }
+      return data.conversation.id;
+    } finally {
+      messagingLock.current = false;
+    }
+  }
+
+  async function onDiscuss() {
+    if (!product) return;
+    setChatting(true);
+    try {
+      const id = await openShopChat(
+        `Bonjour, je souhaite discuter de « ${product.title} ».`,
+      );
+      if (!id) return;
+      onClose();
+      router.push({
+        pathname: "/(tabs)/messages/[id]",
+        params: { id },
+      });
+    } catch (cause) {
+      showToast(
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Impossible d'ouvrir la discussion.",
+        "error",
+      );
+    } finally {
+      setChatting(false);
+    }
+  }
+
+  async function onReserve() {
+    if (!product) return;
+    setReserving(true);
+    try {
+      const ok = await addToBag();
+      if (!ok) return;
+      const id = await openShopChat(
+        `Bonjour, je souhaite réserver « ${product.title} » (qté ${qty}${
+          size ? `, taille ${size}` : ""
+        }${color ? `, couleur ${color}` : ""}).`,
+      ).catch(() => null);
+      showToast("Réservation demandée — le vendeur confirmera", "success");
+      onClose();
+      if (id) {
+        router.push({
+          pathname: "/(tabs)/messages/[id]",
+          params: { id },
+        });
+      }
+    } catch (cause) {
+      showToast(
+        cause instanceof Error
+          ? friendlyError(cause)
+          : "Réservation impossible",
+        "error",
+      );
+    } finally {
+      setReserving(false);
+    }
+  }
+
+  async function toggleLike() {
+    if (!product) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const wasLiked = liked;
+    setLiked(!wasLiked);
+    setLikesCount((n) => Math.max(0, n + (wasLiked ? -1 : 1)));
+    try {
+      const data = await api<{ liked?: boolean; likesCount?: number }>(
+        `/api/products/${product.id}/like`,
+        { method: wasLiked ? "DELETE" : "POST" },
+      );
+      if (typeof data.liked === "boolean") setLiked(data.liked);
+      if (typeof data.likesCount === "number") setLikesCount(data.likesCount);
+    } catch {
+      setLiked(wasLiked);
+      setLikesCount(product.likesCount);
+      showToast("Impossible de liker", "error");
+    }
+  }
+
+  async function shareProduct() {
+    if (!product) return;
+    const link = `${apiOrigin()}/product/${product.id}`;
+    await Share.share({ message: `${product.title}\n${link}` });
+    try {
+      await api(`/api/products/${product.id}/share`, { method: "POST" });
+    } catch {
+      /* local share still ok */
+    }
+  }
+
+  function cycleImage() {
+    if (gallery.length < 2) return;
+    const next = (imageIndex + 1) % gallery.length;
+    setImageIndex(next);
+    galleryRef.current?.scrollToIndex({ index: next, animated: true });
+  }
+
+  function openZoom(at = imageIndex) {
+    setZoomIndex(at);
+    setZoomOpen(true);
+    requestAnimationFrame(() => {
+      zoomListRef.current?.scrollToIndex({ index: at, animated: false });
+    });
+  }
+
+  function pageFromOffset(x: number) {
+    if (imageTotal <= 0) return 0;
+    return Math.max(
+      0,
+      Math.min(imageTotal - 1, Math.round(x / Math.max(1, windowWidth))),
+    );
+  }
+
+  function onGalleryScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const next = pageFromOffset(e.nativeEvent.contentOffset.x);
+    if (next !== imageIndex) setImageIndex(next);
+  }
+
+  function onZoomScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const next = pageFromOffset(e.nativeEvent.contentOffset.x);
+    if (next !== zoomIndex) {
+      setZoomIndex(next);
+      setImageIndex(next);
+      galleryRef.current?.scrollToIndex({ index: next, animated: false });
+    }
+  }
+
+  const ratingLabel = useMemo(() => {
+    if (!product) return "";
+    const reviews = Math.max(soldCount, likesCount, product.commentsCount ?? 0);
+    const score =
+      likesCount <= 0
+        ? 4.5
+        : Math.min(5, 3.9 + Math.min(likesCount, 180) / 180).toFixed(1);
+    return `${score} (${compactCount(Math.max(1, reviews))} avis)`;
+  }, [product, soldCount, likesCount]);
+
+  const busy = pending || buying || chatting || reserving;
+  const outOfStock = stock <= 0;
+  const hasColors = Boolean(product?.colors?.length);
+  const hasSizes = Boolean(product?.sizes?.length);
+
+  return (
+    <Modal
+      visible={Boolean(product)}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={[styles.root, { backgroundColor: c.background }]}>
+        <ToastHost />
+
+        <View
+          style={styles.hero}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (h > 0 && h !== heroH) setHeroH(h);
+          }}
+        >
+          {imageTotal > 0 ? (
+            <FlatList
+              ref={galleryRef}
+              data={gallery}
+              keyExtractor={(uri, i) => `${uri}-${i}`}
+              horizontal
+              pagingEnabled
+              style={StyleSheet.absoluteFill}
+              showsHorizontalScrollIndicator={false}
+              onScroll={onGalleryScroll}
+              onMomentumScrollEnd={onGalleryScroll}
+              scrollEventThrottle={16}
+              getItemLayout={(_, index) => ({
+                length: windowWidth,
+                offset: windowWidth * index,
+                index,
+              })}
+              renderItem={({ item, index }) => (
+                <Pressable
+                  onPress={() => openZoom(index)}
+                  accessibilityLabel={`Image ${index + 1} sur ${imageTotal}`}
+                  style={{ width: windowWidth, height: heroH }}
+                >
+                  <ProductWallImage
+                    uri={item}
+                    style={{ width: windowWidth, height: heroH }}
+                    recyclingKey={`buy-${item}`}
+                  />
+                </Pressable>
+              )}
+            />
+          ) : (
+            <View
+              style={{
+                width: windowWidth,
+                height: heroH,
+                backgroundColor: c.card,
+              }}
+            />
+          )}
+
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.heroChrome,
+              { paddingTop: insets.top + 6, paddingHorizontal: 14 },
+            ]}
+          >
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              accessibilityLabel="Retour"
+              style={styles.backHit}
+            >
+              <Ionicons name="chevron-back" size={26} color="#fff" />
+            </Pressable>
+
+            <View style={styles.heroActions}>
+              <ChromeIcon
+                icon="expand-outline"
+                label="Zoom"
+                onPress={() => openZoom(imageIndex)}
+              />
+              <ChromeIcon
+                icon="sync-outline"
+                label="Image suivante"
+                onPress={cycleImage}
+              />
+              <FavoriteButton
+                liked={liked}
+                onToggle={toggleLike}
+                size={16}
+                diameter={34}
+                likedColor={c.buyStart}
+                background="rgba(0,0,0,0.4)"
+                particles={false}
+              />
+              <ChromeIcon
+                icon="share-outline"
+                label="Partager"
+                onPress={() => void shareProduct()}
+              />
+            </View>
+          </View>
+
+          {imageTotal > 0 ? (
+            <View style={styles.pagerWrap} pointerEvents="none">
+              {imageTotal > 1 ? (
+                <View style={styles.segments}>
+                  {gallery.map((_, i) => (
+                    <View
+                      key={`seg-${i}`}
+                      style={[
+                        styles.segment,
+                        i === imageIndex ? styles.segmentOn : styles.segmentOff,
+                        { flex: 1 },
+                      ]}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              <View style={styles.pagerPill}>
+                <Text
+                  style={styles.pagerText}
+                  numberOfLines={1}
+                  accessibilityLabel={`Image ${pagerLabel}`}
+                >
+                  {pagerLabel}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <View
+          style={[
+            styles.panel,
+            compact && styles.panelCompact,
+            {
+              backgroundColor: c.sheet,
+              borderTopLeftRadius: panelRadius,
+              borderTopRightRadius: panelRadius,
+              marginTop: -panelRadius,
+              paddingBottom: Math.max(8, insets.bottom + 4),
+            },
+          ]}
+        >
+          <Text
+            style={[styles.title, compact && styles.titleSm, { color: c.text }]}
+            numberOfLines={1}
+          >
+            {product?.title ?? ""}
+          </Text>
+
+          <View style={styles.metaRow}>
+            <View style={styles.ratingRow}>
+              <Ionicons name="star" size={12} color="#F5C518" />
+              <Text style={[styles.ratingText, { color: c.textMuted }]}>
+                {ratingLabel}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.price,
+                compact && styles.priceSm,
+                { color: c.emerald },
+              ]}
+            >
+              {product ? formatMoney(product.priceCents, product.currency) : ""}
+            </Text>
+          </View>
+
+          {product?.compareAtCents &&
+          product.compareAtCents > product.priceCents ? (
+            <Text style={[styles.compare, { color: c.textMuted }]}>
+              {formatMoney(product.compareAtCents, product.currency)}
+            </Text>
+          ) : null}
+
+          {hasColors || hasSizes ? (
+            <View style={styles.optionsRow}>
+              {hasColors ? (
+                <View
+                  style={[styles.optionCol, hasSizes && styles.optionColHalf]}
+                >
+                  <Text style={[styles.optionLabel, { color: c.textMuted }]}>
+                    Couleur
+                  </Text>
+                  <View style={styles.swatches}>
+                    {product!.colors.map((item) => {
+                      const selected = color === item;
+                      return (
+                        <Pressable
+                          key={item}
+                          onPress={() => setColor(item)}
+                          accessibilityLabel={item}
+                          accessibilityRole="button"
+                          style={[
+                            styles.swatchWrap,
+                            selected && {
+                              borderColor: isDark ? "#FFFFFF" : c.ink,
+                            },
+                          ]}
+                        >
+                          <ColorSwatch name={item} size={20} />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {hasSizes ? (
+                <View
+                  style={[styles.optionCol, hasColors && styles.optionColHalf]}
+                >
+                  <Text style={[styles.optionLabel, { color: c.textMuted }]}>
+                    Taille
+                  </Text>
+                  <View style={styles.chips}>
+                    {product!.sizes.map((item) => {
+                      const on = size === item;
+                      return (
+                        <Pressable
+                          key={item}
+                          onPress={() => setSize(item)}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: on ? c.emerald : mutedSurface,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              { color: on ? "#FFFFFF" : c.text },
+                            ]}
+                          >
+                            {item}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {outOfStock ? (
+            <Text style={[styles.stockHint, { color: "#ff8a8a" }]}>
+              {stockLabel(0)}
+            </Text>
+          ) : null}
+
+          <View style={styles.ctaStack}>
+            <View style={styles.ctaRow}>
+              <ShipButton
+                label="Discuter"
+                icon="chatbubble-ellipses-outline"
+                variant="ghost"
+                onPress={() => void onDiscuss()}
+                busy={chatting}
+                disabled={busy}
+                style={styles.ctaThird}
+                accessibilityLabel="Discuter avec le vendeur"
+              />
+              <ShipButton
+                label="Réserver"
+                icon="time-outline"
+                variant="green"
+                onPress={() => void onReserve()}
+                busy={reserving}
+                disabled={busy || outOfStock}
+                style={styles.ctaThird}
+                accessibilityLabel="Réserver le produit"
+              />
+            </View>
+            <ShipButton
+              label={outOfStock ? "Rupture de stock" : "Acheter"}
+              icon="flash"
+              variant="orange"
+              onPress={() => void onBuyNow()}
+              busy={buying}
+              disabled={busy || outOfStock}
+              style={styles.buyNow}
+              accessibilityLabel="Acheter maintenant"
+            />
+            <ShipButton
+              label="Ajouter au sac seulement"
+              icon="bag-handle"
+              variant="white"
+              onPress={() => void onAddToBag()}
+              busy={pending}
+              success={added}
+              disabled={busy || outOfStock}
+              style={styles.bagOnly}
+              accessibilityLabel="Ajouter au sac seulement"
+            />
+          </View>
+        </View>
+      </View>
+
+      <Modal
+        visible={zoomOpen}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        onRequestClose={() => setZoomOpen(false)}
+      >
+        <View style={[styles.zoomRoot, { paddingTop: insets.top }]}>
+          <View style={styles.zoomBar}>
+            <Pressable
+              onPress={() => setZoomOpen(false)}
+              hitSlop={10}
+              accessibilityLabel="Fermer le zoom"
+              style={styles.zoomClose}
+            >
+              <Ionicons name="close" size={22} color="#fff" />
+            </Pressable>
+            <Text style={styles.zoomCount}>
+              {mediaPagerLabel(
+                imageTotal > 0 ? Math.min(zoomIndex + 1, imageTotal) : 0,
+                imageTotal,
+              )}
+            </Text>
+            <Text style={styles.zoomHint}>Pince ou double-tap</Text>
+          </View>
+
+          <FlatList
+            ref={zoomListRef}
+            data={gallery}
+            keyExtractor={(uri, i) => `zoom-${uri}-${i}`}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={onZoomScroll}
+            getItemLayout={(_, index) => ({
+              length: windowWidth,
+              offset: windowWidth * index,
+              index,
+            })}
+            renderItem={({ item }) => (
+              <View style={{ width: windowWidth, height: windowHeight - 80 }}>
+                {item ? (
+                  <ZoomableImage uri={item} width={windowWidth} />
+                ) : (
+                  <View style={{ flex: 1, backgroundColor: "#111" }} />
+                )}
+              </View>
+            )}
+          />
+        </View>
+      </Modal>
+    </Modal>
+  );
+}
+
+function ZoomableImage({ uri, width }: { uri: string; width: number }) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const savedTx = useSharedValue(0);
+  const savedTy = useSharedValue(0);
+
+  const pinch = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = Math.min(4, Math.max(1, savedScale.value * e.scale));
+    })
+    .onEnd(() => {
+      savedScale.value = scale.value;
+      if (scale.value < 1.05) {
+        scale.value = withTiming(1);
+        savedScale.value = 1;
+        tx.value = withTiming(0);
+        ty.value = withTiming(0);
+        savedTx.value = 0;
+        savedTy.value = 0;
+      }
+    });
+
+  const pan = Gesture.Pan()
+    .onUpdate((e) => {
+      if (scale.value <= 1) return;
+      tx.value = savedTx.value + e.translationX;
+      ty.value = savedTy.value + e.translationY;
+    })
+    .onEnd(() => {
+      savedTx.value = tx.value;
+      savedTy.value = ty.value;
+    });
+
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      if (scale.value > 1.2) {
+        scale.value = withTiming(1);
+        savedScale.value = 1;
+        tx.value = withTiming(0);
+        ty.value = withTiming(0);
+        savedTx.value = 0;
+        savedTy.value = 0;
+      } else {
+        scale.value = withTiming(2.4);
+        savedScale.value = 2.4;
+      }
+    });
+
+  const gesture = Gesture.Simultaneous(pinch, pan, doubleTap);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View style={[{ flex: 1, width }, animStyle]}>
+        <Image
+          source={{ uri }}
+          style={{ width, flex: 1 }}
+          contentFit="contain"
+        />
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+function ChromeIcon({
+  icon,
+  label,
+  onPress,
+  color = "#fff",
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  color?: string;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      scaleTo={SCALE.icon}
+      style={styles.chromeBtn}
+    >
+      <Ionicons name={icon} size={16} color={color} />
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, overflow: "hidden" },
+  hero: {
+    flex: 1,
+    width: "100%",
+    minHeight: 200,
+    backgroundColor: "#0E0E14",
+    overflow: "hidden",
+  },
+  heroChrome: {
+    ...StyleSheet.absoluteFill,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+  },
+  backHit: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  chromeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pagerWrap: {
+    position: "absolute",
+    left: 18,
+    right: 18,
+    bottom: 36,
+    alignItems: "center",
+    gap: 6,
+  },
+  segments: {
+    flexDirection: "row",
+    width: "100%",
+    gap: 3,
+    alignItems: "center",
+  },
+  segment: { height: 2.5, borderRadius: 2 },
+  segmentOn: { backgroundColor: "#fff", height: 3.5 },
+  segmentOff: { backgroundColor: "rgba(255,255,255,0.35)" },
+  pagerPill: {
+    backgroundColor: "rgba(0,0,0,0.72)",
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    minWidth: 64,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pagerText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    includeFontPadding: false,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  panel: {
+    flexGrow: 0,
+    flexShrink: 0,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    gap: 8,
+    borderCurve: "continuous",
+    zIndex: 2,
+  },
+  panelCompact: {
+    paddingTop: 10,
+    gap: 6,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    lineHeight: 24,
+  },
+  titleSm: { fontSize: 17, lineHeight: 20 },
+  ratingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+  },
+  ratingText: { fontSize: 11, fontWeight: "500" },
+  price: {
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  priceSm: { fontSize: 17 },
+  compare: {
+    fontSize: 12,
+    fontWeight: "600",
+    textDecorationLine: "line-through",
+    marginTop: -4,
+  },
+  optionsRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 14,
+    marginTop: 2,
+  },
+  optionCol: { gap: 6, flexShrink: 1 },
+  optionColHalf: { flex: 1 },
+  optionLabel: { fontSize: 11, fontWeight: "500" },
+  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  swatchWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: {
+    minWidth: 36,
+    minHeight: 32,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipText: { fontWeight: "700", fontSize: 12 },
+  stockHint: { fontSize: 11, fontWeight: "600" },
+  ctaStack: { gap: 8, paddingTop: 4 },
+  ctaRow: { flexDirection: "row", gap: 8 },
+  ctaThird: { flex: 1, minHeight: 48 },
+  buyNow: { minHeight: 52 },
+  bagOnly: { minHeight: 48 },
+  zoomRoot: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  zoomBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 12,
+  },
+  zoomClose: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomCount: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
+    letterSpacing: 0.8,
+    includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
+  },
+  zoomHint: {
+    marginLeft: "auto",
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+});

@@ -1,0 +1,1092 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
+import { router, useLocalSearchParams, type Href } from "expo-router";
+import { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { CommentsSheet } from "@/components/feed/Sheets";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { AddToCartButton } from "@/components/motion/AddToCartButton";
+import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
+import { FavoriteButton } from "@/components/motion/FavoriteButton";
+import {
+  ProductToolsSheet,
+  type ProductToolsTab,
+} from "@/components/seller/ProductToolsSheet";
+import { IconBackButton } from "@/components/ui/IconBackButton";
+import { ColorSwatch } from "@/components/ui/ColorSwatch";
+import { ShipButton } from "@/components/ui/ShipButton";
+import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { parseCart } from "@/src/cart";
+import { cartQueryKey } from "@/src/cart-store";
+import { friendlyError } from "@/src/errors";
+import { translate } from "@/src/i18n";
+import { compactCount, formatMoney } from "@/src/format";
+import { coverOf, mediaList } from "@/src/media";
+import { saveCartLine } from "@/src/offline/writes";
+import { openReport } from "@/src/report";
+import {
+  bumpComments,
+  cachedViews,
+  toggleProductLike,
+} from "@/src/product-like";
+import { useSession } from "@/src/session";
+import {
+  productInStock,
+  productStock,
+  stockLabel,
+  stockOriginal,
+  stockSold,
+} from "@/src/stock";
+import { showToast } from "@/src/toast";
+import type { Product } from "@/src/types";
+
+/** Fiche article : blanc, vert confiance, touches dorées. */
+const G = {
+  green: "#137A3D",
+  greenDark: "#0D5F2F",
+  greenBright: "#18A957",
+  greenSoft: "#E8F5EC",
+  greenLine: "#CFE8D7",
+  bg: "#F4FAF6",
+  white: "#FFFFFF",
+  ink: "#0F2A1C",
+  muted: "#5F7468",
+  gold: "#F5B800",
+  orange: "#E8890C",
+  red: "#D92D20",
+} as const;
+
+/** Un article publié il y a moins de 14 jours est « Nouveau ». */
+const NEW_DAYS = 14;
+const DESC_PREVIEW = 220;
+
+type ProductWithDate = Product & {
+  createdAt?: string | null;
+  /** Propriétaire ou équipe de la boutique (renvoyé par le serveur). */
+  canManage?: boolean;
+};
+
+function isNew(product: ProductWithDate | undefined, now: number) {
+  const created = product?.createdAt ? Date.parse(product.createdAt) : NaN;
+  return Number.isFinite(created) && now - created < NEW_DAYS * 86_400_000;
+}
+
+function stockTone(remaining: number, original: number) {
+  if (remaining <= 0) return G.red;
+  if (remaining <= Math.max(2, Math.ceil(original * 0.2))) return G.orange;
+  return G.greenBright;
+}
+
+export default function PublishedProductScreen() {
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const token = useSession((s) => s.token);
+  const openAuth = useSession((s) => s.openAuth);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  // Stock toujours relu à l'ouverture de la fiche.
+  const query = useQuery({
+    // Compte dans la clé : « j’aime » et outils vendeur dépendent de la session.
+    queryKey: ["product", id, token ?? "guest"],
+    enabled: Boolean(id),
+    staleTime: 0,
+    refetchOnMount: "always",
+    queryFn: () => api<{ product?: ProductWithDate }>(`/api/products/${id}`),
+  });
+  const product = query.data?.product;
+  const shopId = product?.shop?.id;
+
+  // Même cache que la page boutique : les nouveautés sont souvent déjà là.
+  const shopProducts = useQuery({
+    queryKey: ["shop-products", shopId, "", null],
+    enabled: Boolean(shopId),
+    queryFn: () =>
+      api<{ products: ProductWithDate[] }>(
+        `/api/products?${new URLSearchParams({ shopId: shopId!, limit: "48", status: "ACTIVE" })}`,
+      ),
+  });
+
+  const [now] = useState(() => Date.now());
+  const [tools, setTools] = useState<ProductToolsTab | null>(null);
+  const gallery = useMemo(
+    () => (product ? mediaList(product.images) : []),
+    [product],
+  );
+  const [picked, setPicked] = useState<{ id: string; uri: string } | null>(
+    null,
+  );
+  const activeUri =
+    picked?.id === product?.id ? picked?.uri : (gallery[0] ?? null);
+  const cover = activeUri ?? (product ? coverOf(product.images) : null);
+  const hasVideo = Boolean(product?.images.some((url) => isVideoUrl(url)));
+
+  // Choix de l'acheteur, propres à l'article affiché.
+  const [choice, setChoice] = useState<{
+    id: string;
+    size: string | null;
+    color: string | null;
+    qty: number;
+  } | null>(null);
+  const stock = product ? productStock(product) : 0;
+  const mine = choice && choice.id === product?.id ? choice : null;
+  const size = mine ? mine.size : (product?.sizes[0] ?? null);
+  const color = mine ? mine.color : (product?.colors[0] ?? null);
+  const qty =
+    stock <= 0 ? 0 : Math.min(Math.max(1, mine ? mine.qty : 1), stock);
+  const choose = (
+    patch: Partial<{ size: string | null; color: string | null; qty: number }>,
+  ) => {
+    if (!product) return;
+    setChoice({ id: product.id, size, color, qty, ...patch });
+  };
+
+  const [pending, setPending] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const novelties = useMemo(() => {
+    const rows = (shopProducts.data?.products ?? []).filter(
+      (row) => row.id !== product?.id,
+    );
+    return [...rows]
+      .sort(
+        (a, b) =>
+          (Date.parse(b.createdAt ?? "") || 0) -
+          (Date.parse(a.createdAt ?? "") || 0),
+      )
+      .slice(0, 10);
+  }, [shopProducts.data?.products, product?.id]);
+
+  /** true seulement si l'article est vraiment dans le sac. */
+  async function addToBag(): Promise<boolean> {
+    if (!product) return false;
+    if (!token) {
+      openAuth();
+      return false;
+    }
+    if (!productInStock({ ...product, quantity: stock }) || qty < 1) {
+      showToast(translate("productOutOfStock"), "error");
+      return false;
+    }
+    setPending(true);
+    try {
+      const cached = parseCart(
+        queryClient.getQueryData(cartQueryKey(token)) ?? {},
+      );
+      const already =
+        cached.items.find((item) => item.productId === product.id)?.quantity ??
+        0;
+      const room = Math.max(0, stock - already);
+      const addQty = Math.min(qty, room);
+      if (addQty < 1) {
+        showToast(
+          already > 0
+            ? translate("maxQtyInBag")
+            : translate("productOutOfStock"),
+          already > 0 ? "warning" : "error",
+        );
+        return false;
+      }
+      await saveCartLine(queryClient, token, {
+        productId: product.id,
+        quantity: addQty,
+        increment: true,
+        product,
+      });
+      showToast(translate("addedToBag"), "cart");
+      return true;
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : translate("addFailed"),
+        "error",
+      );
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** Achat direct : met l'article au sac puis ouvre le paiement. */
+  async function buyNow() {
+    if (buying || pending) return;
+    setBuying(true);
+    try {
+      if (await addToBag()) router.push("/(tabs)/cart" as Href);
+    } finally {
+      setBuying(false);
+    }
+  }
+
+  async function like() {
+    if (!product) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const ok = await toggleProductLike(queryClient, product, "product_page");
+    if (!ok) showToast("J'aime non enregistré. Réessaie.", "error");
+  }
+
+  function openComments() {
+    if (!token) {
+      openAuth();
+      return;
+    }
+    setShowComments(true);
+  }
+
+  async function share() {
+    if (!product) return;
+    const url = `${apiOrigin()}/product/${product.id}`;
+    try {
+      await Share.share({
+        message: `${product.title} sur ShipShop\n${url}`,
+        url,
+      });
+    } catch {
+      // Partage annulé.
+    }
+  }
+
+  const inStock =
+    stock > 0 && (!product?.status || product.status === "ACTIVE");
+  const original = product ? stockOriginal(product) : 1;
+  const sold = product ? stockSold(product) : 0;
+  const tone = stockTone(inStock ? stock : 0, original);
+  const fill = Math.max(0, Math.min(1, (inStock ? stock : 0) / original));
+  const compare =
+    product?.compareAtCents && product.compareAtCents > product.priceCents
+      ? product.compareAtCents
+      : null;
+  const promo =
+    product?.promoPercent && product.promoPercent > 0
+      ? product.promoPercent
+      : compare && product
+        ? Math.round((1 - product.priceCents / compare) * 100)
+        : null;
+  const views = product
+    ? (product.viewsCount ?? cachedViews(queryClient, product.id) ?? 0)
+    : 0;
+  const description = product?.description?.trim() ?? "";
+  const longDescription = description.length > DESC_PREVIEW;
+  const shopLogo = mediaUrl(product?.shop?.logoUrl ?? undefined);
+
+  return (
+    <View style={[ui.root, { backgroundColor: G.bg }]}>
+      <View style={[ui.head, { paddingTop: insets.top + 8 }]}>
+        <IconBackButton color={G.ink} />
+        <Text style={ui.headTitle} numberOfLines={1}>
+          Détails de l’article
+        </Text>
+        <View style={ui.headActions}>
+          <Pressable
+            onPress={() => void share()}
+            hitSlop={8}
+            style={ui.headBtn}
+            accessibilityLabel="Partager l’article"
+          >
+            <Ionicons name="share-outline" size={21} color={G.ink} />
+          </Pressable>
+          {product && !product.canManage ? (
+            <Pressable
+              onPress={() =>
+                openReport({ type: "PRODUCT", id: product.id, label: product.title })
+              }
+              hitSlop={8}
+              style={ui.headBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Signaler cet article"
+            >
+              <Ionicons name="flag-outline" size={20} color={G.ink} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => router.push("/(tabs)/cart" as Href)}
+            hitSlop={8}
+            style={ui.headBtn}
+            accessibilityLabel="Ouvrir le sac"
+          >
+            <Ionicons name="bag-handle-outline" size={21} color={G.ink} />
+          </Pressable>
+        </View>
+      </View>
+
+      {query.isLoading ? (
+        <ActivityIndicator color={G.green} style={{ marginTop: 40 }} />
+      ) : !product ? (
+        <Text style={ui.empty}>Publication introuvable</Text>
+      ) : (
+        <>
+          <ScrollView
+            contentContainerStyle={{
+              paddingHorizontal: 16,
+              paddingTop: 4,
+              paddingBottom: insets.bottom + 120,
+              gap: 12,
+            }}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Visuel */}
+            <View style={ui.hero}>
+              {cover ? (
+                <ProductWallImage
+                  uri={mediaUrl(cover) ?? cover}
+                  style={ui.cover}
+                  recyclingKey={`product-hero-${cover}`}
+                />
+              ) : (
+                <View style={[ui.cover, { backgroundColor: G.greenSoft }]} />
+              )}
+              <View style={ui.heroBadges} pointerEvents="none">
+                {isNew(product, now) ? (
+                  <View style={[ui.heroBadge, { backgroundColor: G.green }]}>
+                    <Ionicons name="sparkles" size={12} color="#fff" />
+                    <Text style={ui.heroBadgeText}>Nouveau</Text>
+                  </View>
+                ) : null}
+                {promo ? (
+                  <View style={[ui.heroBadge, { backgroundColor: G.gold }]}>
+                    <Text style={[ui.heroBadgeText, { color: G.ink }]}>
+                      -{promo}%
+                    </Text>
+                  </View>
+                ) : null}
+                {hasVideo ? (
+                  <View
+                    style={[
+                      ui.heroBadge,
+                      { backgroundColor: "rgba(0,0,0,0.6)" },
+                    ]}
+                  >
+                    <Ionicons name="play" size={12} color="#fff" />
+                    <Text style={ui.heroBadgeText}>Vidéo</Text>
+                  </View>
+                ) : null}
+              </View>
+              <FavoriteButton
+                liked={product.likedByMe}
+                onToggle={like}
+                size={22}
+                diameter={42}
+                color={G.ink}
+                likedColor={G.red}
+                background={G.white}
+                style={ui.heroLike}
+              />
+            </View>
+
+            {gallery.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={ui.gallery}
+              >
+                {gallery.map((uri) => {
+                  const on = (activeUri ?? gallery[0]) === uri;
+                  return (
+                    <Pressable
+                      key={uri}
+                      onPress={() => setPicked({ id: product.id, uri })}
+                    >
+                      <ProductWallImage
+                        uri={uri}
+                        style={[ui.galleryThumb, on && ui.galleryThumbOn]}
+                        blurBackdrop={false}
+                        recyclingKey={`product-thumb-${uri}`}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
+            {/* Titre, prix, statistiques */}
+            <View style={ui.card}>
+              {product.category ? (
+                <View style={ui.catChip}>
+                  <Text style={ui.catText}>{product.category}</Text>
+                </View>
+              ) : null}
+              <Text style={ui.title}>{product.title}</Text>
+              <View style={ui.priceRow}>
+                <Text style={ui.price}>
+                  {formatMoney(product.priceCents, product.currency)}
+                </Text>
+                {compare ? (
+                  <Text style={ui.compare}>
+                    {formatMoney(compare, product.currency)}
+                  </Text>
+                ) : null}
+                {promo ? (
+                  <View style={ui.promoPill}>
+                    <Text style={ui.promoText}>-{promo}%</Text>
+                  </View>
+                ) : null}
+              </View>
+              <View style={ui.stats}>
+                <Stat
+                  icon="eye-outline"
+                  value={compactCount(views)}
+                  label="vues"
+                />
+                <Stat
+                  icon={product.likedByMe ? "heart" : "heart-outline"}
+                  iconColor={product.likedByMe ? G.red : G.green}
+                  value={compactCount(product.likesCount)}
+                  label="j’aime"
+                  onPress={like}
+                />
+                <Stat
+                  icon="chatbubble-ellipses-outline"
+                  value={compactCount(product.commentsCount)}
+                  label="avis"
+                  onPress={openComments}
+                />
+                <Stat
+                  icon="bag-check-outline"
+                  value={compactCount(sold)}
+                  label="vendus"
+                />
+              </View>
+            </View>
+
+            {/* Vendeur : réduction, ShipBoost, ShipCreator */}
+            {product.canManage ? (
+              <View style={ui.card}>
+                <Text style={ui.toolsTitle}>Promo et visibilité</Text>
+                <View style={ui.toolsRow}>
+                  {(
+                    [
+                      ["promo", "Réduction", "pricetag-outline"],
+                      ["boost", "ShipBoost", "flash-outline"],
+                      ["creator", "ShipCreator", "people-outline"],
+                    ] as const
+                  ).map(([key, label, icon]) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => setTools(key)}
+                      style={ui.toolBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name={icon} size={18} color={G.green} />
+                      <Text style={ui.toolText} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {/* Stock */}
+            <View style={ui.card}>
+              <View style={ui.rowBetween}>
+                <View style={ui.row}>
+                  <View style={[ui.dot, { backgroundColor: tone }]} />
+                  <Text style={[ui.stockTitle, { color: tone }]}>
+                    {inStock ? "En stock" : "Rupture de stock"}
+                  </Text>
+                </View>
+                <Text style={ui.stockCount}>
+                  {stockLabel(inStock ? stock : 0)}
+                </Text>
+              </View>
+              <View style={ui.bar}>
+                <View
+                  style={[
+                    ui.barFill,
+                    { width: `${fill * 100}%`, backgroundColor: tone },
+                  ]}
+                />
+              </View>
+              <Text style={ui.hint}>
+                {sold > 0
+                  ? `${sold} déjà vendu${sold > 1 ? "s" : ""} · paiement protégé par ShipShop`
+                  : "Paiement protégé par ShipShop jusqu’à la réception"}
+              </Text>
+            </View>
+
+            {/* Boutique */}
+            {product.shop?.name ? (
+              <Pressable
+                style={[ui.card, ui.shopCard]}
+                accessibilityRole="link"
+                accessibilityLabel={`Boutique ${product.shop.name}`}
+                onPress={() => {
+                  if (!product.shop?.slug) return;
+                  router.push({
+                    pathname: "/shop/[slug]",
+                    params: { slug: product.shop.slug, product: product.id },
+                  });
+                }}
+              >
+                {shopLogo ? (
+                  <Image
+                    source={{ uri: shopLogo }}
+                    style={ui.shopLogo}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View style={[ui.shopLogo, ui.shopLogoEmpty]}>
+                    <Ionicons name="storefront" size={18} color={G.green} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={ui.row}>
+                    <Text style={ui.shopName} numberOfLines={1}>
+                      {product.shop.name}
+                    </Text>
+                    {product.shop.verified !== false ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={15}
+                        color={G.green}
+                      />
+                    ) : null}
+                  </View>
+                  <Text style={ui.hint}>Voir la boutique et son catalogue</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={G.green} />
+              </Pressable>
+            ) : null}
+
+            {/* Description */}
+            <View style={ui.card}>
+              <Text style={ui.sectionTitle}>Description</Text>
+              <Text
+                style={ui.body}
+                numberOfLines={expanded || !longDescription ? undefined : 5}
+              >
+                {description ||
+                  "Le vendeur n’a pas encore ajouté de description."}
+              </Text>
+              {longDescription ? (
+                <Pressable onPress={() => setExpanded((v) => !v)} hitSlop={6}>
+                  <Text style={ui.more}>
+                    {expanded ? "Voir moins" : "Lire la suite"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            {/* Options */}
+            {product.sizes.length > 0 ||
+            product.colors.length > 0 ||
+            inStock ? (
+              <View style={ui.card}>
+                {product.sizes.length > 0 ? (
+                  <View style={ui.optionBlock}>
+                    <Text style={ui.sectionTitle}>Taille</Text>
+                    <View style={ui.chips}>
+                      {product.sizes.map((s) => {
+                        const on = size === s;
+                        return (
+                          <Pressable
+                            key={s}
+                            onPress={() => choose({ size: s })}
+                            style={[ui.chip, on && ui.chipOn]}
+                          >
+                            <Text style={[ui.chipText, on && ui.chipTextOn]}>
+                              {s}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
+                {product.colors.length > 0 ? (
+                  <View style={ui.optionBlock}>
+                    <Text style={ui.sectionTitle}>Couleur</Text>
+                    <View style={ui.chips}>
+                      {product.colors.map((col) => {
+                        const on = color === col;
+                        return (
+                          <Pressable
+                            key={col}
+                            onPress={() => choose({ color: col })}
+                            style={[ui.chip, on && ui.chipOn]}
+                          >
+                            <ColorSwatch name={col} />
+                            <Text style={[ui.chipText, on && ui.chipTextOn]}>
+                              {col}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
+                {inStock ? (
+                  <View style={ui.optionBlock}>
+                    <Text style={ui.sectionTitle}>Quantité</Text>
+                    <View style={ui.qtyRow}>
+                      <Pressable
+                        accessibilityLabel="Diminuer la quantité"
+                        disabled={pending || qty <= 1}
+                        onPress={() => choose({ qty: Math.max(1, qty - 1) })}
+                        style={[ui.qtyBtn, (pending || qty <= 1) && ui.qtyOff]}
+                      >
+                        <Ionicons name="remove" size={18} color={G.green} />
+                      </Pressable>
+                      <AnimatedCounter value={qty} style={ui.qtyValue} />
+                      <Pressable
+                        accessibilityLabel="Augmenter la quantité"
+                        disabled={pending || qty >= stock}
+                        onPress={() =>
+                          choose({ qty: Math.min(stock, qty + 1) })
+                        }
+                        style={[
+                          ui.qtyBtn,
+                          (pending || qty >= stock) && ui.qtyOff,
+                        ]}
+                      >
+                        <Ionicons name="add" size={18} color={G.green} />
+                      </Pressable>
+                      <Text style={ui.hint}>max {stock}</Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Nouveautés de la boutique */}
+            {novelties.length > 0 ? (
+              <View style={{ gap: 10 }}>
+                <View style={ui.rowBetween}>
+                  <Text style={ui.sectionTitle}>Nouveautés de la boutique</Text>
+                  {product.shop?.slug ? (
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/shop/[slug]",
+                          params: { slug: product.shop.slug! },
+                        })
+                      }
+                    >
+                      <Text style={ui.more}>Tout voir</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 10 }}
+                >
+                  {novelties.map((row) => {
+                    const thumb = coverOf(row.images);
+                    return (
+                      <Pressable
+                        key={row.id}
+                        style={ui.novelty}
+                        onPress={() =>
+                          router.push({
+                            pathname: "/product/[id]",
+                            params: { id: row.id },
+                          })
+                        }
+                      >
+                        {thumb ? (
+                          <ProductWallImage
+                            uri={mediaUrl(thumb) ?? thumb}
+                            style={ui.noveltyImg}
+                            blurBackdrop={false}
+                            recyclingKey={`novelty-${row.id}`}
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              ui.noveltyImg,
+                              { backgroundColor: G.greenSoft },
+                            ]}
+                          />
+                        )}
+                        {isNew(row, now) ? (
+                          <View style={ui.noveltyNew}>
+                            <Text style={ui.noveltyNewText}>Nouveau</Text>
+                          </View>
+                        ) : null}
+                        <Text style={ui.noveltyTitle} numberOfLines={1}>
+                          {row.title}
+                        </Text>
+                        <Text style={ui.noveltyPrice}>
+                          {formatMoney(row.priceCents, row.currency)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
+          </ScrollView>
+
+          <View
+            style={[
+              ui.footer,
+              { paddingBottom: Math.max(14, insets.bottom + 8) },
+            ]}
+          >
+            <View style={ui.footTotal}>
+              <Text style={ui.footLabel}>Total</Text>
+              <Text style={ui.footPrice} numberOfLines={1}>
+                {formatMoney(
+                  product.priceCents * Math.max(1, qty),
+                  product.currency,
+                )}
+              </Text>
+            </View>
+            <View style={ui.ctaRow}>
+              <AddToCartButton
+                onAdd={addToBag}
+                label="Au sac"
+                outOfStock={!inStock}
+                disabled={buying}
+                gradient={[G.greenBright, G.green]}
+                style={ui.ctaWrap}
+                fillStyle={ui.cta}
+                textStyle={ui.ctaText}
+              />
+              {inStock ? (
+                <ShipButton
+                  label="Acheter"
+                  icon="flash"
+                  variant="orange"
+                  onPress={() => void buyNow()}
+                  busy={buying}
+                  disabled={pending}
+                  style={ui.buyNow}
+                  accessibilityLabel="Acheter maintenant"
+                />
+              ) : null}
+            </View>
+          </View>
+
+          <CommentsSheet
+            product={showComments ? product : null}
+            onClose={() => setShowComments(false)}
+            onPosted={(pid) => bumpComments(queryClient, pid, 1)}
+            onDeleted={(pid) => bumpComments(queryClient, pid, -1)}
+          />
+          {product.canManage ? (
+            <ProductToolsSheet
+              productId={tools ? product.id : null}
+              initialTab={tools ?? "promo"}
+              onClose={() => setTools(null)}
+              onChanged={() => void query.refetch()}
+            />
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+}
+
+function Stat({
+  icon,
+  value,
+  label,
+  onPress,
+  iconColor = G.green,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  value: string;
+  label: string;
+  onPress?: () => void;
+  iconColor?: string;
+}) {
+  return (
+    <Pressable
+      style={ui.stat}
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : "text"}
+      accessibilityLabel={`${value} ${label}`}
+    >
+      <Ionicons name={icon} size={18} color={iconColor} />
+      <Text style={ui.statValue}>{value}</Text>
+      <Text style={ui.statLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const ui = StyleSheet.create({
+  root: { flex: 1 },
+  head: {
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: G.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: G.greenLine,
+  },
+  headTitle: { flex: 1, color: G.ink, fontSize: 16, fontWeight: "800" },
+  headActions: { flexDirection: "row", alignItems: "center" },
+  headBtn: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  empty: { textAlign: "center", marginTop: 40, color: G.muted },
+  hero: {
+    borderRadius: 22,
+    overflow: "hidden",
+    backgroundColor: G.white,
+    borderWidth: 1,
+    borderColor: G.greenLine,
+  },
+  cover: {
+    width: "100%",
+    minHeight: 280,
+    aspectRatio: 4 / 5,
+    backgroundColor: "#0E0E14",
+  },
+  heroBadges: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    flexDirection: "row",
+    gap: 6,
+  },
+  heroBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  heroBadgeText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  heroLike: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: G.white,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  gallery: { gap: 10, paddingVertical: 2 },
+  galleryThumb: {
+    width: 64,
+    height: 80,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  galleryThumbOn: { borderColor: G.green },
+  card: {
+    backgroundColor: G.white,
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: G.greenLine,
+  },
+  catChip: {
+    alignSelf: "flex-start",
+    backgroundColor: G.greenSoft,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  catText: { color: G.green, fontSize: 12, fontWeight: "800" },
+  title: { color: G.ink, fontSize: 22, fontWeight: "900", lineHeight: 28 },
+  priceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+  },
+  price: { color: G.green, fontSize: 26, fontWeight: "900" },
+  compare: { color: G.muted, fontSize: 15, textDecorationLine: "line-through" },
+  promoPill: {
+    backgroundColor: G.gold,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  promoText: { color: G.ink, fontSize: 13, fontWeight: "900" },
+  stats: {
+    flexDirection: "row",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: G.greenLine,
+    paddingTop: 12,
+    marginTop: 2,
+  },
+  stat: { flex: 1, alignItems: "center", gap: 2 },
+  statValue: { color: G.ink, fontSize: 15, fontWeight: "900" },
+  statLabel: { color: G.muted, fontSize: 11, fontWeight: "600" },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  stockTitle: { fontSize: 15, fontWeight: "900" },
+  stockCount: { color: G.ink, fontSize: 13, fontWeight: "700" },
+  bar: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: G.greenSoft,
+    overflow: "hidden",
+  },
+  barFill: { height: "100%", borderRadius: 4 },
+  hint: { color: G.muted, fontSize: 12, lineHeight: 17 },
+  toolsTitle: { color: G.ink, fontSize: 15, fontWeight: "900" },
+  toolsRow: { flexDirection: "row", gap: 8 },
+  toolBtn: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: G.greenSoft,
+  },
+  // Texte étiré : jamais ajusté à son contenu (gras coupé sur OnePlus/OPPO).
+  toolText: {
+    alignSelf: "stretch",
+    textAlign: "center",
+    color: G.ink,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  shopCard: { flexDirection: "row", alignItems: "center", gap: 12 },
+  shopLogo: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 2,
+    borderColor: G.green,
+  },
+  shopLogoEmpty: {
+    backgroundColor: G.greenSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shopName: { color: G.ink, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+  sectionTitle: { color: G.ink, fontSize: 15, fontWeight: "900" },
+  body: { color: "#2E4437", fontSize: 14, lineHeight: 21 },
+  more: { color: G.green, fontSize: 13, fontWeight: "800" },
+  optionBlock: { gap: 10 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: G.greenLine,
+    backgroundColor: G.white,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    minHeight: 42,
+  },
+  chipOn: { borderColor: G.green, backgroundColor: G.greenSoft },
+  chipText: { color: G.ink, fontWeight: "700", fontSize: 13 },
+  chipTextOn: { color: G.green, fontWeight: "900" },
+  qtyRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  qtyBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: G.greenSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  qtyOff: { opacity: 0.35 },
+  qtyValue: {
+    color: G.ink,
+    fontSize: 18,
+    fontWeight: "900",
+    minWidth: 24,
+    textAlign: "center",
+  },
+  novelty: {
+    width: 140,
+    backgroundColor: G.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: G.greenLine,
+    overflow: "hidden",
+    paddingBottom: 10,
+  },
+  noveltyImg: { width: "100%", height: 150 },
+  noveltyNew: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    backgroundColor: G.green,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  noveltyNewText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  noveltyTitle: {
+    color: G.ink,
+    fontSize: 13,
+    fontWeight: "700",
+    paddingHorizontal: 10,
+    paddingTop: 8,
+  },
+  noveltyPrice: {
+    color: G.green,
+    fontSize: 14,
+    fontWeight: "900",
+    paddingHorizontal: 10,
+    paddingTop: 2,
+  },
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    backgroundColor: G.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: G.greenLine,
+  },
+  footLabel: { color: G.muted, fontSize: 11, fontWeight: "700" },
+  footPrice: { color: G.ink, fontSize: 18, fontWeight: "900" },
+  footTotal: { flexShrink: 1, maxWidth: "34%" },
+  ctaRow: { flex: 1, flexDirection: "row", gap: 8 },
+  ctaWrap: { flex: 1, borderRadius: 16, overflow: "hidden" },
+  buyNow: { flex: 1, minHeight: 52, borderRadius: 16 },
+  cta: {
+    minHeight: 52,
+    borderRadius: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  ctaText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+});

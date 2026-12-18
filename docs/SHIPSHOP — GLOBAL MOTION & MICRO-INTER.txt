@@ -1,0 +1,362 @@
+# SHIPSHOP — GLOBAL MOTION & MICRO-INTERACTIONS SYSTEM
+
+## 1. OBJECTIF
+
+Implémenter un système global d'animations professionnelles dans le projet ShipShop existant (React Native / Expo Android).
+
+Le travail doit améliorer la fluidité, les interactions, les transitions de navigation et le feedback visuel.
+
+IMPORTANT :
+
+- Ne pas reconstruire l'application.
+- Ne pas modifier l'architecture métier existante sans nécessité.
+- Ne pas remplacer les fonctionnalités existantes.
+- Réutiliser les composants existants.
+- Détecter toutes les cartes produits, tous les boutons et tous les composants interactifs déjà présents.
+- Centraliser les animations dans un système réutilisable.
+- Conserver les performances sur les appareils Android modestes.
+
+## 2. PHASE 1 — AUDIT DU PROJET EXISTANT
+
+Avant toute modification :
+
+1. Analyser la structure du projet.
+2. Identifier la version d'Expo et React Native.
+3. Identifier les dépendances déjà installées.
+4. Vérifier la présence de Reanimated, Gesture Handler et Navigation.
+5. Identifier le système de navigation.
+6. Rechercher tous les composants ProductCard, ProductItem, ProductGrid, ProductList et leurs variantes.
+7. Identifier les composants Button, IconButton, CartButton, FavoriteButton et leurs variantes.
+8. Identifier les composants de notifications, Toast, Modal et BottomSheet.
+9. Identifier les pages où ces composants sont utilisés.
+10. Détecter les éventuelles animations déjà implémentées.
+
+Créer un rapport :
+docs/SHIPSHOP_MOTION_AUDIT.md
+
+Le rapport doit indiquer :
+
+- Les composants existants.
+- Les composants à réutiliser.
+- Les doublons.
+- Les animations déjà disponibles.
+- Les composants à améliorer.
+- Les fichiers qui seront modifiés.
+
+Ne jamais créer une deuxième ProductCard si une implémentation existante peut être améliorée.
+
+## 3. PHASE 2 — ARCHITECTURE DU MOTION SYSTEM
+
+Créer une architecture centralisée :
+
+src/
+animations/
+motion.config.ts
+motion.presets.ts
+motion.tokens.ts
+usePressAnimation.ts
+useFavoriteAnimation.ts
+useCartAnimation.ts
+useEntranceAnimation.ts
+
+components/
+motion/
+AnimatedButton.tsx
+AnimatedIconButton.tsx
+AnimatedProductCard.tsx
+FavoriteButton.tsx
+AddToCartButton.tsx
+AnimatedCounter.tsx
+MotionToast.tsx
+MotionProvider.tsx
+SkeletonShimmer.tsx
+
+    feedback/
+      ToastProvider.tsx
+      ToastContainer.tsx
+
+Adapter cette structure aux conventions déjà utilisées dans le projet.
+
+## 4. PHASE 3 — TECHNOLOGIES
+
+Utiliser prioritairement :
+
+- React Native Reanimated 4 pour les animations.
+- React Native Gesture Handler pour les interactions tactiles.
+- React Navigation Native Stack pour les transitions de pages.
+- Lottie React Native pour les animations illustrées lorsque nécessaire.
+
+Moti peut être utilisé uniquement si cela apporte une réelle simplification.
+
+Vérifier la compatibilité des versions avec le SDK Expo existant.
+
+Ne pas installer plusieurs bibliothèques pour réaliser la même animation.
+
+## 5. PHASE 4 — ANIMATION DES CARTES PRODUITS
+
+Détecter toutes les cartes produits dans l'application.
+
+Ajouter :
+
+A. Apparition :
+
+- FadeInUp.
+- Staggered animation sur les grilles.
+- Délai progressif limité pour éviter une longue animation.
+- Animation désactivable pendant les mises à jour fréquentes.
+
+B. Interaction :
+
+- Léger Scale au toucher.
+- Spring animation.
+- Retour à la position initiale au relâchement.
+- État visuel disabled si le produit est indisponible.
+
+C. Ouverture :
+
+- Transition fluide vers la page détail.
+- Conserver autant que possible la continuité visuelle de l'image.
+- Utiliser une transition partagée uniquement si la version installée est compatible et stable.
+
+D. Performance :
+
+- Éviter les animations coûteuses dans FlatList et FlashList.
+- Respecter le recyclage des cellules.
+- Utiliser des clés stables.
+- Ne pas lancer plusieurs animations simultanées sur chaque élément.
+
+## 6. PHASE 5 — SYSTÈME DE BOUTONS SHIPSHOP
+
+Créer un système de boutons réutilisables avec les variantes suivantes :
+
+PRIMARY :
+
+- Acheter maintenant.
+- Confirmer une commande.
+- Payer.
+- Valider une opération.
+
+SECONDARY :
+
+- Ajouter au panier.
+- Discuter le prix.
+- Suivre une boutique.
+- Voir plus.
+
+ICON BUTTON :
+
+- Favoris.
+- Partager.
+- Notifications.
+- Retour.
+- Fermer.
+
+TEXT BUTTON :
+
+- Annuler.
+- Modifier.
+- Ignorer.
+- En savoir plus.
+
+Chaque bouton doit prendre en charge :
+
+- Normal.
+- Pressed.
+- Loading.
+- Success lorsque pertinent.
+- Disabled.
+- Accessibilité Android.
+- Retour tactile configurable.
+
+Animation :
+
+- Scale léger au toucher.
+- Spring au relâchement.
+- Opacity subtile.
+- Aucun effet excessif.
+
+Ne pas modifier la logique métier des boutons existants.
+
+## 7. PHASE 6 — ANIMATION DES FAVORIS
+
+Créer ou améliorer FavoriteButton.
+
+Comportement :
+
+1. L'utilisateur touche le cœur.
+2. Le cœur effectue un léger Pop.
+3. L'icône passe de contour à remplie.
+4. Une petite animation de particules peut être ajoutée, si elle reste légère.
+5. Un retour tactile discret peut être activé.
+6. Un Toast confirme l'action.
+
+IMPORTANT :
+
+- Synchroniser l'état avec le système réel de favoris.
+- Éviter les doublons de requêtes.
+- Gérer les erreurs API.
+- En cas d'échec, restaurer l'état précédent.
+- Utiliser une mise à jour optimiste si le système existant le permet.
+
+## 8. PHASE 7 — AJOUT AU PANIER
+
+Créer ou améliorer AddToCartButton.
+
+Animation proposée :
+
+1. Press Scale.
+2. Animation de confirmation.
+3. Icône panier avec léger rebond.
+4. Compteur du panier animé.
+5. Toast : Produit ajouté au panier.
+6. Conserver la quantité et les variantes choisies.
+
+Gérer :
+
+- Double clic.
+- Rupture de stock.
+- Quantité maximale.
+- Erreur réseau.
+- Produits avec variantes.
+- Panier déjà existant.
+
+Ne jamais simuler un ajout réussi si l'opération métier a échoué.
+
+## 9. PHASE 8 — SYSTÈME DE TOAST GLOBAL
+
+Créer un système centralisé ToastProvider.
+
+Types :
+
+- success
+- error
+- warning
+- info
+- delivery
+- message
+- cart
+- favorite
+
+Animations :
+
+- Slide + Fade à l'apparition.
+- Fade + Slide à la disparition.
+- Durée configurable.
+- Fermeture manuelle.
+- Déduplication.
+- Empilement contrôlé.
+
+Exemples de messages :
+
+"Produit ajouté au panier."
+"Produit ajouté aux favoris."
+"Votre commande a été confirmée."
+"Votre message a été envoyé."
+"Votre livreur a récupéré le colis."
+"Votre livreur est en route."
+"Votre livreur est proche de vous."
+
+Ne pas utiliser les Toasts pour remplacer les alertes système importantes.
+
+Les notifications de livraison et de messagerie doivent également conserver leur système de notification existant.
+
+## 10. PHASE 9 — NAVIGATION ET MODALES
+
+Configurer des transitions cohérentes :
+
+- Navigation : Fade + Slide.
+- Ouverture des détails : transition douce.
+- Modales : Fade + Scale.
+- Bottom Sheets : Spring depuis le bas.
+- Retour : animation native adaptée.
+- Tab Bar : indicateur animé.
+
+Éviter les transitions contradictoires entre React Navigation et Reanimated.
+
+## 11. PHASE 10 — AUTRES COMPOSANTS
+
+Skeleton Shimmer :
+
+- Chargement des produits.
+- Chargement des boutiques.
+- Chargement des profils.
+- Chargement des conversations.
+
+Animated Counter :
+
+- Panier.
+- Notifications non lues.
+- Quantités.
+
+Chat :
+
+- Apparition douce des bulles.
+- Indicateur de saisie.
+- Animation d'envoi.
+
+Livraison :
+
+- Mouvement du marqueur sur la carte selon les positions réelles.
+- Animation de changement d'étape.
+- Feedback discret pour les événements importants.
+
+## 12. PHASE 11 — ACCESSIBILITÉ ET PERFORMANCES
+
+- Respecter les paramètres système de réduction des animations.
+- Éviter les boucles infinies inutiles.
+- Nettoyer les animations à la suppression des composants.
+- Éviter les mises à jour React inutiles.
+- Privilégier les animations sur le UI thread.
+- Tester les performances sur Android entrée de gamme.
+- Respecter les préférences de thème clair/sombre.
+- Vérifier les interactions avec TalkBack.
+- Conserver une navigation fonctionnelle sans animation.
+
+## 13. PHASE 12 — TESTS ET VALIDATION
+
+Tester :
+
+1. Toutes les pages principales.
+2. Toutes les cartes produits.
+3. Les favoris.
+4. L'ajout au panier.
+5. L'achat immédiat.
+6. La discussion et négociation de prix.
+7. Les notifications.
+8. Les messages.
+9. Les commandes.
+10. Le suivi des livraisons.
+11. Les listes avec pagination.
+12. Les erreurs réseau.
+13. Le mode sombre.
+14. Les appareils Android modestes.
+
+Vérifier qu'aucune fonctionnalité existante n'a été cassée.
+
+## 14. LIVRABLES
+
+Créer :
+
+- docs/SHIPSHOP_MOTION_AUDIT.md
+- docs/SHIPSHOP_MOTION_IMPLEMENTATION.md
+- docs/SHIPSHOP_MOTION_TESTS.md
+
+Fournir un rapport final avec :
+
+- Fichiers créés.
+- Fichiers modifiés.
+- Dépendances ajoutées.
+- Composants existants réutilisés.
+- Pages intégrées.
+- Tests exécutés.
+- Problèmes restant à résoudre.
+
+## 15. RÈGLE FINALE
+
+Procéder progressivement.
+
+Commencer par l'audit, puis implémenter les composants centraux, ensuite intégrer les animations dans toutes les pages concernées.
+
+Ne jamais remplacer les fonctionnalités métier par des animations visuelles.
+
+Le résultat attendu est une expérience ShipShop premium, cohérente, rapide, élégante et stable sur Android.

@@ -15,6 +15,7 @@ import {
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { CityPicker } from "@/components/ui/CityPicker";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { MediaStrip } from "@/components/publish/MediaStrip";
 import { api } from "@/src/api";
@@ -24,6 +25,7 @@ import {
     openAppPermissionSettings,
     openDeviceLocationSettings,
 } from "@/src/geo";
+import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
 import { categories, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -61,7 +63,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
   const styles = useMemo(() => makeWantedStyles(c), [c]);
   const queryClient = useQueryClient();
   const [products, setProducts] = useState<Draft[]>([emptyDraft()]);
-  const [city, setCity] = useState("Kinshasa");
+  const [city, setCity] = useState<CityChoice>(NO_CITY);
   const [commune, setCommune] = useState("");
   const [quartier, setQuartier] = useState("");
   const [avenue, setAvenue] = useState("");
@@ -95,18 +97,11 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       setAccuracyM(position.accuracy);
       revealPublish();
       try {
-        const geo = await api<{
-          city?: string;
-          commune?: string;
-          quartier?: string;
-          avenue?: string;
-        }>(
-          `/api/geo/reverse?lat=${encodeURIComponent(String(nextLat))}&lng=${encodeURIComponent(String(nextLng))}`,
-        );
-        if (geo.city?.trim()) setCity(geo.city.trim());
-        if (geo.commune?.trim()) setCommune(geo.commune.trim());
-        if (geo.quartier?.trim()) setQuartier(geo.quartier.trim());
-        if (geo.avenue?.trim()) setAvenue(geo.avenue.trim());
+        const geo = await reverseGeo(nextLat, nextLng);
+        if (geo.city.name) setCity(geo.city);
+        if (geo.commune) setCommune(geo.commune);
+        if (geo.quartier) setQuartier(geo.quartier);
+        if (geo.avenue) setAvenue(geo.avenue);
         showToast("Point GPS enregistré", "success");
       } catch {
         showToast(
@@ -213,6 +208,10 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
         condition: item.condition,
       });
     }
+    if (!city.name) {
+      showToast("Choisis ta ville", "error");
+      return;
+    }
     setLoading(true);
     try {
       const data = await api<{
@@ -222,7 +221,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
         method: "POST",
         body: JSON.stringify({
           items,
-          city: city.trim() || "Kinshasa",
+          city: city.name,
           commune: commune.trim() || null,
           quartier: quartier.trim() || null,
           avenue: avenue.trim() || null,
@@ -237,7 +236,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       const n = data.requests?.length ?? 1;
       const cover = items[0]?.images?.[0] ?? null;
       setProducts([emptyDraft()]);
-      setCity("Kinshasa");
+      setCity(NO_CITY);
       setCommune("");
       setQuartier("");
       setAvenue("");
@@ -425,7 +424,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             <View style={{ flex: 1 }}>
               <Text style={styles.cardTitle}>Où recevoir les offres ?</Text>
               <Text style={styles.lead}>
-                La commune suffit. Le GPS reste facultatif.
+                La ville et la commune suffisent. Le GPS reste facultatif.
               </Text>
             </View>
           </View>
@@ -465,12 +464,15 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             </View>
           ) : null}
 
-          <TextInput
+          <CityPicker
+            palette={c}
             value={city}
-            onChangeText={setCity}
-            placeholder="Ville"
-            placeholderTextColor={c.textMuted}
-            style={styles.input}
+            onChange={(next) => {
+              setCity(next);
+              setCommune("");
+              setQuartier("");
+              setAvenue("");
+            }}
           />
           <TextInput
             value={commune}

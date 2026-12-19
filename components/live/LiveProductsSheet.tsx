@@ -31,47 +31,21 @@ type CatalogRow = {
   shop?: { id?: string; name?: string; slug?: string };
 };
 
-export function LiveProductsSheet({
-  open,
+/**
+ * Catalogue du live (produits de la boutique qui diffuse). Une seule requête
+ * partagée entre la feuille et la carte « en présentation ».
+ */
+export function useLiveCatalog({
   liveId,
   shopId,
-  isHost,
-  featured,
-  presentedProductId,
-  scrollY = 0,
   seed,
-  onClose,
-  onView,
-  onClearView,
-  onScroll,
-  onBuy,
+  featured,
 }: {
-  open: boolean;
   liveId: string;
   shopId?: string;
-  isHost: boolean;
-  featured?: Product | null;
-  presentedProductId?: string | null;
-  scrollY?: number;
   seed?: CatalogRow[];
-  onClose: () => void;
-  onView: (product: Product) => void;
-  onClearView?: () => void;
-  onScroll?: (ratio: number) => void;
-  onBuy?: (product: Product) => void;
+  featured?: Product | null;
 }) {
-  const insets = useSafeAreaInsets();
-  const [selectedDetail, setSelectedDetail] = useState<{
-    id: string;
-    product: Product;
-  } | null>(null);
-  const [fetchedDetail, setFetchedDetail] = useState<{
-    id: string;
-    product: Product;
-  } | null>(null);
-  const listRef = useRef<FlatList<CatalogRow>>(null);
-  const viewH = useRef(1);
-  const contentH = useRef(1);
   const catalog = useQuery({
     queryKey: ["live-products", liveId, shopId ?? ""],
     enabled: Boolean(liveId),
@@ -104,6 +78,66 @@ export function LiveProductsSheet({
     return list;
   }, [catalog.data, featured, seed]);
 
+  return { rows, loading: catalog.isLoading && rows.length === 0 };
+}
+
+export function LiveProductsSheet({
+  open,
+  liveId,
+  shopId,
+  isHost,
+  featured,
+  presentedProductId,
+  scrollY = 0,
+  seed,
+  follow = false,
+  hostSharing = false,
+  buyingId,
+  onClose,
+  onView,
+  onClearView,
+  onScroll,
+  onBuy,
+  onFollowChange,
+}: {
+  open: boolean;
+  liveId: string;
+  shopId?: string;
+  isHost: boolean;
+  featured?: Product | null;
+  presentedProductId?: string | null;
+  scrollY?: number;
+  seed?: CatalogRow[];
+  /** Viewer : suit le défilement et le produit montrés par le vendeur. */
+  follow?: boolean;
+  /** Viewer : le vendeur montre sa liste en ce moment. */
+  hostSharing?: boolean;
+  /** Viewer : produit dont l'achat se prépare (bouton en attente). */
+  buyingId?: string | null;
+  onClose: () => void;
+  onView: (product: Product) => void;
+  onClearView?: () => void;
+  onScroll?: (ratio: number) => void;
+  onBuy?: (product: Product) => void;
+  onFollowChange?: (follow: boolean) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [selectedDetail, setSelectedDetail] = useState<{
+    id: string;
+    product: Product;
+  } | null>(null);
+  const [fetchedDetail, setFetchedDetail] = useState<{
+    id: string;
+    product: Product;
+  } | null>(null);
+  const listRef = useRef<FlatList<CatalogRow>>(null);
+  const viewH = useRef(1);
+  const contentH = useRef(1);
+  const { rows, loading } = useLiveCatalog({ liveId, shopId, seed, featured });
+
+  const viewer = !isHost;
+  const following = viewer && follow;
+
   const presentedRow = presentedProductId
     ? rows.find((row) => row.id === presentedProductId)
     : undefined;
@@ -116,8 +150,11 @@ export function LiveProductsSheet({
           : null,
     [fetchedDetail, presentedProductId, presentedRow, shopId],
   );
+  // Host : le produit présenté. Viewer : celui du vendeur s'il le suit,
+  // sinon celui qu'il a ouvert lui-même.
+  const showRemote = isHost ? Boolean(presentedProductId) : following && Boolean(presentedProductId);
   const detail = open
-    ? presentedProductId
+    ? showRemote
       ? remoteDetail
       : (selectedDetail?.product ?? null)
     : null;
@@ -137,26 +174,38 @@ export function LiveProductsSheet({
     };
   }, [open, presentedProductId, presentedRow, remoteDetail]);
 
+  // Viewer qui suit : la liste défile comme celle du vendeur.
   useEffect(() => {
-    if (isHost || detail) return;
+    if (!following || detail) return;
     const max = Math.max(1, contentH.current - viewH.current);
     listRef.current?.scrollToOffset({
       offset: scrollY * max,
       animated: false,
     });
-  }, [detail, isHost, scrollY, rows.length]);
+  }, [detail, following, scrollY, rows.length]);
 
   function openDetail(row: CatalogRow) {
-    if (!isHost) return;
     const product = asProduct(row, shopId);
     setSelectedDetail({ id: product.id, product });
-    onView(product);
+    if (isHost) {
+      onView(product);
+      return;
+    }
+    // Choisir un produit soi-même = parcourir librement.
+    if (following) onFollowChange?.(false);
   }
 
   function closeDetail() {
-    if (!isHost) return;
+    if (isHost) {
+      setSelectedDetail(null);
+      onClearView?.();
+      return;
+    }
+    if (showRemote) {
+      // Quitte le produit du vendeur : retour à la liste, en libre.
+      onFollowChange?.(false);
+    }
     setSelectedDetail(null);
-    onClearView?.();
   }
 
   function closeSheet() {
@@ -165,13 +214,17 @@ export function LiveProductsSheet({
   }
 
   function onListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    if (!isHost) return;
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     contentH.current = contentSize.height;
     viewH.current = layoutMeasurement.height;
+    if (!isHost) return;
     const max = Math.max(1, contentSize.height - layoutMeasurement.height);
     onScroll?.(Math.min(1, Math.max(0, contentOffset.y / max)));
   }
+
+  const presentedTitle =
+    presentedRow?.title ??
+    (fetchedDetail?.id === presentedProductId ? fetchedDetail?.product.title : null);
 
   return (
     <Modal
@@ -179,28 +232,27 @@ export function LiveProductsSheet({
       animationType="slide"
       transparent
       statusBarTranslucent
-      onRequestClose={
-        isHost ? (detail ? closeDetail : closeSheet) : () => undefined
-      }
+      onRequestClose={detail ? closeDetail : closeSheet}
     >
       <View style={styles.frame}>
-        {isHost ? (
-          <Pressable
-            style={styles.backdrop}
-            onPress={detail ? closeDetail : closeSheet}
-          />
-        ) : (
-          <View style={styles.backdrop} />
-        )}
+        <Pressable
+          style={styles.backdrop}
+          onPress={isHost && detail ? closeDetail : closeSheet}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer la liste des produits"
+        />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
           <SheetReduce onPress={detail ? closeDetail : closeSheet} />
           {detail ? (
             <ProductExplain
               product={detail}
               isHost={isHost}
+              presented={Boolean(presentedProductId && detail.id === presentedProductId)}
+              buying={buyingId === detail.id}
               onBack={closeDetail}
+              onCloseSheet={closeSheet}
               onBuy={
-                onBuy && !isHost
+                onBuy && viewer
                   ? () => {
                       onBuy(detail);
                     }
@@ -211,24 +263,94 @@ export function LiveProductsSheet({
             <>
               <View style={styles.head}>
                 <Text style={styles.title}>Produits ({rows.length})</Text>
-                {isHost ? null : <Text style={styles.liveHint}>En direct</Text>}
+                {viewer ? (
+                  <Pressable
+                    onPress={closeSheet}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Fermer"
+                  >
+                    <Ionicons name="close" size={22} color="#fff" />
+                  </Pressable>
+                ) : null}
               </View>
+              {viewer ? (
+                <View style={styles.modes} accessibilityRole="tablist">
+                  <Pressable
+                    style={[
+                      styles.mode,
+                      following && styles.modeOn,
+                      !hostSharing && styles.modeOff,
+                    ]}
+                    disabled={!hostSharing}
+                    onPress={() => onFollowChange?.(true)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: following, disabled: !hostSharing }}
+                  >
+                    <Ionicons
+                      name="radio"
+                      size={13}
+                      color={following ? "#05140F" : "#fff"}
+                    />
+                    <Text
+                      style={[styles.modeText, following && styles.modeTextOn]}
+                    >
+                      Suivre le vendeur
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.mode, !following && styles.modeOn]}
+                    onPress={() => onFollowChange?.(false)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: !following }}
+                  >
+                    <Ionicons
+                      name="list"
+                      size={13}
+                      color={!following ? "#05140F" : "#fff"}
+                    />
+                    <Text
+                      style={[styles.modeText, !following && styles.modeTextOn]}
+                    >
+                      Parcourir
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <Text style={styles.hint}>
                 {isHost
-                  ? "Tes spectateurs voient et suivent cette liste. Touche Voir pour expliquer un produit."
-                  : "Lecture seule — le diffuseur contrôle le défilement."}
+                  ? "Tes spectateurs voient cette liste et peuvent aussi la parcourir. Touche Voir pour présenter un produit."
+                  : following
+                    ? "Tu vois ce que montre le vendeur. Fais défiler ou touche un produit pour choisir toi-même."
+                    : hostSharing
+                      ? "Fais défiler et choisis. Touche « Suivre le vendeur » pour revoir sa présentation."
+                      : "Fais défiler la boutique et achète quand tu veux."}
               </Text>
-              {catalog.isLoading && rows.length === 0 ? (
+              {viewer && !following && presentedProductId && presentedTitle ? (
+                <Pressable
+                  style={styles.banner}
+                  onPress={() => onFollowChange?.(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Voir le produit présenté : ${presentedTitle}`}
+                >
+                  <View style={styles.liveDot} />
+                  <Text style={styles.bannerText} numberOfLines={2}>
+                    En présentation : {presentedTitle}
+                  </Text>
+                  <Text style={styles.bannerCta}>Voir</Text>
+                </Pressable>
+              ) : null}
+              {loading ? (
                 <ActivityIndicator color="#00D68F" style={{ marginTop: 24 }} />
               ) : (
                 <FlatList
                   ref={listRef}
                   data={rows}
                   keyExtractor={(item) => item.id}
-                  scrollEnabled={isHost}
-                  bounces={isHost}
-                  overScrollMode={isHost ? "auto" : "never"}
                   onScroll={onListScroll}
+                  onScrollBeginDrag={() => {
+                    if (following) onFollowChange?.(false);
+                  }}
                   scrollEventThrottle={32}
                   onLayout={(event) => {
                     viewH.current = event.nativeEvent.layout.height;
@@ -239,11 +361,14 @@ export function LiveProductsSheet({
                   contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
                   renderItem={({ item }) => {
                     const thumb = mediaUrl(item.images?.[0]);
+                    const isPresented = item.id === presentedProductId;
+                    const buying = buyingId === item.id;
                     return (
                       <Pressable
-                        style={styles.row}
-                        disabled={!isHost}
+                        style={[styles.row, isPresented && styles.rowPresented]}
                         onPress={() => openDetail(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title}, ${formatMoney(item.priceCents, item.currency)}`}
                       >
                         {thumb ? (
                           <Image
@@ -255,7 +380,10 @@ export function LiveProductsSheet({
                           <View style={styles.thumb} />
                         )}
                         <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={styles.rowTitle} numberOfLines={1}>
+                          {isPresented ? (
+                            <Text style={styles.presentedTag}>En présentation</Text>
+                          ) : null}
+                          <Text style={styles.rowTitle} numberOfLines={2}>
                             {item.title}
                           </Text>
                           <Text style={styles.price}>
@@ -271,6 +399,21 @@ export function LiveProductsSheet({
                           <View style={styles.see}>
                             <Text style={styles.seeText}>Voir</Text>
                           </View>
+                        ) : onBuy ? (
+                          <Pressable
+                            style={styles.see}
+                            disabled={buying}
+                            hitSlop={6}
+                            onPress={() => onBuy(asProduct(item, shopId))}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Acheter ${item.title}`}
+                          >
+                            {buying ? (
+                              <ActivityIndicator size="small" color="#05140F" />
+                            ) : (
+                              <Text style={styles.seeText}>Acheter</Text>
+                            )}
+                          </Pressable>
                         ) : null}
                       </Pressable>
                     );
@@ -290,15 +433,87 @@ export function LiveProductsSheet({
   );
 }
 
+/**
+ * Viewer, liste fermée : le produit que le vendeur présente, achetable tout
+ * de suite sans ouvrir la liste.
+ */
+export function LivePresentedCard({
+  liveId,
+  shopId,
+  seed,
+  featured,
+  productId,
+  buying,
+  onOpen,
+  onBuy,
+}: {
+  liveId: string;
+  shopId?: string;
+  seed?: CatalogRow[];
+  featured?: Product | null;
+  productId: string;
+  buying?: boolean;
+  onOpen: () => void;
+  onBuy: (product: Product) => void;
+}) {
+  const { rows } = useLiveCatalog({ liveId, shopId, seed, featured });
+  const row = rows.find((item) => item.id === productId);
+  if (!row) return null;
+  const thumb = mediaUrl(row.images?.[0]);
+  return (
+    <Pressable
+      style={styles.card}
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`Produit présenté : ${row.title}. Voir la liste`}
+    >
+      {thumb ? (
+        <Image source={{ uri: thumb }} style={styles.cardThumb} contentFit="cover" />
+      ) : (
+        <View style={styles.cardThumb} />
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.presentedTag}>En présentation</Text>
+        <Text style={styles.cardTitle} numberOfLines={1}>
+          {row.title}
+        </Text>
+        <Text style={styles.cardPrice}>
+          {formatMoney(row.priceCents, row.currency)}
+        </Text>
+      </View>
+      <Pressable
+        style={styles.see}
+        disabled={buying}
+        hitSlop={6}
+        onPress={() => onBuy(asProduct(row, shopId))}
+        accessibilityRole="button"
+        accessibilityLabel={`Acheter ${row.title}`}
+      >
+        {buying ? (
+          <ActivityIndicator size="small" color="#05140F" />
+        ) : (
+          <Text style={styles.seeText}>Acheter</Text>
+        )}
+      </Pressable>
+    </Pressable>
+  );
+}
+
 function ProductExplain({
   product,
   isHost,
+  presented,
+  buying,
   onBack,
+  onCloseSheet,
   onBuy,
 }: {
   product: Product;
   isHost: boolean;
+  presented: boolean;
+  buying: boolean;
   onBack: () => void;
+  onCloseSheet: () => void;
   onBuy?: () => void;
 }) {
   const photos = product.images.filter((url) => !/\.(mp4|webm|mov)/i.test(url));
@@ -307,24 +522,27 @@ function ProductExplain({
   return (
     <View style={{ flexShrink: 1, minHeight: 280 }}>
       <View style={styles.head}>
-        {isHost ? (
-          <Pressable onPress={onBack} hitSlop={8} style={styles.back}>
-            <Ionicons name="chevron-back" size={20} color="#fff" />
-            <Text style={styles.backText}>Liste</Text>
-          </Pressable>
-        ) : (
-          <Text style={styles.liveHint}>En direct</Text>
-        )}
-        <Text style={styles.title} numberOfLines={1}>
-          {isHost ? "Présenter" : "Détail"}
+        <Pressable
+          onPress={onBack}
+          hitSlop={8}
+          style={styles.back}
+          accessibilityRole="button"
+          accessibilityLabel="Retour à la liste"
+        >
+          <Ionicons name="chevron-back" size={20} color="#fff" />
+          <Text style={styles.backText}>Liste</Text>
+        </Pressable>
+        <Text style={[styles.title, styles.detailHead]} numberOfLines={1}>
+          {isHost ? "Présenter" : presented ? "En présentation" : "Détail"}
         </Text>
-        {isHost ? (
-          <Pressable onPress={onBack} hitSlop={8}>
-            <Ionicons name="close" size={22} color="#fff" />
-          </Pressable>
-        ) : (
-          <View style={{ width: 22 }} />
-        )}
+        <Pressable
+          onPress={isHost ? onBack : onCloseSheet}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer"
+        >
+          <Ionicons name="close" size={22} color="#fff" />
+        </Pressable>
       </View>
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -368,12 +586,24 @@ function ProductExplain({
           <Text style={styles.detailMuted}>
             {isHost
               ? "Pas de description — explique le produit à l’oral."
-              : "Le diffuseur présente ce produit."}
+              : presented
+                ? "Le vendeur présente ce produit en direct."
+                : "Pose ta question dans le chat du live."}
           </Text>
         )}
         {onBuy ? (
-          <Pressable style={styles.buy} onPress={onBuy}>
-            <Text style={styles.buyText}>Acheter</Text>
+          <Pressable
+            style={styles.buy}
+            onPress={onBuy}
+            disabled={buying}
+            accessibilityRole="button"
+            accessibilityLabel={`Acheter ${product.title}`}
+          >
+            {buying ? (
+              <ActivityIndicator color="#05140F" />
+            ) : (
+              <Text style={styles.buyText}>Acheter</Text>
+            )}
           </Pressable>
         ) : null}
       </ScrollView>
@@ -433,15 +663,77 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: { color: "#fff", fontWeight: "800", fontSize: 16, flex: 1 },
-  hint: { color: "rgba(255,255,255,0.5)", fontSize: 12, lineHeight: 16 },
-  liveHint: { color: "#00D68F", fontWeight: "800", fontSize: 11 },
+  detailHead: { textAlign: "center" },
+  hint: { color: "rgba(255,255,255,0.5)", fontSize: 12, lineHeight: 17 },
+  modes: {
+    flexDirection: "row",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderRadius: 14,
+    padding: 4,
+  },
+  mode: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  modeOn: { backgroundColor: "#00D68F" },
+  modeOff: { opacity: 0.4 },
+  modeText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 12,
+    flexShrink: 1,
+    textAlign: "center",
+  },
+  modeTextOn: { color: "#05140F" },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(0,214,143,0.12)",
+    borderColor: "rgba(0,214,143,0.45)",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#FF3B5C",
+  },
+  bannerText: {
+    flex: 1,
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  bannerCta: { color: "#00D68F", fontWeight: "800", fontSize: 13 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     backgroundColor: "rgba(255,255,255,0.06)",
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "transparent",
     padding: 8,
+  },
+  rowPresented: { borderColor: "rgba(0,214,143,0.7)" },
+  presentedTag: {
+    color: "#00D68F",
+    fontWeight: "800",
+    fontSize: 10,
+    marginBottom: 2,
   },
   thumb: {
     width: 56,
@@ -449,14 +741,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "#222",
   },
-  rowTitle: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  rowTitle: { color: "#fff", fontWeight: "800", fontSize: 13, lineHeight: 18 },
   price: { color: "#00D68F", fontWeight: "800", marginTop: 4 },
   rowDesc: { color: "rgba(255,255,255,0.45)", fontSize: 11, marginTop: 2 },
   see: {
     backgroundColor: "#00D68F",
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    minHeight: 36,
+    minWidth: 76,
+    alignItems: "center",
+    justifyContent: "center",
   },
   seeText: { color: "#05140F", fontWeight: "800", fontSize: 12 },
   empty: {
@@ -478,7 +773,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "#222",
   },
-  detailTitle: { color: "#fff", fontWeight: "800", fontSize: 18 },
+  detailTitle: { color: "#fff", fontWeight: "800", fontSize: 18, lineHeight: 24 },
   detailPrice: { color: "#00D68F", fontWeight: "800", fontSize: 16 },
   detailBody: { color: "rgba(255,255,255,0.78)", fontSize: 14, lineHeight: 20 },
   detailMuted: {
@@ -490,7 +785,31 @@ const styles = StyleSheet.create({
     backgroundColor: "#00D68F",
     borderRadius: 14,
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
     paddingVertical: 12,
   },
   buyText: { color: "#05140F", fontWeight: "800", fontSize: 15 },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    // Pleine largeur sans passer sous le rail de boutons (droite).
+    alignSelf: "stretch",
+    maxWidth: 360,
+    marginRight: 60,
+    backgroundColor: "rgba(12,12,18,0.86)",
+    borderColor: "rgba(0,214,143,0.55)",
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 8,
+  },
+  cardThumb: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    backgroundColor: "#222",
+  },
+  cardTitle: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  cardPrice: { color: "#00D68F", fontWeight: "800", fontSize: 12, marginTop: 2 },
 });

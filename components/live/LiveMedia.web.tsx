@@ -28,6 +28,8 @@ export function LiveFilterBar() {
 export function LiveHostAvButtons(_props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;
+  micLocked?: boolean;
+  onMicLocked?: () => void;
 }) {
   return null;
 }

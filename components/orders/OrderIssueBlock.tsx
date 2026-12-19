@@ -1,0 +1,373 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { api } from "@/src/api";
+import { friendlyError } from "@/src/errors";
+import { formatMoney } from "@/src/format";
+import { useMe } from "@/src/me";
+import type { OrderDetail } from "@/src/orders";
+import { BRAND, colors, HAIRLINE } from "@/src/theme";
+import { showToast } from "@/src/toast";
+import { useColors } from "@/src/use-colors";
+
+const TYPES: [string, string][] = [
+  ["WRONG_SIZE", "Mauvaise taille"],
+  ["WRONG_COLOR", "Mauvaise couleur"],
+  ["DEFECT", "Produit défectueux"],
+  ["WRONG_PRODUCT", "Mauvais produit"],
+  ["OTHER", "Autre problème"],
+];
+/** Même délai que le serveur (ISSUE_WINDOW_MS). */
+const WINDOW_MS = 48 * 3600 * 1000;
+const MIN_TEXT = 10;
+
+function day(iso: string) {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+/**
+ * Après la remise : remboursement décidé par l'équipe ShipShop, sinon bouton
+ * « Signaler un souci » (acheteur, 48 h). `light` : posé sur une carte claire
+ * (suivi de livraison).
+ */
+export function OrderIssueBlock({
+  order,
+  light = false,
+}: {
+  order: OrderDetail;
+  light?: boolean;
+}) {
+  const me = useMe();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [now] = useState(() => Date.now());
+
+  const redeemedAt = order.pickupReceipt?.redeemedAt;
+  const isBuyer = Boolean(me.data?.id && order.buyerId === me.data.id);
+  const inWindow =
+    Boolean(redeemedAt) &&
+    now - new Date(redeemedAt ?? 0).getTime() < WINDOW_MS;
+  const canAsk =
+    isBuyer &&
+    inWindow &&
+    !order.supportRefund &&
+    (order.status === "DELIVERED" || order.status === "PICKED_UP");
+  const issues = useQuery({
+    queryKey: ["order-issues", order.id],
+    enabled: canAsk,
+    queryFn: () =>
+      api<{ issues?: { status: string }[] }>(`/api/orders/${order.id}/issues`),
+  });
+  const openIssue = (issues.data?.issues ?? []).some((row) =>
+    ["OPEN", "SELLER_REPLIED"].includes(row.status),
+  );
+
+  const ink = light ? "#111827" : "#fff";
+  const muted = light ? "#6B7280" : colors.muted;
+
+  if (order.supportRefund) {
+    return (
+      <RefundCard
+        order={order}
+        refund={order.supportRefund}
+        // le serveur ne montre ce montant qu'à la boutique
+        isBuyer={order.supportRefund.sellerDueCents == null}
+        ink={ink}
+        muted={muted}
+      />
+    );
+  }
+  if (!canAsk || !issues.isSuccess) return null;
+  if (openIssue) {
+    return (
+      <View style={[styles.card, styles.pending]}>
+        <Text style={[styles.cardTitle, { color: ink }]}>
+          Souci signalé
+        </Text>
+        <Text style={[styles.cardText, { color: muted }]}>
+          La boutique a reçu un message urgent. L’équipe ShipShop peut accorder
+          un remboursement.
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.ask,
+          { borderColor: light ? "#E5E7EB" : HAIRLINE },
+          pressed && { opacity: 0.7 },
+        ]}
+      >
+        <Text style={[styles.askText, { color: ink }]}>Signaler un souci</Text>
+      </Pressable>
+      {open ? (
+        <IssueSheet
+          orderId={order.id}
+          onClose={() => setOpen(false)}
+          onSent={() => {
+            setOpen(false);
+            void queryClient.invalidateQueries({
+              queryKey: ["order-issues", order.id],
+            });
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function RefundCard({
+  order,
+  refund,
+  isBuyer,
+  ink,
+  muted,
+}: {
+  order: OrderDetail;
+  refund: NonNullable<OrderDetail["supportRefund"]>;
+  isBuyer: boolean;
+  ink: string;
+  muted: string;
+}) {
+  const amount = formatMoney(refund.refundCents, refund.currency);
+  const pending = refund.status === "PENDING_FUNDS";
+  const before = refund.dueDeadline
+    ? `, au plus tard le ${day(refund.dueDeadline)}`
+    : "";
+  const due = formatMoney(
+    refund.sellerDueCents ?? refund.refundCents,
+    refund.currency,
+  );
+  const shipping =
+    (order.shippingCents ?? 0) > 0
+      ? refund.shippingRefundCents > 0
+        ? " Les frais de livraison sont inclus : le livreur n’a pas récupéré l’article."
+        : " Les frais de livraison ne sont pas remboursés : le livreur avait récupéré l’article."
+      : "";
+  return (
+    <View
+      style={[styles.card, pending ? styles.pending : styles.refunded]}
+      accessibilityRole="summary"
+    >
+      <Text style={[styles.cardTitle, { color: ink }]}>
+        {pending
+          ? `Remboursement de ${amount} accordé`
+          : `${amount} remboursés${isBuyer ? " sur ton solde" : " au client"}`}
+      </Text>
+      <Text style={[styles.cardText, { color: muted }]}>
+        {pending
+          ? isBuyer
+            ? `La boutique doit d’abord rendre l’argent de la vente${before}. Tu seras remboursé automatiquement.`
+            : `Il faut ${due} sur ton portefeuille${before}. Sinon, tes boutiques seront suspendues.`
+          : "Décision de l’équipe ShipShop après le signalement."}
+        {shipping}
+      </Text>
+    </View>
+  );
+}
+
+function IssueSheet({
+  orderId,
+  onClose,
+  onSent,
+}: {
+  orderId: string;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [type, setType] = useState("DEFECT");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = text.trim().length >= MIN_TEXT;
+
+  async function send() {
+    if (!ready || busy) return;
+    setBusy(true);
+    try {
+      await api(`/api/orders/${orderId}/issues`, {
+        method: "POST",
+        body: JSON.stringify({ type, description: text.trim() }),
+      });
+      showToast("Souci signalé à la boutique", "success");
+      onSent();
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Envoi impossible",
+        "error",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Fermer"
+        />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: c.card, paddingBottom: insets.bottom + 16 },
+          ]}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 12 }}
+          >
+            <Text style={[styles.sheetTitle, { color: c.text }]}>
+              Signaler un souci
+            </Text>
+            <Text style={[styles.cardText, { color: c.textMuted }]}>
+              La boutique reçoit un message urgent. Si le souci est réel,
+              l’équipe ShipShop peut te rembourser l’article. Les frais de
+              livraison sont rendus seulement si le livreur ne l’a jamais
+              récupéré.
+            </Text>
+            <View style={styles.types}>
+              {TYPES.map(([key, label]) => {
+                const on = key === type;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => setType(key)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    style={[
+                      styles.type,
+                      { borderColor: on ? BRAND.greenDeep : HAIRLINE },
+                      on && styles.typeOn,
+                    ]}
+                  >
+                    <Text style={[styles.typeText, { color: c.text }]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              multiline
+              maxLength={1000}
+              placeholder="Ex. la couture est déchirée à l’ouverture"
+              placeholderTextColor={c.textMuted}
+              accessibilityLabel="Décris le souci"
+              style={[
+                styles.input,
+                { color: c.text, backgroundColor: c.background },
+              ]}
+            />
+            {!ready ? (
+              <Text style={[styles.cardText, { color: c.textMuted }]}>
+                Décris le souci en {MIN_TEXT} caractères au moins.
+              </Text>
+            ) : null}
+            <Pressable
+              onPress={() => void send()}
+              disabled={!ready || busy}
+              accessibilityRole="button"
+              style={[styles.send, (!ready || busy) && { opacity: 0.5 }]}
+            >
+              <Text style={styles.sendText}>
+                {busy ? "Envoi…" : "Envoyer"}
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 4, marginTop: 12 },
+  pending: {
+    borderColor: "rgba(245,158,11,0.45)",
+    backgroundColor: "rgba(245,158,11,0.12)",
+  },
+  refunded: {
+    borderColor: "rgba(0,200,83,0.4)",
+    backgroundColor: "rgba(0,200,83,0.12)",
+  },
+  cardTitle: { fontWeight: "800", fontSize: 15 },
+  cardText: { fontSize: 13, lineHeight: 19 },
+  ask: {
+    marginTop: 12,
+    minHeight: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  askText: { fontWeight: "700", fontSize: 14 },
+  backdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  sheet: {
+    maxHeight: "88%",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
+  },
+  sheetTitle: { fontSize: 19, fontWeight: "800" },
+  types: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  type: {
+    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  typeOn: { backgroundColor: "rgba(0,200,83,0.14)" },
+  typeText: { fontSize: 13, fontWeight: "700" },
+  input: {
+    minHeight: 96,
+    borderRadius: 14,
+    padding: 12,
+    fontSize: 15,
+    textAlignVertical: "top",
+  },
+  send: {
+    minHeight: 50,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: BRAND.greenDeep,
+  },
+  sendText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+});

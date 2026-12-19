@@ -48,6 +48,7 @@ import {
   HAIRLINE,
   type ThemeColors,
 } from "@/src/theme";
+import { useCities } from "@/src/cities";
 import { showToast } from "@/src/toast";
 import type { FeedPage, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
@@ -56,6 +57,7 @@ import { friendlyError } from "@/src/errors";
 export type SellShop = {
   id: string;
   name: string;
+  cityId?: string | null;
   currency?: string;
   logoUrl?: string | null;
 };
@@ -140,6 +142,10 @@ export function SellFlow({
     () => shops.find((item) => item.id === shopId) ?? shops[0],
     [shops, shopId],
   );
+  const { data: geo } = useCities();
+  const shopCity =
+    geo?.cities.find((item) => item.id === shop?.cityId)?.name ??
+    "ville non indiquée";
 
   function toggle(
     list: string[],
@@ -212,7 +218,6 @@ export function SellFlow({
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           colors: pickedColors,
           sizes: pickedSizes,
-          location: "Kinshasa",
           soundtrackId: publishedSoundtrackId,
           soundtrackStartMs: publishedStartMs,
           imageMotions: normalizeMotions(images.length, imageMotions),
@@ -588,7 +593,7 @@ export function SellFlow({
                   ))}
                 </View>
                 <Text style={styles.location}>
-                  Localisation boutique · Kinshasa
+                  Localisation boutique · {shopCity}
                 </Text>
               </View>
             ) : null}
@@ -636,7 +641,7 @@ export function SellFlow({
                 {formatMoney(priceToCents(price), currency)} · stock {quantity}
               </Text>
               <Text style={styles.previewMeta}>
-                {category || "Catégorie requise"} · Kinshasa · {images.length}{" "}
+                {category || "Catégorie requise"} · {shopCity} · {images.length}{" "}
                 média
                 {images.length > 1 ? "s" : ""}
                 {soundtrackId ? " · son" : ""}

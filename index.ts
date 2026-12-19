@@ -1,4 +1,5 @@
-// Android 11 et moins : textes coupés (gras de synthèse) — avant tout rendu.
+// Android : fin des textes coupée (police mesurée ≠ police dessinée sur
+// OnePlus, OPPO…). Doit rester le tout premier import, avant tout rendu.
 import "./src/android-text-fix";
 
 // Point d'entrée : la tâche des notifications (boutons « Répondre » /

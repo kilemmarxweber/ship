@@ -1,8 +1,9 @@
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Modal,
@@ -15,11 +16,20 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ShopPicker } from "@/components/profile/ShopPicker";
+import { ShopPicker, type ShopPickerShop } from "@/components/profile/ShopPicker";
+import { HandoverSteps, useHandover } from "@/components/seller/HandoverSteps";
+import {
+  ParcelLabelSheet,
+  type ParcelLabelOrder,
+} from "@/components/seller/ParcelLabelSheet";
+import { ShopMultiPicker } from "@/components/seller/ShopMultiPicker";
+import { ShopOrdersBlock } from "@/components/seller/ShopOrdersBlock";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import { useT } from "@/src/i18n";
 import {
     CANCEL_REASON_CODES,
     CANCEL_REASONS,
@@ -35,7 +45,7 @@ import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { friendlyError } from "@/src/errors";
 
-type Shop = { id: string; name: string };
+type Shop = ShopPickerShop & { logoUrl?: string | null };
 const EMPTY_SHOPS: Shop[] = [];
 type Courier = {
   id: string;
@@ -44,8 +54,22 @@ type Courier = {
   address?: string | null;
   isAvailable: boolean;
 };
+type ShopCount = { shopId: string; total: number; open: number };
+/** Commandes montrées dans le bloc d'une boutique avant « Voir les… ». */
+const PER_BLOCK = 3;
+const EMPTY_ORDERS: VendorOrder[] = [];
+/** Même liste que le compteur « en cours » du serveur. */
+const OPEN_STATUSES = new Set([
+  "PAID",
+  "ASSIGNED",
+  "FULFILLING",
+  "OUT_FOR_DELIVERY",
+  "READY_FOR_PICKUP",
+  "AWAITING_CONFIRM",
+]);
 type VendorOrder = {
   id: string;
+  shopId: string;
   status: string;
   totalCents: number;
   amountCents: number;
@@ -78,29 +102,46 @@ export function SellerOrdersScreen() {
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const queryClient = useQueryClient();
-  const [shopId, setShopId] = useState("");
+  /** Boutiques choisies ; vide = toutes. */
+  const [picked, setPicked] = useState<string[]>([]);
+  /** Choix avant « Voir les… commandes » d'un bloc, pour y revenir. */
+  const [before, setBefore] = useState<string[]>([]);
   const [scanInput, setScanInput] = useState("");
-  const [scanBusy, setScanBusy] = useState(false);
   const [cancelOrderId, setCancelOrderId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] =
     useState<CancelReasonCode>("OUT_OF_STOCK");
   const [cancelNote, setCancelNote] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
+  const t = useT();
+  const [labelOrder, setLabelOrder] = useState<ParcelLabelOrder | null>(null);
 
   const shopsQ = useQuery({
     queryKey: ["seller-order-shops", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: Shop[] }>("/api/shops?mine=1"),
+    queryFn: () =>
+      api<{ shops?: Shop[]; isPlatformOwner?: boolean }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? EMPTY_SHOPS;
-  const activeShopId = shopId || shops[0]?.id || "";
+  const platform = Boolean(shopsQ.data?.isPlatformOwner);
+  const chosen = picked.length
+    ? shops.filter((shop) => picked.includes(shop.id))
+    : shops;
+  // Une seule boutique : liste simple. Plusieurs : un bloc par boutique.
+  const activeShopId = chosen.length === 1 ? chosen[0].id : "";
+  const scope =
+    activeShopId ||
+    (chosen.length === 0
+      ? ""
+      : picked.length
+        ? chosen.map((shop) => shop.id).sort().join(",")
+        : "all");
 
   const ordersQ = useQuery({
-    queryKey: ["seller-orders", token ?? "guest", activeShopId],
-    enabled: Boolean(token && activeShopId),
+    queryKey: ["seller-orders", token ?? "guest", scope],
+    enabled: Boolean(token && scope),
     queryFn: () =>
-      api<{ orders?: VendorOrder[] }>(
-        `/api/orders?shopId=${activeShopId}&status=all`,
+      api<{ orders?: VendorOrder[]; shopCounts?: ShopCount[] }>(
+        `/api/orders?shopId=${encodeURIComponent(scope)}&status=all`,
       ),
   });
   const couriersQ = useQuery({
@@ -112,60 +153,58 @@ export function SellerOrdersScreen() {
       ).catch(() => ({ couriers: [] as Courier[] })),
   });
 
-  const orders = ordersQ.data?.orders ?? [];
+  const orders = ordersQ.data?.orders ?? EMPTY_ORDERS;
   const couriers = couriersQ.data?.couriers ?? [];
-  const paged = usePaged(orders, `${activeShopId}-${orders.length}`);
+  const handover = useHandover(orders);
+  const paged = usePaged(orders, `${scope}-${orders.length}`);
+
+  // Blocs : d'abord les boutiques qui ont des commandes en cours, puis la plus
+  // récemment active (les commandes arrivent déjà de la plus récente).
+  const blocks = useMemo(() => {
+    const byShop = new Map<string, VendorOrder[]>();
+    for (const order of orders) {
+      const list = byShop.get(order.shopId);
+      if (list) list.push(order);
+      else byShop.set(order.shopId, [order]);
+    }
+    const recency = new Map([...byShop.keys()].map((id, index) => [id, index]));
+    const counts = new Map(
+      (ordersQ.data?.shopCounts ?? []).map((row) => [row.shopId, row]),
+    );
+    return shops
+      .filter((shop) =>
+        picked.length ? picked.includes(shop.id) : counts.has(shop.id),
+      )
+      .map((shop) => {
+        const list = byShop.get(shop.id) ?? EMPTY_ORDERS;
+        const isOpen = (order: VendorOrder) => OPEN_STATUSES.has(order.status);
+        return {
+          shop,
+          open: counts.get(shop.id)?.open ?? 0,
+          total: counts.get(shop.id)?.total ?? 0,
+          preview: [...list.filter(isOpen), ...list.filter((o) => !isOpen(o))].slice(
+            0,
+            PER_BLOCK,
+          ),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.open > 0) - Number(a.open > 0) ||
+          (recency.get(a.shop.id) ?? Infinity) - (recency.get(b.shop.id) ?? Infinity) ||
+          0,
+      );
+  }, [orders, ordersQ.data?.shopCounts, picked, shops]);
+  const pagedBlocks = usePaged(blocks, `${scope}-${blocks.length}`, 8);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["seller-orders"] });
   }
 
-  async function confirmHandover(body: {
-    orderId?: string;
-    code?: string;
-    qrPayload?: string;
-  }) {
-    setScanBusy(true);
-    try {
-      await api("/api/orders/handover/confirm", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      showToast("Remise confirmée", "success");
-      setScanInput("");
-      await refresh();
-    } catch (cause) {
-      showToast(
-        cause instanceof Error ? friendlyError(cause) : "QR / code non reconnu",
-        "error",
-      );
-    } finally {
-      setScanBusy(false);
-    }
-  }
-
-  async function onScanSubmit() {
-    const raw = scanInput.trim();
-    if (!raw) return;
-    if (raw.startsWith("{") || raw.includes("handover")) {
-      await confirmHandover({ qrPayload: raw });
-      return;
-    }
-    const match = orders.find(
-      (o) =>
-        o.pickupReceipt &&
-        !o.pickupReceipt.redeemedAt &&
-        (o.pickupReceipt.code.toUpperCase() === raw.toUpperCase() ||
-          o.handover?.code.toUpperCase() === raw.toUpperCase()),
-    );
-    if (!match) {
-      showToast("Code introuvable dans les commandes ouvertes", "error");
-      return;
-    }
-    await confirmHandover({
-      orderId: match.handover ? undefined : match.id,
-      code: raw,
-    });
+  function closeHandover() {
+    // Code refusé : on le garde, il suffit souvent de corriger une lettre.
+    if (handover.phase.kind !== "error") setScanInput("");
+    handover.reset();
   }
 
   async function setStatus(orderId: string, status: string) {
@@ -240,6 +279,219 @@ export function SellerOrdersScreen() {
     }
   }
 
+  /** Une commande, dans la liste simple comme dans le bloc d'une boutique. */
+  function renderOrder(o: VendorOrder) {
+    const redeemed = Boolean(o.pickupReceipt?.redeemedAt);
+    const awaitingClient =
+      o.status === "AWAITING_CONFIRM" ||
+      Boolean(o.pickupReceipt?.scannedAt && !redeemed);
+    const canCancel = isOrderCancellable(
+      o.status,
+      o.pickupReceipt?.redeemedAt,
+      o.pickupReceipt?.scannedAt,
+    );
+    const cover = mediaUrl(o.product.images[0]);
+    const fee =
+      o.productCents != null
+        ? resolveSaleFeeCents(
+            o.productCents,
+            o.saleFeeCents,
+            o.saleFeeBps,
+          )
+        : 0;
+    return (
+      <View
+        key={o.id}
+        style={[
+          styles.card,
+          { backgroundColor: c.card, borderColor: HAIRLINE },
+        ]}
+      >
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {cover ? (
+            <Image
+              source={{ uri: cover }}
+              style={styles.thumb}
+              contentFit="cover"
+            />
+          ) : (
+            <View
+              style={[
+                styles.thumb,
+                { backgroundColor: "rgba(127,127,140,0.2)" },
+              ]}
+            />
+          )}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={{ color: c.text, fontWeight: "800" }}
+              numberOfLines={1}
+            >
+              {o.product.title}
+            </Text>
+            <Text style={{ color: c.textMuted, fontSize: 11 }}>
+              {o.buyer.name} ·{" "}
+              {o.contactPhone || o.buyer.phone || "—"}
+            </Text>
+            <Text style={{ color: c.textMuted, fontSize: 11 }}>
+              {statusLabel(o.status)} · {o.fulfillmentType} ·{" "}
+              {formatMoney(o.totalCents || o.amountCents)}
+              {o.productCents != null
+                ? ` · net ${formatMoney(Math.max(0, o.productCents - fee))}`
+                : ""}
+            </Text>
+            {awaitingClient ? (
+              <Text style={{ color: "#FBBF24", fontSize: 11 }}>
+                Attente confirmation client
+              </Text>
+            ) : null}
+            {redeemed ? (
+              <Text style={{ color: c.emerald, fontSize: 11 }}>
+                Livré SUCCESS
+              </Text>
+            ) : null}
+            {o.courier ? (
+              <Text style={{ color: c.emerald, fontSize: 11 }}>
+                Livreur: {o.courier.name}
+                {o.courier.phone ? ` · ${o.courier.phone}` : ""}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View style={styles.actions}>
+          <Pressable
+            onPress={() => router.push(`/orders/${o.id}` as Href)}
+            style={[styles.chip, { borderColor: HAIRLINE }]}
+          >
+            <Text
+              style={{
+                color: c.text,
+                fontWeight: "700",
+                fontSize: 11,
+              }}
+            >
+              Suivi
+            </Text>
+          </Pressable>
+          {o.fulfillmentType === "DELIVERY" &&
+          !redeemed &&
+          !awaitingClient ? (
+            <>
+              {/* ShipDelivery : étiquette scannée par le livreur au retrait. */}
+              <Pressable
+                onPress={() =>
+                  setLabelOrder({
+                    id: o.id,
+                    productTitle: o.product.title,
+                    shopName: shops.find((x) => x.id === o.shopId)?.name,
+                  })
+                }
+                style={[styles.chip, { backgroundColor: "#00C853" }]}
+              >
+                <Text
+                  style={{
+                    color: "#04281c",
+                    fontWeight: "700",
+                    fontSize: 11,
+                  }}
+                >
+                  {t("parcelLabelAction")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void assignCourier(o.id)}
+                style={[
+                  styles.chip,
+                  { backgroundColor: "rgba(127,127,140,0.14)" },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: c.text,
+                    fontWeight: "700",
+                    fontSize: 11,
+                  }}
+                >
+                  Auto-livreur
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  void setStatus(o.id, "OUT_FOR_DELIVERY")
+                }
+                style={[
+                  styles.chip,
+                  { backgroundColor: "rgba(127,127,140,0.14)" },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: c.text,
+                    fontWeight: "700",
+                    fontSize: 11,
+                  }}
+                >
+                  En livraison
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+          {canCancel ? (
+            <Pressable
+              onPress={() => setCancelOrderId(o.id)}
+              style={[
+                styles.chip,
+                { borderColor: "rgba(255,69,58,0.4)" },
+              ]}
+            >
+              <Text
+                style={{
+                  color: "#FF453A",
+                  fontWeight: "700",
+                  fontSize: 11,
+                }}
+              >
+                Annuler
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {o.fulfillmentType === "DELIVERY" &&
+        !redeemed &&
+        !awaitingClient &&
+        couriers.filter((x) => x.isAvailable).length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+          >
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {couriers
+                .filter((x) => x.isAvailable)
+                .map((courier) => (
+                  <Pressable
+                    key={courier.id}
+                    onPress={() =>
+                      void assignCourier(o.id, courier.id)
+                    }
+                    style={[
+                      styles.chip,
+                      { borderColor: HAIRLINE },
+                    ]}
+                  >
+                    <Text
+                      style={{ color: c.textMuted, fontSize: 11 }}
+                    >
+                      {courier.name}
+                    </Text>
+                  </Pressable>
+                ))}
+            </View>
+          </ScrollView>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: c.background }]}>
       <ScrollView
@@ -284,49 +536,144 @@ export function SellerOrdersScreen() {
               <Text
                 style={{ color: c.primary, fontWeight: "800", fontSize: 12 }}
               >
-                Valider une remise (QR ou code)
+                Valider une remise
               </Text>
-              <TextInput
-                value={scanInput}
-                onChangeText={setScanInput}
-                placeholder='Code (ex. "AB12CD") ou JSON QR'
-                placeholderTextColor={c.textMuted}
-                style={[
-                  styles.input,
-                  { color: c.text, backgroundColor: c.card },
-                ]}
+              <ShipButton
+                label="Scanner le QR du client"
+                icon="qr-code"
+                onPress={() =>
+                  router.push(
+                    `/shops/scan?shop=${encodeURIComponent(scope)}` as Href,
+                  )
+                }
               />
-              <Pressable
-                disabled={scanBusy || !scanInput.trim()}
-                onPress={() => void onScanSubmit()}
-                style={[
-                  styles.primary,
-                  {
-                    backgroundColor: c.primary,
-                    opacity: scanBusy || !scanInput.trim() ? 0.5 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[styles.primaryText, { color: c.primaryForeground }]}
-                >
-                  {scanBusy ? "…" : "Confirmer"}
-                </Text>
-              </Pressable>
+              <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                Ou saisis le code écrit sous le QR :
+              </Text>
+              <View style={styles.codeRow}>
+                <TextInput
+                  value={scanInput}
+                  onChangeText={setScanInput}
+                  placeholder="CS-AB12CD"
+                  placeholderTextColor={c.textMuted}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="go"
+                  onSubmitEditing={() => handover.submit(scanInput, "typed")}
+                  accessibilityLabel="Code de remise"
+                  style={[
+                    styles.input,
+                    styles.codeInput,
+                    { color: c.text, backgroundColor: c.card },
+                  ]}
+                />
+                <ShipButton
+                  label="Valider"
+                  variant="green"
+                  disabled={!scanInput.trim() || ordersQ.isLoading}
+                  onPress={() => handover.submit(scanInput, "typed")}
+                />
+              </View>
               <Text style={{ color: c.textMuted, fontSize: 10 }}>
                 Après confirmation, le client ne peut plus demander de
                 remboursement.
               </Text>
             </View>
 
-            <ShopPicker
-              shops={shops}
-              value={activeShopId}
-              onChange={setShopId}
-            />
+            {shops.length > 1 ? (
+              <ShopMultiPicker
+                shops={shops}
+                value={picked}
+                onChange={(ids) => {
+                  setBefore([]);
+                  setPicked(ids);
+                }}
+                allLabel={platform ? "Toutes les boutiques" : "Toutes mes boutiques"}
+                showOwner={platform}
+              />
+            ) : (
+              <ShopPicker
+                shops={shops}
+                value={activeShopId}
+                onChange={(id) => setPicked([id])}
+              />
+            )}
+            {activeShopId && shops.length > 1 ? (
+              <Pressable
+                onPress={() => {
+                  setPicked(before);
+                  setBefore([]);
+                }}
+                style={styles.allLink}
+                accessibilityRole="button"
+              >
+                <Ionicons name="chevron-back" size={16} color={c.textMuted} />
+                <Text style={[styles.allLinkText, { color: c.text }]}>
+                  {before.length > 0
+                    ? `Retour aux ${before.length} boutiques choisies`
+                    : platform
+                      ? "Toutes les boutiques"
+                      : "Toutes mes boutiques"}
+                </Text>
+              </Pressable>
+            ) : null}
 
-            {!activeShopId || ordersQ.isLoading ? (
+            {shopsQ.isLoading || ordersQ.isLoading ? (
               <ActivityIndicator color={c.primary} style={{ marginTop: 16 }} />
+            ) : shopsQ.isError || ordersQ.isError ? (
+              <View style={styles.state}>
+                <Text style={[styles.stateText, { color: c.textMuted }]}>
+                  {friendlyError(
+                    ordersQ.error ?? shopsQ.error,
+                    "Commandes impossibles à charger.",
+                  )}
+                </Text>
+                <ShipButton
+                  label="Réessayer"
+                  variant="ghost"
+                  onPress={() =>
+                    void (shopsQ.isError ? shopsQ.refetch() : ordersQ.refetch())
+                  }
+                />
+              </View>
+            ) : shops.length === 0 ? (
+              <View style={styles.state}>
+                <Text style={[styles.stateText, { color: c.textMuted }]}>
+                  Tu n’as pas encore de boutique.
+                </Text>
+                <ShipButton
+                  label="Ouvrir ma boutique"
+                  onPress={() => router.push("/shops/new" as Href)}
+                />
+              </View>
+            ) : !activeShopId && blocks.length > 0 ? (
+              <>
+                {pagedBlocks.visible.map(({ shop, open, total, preview }) => (
+                  <ShopOrdersBlock
+                    key={shop.id}
+                    name={shop.name}
+                    ownerName={platform ? shop.owner?.name : null}
+                    logoUrl={shop.logoUrl}
+                    open={open}
+                    total={total}
+                    onSeeAll={
+                      total > preview.length
+                        ? () => {
+                            setBefore(picked);
+                            setPicked([shop.id]);
+                          }
+                        : undefined
+                    }
+                  >
+                    {preview.map(renderOrder)}
+                  </ShopOrdersBlock>
+                ))}
+                <PagedMore
+                  hasMore={pagedBlocks.hasMore}
+                  remaining={pagedBlocks.remaining}
+                  onMore={pagedBlocks.more}
+                />
+              </>
             ) : orders.length === 0 ? (
               <Text
                 style={{
@@ -339,196 +686,7 @@ export function SellerOrdersScreen() {
               </Text>
             ) : (
               <>
-                {paged.visible.map((o) => {
-                  const redeemed = Boolean(o.pickupReceipt?.redeemedAt);
-                  const awaitingClient =
-                    o.status === "AWAITING_CONFIRM" ||
-                    Boolean(o.pickupReceipt?.scannedAt && !redeemed);
-                  const canCancel = isOrderCancellable(
-                    o.status,
-                    o.pickupReceipt?.redeemedAt,
-                    o.pickupReceipt?.scannedAt,
-                  );
-                  const cover = mediaUrl(o.product.images[0]);
-                  const fee =
-                    o.productCents != null
-                      ? resolveSaleFeeCents(
-                          o.productCents,
-                          o.saleFeeCents,
-                          o.saleFeeBps,
-                        )
-                      : 0;
-                  return (
-                    <View
-                      key={o.id}
-                      style={[
-                        styles.card,
-                        { backgroundColor: c.card, borderColor: HAIRLINE },
-                      ]}
-                    >
-                      <View style={{ flexDirection: "row", gap: 10 }}>
-                        {cover ? (
-                          <Image
-                            source={{ uri: cover }}
-                            style={styles.thumb}
-                            contentFit="cover"
-                          />
-                        ) : (
-                          <View
-                            style={[
-                              styles.thumb,
-                              { backgroundColor: "rgba(127,127,140,0.2)" },
-                            ]}
-                          />
-                        )}
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text
-                            style={{ color: c.text, fontWeight: "800" }}
-                            numberOfLines={1}
-                          >
-                            {o.product.title}
-                          </Text>
-                          <Text style={{ color: c.textMuted, fontSize: 11 }}>
-                            {o.buyer.name} ·{" "}
-                            {o.contactPhone || o.buyer.phone || "—"}
-                          </Text>
-                          <Text style={{ color: c.textMuted, fontSize: 11 }}>
-                            {statusLabel(o.status)} · {o.fulfillmentType} ·{" "}
-                            {formatMoney(o.totalCents || o.amountCents)}
-                            {o.productCents != null
-                              ? ` · net ${formatMoney(Math.max(0, o.productCents - fee))}`
-                              : ""}
-                          </Text>
-                          {awaitingClient ? (
-                            <Text style={{ color: "#FBBF24", fontSize: 11 }}>
-                              Attente confirmation client
-                            </Text>
-                          ) : null}
-                          {redeemed ? (
-                            <Text style={{ color: c.emerald, fontSize: 11 }}>
-                              Livré SUCCESS
-                            </Text>
-                          ) : null}
-                          {o.courier ? (
-                            <Text style={{ color: c.emerald, fontSize: 11 }}>
-                              Livreur: {o.courier.name}
-                              {o.courier.phone ? ` · ${o.courier.phone}` : ""}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </View>
-                      <View style={styles.actions}>
-                        <Pressable
-                          onPress={() => router.push(`/orders/${o.id}` as Href)}
-                          style={[styles.chip, { borderColor: HAIRLINE }]}
-                        >
-                          <Text
-                            style={{
-                              color: c.text,
-                              fontWeight: "700",
-                              fontSize: 11,
-                            }}
-                          >
-                            Suivi
-                          </Text>
-                        </Pressable>
-                        {o.fulfillmentType === "DELIVERY" &&
-                        !redeemed &&
-                        !awaitingClient ? (
-                          <>
-                            <Pressable
-                              onPress={() => void assignCourier(o.id)}
-                              style={[
-                                styles.chip,
-                                { backgroundColor: "rgba(127,127,140,0.14)" },
-                              ]}
-                            >
-                              <Text
-                                style={{
-                                  color: c.text,
-                                  fontWeight: "700",
-                                  fontSize: 11,
-                                }}
-                              >
-                                Auto-livreur
-                              </Text>
-                            </Pressable>
-                            <Pressable
-                              onPress={() =>
-                                void setStatus(o.id, "OUT_FOR_DELIVERY")
-                              }
-                              style={[
-                                styles.chip,
-                                { backgroundColor: "rgba(127,127,140,0.14)" },
-                              ]}
-                            >
-                              <Text
-                                style={{
-                                  color: c.text,
-                                  fontWeight: "700",
-                                  fontSize: 11,
-                                }}
-                              >
-                                En livraison
-                              </Text>
-                            </Pressable>
-                          </>
-                        ) : null}
-                        {canCancel ? (
-                          <Pressable
-                            onPress={() => setCancelOrderId(o.id)}
-                            style={[
-                              styles.chip,
-                              { borderColor: "rgba(255,69,58,0.4)" },
-                            ]}
-                          >
-                            <Text
-                              style={{
-                                color: "#FF453A",
-                                fontWeight: "700",
-                                fontSize: 11,
-                              }}
-                            >
-                              Annuler
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                      {o.fulfillmentType === "DELIVERY" &&
-                      !redeemed &&
-                      !awaitingClient &&
-                      couriers.filter((x) => x.isAvailable).length > 0 ? (
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                        >
-                          <View style={{ flexDirection: "row", gap: 6 }}>
-                            {couriers
-                              .filter((x) => x.isAvailable)
-                              .map((courier) => (
-                                <Pressable
-                                  key={courier.id}
-                                  onPress={() =>
-                                    void assignCourier(o.id, courier.id)
-                                  }
-                                  style={[
-                                    styles.chip,
-                                    { borderColor: HAIRLINE },
-                                  ]}
-                                >
-                                  <Text
-                                    style={{ color: c.textMuted, fontSize: 11 }}
-                                  >
-                                    {courier.name}
-                                  </Text>
-                                </Pressable>
-                              ))}
-                          </View>
-                        </ScrollView>
-                      ) : null}
-                    </View>
-                  );
-                })}
+                {paged.visible.map(renderOrder)}
                 <PagedMore
                   hasMore={paged.hasMore}
                   remaining={paged.remaining}
@@ -618,6 +776,26 @@ export function SellerOrdersScreen() {
           </View>
         </View>
       </Modal>
+      <Modal
+        visible={handover.phase.kind !== "idle"}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (handover.phase.kind !== "checking") closeHandover();
+        }}
+      >
+        <HandoverSteps
+          handover={handover}
+          againLabel="Commande suivante"
+          onAgain={closeHandover}
+          onSeeOrder={(id) => {
+            closeHandover();
+            router.push(`/orders/${id}` as Href);
+          }}
+          onClose={closeHandover}
+        />
+      </Modal>
+      <ParcelLabelSheet order={labelOrder} onClose={() => setLabelOrder(null)} />
     </View>
   );
 }
@@ -645,6 +823,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 14,
   },
+  allLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 40,
+  },
+  allLinkText: { flex: 1, fontSize: 13, fontWeight: "700" },
+  state: { gap: 14, paddingVertical: 24 },
+  stateText: { fontSize: 14, lineHeight: 20, textAlign: "center" },
+  codeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  codeInput: { flex: 1 },
   area: { minHeight: 80, textAlignVertical: "top", marginVertical: 8 },
   card: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 10 },
   thumb: { width: 48, height: 48, borderRadius: 12 },

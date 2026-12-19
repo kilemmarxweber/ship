@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PhoneField } from "@/components/ui/PhoneField";
+import { RefundDueBanner } from "@/components/wallet/RefundDueBanner";
 import { api, apiPayment } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import {
@@ -506,6 +507,7 @@ export function WalletScreen() {
         <ActivityIndicator color={colors.emerald} />
       ) : (
         <>
+          <RefundDueBanner />
           {/* ── Solde ─────────────────────────────────────────── */}
           <View style={styles.balanceCard}>
             <Text style={styles.kicker}>Solde disponible</Text>

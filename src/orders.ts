@@ -83,6 +83,17 @@ export type OrderDetail = {
     }[];
   } | null;
   deliveryEvents?: DeliveryEvent[];
+  buyerId?: string;
+  /** Remboursement après remise décidé par l'équipe ShipShop. */
+  supportRefund?: {
+    status: string;
+    refundCents: number;
+    shippingRefundCents: number;
+    /** Montrée à la boutique seulement. */
+    sellerDueCents: number | null;
+    currency: string;
+    dueDeadline: string | null;
+  } | null;
 };
 
 export type OrderListItem = {

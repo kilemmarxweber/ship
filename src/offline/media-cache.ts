@@ -1,15 +1,22 @@
+import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 
 import {
+  keptVideoClear,
+  keptVideoList,
+  keptVideoRemove,
+  keptVideoUpsert,
   kvGet,
   kvSet,
   mediaCacheList,
   mediaCacheRemove,
   mediaCacheUpsert,
+  type KeptVideoRow,
   type MediaCacheKind,
   type MediaCacheRow,
 } from "@/src/offline/db";
 import { lastOnline } from "@/src/offline/network";
+import { useSession } from "@/src/session";
 
 /**
  * Vidéos et sons gardés sur le téléphone, pour jouer sans réseau :
@@ -18,6 +25,10 @@ import { lastOnline } from "@/src/offline/network";
  *    vidéo est enregistrée pendant qu'elle joue, jamais téléchargée deux fois ;
  * 2. ce qui VA être lu (sons du fil, prochaines vidéos en Wi-Fi) est téléchargé
  *    ici, un fichier à la fois, et indexé dans SQLite (table media_cache).
+ *
+ * 3. ce qui a été lu JUSQU'AU BOUT est gardé (`keepVideo`) : fichier dans
+ *    kept-videos/, indexé dans SQLite (table kept_video) pour ce compte. La
+ *    prochaine lecture part du fichier, sans rien retélécharger.
  *
  * Les URL distantes restent partout dans l'app : seul le lecteur demande le
  * fichier local, une fois, à sa création (`playbackSource`).
@@ -31,6 +42,11 @@ const STREAM_CACHE_BYTES = 256 * 1024 * 1024;
 /** Laisse d'abord le réseau à l'écran affiché. */
 const START_DELAY_MS = 3000;
 
+/** Vidéos gardées : plus durables que les téléchargements d'avance. */
+const KEEP_MAX_FILES = 60;
+const KEEP_MAX_BYTES = 300 * 1024 * 1024;
+const KEEP_MAX_FILE_BYTES = 40 * 1024 * 1024;
+
 const LAYOUT_KEY = "media_cache_layout";
 const LAYOUT = "2";
 const STREAM_KEY = "video_stream_cache_bytes";
@@ -42,6 +58,11 @@ const streamed = new Set<string>();
 const failed = new Set<string>();
 
 let root: string | null = null;
+let keepRoot: string | null = null;
+/** Vidéos gardées : `${compte}\n${url}` → ligne de kept_video. */
+const kept = new Map<string, KeptVideoRow>();
+let keepQueue: string[] = [];
+let keeping = false;
 let opening: Promise<void> | null = null;
 let queue: string[] = [];
 let running = false;
@@ -60,6 +81,49 @@ function hashKey(url: string) {
 }
 
 const fileName = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+
+/** Compte de l'appareil : empreinte de la session (jamais le jeton lui-même). */
+function keepOwner() {
+  const token = useSession.getState().token;
+  return token ? `u-${hashKey(token)}` : "guest";
+}
+
+const keptKey = (owner: string, url: string) => `${owner}\n${url}`;
+
+function keptRow(url: string) {
+  return kept.get(keptKey(keepOwner(), url)) ?? null;
+}
+
+/**
+ * Enregistrement d'une vidéo gardée, pour l'encart du lecteur :
+ * `saving` de 0 à 1 pendant le téléchargement, puis `keptAt`.
+ */
+export type KeepState = { saving: number } | { keptAt: number };
+
+const keepStates = new Map<string, KeepState>();
+const keepListeners = new Set<() => void>();
+
+function setKeepState(url: string, state: KeepState | null) {
+  if (state) keepStates.set(url, state);
+  else keepStates.delete(url);
+  for (const listener of keepListeners) listener();
+}
+
+function subscribeKeep(listener: () => void) {
+  keepListeners.add(listener);
+  return () => {
+    keepListeners.delete(listener);
+  };
+}
+
+/** État d'enregistrement de cette vidéo (null : rien en cours). */
+export function useKeepState(url: string) {
+  return useSyncExternalStore(
+    subscribeKeep,
+    () => keepStates.get(url) ?? null,
+    () => null,
+  );
+}
 
 function pathExt(url: string) {
   const clean = url.split("?")[0]?.split("#")[0] ?? url;
@@ -175,11 +239,42 @@ async function open() {
       () => undefined,
     );
   }
+
+  const keepDir = `${FileSystem.cacheDirectory}kept-videos/`;
+  await FileSystem.makeDirectoryAsync(keepDir, { intermediates: true });
+  const keptOnDisk = new Set(await FileSystem.readDirectoryAsync(keepDir));
+  for (const row of keptVideoList()) {
+    const name = fileName(row.localUri);
+    if (!keptOnDisk.delete(name)) {
+      keptVideoRemove(row.owner, row.remoteUrl);
+      continue;
+    }
+    kept.set(keptKey(row.owner, row.remoteUrl), {
+      ...row,
+      localUri: keepDir + name,
+    });
+  }
+  keepRoot = keepDir;
+  for (const name of keptOnDisk) {
+    void FileSystem.deleteAsync(keepDir + name, { idempotent: true }).catch(
+      () => undefined,
+    );
+  }
 }
 
 /** Source à donner au lecteur : fichier local, sinon flux mis en cache. */
 export function playbackSource(uri: string) {
   if (Platform.OS === "web" || !/^https?:\/\//i.test(uri)) return uri;
+  // Déjà lue jusqu'au bout sur ce compte : aucun téléchargement.
+  const keep = keptRow(uri);
+  if (keep) {
+    const next = { ...keep, playedAt: Date.now() };
+    kept.set(keptKey(next.owner, uri), next);
+    setTimeout(() => {
+      if (kept.has(keptKey(next.owner, uri))) keptVideoUpsert(next);
+    }, 0);
+    return keep.localUri;
+  }
   const row = local.get(uri);
   if (row) {
     const next = { ...row, updatedAt: Date.now() };
@@ -194,10 +289,15 @@ export function playbackSource(uri: string) {
   return { uri, useCaching: true };
 }
 
-/** Fichier local illisible : on le jette, la relance repasse par le réseau. */
-export function dropCachedMedia(uri: string) {
+/**
+ * Fichier local illisible : on le jette, la relance repasse par le réseau.
+ * `localUri` : seul ce fichier-là (vidéo gardée ou téléchargée d'avance).
+ */
+export function dropCachedMedia(uri: string, localUri?: string) {
+  const keep = keptRow(uri);
+  if (keep && (!localUri || keep.localUri === localUri)) dropKept(keep);
   const row = local.get(uri);
-  if (!row) return;
+  if (!row || (localUri && row.localUri !== localUri)) return;
   local.delete(uri);
   mediaCacheRemove(uri);
   void import("expo-file-system/legacy")
@@ -236,7 +336,12 @@ export function warmMedia(urls: (string | null | undefined)[]) {
 }
 
 function isKept(url: string) {
-  return local.has(url) || streamed.has(url) || failed.has(url);
+  return (
+    local.has(url) ||
+    Boolean(keptRow(url)) ||
+    streamed.has(url) ||
+    failed.has(url)
+  );
 }
 
 async function pump() {
@@ -326,15 +431,178 @@ function prune() {
   });
 }
 
+/**
+ * Vidéo lue jusqu'au bout : on la garde pour ce compte. Déjà téléchargée
+ * d'avance : le fichier est simplement déplacé. Sinon un seul téléchargement,
+ * après les lecteurs qui attendent le réseau. Trop lourde : ignorée.
+ */
+export function keepVideo(uri: string) {
+  if (Platform.OS === "web" || !/^https?:\/\//i.test(uri)) return;
+  if (keptRow(uri) || keepQueue.includes(uri)) return;
+  const state = keepStates.get(uri);
+  if (state && "saving" in state) return;
+  keepQueue.push(uri);
+  void pumpKeep();
+}
+
+async function pumpKeep() {
+  if (keeping) return;
+  keeping = true;
+  try {
+    await openMediaCache();
+    while (keepQueue.length) {
+      if (!keepRoot || !lastOnline()) {
+        for (const url of keepQueue) setKeepState(url, null);
+        keepQueue = [];
+        break;
+      }
+      // L'écran suivant charge : il passe d'abord.
+      if (waitingPlayers > 0) {
+        await sleep(500);
+        continue;
+      }
+      const url = keepQueue.shift()!;
+      if (!keptRow(url)) await keepOne(url, keepRoot);
+    }
+  } finally {
+    keeping = false;
+  }
+}
+
+async function keepOne(remoteUrl: string, dir: string) {
+  const owner = keepOwner();
+  const found = detectMediaKind(remoteUrl);
+  const ext = found.kind === "video" ? found.ext : "mp4";
+  const dest = `${dir}${hashKey(`${owner}|${remoteUrl}`)}.${ext}`;
+  const FileSystem = await import("expo-file-system/legacy");
+
+  // Déjà téléchargée d'avance : copie sur place, sans réseau. Le lecteur lit
+  // peut-être ce fichier : il n'est pas déplacé, seulement retiré de l'index
+  // (effacé au prochain démarrage).
+  const warm = local.get(remoteUrl);
+  if (warm) {
+    try {
+      await FileSystem.copyAsync({ from: warm.localUri, to: dest });
+      local.delete(remoteUrl);
+      mediaCacheRemove(remoteUrl);
+      saveKept(owner, remoteUrl, dest, warm.bytes);
+      return;
+    } catch {
+      /* copie impossible : on télécharge */
+    }
+  }
+
+  const part = `${dest}.part`;
+  setKeepState(remoteUrl, { saving: 0 });
+  try {
+    let shown = 0;
+    let lastAt = 0;
+    const task = FileSystem.createDownloadResumable(
+      remoteUrl,
+      part,
+      {},
+      ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+        if (totalBytesExpectedToWrite > KEEP_MAX_FILE_BYTES) {
+          void task.cancelAsync().catch(() => undefined);
+          return;
+        }
+        if (totalBytesExpectedToWrite <= 0) return;
+        const pct = Math.min(1, totalBytesWritten / totalBytesExpectedToWrite);
+        const now = Date.now();
+        // Quelques mises à jour par seconde suffisent à l'encart.
+        if (pct - shown >= 0.01 && now - lastAt >= 250) {
+          shown = pct;
+          lastAt = now;
+          setKeepState(remoteUrl, { saving: pct });
+        }
+      },
+    );
+    const result = await task.downloadAsync();
+    const mime =
+      result?.headers?.["Content-Type"] ??
+      result?.headers?.["content-type"] ??
+      "";
+    if (result?.status !== 200 || /^text\/|json|html/i.test(mime)) {
+      throw new Error("not_media");
+    }
+    const info = await FileSystem.getInfoAsync(part);
+    if (!info.exists || info.size < 1024) throw new Error("empty");
+    // Déconnecté pendant le téléchargement : rien n'est gardé.
+    if (keepOwner() !== owner) throw new Error("owner_changed");
+    await FileSystem.moveAsync({ from: part, to: dest });
+    saveKept(owner, remoteUrl, dest, info.size);
+  } catch {
+    setKeepState(remoteUrl, null);
+    await FileSystem.deleteAsync(part, { idempotent: true }).catch(
+      () => undefined,
+    );
+  }
+}
+
+function saveKept(
+  owner: string,
+  remoteUrl: string,
+  localUri: string,
+  bytes: number,
+) {
+  const now = Date.now();
+  const row: KeptVideoRow = {
+    owner,
+    remoteUrl,
+    localUri,
+    bytes,
+    keptAt: now,
+    playedAt: now,
+  };
+  kept.set(keptKey(owner, remoteUrl), row);
+  keptVideoUpsert(row);
+  setKeepState(remoteUrl, { keptAt: now });
+  pruneKept();
+}
+
+function dropKept(row: KeptVideoRow) {
+  kept.delete(keptKey(row.owner, row.remoteUrl));
+  keptVideoRemove(row.owner, row.remoteUrl);
+  if (keepStates.has(row.remoteUrl)) setKeepState(row.remoteUrl, null);
+  void import("expo-file-system/legacy")
+    .then((fs) => fs.deleteAsync(row.localUri, { idempotent: true }))
+    .catch(() => undefined);
+}
+
+/**
+ * Au-delà des limites : d'abord les vidéos d'un autre compte, puis celles
+ * relues il y a le plus longtemps.
+ */
+function pruneKept() {
+  const owner = keepOwner();
+  const rows = [...kept.values()].sort(
+    (a, b) =>
+      Number(b.owner === owner) - Number(a.owner === owner) ||
+      b.playedAt - a.playedAt,
+  );
+  let total = 0;
+  rows.forEach((row, index) => {
+    total += row.bytes;
+    if (index >= KEEP_MAX_FILES || total > KEEP_MAX_BYTES) dropKept(row);
+  });
+}
+
 export async function clearMediaCacheFiles() {
   if (Platform.OS === "web") return;
   queue = [];
+  keepQueue = [];
   for (const row of mediaCacheList()) mediaCacheRemove(row.remoteUrl);
-  const rows = [...local.values()];
+  keptVideoClear();
+  const rows = [
+    ...local.values(),
+    ...kept.values(),
+  ].map((row) => row.localUri);
   local.clear();
+  kept.clear();
+  for (const url of [...keepStates.keys()]) setKeepState(url, null);
   const FileSystem = await import("expo-file-system/legacy");
-  for (const row of rows) {
-    await FileSystem.deleteAsync(row.localUri, { idempotent: true }).catch(
+  for (const uri of rows) {
+    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(
       () => undefined,
     );
   }

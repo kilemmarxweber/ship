@@ -52,6 +52,8 @@ import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
 import { ChallengesBoardCard } from "@/components/growth/ChallengesBoardCard";
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { useFeedDwell } from "@/src/feed-dwell";
+import { trackBoost, useBoostImpression } from "@/src/boost-track";
+import { toggleProductFavorite } from "@/src/product-like";
 import {
   useNearbyAlert,
   useNearbyShops,
@@ -103,6 +105,7 @@ import {
   flattenUniqueProducts,
   isLocalFeedCursor,
   normalizeFeedPage,
+  productRowKey,
   safeNextCursor,
 } from "@/src/product-normalize";
 import { useMediaHold } from "@/src/media-hold";
@@ -437,7 +440,8 @@ export function FeedScreen() {
     const woven: FeedRow[] = weaveChallenges(
       products,
       challenges,
-      (item) => item.id,
+      // Un article boosté revenu plus loin garde une ligne distincte.
+      (item) => productRowKey(item),
       seed,
       weaveMemory,
       "feed",
@@ -567,7 +571,13 @@ export function FeedScreen() {
   const dwellRow = feedRows[active];
   useFeedDwell(
     isReelTab && dwellRow?.kind === "item" ? dwellRow.item.id : null,
-    focused && !paused && !storyOpen && !commentProduct && !mediaHeld,
+    focused && !paused && !storyOpen && !commentProduct && !mediaHeld && !buyProduct,
+  );
+  // ShipBoost : impression visible = carte affichée ≥ 1 s (même en pause,
+  // elle reste à l'écran) ; rien n'est compté à la simple réception.
+  useBoostImpression(
+    isReelTab && dwellRow?.kind === "item" ? dwellRow.item.boost : null,
+    focused && !storyOpen && !buyProduct,
   );
 
   const remainingProductsByRow = useMemo(() => {
@@ -980,6 +990,15 @@ export function FeedScreen() {
     return true;
   }
 
+  async function toggleFavorite(product: Product) {
+    if (!requireAuth()) return;
+    const ok = await toggleProductFavorite(
+      queryClient,
+      liveProduct(product.id, product),
+    );
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
+  }
+
   function onMediaPress(product: Product) {
     if (pendingTap.current) {
       clearTimeout(pendingTap.current);
@@ -1358,10 +1377,12 @@ export function FeedScreen() {
                 const followed = Boolean(item.shop.followedByMe);
                 const hasStory = Boolean(storyShopIds?.has(item.shop.id));
                 // Avatar : stories de cette boutique seulement, sinon sa page.
+                const openShop = () => {
+                  trackBoost(item.boost, "shop_visit");
+                  openShopPage(item.shop, item.id);
+                };
                 const onAvatar = () =>
-                  hasStory
-                    ? setStoryShop(item.shop)
-                    : openShopPage(item.shop, item.id);
+                  hasStory ? setStoryShop(item.shop) : openShop();
                 // Carte affichée + suivante (préchargée en pause) : la lecture
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
                 const isCurrent = index === active;
@@ -1557,6 +1578,24 @@ export function FeedScreen() {
                           requireAuth() ? setCommentProduct(item) : undefined
                         }
                       />
+                      {/* Petit écran avec cadeau de live : pas la place,
+                          le favori reste dans la fiche. */}
+                      {liveOn && height < 700 ? null : (
+                        <View style={styles.railBtn}>
+                          <FavoriteButton
+                            kind="favorite"
+                            liked={Boolean(item.favoritedByMe)}
+                            onToggle={() => toggleFavorite(item)}
+                            size={26}
+                            diameter={34}
+                          />
+                          <AnimatedCounter
+                            value={item.favoritesCount ?? 0}
+                            format={compactCount}
+                            style={styles.railLabel}
+                          />
+                        </View>
+                      )}
                       <RailButton
                         icon="arrow-redo"
                         label={compactCount(item.sharesCount ?? 0)}
@@ -1593,7 +1632,7 @@ export function FeedScreen() {
                             />
                           </View>
                           <Pressable
-                            onPress={() => openShopPage(item.shop, item.id)}
+                            onPress={openShop}
                             style={styles.sellerHit}
                           >
                             <Text
@@ -1613,9 +1652,26 @@ export function FeedScreen() {
                             ) : null}
                           </Pressable>
                         </View>
-                        <Text style={styles.viewsLine}>
-                          {compactCount(item.viewsCount ?? 0)} vues
-                        </Text>
+                        {item.sponsored ? (
+                          <View style={styles.viewsRow}>
+                            <View
+                              style={styles.sponsoredPill}
+                              accessibilityLabel="Article sponsorisé par le vendeur (ShipBoost)"
+                            >
+                              <Text style={styles.sponsoredText} numberOfLines={1}>
+                                <Ionicons name="flash" size={10} color="#111" />
+                                {" Sponsorisé"}
+                              </Text>
+                            </View>
+                            <Text style={[styles.viewsLine, styles.viewsAfterPill]}>
+                              {compactCount(item.viewsCount ?? 0)} vues
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.viewsLine}>
+                            {compactCount(item.viewsCount ?? 0)} vues
+                          </Text>
+                        )}
                         {(item.colors?.length ?? 0) > 0 ||
                         (item.sizes?.length ?? 0) > 0 ? (
                           <View style={styles.optionsBlock}>
@@ -1730,7 +1786,10 @@ export function FeedScreen() {
                         </View>
                       </View>
                       <Pressable
-                        onPress={() => setBuyProduct(item)}
+                        onPress={() => {
+                          trackBoost(item.boost, "click");
+                          setBuyProduct(item);
+                        }}
                         accessibilityRole="button"
                         accessibilityLabel={`Acheter ${item.title}`}
                         style={({ pressed }) => [
@@ -2388,6 +2447,31 @@ const styles = StyleSheet.create({
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  viewsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginLeft: 34,
+    marginTop: 3,
+  },
+  // Texte étiré (flex: 1) : jamais mesuré au contenu (polices OEM).
+  viewsAfterPill: {
+    flex: 1,
+    marginLeft: 6,
+    marginTop: 0,
+  },
+  // Largeur fixe : le texte n'est jamais mesuré au contenu (polices OEM).
+  sponsoredPill: {
+    width: 92,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,193,7,0.95)",
+  },
+  sponsoredText: {
+    color: "#111",
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
   },
   viewsLine: {
     textShadowColor: "rgba(0,0,0,0.6)",

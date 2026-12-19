@@ -10,16 +10,17 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PreorderTracker } from "@/components/shipdeal/PreorderTracker";
+import { CityPicker } from "@/components/ui/CityPicker";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
+import { NO_CITY, type CityChoice } from "@/src/cities";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import { useSession } from "@/src/session";
@@ -45,7 +46,7 @@ export default function DealPayScreen() {
   const [phone, setPhone] = useState("");
   const [paying, setPaying] = useState(false);
   const [mode, setMode] = useState<"PICKUP" | "DELIVERY">("PICKUP");
-  const [city, setCity] = useState("Kinshasa");
+  const [city, setCity] = useState<CityChoice>(NO_CITY);
 
   const queryKey = ["shipdeal", token, sessionToken ?? "guest"];
   const dealQuery = useQuery({
@@ -99,6 +100,10 @@ export default function DealPayScreen() {
       showToast("Indique un téléphone joignable", "error");
       return;
     }
+    if (!preorder && mode === "DELIVERY" && !city.name) {
+      showToast("Choisis la ville de livraison", "error");
+      return;
+    }
     setPaying(true);
     try {
       const result = await api<{
@@ -111,7 +116,7 @@ export default function DealPayScreen() {
           // Précommande : retrait ou livraison se choisit quand le colis est prêt.
           fulfillmentType: preorder ? "PICKUP" : mode,
           contactPhone: phone,
-          deliveryCity: !preorder && mode === "DELIVERY" ? city : null,
+          deliveryCity: !preorder && mode === "DELIVERY" ? city.name : null,
           idempotencyKey: `shipdeal-${deal.id}-${Date.now()}`,
         }),
       });
@@ -312,12 +317,7 @@ export default function DealPayScreen() {
             {!preorder && mode === "DELIVERY" ? (
               <>
                 <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: c.card, color: c.text, borderColor: HAIRLINE }]}
-                  value={city}
-                  onChangeText={setCity}
-                  placeholderTextColor={c.textMuted}
-                />
+                <CityPicker value={city} onChange={setCity} palette={c} />
               </>
             ) : null}
             <ShipButton

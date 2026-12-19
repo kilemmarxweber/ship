@@ -33,6 +33,9 @@ export type Product = {
   sharesCount?: number;
   viewsCount?: number;
   likedByMe: boolean;
+  /** Favori (privé), séparé du « J'aime » */
+  favoritedByMe?: boolean;
+  favoritesCount?: number;
   soundtrack?: {
     id?: string;
     title?: string;
@@ -40,6 +43,12 @@ export type Product = {
     durationMs?: number;
   } | null;
   soundtrackStartMs?: number;
+  /** ShipBoost : carte sponsorisée (étiquette « Sponsorisé ») */
+  sponsored?: boolean;
+  /** Clé de ligne : un article boosté peut revenir plus loin dans le fil */
+  rowKey?: string;
+  /** Jeton de placement signé (suivi des impressions visibles) */
+  boost?: { id: string; token: string; minMs?: number; minRatioPct?: number } | null;
   shop: ShopCard;
 };
 

@@ -1,6 +1,14 @@
 import type { FeedPage, Product } from "@/src/types";
 import { isListableProduct } from "@/src/stock";
 
+/**
+ * Clé d'unicité d'une ligne de fil : l'id, sauf pour un article sponsorisé
+ * revenu plus loin (ShipBoost, `rowKey` distinct) — il peut réapparaître.
+ */
+export function productRowKey(product: Pick<Product, "id" | "rowKey">) {
+  return product.rowKey && product.rowKey !== product.id ? product.rowKey : product.id;
+}
+
 /** Normalize API / offline product rows so list UIs never crash on bad data. */
 export function normalizeProduct(product: Product): Product {
   return {
@@ -22,6 +30,8 @@ export function normalizeProduct(product: Product): Product {
     likesCount: product.likesCount ?? 0,
     commentsCount: product.commentsCount ?? 0,
     likedByMe: Boolean(product.likedByMe),
+    favoritedByMe: Boolean(product.favoritedByMe),
+    favoritesCount: product.favoritesCount ?? 0,
     shop: product.shop ?? {
       id: "unknown",
       name: "Boutique",
@@ -52,10 +62,11 @@ export function normalizeFeedPage(page: FeedPage): FeedPage {
   for (const raw of page.products ?? []) {
     try {
       const product = normalizeProduct(raw);
-      if (!product.id || seen.has(product.id) || !isListableProduct(product)) {
+      const key = productRowKey(product);
+      if (!product.id || seen.has(key) || !isListableProduct(product)) {
         continue;
       }
-      seen.add(product.id);
+      seen.add(key);
       products.push(product);
     } catch {
       /* skip corrupt row */
@@ -75,10 +86,11 @@ export function flattenUniqueProducts(pages: FeedPage[] | undefined) {
     for (const raw of page.products ?? []) {
       try {
         const product = normalizeProduct(raw);
-        if (!product.id || seen.has(product.id) || !isListableProduct(product)) {
+        const key = productRowKey(product);
+        if (!product.id || seen.has(key) || !isListableProduct(product)) {
           continue;
         }
-        seen.add(product.id);
+        seen.add(key);
         out.push(product);
       } catch {
         /* skip */

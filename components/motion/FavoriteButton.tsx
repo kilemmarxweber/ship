@@ -14,9 +14,12 @@ import { useFavoriteAnimation } from "@/src/animations/useFavoriteAnimation";
 import { useT } from "@/src/i18n";
 
 const FAVORITE_RED = "#FF3B5C";
+const SAVED_GOLD = "#FFD600";
 const PARTICLES = 6;
 
 type Props = {
+  /** « like » : cœur (J'aime) ; « favorite » : signet (garder l'article). */
+  kind?: "like" | "favorite";
   /** État réel (cache produit) : le bouton ne garde aucun état local. */
   liked: boolean;
   /**
@@ -36,13 +39,14 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Cœur des favoris : pop + contour → plein + particules + retour tactile. */
+/** Cœur « J'aime » ou signet « Favori » : pop + contour → plein + particules + retour tactile. */
 export function FavoriteButton({
+  kind = "like",
   liked,
   onToggle,
   size = 22,
   color = "#FFFFFF",
-  likedColor = FAVORITE_RED,
+  likedColor = kind === "favorite" ? SAVED_GOLD : FAVORITE_RED,
   background = "transparent",
   diameter = 40,
   particles = true,
@@ -51,6 +55,11 @@ export function FavoriteButton({
   const t = useT();
   const { iconStyle, burst } = useFavoriteAnimation(liked);
   const busy = useRef(false);
+  const icon = kind === "favorite" ? "bookmark" : "heart";
+  const label =
+    kind === "favorite"
+      ? t(liked ? "favRemove" : "favAdd")
+      : t(liked ? "likeRemove" : "likeAdd");
 
   function press() {
     if (busy.current) return;
@@ -71,7 +80,7 @@ export function FavoriteButton({
       pressedOpacity={1}
       hitSlop={Math.max(0, Math.ceil((44 - diameter) / 2))}
       accessibilityRole="button"
-      accessibilityLabel={liked ? t("favRemove") : t("favAdd")}
+      accessibilityLabel={label}
       accessibilityState={{ selected: liked }}
       style={[
         styles.base,
@@ -100,7 +109,7 @@ export function FavoriteButton({
       ) : null}
       <Animated.View style={iconStyle}>
         <Ionicons
-          name={liked ? "heart" : "heart-outline"}
+          name={liked ? icon : `${icon}-outline`}
           size={size}
           color={liked ? likedColor : color}
         />

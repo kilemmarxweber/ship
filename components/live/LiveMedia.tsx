@@ -35,6 +35,9 @@ export function LiveFilterBar() {
 export function LiveHostAvButtons(props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;
+  /** Invité sans la parole (plusieurs invités) : micro verrouillé. */
+  micLocked?: boolean;
+  onMicLocked?: () => void;
 }) {
   const Native = useNativeLive();
   if (!Native) return null;

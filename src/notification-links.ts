@@ -44,6 +44,16 @@ function str(value: unknown) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+/**
+ * La notification est-elle pour le compte connecté ? Sans l'une des deux
+ * informations (ancienne notification, compte pas encore connu) on laisse
+ * passer : le serveur refuse de toute façon les données d'un autre compte.
+ */
+export function belongsToAccount(data: NotificationData, accountId: string | null) {
+  const recipient = str(data?.userId);
+  return !recipient || !accountId || recipient === accountId;
+}
+
 /** Retourne la route de l'app à ouvrir, ou null si le lien est refusé. */
 export function resolveNotificationHref(data: NotificationData): string | null {
   const conversationId = str(data?.conversationId);

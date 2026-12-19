@@ -1,5 +1,7 @@
 // Tâche GPS livreur : doit être définie au niveau module, au démarrage.
 import "@/src/courier-tracking";
+// Web : police des icônes déclarée avant le premier rendu.
+import "@/src/icon-fonts";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
     MutationCache,
@@ -19,6 +21,7 @@ import { AuthSheet } from "@/components/auth/AuthSheet";
 import { WelcomeHost } from "@/components/auth/WelcomeHost";
 import { ReportSheet } from "@/components/report/ReportSheet";
 import { BirthDateHost } from "@/components/auth/BirthDateHost";
+import { TermsHost } from "@/components/auth/TermsHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
@@ -210,6 +213,7 @@ function RootLayout() {
           <Stack.Screen name="profile/shipconnect-import" />
           <Stack.Screen name="profile/shipconnect-media" />
           <Stack.Screen name="profile/liked" />
+          <Stack.Screen name="profile/favorites" />
           <Stack.Screen name="profile/notifications" />
           <Stack.Screen name="profile/delete-account" />
           <Stack.Screen name="auth/callback" />
@@ -226,6 +230,7 @@ function RootLayout() {
             options={{ animation: motionOn ? "fade_from_bottom" : "none" }}
           />
           <Stack.Screen name="courier" />
+          <Stack.Screen name="courier-scan" />
           <Stack.Screen name="notifications-onboarding" />
           <Stack.Screen name="seller/products" />
           <Stack.Screen name="seller/reports" />
@@ -257,6 +262,8 @@ function RootLayout() {
         <EmailClaimHost />
         {/* Après l'écran de lancement : question obligatoire si besoin. */}
         {showLaunch ? null : <BirthDateHost />}
+        {/* Puis les CGU (ancien compte ou nouvelle version). */}
+        {showLaunch ? null : <TermsHost />}
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

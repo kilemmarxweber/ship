@@ -154,6 +154,7 @@
           "defaultChannel": "default_v2"
         }
       ],
+      "expo-background-task",
       "expo-file-system",
       [
         "expo-audio",

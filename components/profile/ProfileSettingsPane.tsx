@@ -67,6 +67,7 @@ type SubPage =
   | "content"
   | "display"
   | "security"
+  | "publications"
   | "seller"
   | "shopHours"
   | "create"
@@ -79,10 +80,17 @@ const SUB_TITLES: Record<SubPage, string> = {
   content: "Préférences de contenu",
   display: "Affichage et langue",
   security: "Sécurité et autorisations",
+  publications: "Paramètres des publications",
   seller: "Outils vendeur",
   shopHours: "Horaires de la boutique",
   create: "Créer et animer",
   admin: "Administration",
+};
+
+/** Retour : page d'où l'on vient (sinon la liste des réglages). */
+const SUB_PARENT: Partial<Record<SubPage, SubPage>> = {
+  edit: "account",
+  shopHours: "seller",
 };
 
 /** Section : petit titre gris + carte blanche de lignes. */
@@ -172,6 +180,14 @@ function isPhoneBackedEmail(email: string) {
     /@phone\.shipshop(\.cd)?$/i.test(email) || /@users\.phone$/i.test(email)
   );
 }
+
+/** Onglets de « Mes produits » : ce que les clients voient ou non. */
+const PUBLICATION_TABS: [string, string, string, IconName][] = [
+  ["ACTIVE", "Publiés", "Visibles", "eye"],
+  ["DRAFT", "Brouillons", "Pas encore visibles", "create"],
+  ["HIDDEN", "Archivés", "Masqués", "eye-off"],
+  ["SOLD", "Épuisés", "Plus de stock", "cube"],
+];
 
 const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/messaging" as Href, "Messagerie & SMS", "chatbubbles"],
@@ -300,7 +316,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   useEffect(() => {
     if (!page) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPage(null);
+      setPage(SUB_PARENT[page] ?? null);
       return true;
     });
     return () => sub.remove();
@@ -364,7 +380,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       await queryClient.invalidateQueries({
         queryKey: ["profile", token ?? "guest"],
       });
-      setPage(null);
+      setPage("account");
       showToast("Profil mis à jour", "success");
     } catch (cause) {
       showToast(
@@ -517,7 +533,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}
-                onPress={() => setPage(null)}
+                onPress={() => setPage("account")}
               >
                 <Text style={[styles.ghostText, { color: c.text }]}>
                   Annuler
@@ -691,6 +707,73 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
             />
           </Section>
         );
+      case "publications":
+        return (
+          <>
+            <Section title="Publier">
+              {isSeller ? (
+                <Row
+                  icon="bag-add"
+                  label="Publier un article"
+                  onPress={go("/publish?mode=sell" as Href)}
+                />
+              ) : (
+                <Row
+                  icon="business"
+                  label="Ouvrir ma boutique"
+                  onPress={go("/shops/new" as Href)}
+                />
+              )}
+              <Row
+                icon="search"
+                label="Je cherche"
+                value="Demande d’achat"
+                onPress={go("/publish?mode=wanted" as Href)}
+              />
+            </Section>
+            {isSeller ? (
+              <>
+                <Section title="Visibilité de mes articles">
+                  {PUBLICATION_TABS.map(([tab, label, hint, icon]) => (
+                    <Row
+                      key={tab}
+                      icon={icon}
+                      label={label}
+                      value={hint}
+                      onPress={go(`/seller/products?tab=${tab}` as Href)}
+                    />
+                  ))}
+                </Section>
+                <Section title="Depuis mes réseaux">
+                  <Row
+                    icon="cloud-download"
+                    label="Importer des articles"
+                    onPress={go("/profile/shipconnect" as Href)}
+                  />
+                  <Row
+                    icon="time"
+                    label="Historique des imports"
+                    onPress={go("/profile/shipconnect-history" as Href)}
+                  />
+                </Section>
+              </>
+            ) : null}
+            <Section title="Règles">
+              <Row
+                icon="checkmark-circle"
+                label={t("usagePolicy")}
+                onPress={go("/legal/utilisation" as Href)}
+              />
+              {isSeller ? (
+                <Row
+                  icon="document-text"
+                  label="Conditions vendeur"
+                  onPress={go("/legal/vendeur" as Href)}
+                />
+              ) : null}
+            </Section>
+          </>
+        );
       case "seller":
         return (
           <>
@@ -719,6 +802,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 icon="bar-chart"
                 label={t("reports")}
                 onPress={go("/seller/reports" as Href)}
+              />
+              <Row
+                icon="rocket"
+                label="ShipBoost"
+                onPress={go("/seller/boost" as Href)}
               />
               <Row
                 icon="storefront"
@@ -783,7 +871,9 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       <IconBackButton
         color={c.text}
         onPress={
-          page ? () => setPage(null) : (onBack ?? (() => safeBack()))
+          page
+            ? () => setPage(SUB_PARENT[page] ?? null)
+            : (onBack ?? (() => safeBack()))
         }
       />
       <Text style={[styles.bigTitle, { color: c.text }]}>
@@ -821,6 +911,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 onPress={needAuth(go("/profile/liked" as Href))}
               />
               <Row
+                icon="bookmark"
+                label="Favoris"
+                onPress={needAuth(go("/profile/favorites" as Href))}
+              />
+              <Row
                 icon="qr-code"
                 label={t("myTickets")}
                 onPress={go("/tickets" as Href)}
@@ -846,17 +941,12 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               <Row
                 icon="cloud-upload"
                 label="Paramètres des publications"
-                onPress={needAuth(() => setPage("seller"))}
+                onPress={needAuth(() => setPage("publications"))}
               />
               <Row
                 icon="shield"
                 label="Sécurité et autorisations"
                 onPress={needAuth(() => setPage("security"))}
-              />
-              <Row
-                icon="pencil"
-                label="Modifier le profil"
-                onPress={needAuth(startEdit)}
               />
             </Section>
 

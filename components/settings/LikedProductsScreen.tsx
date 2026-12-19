@@ -24,8 +24,29 @@ import { useColors } from "@/src/use-colors";
 const COLS = 3;
 const GAP = 2;
 
-/** « J'aime » : les produits que l'utilisateur a aimés, les plus récents d'abord. */
-export function LikedProductsScreen() {
+const LISTS = {
+  liked: {
+    title: "J’aime",
+    queryKey: "liked-products",
+    param: "liked",
+    empty: "Les articles que tu aimes (♥) apparaîtront ici.",
+  },
+  favorites: {
+    title: "Favoris",
+    queryKey: "favorite-products",
+    param: "favorites",
+    empty:
+      "Touche le signet d’un article pour le garder ici. Toi seul vois cette liste.",
+  },
+} as const;
+
+/** Articles aimés (♥) ou gardés en favori (signet), les plus récents d'abord. */
+export function LikedProductsScreen({
+  list = "liked",
+}: {
+  list?: keyof typeof LISTS;
+}) {
+  const spec = LISTS[list];
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -33,11 +54,11 @@ export function LikedProductsScreen() {
   const tile = (width - GAP * (COLS - 1)) / COLS;
 
   const liked = useInfiniteQuery({
-    queryKey: ["liked-products", token ?? "guest"],
+    queryKey: [spec.queryKey, token ?? "guest"],
     enabled: Boolean(token),
     initialPageParam: "",
     queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ liked: "1", limit: "30" });
+      const params = new URLSearchParams({ [spec.param]: "1", limit: "30" });
       if (pageParam) params.set("cursor", pageParam);
       return api<FeedPage>(`/api/products?${params.toString()}`);
     },
@@ -50,7 +71,7 @@ export function LikedProductsScreen() {
     <View style={[styles.root, { backgroundColor: c.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <IconBackButton color={c.text} onPress={() => safeBack()} />
-        <Text style={[styles.title, { color: c.text }]}>J’aime</Text>
+        <Text style={[styles.title, { color: c.text }]}>{spec.title}</Text>
       </View>
       {liked.isLoading ? (
         <ActivityIndicator color={c.primary} style={{ marginTop: 40 }} />
@@ -69,7 +90,7 @@ export function LikedProductsScreen() {
           onEndReachedThreshold={0.5}
           ListEmptyComponent={
             <Text style={[styles.empty, { color: c.textMuted }]}>
-              Les articles que tu aimes (♥) apparaîtront ici.
+              {spec.empty}
             </Text>
           }
           ListFooterComponent={

@@ -1,7 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import {
+  router,
+  useIsFocused,
+  useLocalSearchParams,
+  type Href,
+} from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,6 +35,7 @@ import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { friendlyError } from "@/src/errors";
+import { useSheetDwell } from "@/src/feed-dwell";
 import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
 import { coverOf, mediaList } from "@/src/media";
@@ -38,6 +44,7 @@ import { openReport } from "@/src/report";
 import {
   bumpComments,
   cachedViews,
+  toggleProductFavorite,
   toggleProductLike,
 } from "@/src/product-like";
 import { useSession } from "@/src/session";
@@ -105,6 +112,8 @@ export default function PublishedProductScreen() {
   });
   const product = query.data?.product;
   const shopId = product?.shop?.id;
+  // Temps passé sur la fiche, tant qu'elle est l'écran affiché.
+  useSheetDwell(product?.id ?? null, useIsFocused());
 
   // Même cache que la page boutique : les nouveautés sont souvent déjà là.
   const shopProducts = useQuery({
@@ -236,6 +245,16 @@ export default function PublishedProductScreen() {
     }
     const ok = await toggleProductLike(queryClient, product, "product_page");
     if (!ok) showToast("J'aime non enregistré. Réessaie.", "error");
+  }
+
+  async function favorite() {
+    if (!product) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const ok = await toggleProductFavorite(queryClient, product);
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
   }
 
   function openComments() {
@@ -383,6 +402,17 @@ export default function PublishedProductScreen() {
                 likedColor={G.red}
                 background={G.white}
                 style={ui.heroLike}
+              />
+              <FavoriteButton
+                kind="favorite"
+                liked={Boolean(product.favoritedByMe)}
+                onToggle={favorite}
+                size={20}
+                diameter={42}
+                color={G.ink}
+                likedColor={G.gold}
+                background={G.white}
+                style={[ui.heroLike, ui.heroSave]}
               />
             </View>
 
@@ -873,6 +903,7 @@ const ui = StyleSheet.create({
     paddingVertical: 5,
   },
   heroBadgeText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  heroSave: { top: 60 },
   heroLike: {
     position: "absolute",
     top: 10,

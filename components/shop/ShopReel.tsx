@@ -18,7 +18,11 @@ import { apiOrigin, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, stillOf } from "@/src/media";
 import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
-import { bumpComments, toggleProductLike } from "@/src/product-like";
+import {
+  bumpComments,
+  toggleProductFavorite,
+  toggleProductLike,
+} from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -78,6 +82,15 @@ export function ShopReel({
     }
     const ok = await toggleProductLike(queryClient, product, "shop_reel");
     if (!ok) showToast("J'aime non enregistré. Réessaie.", "error");
+  }
+
+  async function favorite(product: Product) {
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const ok = await toggleProductFavorite(queryClient, product);
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
   }
 
   function comment(product: Product) {
@@ -200,6 +213,20 @@ export function ShopReel({
                   a11y="Commentaires"
                   onPress={() => comment(item)}
                 />
+                <View style={styles.railBtn}>
+                  <FavoriteButton
+                    kind="favorite"
+                    liked={Boolean(item.favoritedByMe)}
+                    onToggle={() => favorite(item)}
+                    size={25}
+                    diameter={34}
+                  />
+                  <AnimatedCounter
+                    value={item.favoritesCount ?? 0}
+                    format={compactCount}
+                    style={styles.railLabel}
+                  />
+                </View>
                 <RailButton
                   icon="eye"
                   label={compactCount(item.viewsCount ?? 0)}

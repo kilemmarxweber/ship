@@ -15,6 +15,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { QrCard } from "@/components/orders/QrCard";
 import { TrackingMap } from "@/components/orders/TrackingMap";
 import { motion } from "@/src/animations/motion.presets";
@@ -189,6 +190,7 @@ export function DeliveryTrackingScreen({
             <Text style={styles.confirmText}>Voir le reçu (PDF / image)</Text>
           </Pressable>
         ) : null}
+        {handedOver ? <OrderIssueBlock order={order} light /> : null}
 
         {(showQrFirst || details) && qrPayload && !handedOver ? (
           <View style={{ marginTop: 12 }}>

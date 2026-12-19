@@ -388,8 +388,11 @@ export function MediaStrip({
       ratio,
     };
   });
-  const browseLabel =
-    kind === "videos"
+  const single = kind === "images" && max === 1;
+  const addLabel = t(single ? "addOneImage" : "addMedia");
+  const browseLabel = single
+    ? "1 photo"
+    : kind === "videos"
       ? "Vidéos · 1 ou +"
       : kind === "images"
         ? "Photos · 1 ou +"
@@ -425,7 +428,7 @@ export function MediaStrip({
           onLongPress={() => void addFromSource()}
           delayLongPress={350}
           disabled={full}
-          accessibilityLabel={t("addMedia")}
+          accessibilityLabel={addLabel}
           accessibilityHint="Ouvre la galerie. Appui long : appareil photo ou fichiers."
         >
           {locked ? (
@@ -434,7 +437,7 @@ export function MediaStrip({
             <Ionicons name="images-outline" size={24} color={c.text} />
           )}
           <Text style={[styles.addText, { color: c.text }]}>
-            {locked ? "Chargement…" : replace ? "Remplacer" : t("addMedia")}
+            {locked ? "Chargement…" : replace ? "Remplacer" : addLabel}
           </Text>
           {locked ? null : (
             <Text style={[styles.addHint, { color: c.muted }]}>

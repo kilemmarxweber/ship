@@ -43,7 +43,10 @@ import {
     LiveScreenShareBanner,
     LiveScreenShareHost,
 } from "@/components/live/LiveMedia";
-import { LiveProductsSheet } from "@/components/live/LiveProductsSheet";
+import {
+    LivePresentedCard,
+    LiveProductsSheet,
+} from "@/components/live/LiveProductsSheet";
 import { LiveViewersSheet } from "@/components/live/LiveViewersSheet";
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -89,7 +92,27 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const [chat, setChat] = useState("");
   const [busy, setBusy] = useState(false);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
+  /** Produit dont la fiche complète (tailles, couleurs) se charge. */
+  const [buyingId, setBuyingId] = useState<string | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
+  /**
+   * Liste produits côté viewer : ouverte par lui (sac) ou quand le vendeur
+   * montre la sienne. `follow` = suit le défilement / produit du vendeur.
+   */
+  const [viewerSheet, setViewerSheet] = useState({ open: false, follow: false });
+  /** Liste à rouvrir après l'achat (deux Modal ne se superposent pas sur iOS). */
+  const [resumeSheet, setResumeSheet] = useState<{ follow: boolean } | null>(
+    null,
+  );
+  const [lastShared, setLastShared] = useState(false);
+  /**
+   * Invité sur scène : cam / micro voulus localement, le temps que le
+   * serveur confirme (un poll parti avant l'écriture ne les contredit pas).
+   */
+  const [avHold, setAvHold] = useState<{ camera?: boolean; mic?: boolean }>(
+    {},
+  );
+  const avHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [peerCatalog, setPeerCatalog] = useState<{
     open: boolean;
     presentedProductId: string | null;
@@ -426,15 +449,105 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const wasOnStage = useRef(false);
   useEffect(() => {
     const onStage = live?.myGuest?.status === "ON_STAGE";
-    if (isHost || !onStage || wasOnStage.current) {
+    if (isHost || onStage === wasOnStage.current) {
       wasOnStage.current = onStage;
       return;
     }
-    wasOnStage.current = true;
+    wasOnStage.current = onStage;
+    // Monte → jeton qui publie ; descend → jeton spectateur (cam / micro
+    // coupés, son repassé en mode média).
     void queryClient.invalidateQueries({
       queryKey: ["live-sfu", liveId, sessionKey],
     });
   }, [isHost, live?.myGuest?.status, liveId, queryClient, sessionKey]);
+
+  useEffect(() => {
+    return () => {
+      if (avHoldTimer.current) clearTimeout(avHoldTimer.current);
+    };
+  }, []);
+
+  const myGuest = live?.myGuest ?? null;
+  const onStageGuest = !isHost && myGuest?.status === "ON_STAGE";
+  const stageCount =
+    live?.guests?.filter((row) => row.status === "ON_STAGE").length ?? 0;
+  // ≥ 2 invités : parole à tour de rôle, le vendeur la donne.
+  const micLocked = onStageGuest && stageCount >= 2 && !myGuest?.hasFloor;
+  const guestCameraOn = avHold.camera ?? (myGuest?.cameraOn !== false);
+  const guestMicOn = avHold.mic ?? (myGuest?.micOn !== false && !micLocked);
+  const publishCamera = isHost
+    ? live?.cameraOn !== false
+    : onStageGuest && guestCameraOn;
+  const publishMic = isHost ? live?.micOn !== false : onStageGuest && guestMicOn;
+
+  /** Invité : cam / micro → actions invité (le serveur refuse camera / mic). */
+  async function setGuestAv(kind: "camera" | "mic", next: boolean) {
+    setAvHold((cur) => ({ ...cur, [kind]: next }));
+    if (avHoldTimer.current) clearTimeout(avHoldTimer.current);
+    const ok = await hostPost(
+      kind === "camera"
+        ? { action: "guest_camera", cameraOn: next }
+        : { action: "guest_mic", micOn: next },
+    );
+    if (!ok) {
+      // Refusé : retour à l'état serveur (le message est déjà affiché).
+      setAvHold((cur) => {
+        const rest = { ...cur };
+        delete rest[kind];
+        return rest;
+      });
+      return;
+    }
+    avHoldTimer.current = setTimeout(() => setAvHold({}), 2500);
+  }
+
+  async function raiseHand() {
+    if (myGuest?.handRaised) {
+      showToast("Main levée — attends que le vendeur te donne la parole", "info");
+      return;
+    }
+    const ok = await hostPost({ action: "guest_raise_hand" });
+    if (ok) {
+      showToast("Main levée — le vendeur va te donner la parole", "success");
+    }
+  }
+
+  /** Achat : fiche complète d'abord (tailles, couleurs, stock). */
+  async function openBuy(product: Product) {
+    if (buyingId) return;
+    if (viewerSheet.open) {
+      setResumeSheet({ follow: viewerSheet.follow });
+      setViewerSheet((cur) => ({ ...cur, open: false }));
+    }
+    setBuyingId(product.id);
+    let full = product;
+    try {
+      const data = await api<{ product?: Product }>(
+        `/api/products/${product.id}`,
+      );
+      if (data.product) {
+        full = {
+          ...product,
+          ...data.product,
+          colors: data.product.colors ?? [],
+          sizes: data.product.sizes ?? [],
+          shop: { ...product.shop, ...data.product.shop },
+        };
+      }
+    } catch {
+      /* fiche partielle : l'achat reste possible */
+    }
+    setBuyingId(null);
+    setBuyProduct(full);
+  }
+
+  function closeBuy() {
+    setBuyProduct(null);
+    if (resumeSheet) {
+      setViewerSheet({ open: true, follow: resumeSheet.follow });
+      setResumeSheet(null);
+    }
+  }
 
   const pendingCount =
     live?.guests?.filter((row) => row.status === "PENDING").length ?? 0;
@@ -611,11 +724,24 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   );
 
   const sharedCatalog = Boolean(live?.catalogOpen) || peerCatalog.open;
+  // Viewer : la liste s'ouvre quand le vendeur montre la sienne ; elle se
+  // referme avec la sienne seulement si le viewer la suivait. Il peut la
+  // fermer, l'ouvrir lui-même (sac) et la parcourir quand il veut.
+  if (!isHost && lastShared !== sharedCatalog) {
+    setLastShared(sharedCatalog);
+    if (sharedCatalog && !viewerSheet.open && !buyProduct && !resumeSheet) {
+      setViewerSheet({ open: true, follow: true });
+    } else if (!sharedCatalog && viewerSheet.follow) {
+      setViewerSheet({ open: false, follow: false });
+    }
+  }
   const presentedProductId = isHost
     ? (localPresented ?? live?.presentedProductId ?? null)
-    : peerCatalog.open
-      ? peerCatalog.presentedProductId
-      : (live?.presentedProductId ?? null);
+    : !sharedCatalog
+      ? null
+      : peerCatalog.open
+        ? peerCatalog.presentedProductId
+        : (live?.presentedProductId ?? null);
   const catalogScrollY = isHost
     ? localScroll
     : peerCatalog.open
@@ -630,7 +756,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     return () => clearTimeout(timer);
   }, [bagOpen, hostPost, isHost, localScroll]);
 
-  const catalogSheetOpen = isHost ? bagOpen : sharedCatalog;
+  const catalogSheetOpen = isHost ? bagOpen : viewerSheet.open;
 
   const featured: Product | null = live?.product
     ? {
@@ -886,6 +1012,22 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           ]}
           pointerEvents="box-none"
         >
+          {!isHost &&
+          !ended &&
+          presentedProductId &&
+          !viewerSheet.open &&
+          !buyProduct ? (
+            <LivePresentedCard
+              liveId={liveId}
+              shopId={shop?.id}
+              seed={live.catalogProducts}
+              featured={featured}
+              productId={presentedProductId}
+              buying={buyingId === presentedProductId}
+              onOpen={() => setViewerSheet({ open: true, follow: true })}
+              onBuy={(product) => void openBuy(product)}
+            />
+          ) : null}
           {chatVisible ? (
             <LiveComments chats={chats} hostUserId={live.user?.id} />
           ) : null}
@@ -932,9 +1074,17 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           <Pressable
             style={styles.railBtn}
             onPress={() => {
+              if (!isHost) {
+                // Le viewer ouvre la boutique quand il veut ; il suit le
+                // vendeur seulement si celui-ci montre sa liste.
+                setViewerSheet({ open: true, follow: sharedCatalog });
+                return;
+              }
               setBagOpen(true);
-              if (isHost) void hostPost({ action: "catalog", open: true });
+              void hostPost({ action: "catalog", open: true });
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Produits de la boutique"
           >
             <Ionicons name="bag-handle" size={20} color="#fff" />
           </Pressable>
@@ -1055,14 +1205,24 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               <Ionicons name="flag-outline" size={19} color="#fff" />
             </Pressable>
           ) : null}
-          {canPublish ? (
+          {canPublish && (isHost || onStageGuest) ? (
             <>
               <LiveHostAvButtons
+                micLocked={micLocked}
+                onMicLocked={() => void raiseHand()}
                 onCamera={(enabled) => {
-                  void hostPost({ action: "camera", cameraOn: enabled });
+                  if (isHost) {
+                    void hostPost({ action: "camera", cameraOn: enabled });
+                  } else {
+                    void setGuestAv("camera", enabled);
+                  }
                 }}
                 onMic={(enabled) => {
-                  void hostPost({ action: "mic", micOn: enabled });
+                  if (isHost) {
+                    void hostPost({ action: "mic", micOn: enabled });
+                  } else {
+                    void setGuestAv("mic", enabled);
+                  }
                 }}
               />
               {isHost ? <LiveScreenShareHost enabled liveId={liveId} /> : null}
@@ -1135,12 +1295,22 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           presentedProductId={presentedProductId}
           scrollY={catalogScrollY}
           seed={live.catalogProducts}
+          follow={!isHost && viewerSheet.follow && sharedCatalog}
+          hostSharing={sharedCatalog}
+          buyingId={buyingId}
+          onFollowChange={(follow) =>
+            setViewerSheet((cur) => ({ ...cur, follow: follow && sharedCatalog }))
+          }
           onScroll={isHost ? setLocalScroll : undefined}
           onClose={() => {
+            if (!isHost) {
+              setViewerSheet({ open: false, follow: false });
+              return;
+            }
             setBagOpen(false);
             setLocalPresented(null);
             setLocalScroll(0);
-            if (isHost) void hostPost({ action: "catalog", open: false });
+            void hostPost({ action: "catalog", open: false });
           }}
           onView={(product) => {
             if (isHost) {
@@ -1162,13 +1332,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               });
             }
           }}
-          onBuy={
-            isHost
-              ? undefined
-              : (product) => {
-                  setBuyProduct(product);
-                }
-          }
+          onBuy={isHost ? undefined : (product) => void openBuy(product)}
         />
         <LiveGiftSheet
           open={giftOpen}
@@ -1254,9 +1418,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         </Modal>
         <BuySheet
           product={buyProduct}
-          onClose={() => setBuyProduct(null)}
+          onClose={closeBuy}
           onAdded={() => {
-            setBuyProduct(null);
+            closeBuy();
             showToast("Ajouté au panier", "success");
           }}
         />
@@ -1274,8 +1438,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         hostUserId={live.user?.id}
         connect={!ended}
         paused={paused}
-        cameraOn={live.cameraOn !== false}
-        micOn={live.micOn !== false}
+        // Host : ses réglages ; invité : les siens (pas ceux du vendeur).
+        cameraOn={publishCamera}
+        micOn={publishMic}
       >
         {room}
       </LiveKitGate>

@@ -23,6 +23,7 @@ import { Platform } from "react-native";
 import { ApiError, api } from "@/src/api";
 import { watchDeviceCoords } from "@/src/geo";
 import { kvGet, kvSet, openOfflineDb } from "@/src/offline/db";
+import { pullNotifications } from "@/src/push-inbox";
 import { useSession } from "@/src/session";
 
 export const COURIER_LOCATION_TASK = "shipshop-courier-location";
@@ -142,6 +143,8 @@ if (Platform.OS !== "web") {
         await openOfflineDb();
         enqueue(data?.locations ?? []);
         await flushCourierPoints();
+        // Le téléphone est déjà réveillé : le livreur reçoit aussi ses alertes.
+        await pullNotifications({ minGapMs: 45_000 });
       },
     );
   } catch {

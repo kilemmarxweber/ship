@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -32,6 +33,7 @@ import { formatMoney } from "@/src/format";
 import { openDeviceLocationSettings } from "@/src/geo";
 import { captureKycPhoto } from "@/src/kyc-upload";
 import { safeBack } from "@/src/nav";
+import { useT } from "@/src/i18n";
 import { useSession } from "@/src/session";
 import { BRAND, colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -53,6 +55,8 @@ type Job = {
   product: { title: string; images: string[] };
   shop: { name: string; lat?: number | null; lng?: number | null };
   buyer?: { name?: string | null; phone?: string | null };
+  /** Étiquette ShipDelivery de la boutique (null : pas d'étiquette). */
+  parcel?: { ready: boolean; readyAt?: string | null; scannedAt?: string | null } | null;
 };
 
 type CourierMe = {
@@ -97,6 +101,18 @@ const STAGE_ORDER = [
   "ARRIVED",
 ];
 
+/** Étiquette préparée par la boutique : le retrait passe par le scanner. */
+function withParcelScan(
+  job: Job,
+  actions: { action: Action; label: string; icon: string }[],
+  scanLabel: string,
+) {
+  if (!job.parcel) return actions;
+  return actions.map((item) =>
+    item.action === "pickup" ? { ...item, label: scanLabel, icon: "barcode-scan" } : item,
+  );
+}
+
 function primaryActions(job: Job): { action: Action; label: string; icon: string }[] {
   switch (job.stage) {
     case "ASSIGNED":
@@ -127,6 +143,7 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
 
 export function CourierScreen() {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -224,6 +241,12 @@ export function CourierScreen() {
       await me.refetch();
       return true;
     } catch (cause) {
+      // Étiquette créée entre-temps par la boutique : retrait par scan.
+      if (cause instanceof ApiError && cause.body.code === "PARCEL_SCAN_REQUIRED") {
+        void me.refetch();
+        router.push("/courier-scan");
+        return false;
+      }
       showToast(cause instanceof Error ? friendlyError(cause) : "Action impossible", "error");
       return false;
     } finally {
@@ -288,7 +311,18 @@ export function CourierScreen() {
         <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
           <Ionicons name="chevron-back" size={22} color="#fff" />
         </Pressable>
-        <Text style={styles.title}>Courses</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Courses</Text>
+          <Pressable
+            style={styles.scanBtn}
+            onPress={() => router.push("/courier-scan")}
+            accessibilityRole="button"
+            accessibilityLabel={t("parcelScanTitle")}
+          >
+            <MaterialCommunityIcons name="barcode-scan" size={18} color="#04281c" />
+            <Text style={styles.scanBtnText}>{t("parcelScanTitle")}</Text>
+          </Pressable>
+        </View>
 
         <View style={styles.wallet}>
           <Text style={styles.walletLabel}>Pot courses</Text>
@@ -309,7 +343,7 @@ export function CourierScreen() {
         {jobs.map((job) => {
           const net = Math.max(0, job.shippingCents - (job.shippingFeeCents || 50));
           const selected = open?.id === job.id;
-          const actions = primaryActions(job);
+          const actions = withParcelScan(job, primaryActions(job), t("parcelScanAction"));
           const canReport = STAGE_ORDER.includes(job.stage);
           return (
             <Pressable
@@ -326,6 +360,11 @@ export function CourierScreen() {
                 </View>
               </View>
               <Row icon="storefront-outline" text={job.shop.name} />
+              {job.parcel && !job.parcel.scannedAt ? (
+                <Text style={[styles.parcel, job.parcel.ready ? styles.parcelReady : styles.parcelWait]}>
+                  {job.parcel.ready ? t("parcelScanReadyAtShop") : t("parcelScanWaitingShop")}
+                </Text>
+              ) : null}
               {job.deliveryAddress ? (
                 <Row
                   icon="map-marker-outline"
@@ -378,9 +417,11 @@ export function CourierScreen() {
                     key={item.action}
                     style={[styles.go, busy === key && { opacity: 0.6 }]}
                     disabled={Boolean(busy)}
-                    onPress={() =>
-                      item.action === "deliver" ? setDeliverJob(job) : void run(job, item.action)
-                    }
+                    onPress={() => {
+                      if (item.action === "deliver") setDeliverJob(job);
+                      else if (item.action === "pickup" && job.parcel) router.push("/courier-scan");
+                      else void run(job, item.action);
+                    }}
                     accessibilityRole="button"
                   >
                     <MaterialCommunityIcons
@@ -712,6 +753,20 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   title: { color: "#fff", fontSize: 26, fontWeight: "800" },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  scanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: BRAND.green,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  scanBtnText: { color: "#04281c", fontWeight: "800", fontSize: 14 },
+  parcel: { fontSize: 12, fontWeight: "700", alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: "hidden" },
+  parcelReady: { color: "#04281c", backgroundColor: BRAND.green },
+  parcelWait: { color: "#fbbf24", backgroundColor: "rgba(251,191,36,0.14)" },
   empty: { color: colors.muted, marginTop: 12, lineHeight: 20 },
   wallet: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 18, padding: 16 },
   walletLabel: { color: colors.muted, fontSize: 12, fontWeight: "700" },

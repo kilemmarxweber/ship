@@ -16,11 +16,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import {
+    SavedAddresses,
+    toDeliveryAddress,
+    useSavedAddresses,
+    type DeliveryAddress,
+} from "@/components/cart/SavedAddresses";
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { CityPicker } from "@/components/ui/CityPicker";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
 import { cartQueryKey, useCart } from "@/src/cart-store";
+import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
 import { isValidContactPhone } from "@/src/phone";
 import {
@@ -83,7 +91,7 @@ export default function CartScreen() {
     useState<FulfillmentType>("PICKUP");
   // Téléphone de contact en E.164 (indicatif pays inclus).
   const [contactPhone, setContactPhone] = useState("");
-  const [city, setCity] = useState("Kinshasa");
+  const [city, setCity] = useState<CityChoice>(NO_CITY);
   const [commune, setCommune] = useState("");
   const [quartier, setQuartier] = useState("");
   const [avenue, setAvenue] = useState("");
@@ -92,6 +100,8 @@ export default function CartScreen() {
     key: string;
     shippingCents: number;
     distanceKm: number | null;
+    /** Livraison refusée (ville non desservie…) : pas de paiement. */
+    error: string | null;
   } | null>(null);
   const [quotingKey, setQuotingKey] = useState<string | null>(null);
   const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
@@ -136,10 +146,11 @@ export default function CartScreen() {
   const shopId = groups[0]?.[0] ?? "";
   const currency = payload.items[0]?.product.currency ?? "USD";
   const quoteKey =
-    fulfillmentType === "DELIVERY" && shopId && city.trim()
+    fulfillmentType === "DELIVERY" && shopId && city.name.trim()
       ? JSON.stringify([
           shopId,
-          city.trim(),
+          city.id,
+          city.name.trim(),
           commune.trim(),
           deliveryLat,
           deliveryLng,
@@ -149,6 +160,7 @@ export default function CartScreen() {
     quoteKey && shippingQuote?.key === quoteKey ? shippingQuote : null;
   const shippingCents = currentQuote?.shippingCents ?? 0;
   const distanceKm = currentQuote?.distanceKm ?? null;
+  const quoteError = currentQuote?.error ?? null;
   const quoting = quoteKey !== null && quotingKey === quoteKey;
   const payable =
     payload.totalCents + (fulfillmentType === "DELIVERY" ? shippingCents : 0);
@@ -168,7 +180,8 @@ export default function CartScreen() {
         method: "POST",
         body: JSON.stringify({
           shopId,
-          city: city.trim(),
+          cityId: city.id,
+          city: city.name.trim(),
           commune: commune.trim() || null,
           lat: deliveryLat,
           lng: deliveryLng,
@@ -179,10 +192,19 @@ export default function CartScreen() {
             key,
             shippingCents: data.quote?.shippingCents ?? 0,
             distanceKm: data.quote?.distanceKm ?? null,
+            error: data.quote ? null : "Frais de transport indisponibles",
           });
         })
-        .catch(() => {
-          setShippingQuote({ key, shippingCents: 0, distanceKm: null });
+        .catch((cause) => {
+          setShippingQuote({
+            key,
+            shippingCents: 0,
+            distanceKm: null,
+            error:
+              cause instanceof Error
+                ? friendlyError(cause)
+                : "Frais de transport indisponibles",
+          });
         })
         .finally(() => {
           setQuotingKey((current) => (current === key ? null : current));
@@ -190,6 +212,41 @@ export default function CartScreen() {
     }, 450);
     return () => clearTimeout(timer);
   }, [quoteKey, shopId, city, commune, deliveryLat, deliveryLng]);
+
+  const { data: savedAddresses } = useSavedAddresses(
+    fulfillmentType === "DELIVERY",
+  );
+  const [defaultApplied, setDefaultApplied] = useState(false);
+  const deliveryAddress: DeliveryAddress = {
+    city,
+    commune,
+    quartier,
+    avenue,
+    parcelle,
+    lat: deliveryLat,
+    lng: deliveryLng,
+  };
+
+  function applyAddress(next: DeliveryAddress, phone?: string | null) {
+    setCity(next.city);
+    setCommune(next.commune);
+    setQuartier(next.quartier);
+    setAvenue(next.avenue);
+    setParcelle(next.parcelle);
+    setDeliveryLat(next.lat);
+    setDeliveryLng(next.lng);
+    setAccuracyM(null);
+    if (phone) setContactPhone(phone);
+  }
+
+  // Adresse par défaut du compte, une seule fois et sans écraser une saisie.
+  if (savedAddresses && !defaultApplied) {
+    setDefaultApplied(true);
+    const first = savedAddresses.find((a) => a.isDefault);
+    if (first && !city.name) {
+      applyAddress(toDeliveryAddress(first), first.contactPhone);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -262,20 +319,14 @@ export default function CartScreen() {
         Number.isFinite(accuracy) && accuracy && accuracy > 0 ? accuracy : null,
       );
       try {
-        const geo = await api<{
-          city?: string;
-          commune?: string;
-          quartier?: string;
-          avenue?: string;
-          houseNumber?: string;
-        }>(
-          `/api/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
-        );
-        if (geo.city?.trim()) setCity(geo.city.trim());
-        if (geo.commune?.trim()) setCommune(geo.commune.trim());
-        if (geo.quartier?.trim()) setQuartier(geo.quartier.trim());
-        if (geo.avenue?.trim()) setAvenue(geo.avenue.trim());
-        if (geo.houseNumber?.trim()) setParcelle(geo.houseNumber.trim());
+        const geo = await reverseGeo(lat, lng);
+        // Autre ville : l'adresse déjà saisie n'y correspond plus.
+        const moved = geo.city.id !== city.id;
+        setCity(geo.city);
+        if (moved || geo.commune) setCommune(geo.commune);
+        if (moved || geo.quartier) setQuartier(geo.quartier);
+        if (moved || geo.avenue) setAvenue(geo.avenue);
+        if (moved || geo.houseNumber) setParcelle(geo.houseNumber);
         showToast(
           accuracy
             ? `Position précise (~${Math.round(accuracy)} m)`
@@ -374,8 +425,16 @@ export default function CartScreen() {
       );
       return;
     }
-    if (fulfillmentType === "DELIVERY" && !city.trim()) {
-      showToast("Ville de livraison obligatoire", "error");
+    if (fulfillmentType === "DELIVERY" && !city.name.trim()) {
+      showToast("Choisis la ville de livraison", "error");
+      return;
+    }
+    if (fulfillmentType === "DELIVERY" && (quoting || !currentQuote)) {
+      showToast("Calcul du transport en cours, patiente un instant", "info");
+      return;
+    }
+    if (quoteError) {
+      showToast(quoteError, "error");
       return;
     }
     if (payload.items.some((item) => !productInStock(item.product))) {
@@ -397,10 +456,11 @@ export default function CartScreen() {
         replayScope: "CHECKOUT",
         body: JSON.stringify({
           fulfillmentType,
-          deliveryCity: city.trim() || null,
+          deliveryCityId: city.id,
+          deliveryCity: city.name.trim() || null,
           deliveryAddress:
             composeAddress({
-              city,
+              city: city.name,
               commune,
               quartier,
               avenue,
@@ -597,6 +657,13 @@ export default function CartScreen() {
               </Text>
             ) : (
               <View style={{ gap: 8 }}>
+                <SavedAddresses
+                  current={deliveryAddress}
+                  contactPhone={contactPhone}
+                  onPick={(a) =>
+                    applyAddress(toDeliveryAddress(a), a.contactPhone)
+                  }
+                />
                 <Pressable
                   onPress={() => void captureGps()}
                   disabled={locating}
@@ -632,11 +699,32 @@ export default function CartScreen() {
                     </Text>
                   </View>
                 ) : null}
+                <View>
+                  <Text style={styles.fieldLabel}>Ville</Text>
+                  <CityPicker
+                    value={city}
+                    onChange={(next) =>
+                      applyAddress({
+                        city: next,
+                        commune: "",
+                        quartier: "",
+                        avenue: "",
+                        parcelle: "",
+                        lat: null,
+                        lng: null,
+                      })
+                    }
+                  />
+                </View>
+                {quoteError ? (
+                  <Text style={styles.quoteError} accessibilityRole="alert">
+                    {quoteError}
+                  </Text>
+                ) : null}
                 <Field
                   label="Commune"
                   value={commune}
                   onChange={setCommune}
-                  placeholder="Gombe"
                 />
                 <Field
                   label="Quartier"
@@ -668,7 +756,11 @@ export default function CartScreen() {
               <SummaryRow
                 label="Transport"
                 value={
-                  quoting
+                  fulfillmentType === "DELIVERY" && !city.name
+                    ? "Choisis la ville"
+                    : quoteError
+                      ? "Indisponible"
+                      : quoteKey && (quoting || !currentQuote)
                     ? "Calcul…"
                     : `${formatMoney(
                         fulfillmentType === "DELIVERY" ? shippingCents : 0,
@@ -981,6 +1073,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     flexShrink: 0,
   },
+  quoteError: { color: "#f5b040", fontSize: 13, lineHeight: 18 },
   fieldLabel: { color: colors.muted, marginBottom: 4, fontSize: 12 },
   field: {
     height: 46,

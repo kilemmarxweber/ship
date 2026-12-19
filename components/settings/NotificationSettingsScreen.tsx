@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { router, type Href } from "expo-router";
 import { useEffect, type ComponentProps } from "react";
 import {
   ActivityIndicator,
@@ -16,19 +17,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
+import { useT, type MsgKey } from "@/src/i18n";
+import { useInbox } from "@/src/inbox";
+import { safeBack } from "@/src/nav";
 import {
+  applyAlertSettings,
   getPushPermission,
   isBatteryUnrestricted,
+  isDelayedDelivery,
   openBatteryOptimizationSettings,
   openNotificationSettings,
   requestPushPermission,
+  type PushPermission,
 } from "@/src/push";
-import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 
 type Prefs = {
+  enabled: boolean;
+  sound: boolean;
+  vibration: boolean;
   messages: boolean;
   orders: boolean;
   delivery: boolean;
@@ -44,51 +53,61 @@ type Prefs = {
 type BoolKey = {
   [K in keyof Prefs]: Prefs[K] extends boolean ? K : never;
 }[keyof Prefs];
+type IconName = ComponentProps<typeof Ionicons>["name"];
 
-const GROUPS: {
-  title: string;
-  rows: [BoolKey, string, ComponentProps<typeof Ionicons>["name"]][];
-}[] = [
+const GROUPS: { title: MsgKey; rows: [BoolKey, MsgKey, IconName][] }[] = [
   {
-    title: "Activité",
+    title: "nsAlerts",
     rows: [
-      ["messages", "Messages", "chatbubble"],
-      ["messagePreview", "Aperçu du message", "eye"],
-      ["orders", "Commandes", "receipt"],
-      ["delivery", "Livraison", "bicycle"],
+      ["sound", "nsSound", "volume-high"],
+      // iOS : la vibration suit le réglage du téléphone, pas celui d'une app.
+      ...(Platform.OS === "ios"
+        ? []
+        : ([["vibration", "nsVibration", "phone-portrait"]] as [BoolKey, MsgKey, IconName][])),
     ],
   },
   {
-    title: "Découvertes",
+    title: "nsActivity",
     rows: [
-      ["followedShops", "Boutiques suivies", "storefront"],
-      ["recommendations", "Suggestions et boutiques proches", "location"],
-      ["promotions", "Promotions", "pricetag"],
-      ["shopStreak", "Série de la boutique", "flame"],
+      ["messages", "nsMessages", "chatbubble"],
+      ["messagePreview", "nsPreview", "eye"],
+      ["orders", "nsOrders", "receipt"],
+      ["delivery", "nsDelivery", "bicycle"],
+    ],
+  },
+  {
+    title: "nsDiscover",
+    rows: [
+      ["followedShops", "nsShops", "storefront"],
+      ["recommendations", "nsSuggestions", "location"],
+      ["promotions", "nsPromotions", "pricetag"],
+      ["shopStreak", "nsStreak", "flame"],
     ],
   },
 ];
 
+/** Réglages absents des réponses d'un serveur pas encore à jour. */
+const NEW_DEFAULTS = { enabled: true, sound: true, vibration: true };
+
 const QUIET = { start: "22:00", end: "07:00" };
 
 /**
- * Autorisations système pour recevoir les alertes app fermée :
- * notifications, et (Android) exclusion de l'optimisation de batterie.
- * Relu à chaque retour dans l'app (l'utilisateur a pu changer les réglages).
+ * Autorisations système : notifications, et (Android) exclusion de
+ * l'économie de batterie. Relu à chaque retour dans l'app (l'utilisateur a pu
+ * changer les réglages du téléphone).
  */
-function useBackgroundAccess() {
+function useSystemAccess() {
   const access = useQuery({
     queryKey: ["background-access"],
+    enabled: Platform.OS !== "web",
     staleTime: 0,
     queryFn: async () => {
-      const [permission, battery] = await Promise.all([
-        getPushPermission().catch(() => "denied" as const),
+      const [permission, battery, delayed] = await Promise.all([
+        getPushPermission().catch((): PushPermission => "denied"),
         isBatteryUnrestricted(),
+        isDelayedDelivery().catch(() => false),
       ]);
-      return {
-        push: permission === "granted" || permission === "provisional",
-        battery,
-      };
+      return { permission, battery, delayed };
     },
   });
   const { refetch } = access;
@@ -100,23 +119,7 @@ function useBackgroundAccess() {
     return () => sub.remove();
   }, [refetch]);
 
-  async function allowPush() {
-    const permission = await requestPushPermission();
-    if (permission === "denied") await openNotificationSettings();
-    await refetch();
-  }
-
-  async function allowBattery() {
-    await openBatteryOptimizationSettings();
-    await refetch();
-  }
-
-  return {
-    push: access.data?.push ?? null,
-    battery: access.data?.battery ?? null,
-    allowPush,
-    allowBattery,
-  };
+  return access;
 }
 
 function AllowButton({
@@ -129,12 +132,13 @@ function AllowButton({
   label: string;
 }) {
   const c = useColors();
+  const t = useT();
   if (on === null) return <ActivityIndicator color={c.primary} />;
   if (on) {
     return (
-      <View style={styles.active} accessibilityLabel={`${label} : actif`}>
+      <View style={styles.active} accessibilityLabel={`${label} : ${t("nsActive")}`}>
         <Ionicons name="checkmark-circle" size={16} color="#00D68F" />
-        <Text style={styles.activeText}>Actif</Text>
+        <Text style={styles.activeText}>{t("nsActive")}</Text>
       </View>
     );
   }
@@ -143,28 +147,129 @@ function AllowButton({
       onPress={onPress}
       style={({ pressed }) => [styles.allow, pressed && { opacity: 0.8 }]}
       accessibilityRole="button"
-      accessibilityLabel={`Autoriser : ${label}`}
+      accessibilityLabel={`${t("nsAllow")} : ${label}`}
     >
-      <Text style={styles.allowText}>Autoriser</Text>
+      <Text style={styles.allowText}>{t("nsAllow")}</Text>
     </Pressable>
   );
 }
 
-/** Notifications : ce que l'utilisateur veut recevoir (push + cloche). */
+function Row({
+  icon,
+  label,
+  hint,
+  children,
+}: {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.row}>
+      <Ionicons name={icon} size={20} color={c.textMuted} />
+      <View style={styles.rowText}>
+        <Text style={[styles.label, { color: c.text }]}>{label}</Text>
+        {hint ? <Text style={[styles.hint, { color: c.textMuted }]}>{hint}</Text> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={styles.group}>
+      <Text style={[styles.groupTitle, { color: c.textMuted }]}>{title}</Text>
+      <View style={[styles.card, { backgroundColor: c.card }]}>{children}</View>
+    </View>
+  );
+}
+
+/** État du téléphone : autorisation, batterie, accès direct aux réglages. */
+function PhoneGroup() {
+  const c = useColors();
+  const t = useT();
+  const access = useSystemAccess();
+  const state = access.data;
+  const allowed = state
+    ? state.permission === "granted" || state.permission === "provisional"
+    : null;
+
+  async function allowPush() {
+    const permission = await requestPushPermission().catch((): PushPermission => "denied");
+    if (permission === "denied") await openNotificationSettings();
+    await access.refetch();
+  }
+
+  async function allowBattery() {
+    await openBatteryOptimizationSettings();
+    await access.refetch();
+  }
+
+  return (
+    <Group title={t("nsPhone")}>
+      <Row icon="notifications" label={t("nsAllowed")} hint={t("nsAllowedHint")}>
+        <AllowButton on={allowed} label={t("nsAllowed")} onPress={() => void allowPush()} />
+      </Row>
+      {Platform.OS === "android" ? (
+        <Row icon="battery-charging" label={t("nsAlways")} hint={t("nsAlwaysHint")}>
+          <AllowButton
+            on={state ? state.battery : null}
+            label={t("nsAlways")}
+            onPress={() => void allowBattery()}
+          />
+        </Row>
+      ) : null}
+      {state?.permission === "denied" ? (
+        <Text style={[styles.note, { color: c.text }]}>{t("nsRefused")}</Text>
+      ) : state?.delayed ? (
+        <Text style={[styles.note, { color: c.textMuted }]}>{t("nsPullHint")}</Text>
+      ) : null}
+      <Pressable
+        onPress={() => void openNotificationSettings()}
+        style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button"
+      >
+        <Ionicons name="settings" size={20} color={c.textMuted} />
+        <Text style={[styles.label, styles.rowText, { color: c.text }]}>{t("nsOpenSystem")}</Text>
+        <Ionicons name="open-outline" size={18} color={c.textMuted} />
+      </Pressable>
+    </Group>
+  );
+}
+
+/** Notifications : ce que l'utilisateur veut recevoir, et comment. */
 export function NotificationSettingsScreen() {
   const c = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const queryClient = useQueryClient();
+  const unread = useInbox().data?.badge ?? 0;
   const key = ["notify-prefs", token ?? "guest"];
   const prefs = useQuery({
     queryKey: key,
     enabled: Boolean(token),
     queryFn: () =>
-      api<{ preferences: Prefs }>("/api/notify/preferences").then(
-        (data) => data.preferences,
-      ),
+      api<{ preferences: Prefs }>("/api/notify/preferences").then((data) => ({
+        ...NEW_DEFAULTS,
+        ...data.preferences,
+      })),
   });
+  const data = prefs.data;
+
+  // Son et vibration sont portés par les canaux Android de ce téléphone.
+  useEffect(() => {
+    if (!data) return;
+    void applyAlertSettings({
+      sound: data.sound,
+      vibration: data.vibration,
+      quiet: Boolean(data.quietStart && data.quietEnd),
+    });
+  }, [data]);
 
   async function update(patch: Partial<Prefs>) {
     const before = prefs.data;
@@ -177,12 +282,10 @@ export function NotificationSettingsScreen() {
       });
     } catch {
       queryClient.setQueryData(key, before);
-      showToast("Réglage non enregistré, réessaie", "error");
+      showToast(t("nsSaveError"), "error");
     }
   }
 
-  const access = useBackgroundAccess();
-  const data = prefs.data;
   const quiet = Boolean(data?.quietStart && data?.quietEnd);
 
   return (
@@ -197,119 +300,79 @@ export function NotificationSettingsScreen() {
       >
         <View style={styles.header}>
           <IconBackButton color={c.text} onPress={() => safeBack()} />
-          <Text style={[styles.title, { color: c.text }]}>Notifications</Text>
+          <Text style={[styles.title, { color: c.text }]}>{t("nsTitle")}</Text>
         </View>
-        {Platform.OS !== "web" ? (
-          <View style={styles.group}>
-            <Text style={[styles.groupTitle, { color: c.textMuted }]}>
-              Arrière-plan
-            </Text>
-            <View style={[styles.card, { backgroundColor: c.card }]}>
-              <View style={styles.row}>
-                <Ionicons name="notifications" size={20} color={c.textMuted} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.label, { color: c.text }]}>
-                    Notifications
-                  </Text>
-                  <Text style={[styles.hint, { color: c.textMuted }]}>
-                    Alertes même quand l’app est fermée
-                  </Text>
-                </View>
-                <AllowButton
-                  on={access.push}
-                  label="Notifications"
-                  onPress={() => void access.allowPush()}
-                />
-              </View>
-              {Platform.OS === "android" ? (
-                <View style={styles.row}>
-                  <Ionicons
-                    name="battery-charging"
-                    size={20}
-                    color={c.textMuted}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: c.text }]}>
-                      Toujours actif
-                    </Text>
-                    <Text style={[styles.hint, { color: c.textMuted }]}>
-                      Sans optimisation de batterie : aucune alerte retardée
-                    </Text>
-                  </View>
-                  <AllowButton
-                    on={access.battery}
-                    label="Toujours actif"
-                    onPress={() => void access.allowBattery()}
-                  />
-                </View>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
-        {prefs.isError ? (
+        {Platform.OS !== "web" ? <PhoneGroup /> : null}
+        {prefs.isError && !data ? (
           <Text
             style={[styles.hint, { color: c.textMuted, textAlign: "center" }]}
             onPress={() => void prefs.refetch()}
           >
-            Réglages indisponibles. Touche pour réessayer.
+            {t("nsLoadError")}
           </Text>
         ) : !data ? (
           <ActivityIndicator color={c.primary} style={{ marginTop: 24 }} />
         ) : (
           <>
-            {GROUPS.map((group) => (
-              <View key={group.title} style={styles.group}>
-                <Text style={[styles.groupTitle, { color: c.textMuted }]}>
-                  {group.title}
-                </Text>
-                <View style={[styles.card, { backgroundColor: c.card }]}>
-                  {group.rows.map(([field, label, icon]) => (
-                    <View key={field} style={styles.row}>
-                      <Ionicons name={icon} size={20} color={c.textMuted} />
-                      <Text style={[styles.label, { color: c.text }]}>
-                        {label}
-                      </Text>
-                      <Switch
-                        value={data[field]}
-                        onValueChange={(value) =>
-                          void update({ [field]: value })
-                        }
-                        accessibilityLabel={label}
-                      />
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ))}
-            <View style={styles.group}>
-              <Text style={[styles.groupTitle, { color: c.textMuted }]}>
-                Pause
-              </Text>
-              <View style={[styles.card, { backgroundColor: c.card }]}>
-                <View style={styles.row}>
-                  <Ionicons name="moon" size={20} color={c.textMuted} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: c.text }]}>
-                      Heures silencieuses
-                    </Text>
-                    <Text style={[styles.hint, { color: c.textMuted }]}>
-                      Pas de son de {QUIET.start} à {QUIET.end}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={quiet}
-                    onValueChange={(on) =>
-                      void update(
-                        on
-                          ? { quietStart: QUIET.start, quietEnd: QUIET.end }
-                          : { quietStart: null, quietEnd: null },
-                      )
-                    }
-                    accessibilityLabel="Heures silencieuses"
-                  />
-                </View>
-              </View>
+            <View style={[styles.card, { backgroundColor: c.card }]}>
+              <Row icon="notifications" label={t("nsAll")} hint={t("nsAllHint")}>
+                <Switch
+                  value={data.enabled}
+                  onValueChange={(value) => void update({ enabled: value })}
+                  accessibilityLabel={t("nsAll")}
+                />
+              </Row>
+              <Pressable
+                onPress={() => router.push("/messages" as Href)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t("nsUnread")} : ${unread}`}
+              >
+                <Row icon="mail-unread" label={t("nsUnread")}>
+                  <Text style={[styles.count, { color: unread ? "#00D68F" : c.textMuted }]}>
+                    {unread}
+                  </Text>
+                </Row>
+              </Pressable>
             </View>
+            {data.enabled ? (
+              <>
+                {GROUPS.map((group) => (
+                  <Group key={group.title} title={t(group.title)}>
+                    {group.rows.map(([field, label, icon]) => (
+                      <Row key={field} icon={icon} label={t(label)}>
+                        <Switch
+                          value={data[field]}
+                          disabled={field === "messagePreview" && !data.messages}
+                          onValueChange={(value) => void update({ [field]: value })}
+                          accessibilityLabel={t(label)}
+                        />
+                      </Row>
+                    ))}
+                  </Group>
+                ))}
+                <Group title={t("nsPause")}>
+                  <Row
+                    icon="moon"
+                    label={t("nsQuiet")}
+                    hint={t("nsQuietHint")
+                      .replace("{start}", data.quietStart ?? QUIET.start)
+                      .replace("{end}", data.quietEnd ?? QUIET.end)}
+                  >
+                    <Switch
+                      value={quiet}
+                      onValueChange={(on) =>
+                        void update(
+                          on
+                            ? { quietStart: QUIET.start, quietEnd: QUIET.end }
+                            : { quietStart: null, quietEnd: null },
+                        )
+                      }
+                      accessibilityLabel={t("nsQuiet")}
+                    />
+                  </Row>
+                </Group>
+              </>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -330,9 +393,13 @@ const styles = StyleSheet.create({
     gap: 14,
     minHeight: 58,
     paddingHorizontal: 16,
+    paddingVertical: 8,
   },
-  label: { flex: 1, fontSize: 16, fontWeight: "700" },
+  rowText: { flex: 1 },
+  label: { fontSize: 16, fontWeight: "700" },
   hint: { fontSize: 12, marginTop: 2 },
+  note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 8 },
+  count: { fontSize: 16, fontWeight: "800" },
   allow: {
     borderRadius: 999,
     paddingHorizontal: 14,

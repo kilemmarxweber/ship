@@ -89,11 +89,14 @@ export function SellerProductsScreen() {
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ shopId?: string }>();
+  const params = useLocalSearchParams<{ shopId?: string; tab?: string }>();
   const [shopId, setShopId] = useState(
     typeof params.shopId === "string" ? params.shopId : "",
   );
-  const [tab, setTab] = useState<Tab>("all");
+  // « Paramètres des publications » ouvre directement Brouillons, Archivés…
+  const [tab, setTab] = useState<Tab>(
+    TABS.find((item) => item.key === params.tab)?.key ?? "all",
+  );
   const [editing, setEditing] = useState<SellerProduct | null>(null);
   const [priceText, setPriceText] = useState("");
   const [qtyText, setQtyText] = useState("0");

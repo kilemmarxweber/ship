@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
+import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
 import { api, mediaUrl } from "@/src/api";
@@ -252,6 +253,8 @@ export function OrderScreen({ orderId }: { orderId: string }) {
           </Pressable>
         </View>
       ) : null}
+
+      {handedOver ? <OrderIssueBlock order={order} /> : null}
 
       {order.handover?.id ? (
         <Pressable

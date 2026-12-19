@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { AccountForm } from "@/components/seller/admin/AccountForm";
 import {
   ActionRow,
+  canResetPassword,
   isTeam,
   kycText,
   Pill,
@@ -145,7 +146,7 @@ function AccountRows({
           }
         />
       ) : null}
-      {account.role === "owner" ? null : (
+      {canResetPassword(actions.canManageRoles, account.role) ? (
         <ActionRow
           icon="key-outline"
           title="Mot de passe"
@@ -165,7 +166,7 @@ function AccountRows({
             })
           }
         />
-      )}
+      ) : null}
       {account.deletionRequestedAt && !isTeam(account) ? (
         <ActionRow
           icon="trash-outline"

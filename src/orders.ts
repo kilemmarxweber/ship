@@ -1,3 +1,4 @@
+import type { WeightEstimate } from "@/src/product-measures";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 
 export type CheckoutTicket = {
@@ -83,6 +84,8 @@ export type OrderDetail = {
     }[];
   } | null;
   deliveryEvents?: DeliveryEvent[];
+  /** Indicatif : calculé d’après le poids déclaré des articles. */
+  estimatedWeight?: WeightEstimate;
   buyerId?: string;
   /** Remboursement après remise décidé par l'équipe ShipShop. */
   supportRefund?: {

@@ -28,6 +28,11 @@ export type Product = {
   images: string[];
   colors: string[];
   sizes: string[];
+  /** Poids et dimensions d’un article, facultatifs (src/product-measures.ts). */
+  weightGrams?: number | null;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
   likesCount: number;
   commentsCount: number;
   sharesCount?: number;

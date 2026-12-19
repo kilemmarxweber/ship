@@ -40,6 +40,7 @@ import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
 import { coverOf, mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
+import { formatMeasures } from "@/src/product-measures";
 import { openReport } from "@/src/report";
 import {
   bumpComments,
@@ -299,6 +300,7 @@ export default function PublishedProductScreen() {
     : 0;
   const description = product?.description?.trim() ?? "";
   const longDescription = description.length > DESC_PREVIEW;
+  const measures = product ? formatMeasures(product) : null;
   const shopLogo = mediaUrl(product?.shop?.logoUrl ?? undefined);
 
   return (
@@ -589,6 +591,13 @@ export default function PublishedProductScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={G.green} />
               </Pressable>
+            ) : null}
+
+            {measures ? (
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Poids et dimensions</Text>
+                <Text style={ui.body}>{measures}</Text>
+              </View>
             ) : null}
 
             {/* Description */}

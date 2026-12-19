@@ -22,6 +22,7 @@ import { motion } from "@/src/animations/motion.presets";
 import { mediaUrl } from "@/src/api";
 import { safeBack } from "@/src/nav";
 import type { OrderDetail } from "@/src/orders";
+import { formatEstimate } from "@/src/product-measures";
 import { BRAND } from "@/src/theme";
 import {
   formatDistanceM,
@@ -62,6 +63,7 @@ export function DeliveryTrackingScreen({
   const view = tracking.data;
 
   const qrPayload = order.handover?.qrPayload ?? order.pickupReceipt?.qrPayload ?? "";
+  const estimatedWeight = formatEstimate(order.estimatedWeight);
   const stage = view?.stage ?? "PENDING";
   const headline = riderHeadline(stage);
   const showQrFirst = stage === "ARRIVED" || stage === "NEAR_DESTINATION";
@@ -204,6 +206,11 @@ export function DeliveryTrackingScreen({
 
         {details ? (
           <ScrollView style={{ maxHeight: height * 0.32, marginTop: 12 }}>
+            {estimatedWeight ? (
+              <Text style={[styles.historyNote, { marginBottom: 10 }]}>
+                Poids estimé du colis : {estimatedWeight}
+              </Text>
+            ) : null}
             <History view={view} />
           </ScrollView>
         ) : (

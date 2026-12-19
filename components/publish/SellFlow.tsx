@@ -19,6 +19,7 @@ import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSh
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { MyStorySheet } from "@/components/publish/MyStorySheet";
+import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -35,6 +36,12 @@ import {
   SHOE_SIZES,
   type AppCurrency,
 } from "@/src/product-options";
+import {
+  formatMeasures,
+  measuresError,
+  pickMeasures,
+  type ProductMeasures,
+} from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import {
   LOCAL_SOUNDTRACK_ID,
@@ -98,6 +105,7 @@ export function SellFlow({
   const [description, setDescription] = useState("");
   const [pickedColors, setPickedColors] = useState<string[]>([]);
   const [pickedSizes, setPickedSizes] = useState<string[]>([]);
+  const [measures, setMeasures] = useState<ProductMeasures>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -218,6 +226,7 @@ export function SellFlow({
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           colors: pickedColors,
           sizes: pickedSizes,
+          ...pickMeasures(measures),
           soundtrackId: publishedSoundtrackId,
           soundtrackStartMs: publishedStartMs,
           imageMotions: normalizeMotions(images.length, imageMotions),
@@ -263,6 +272,7 @@ export function SellFlow({
       setDescription("");
       setPickedColors([]);
       setPickedSizes([]);
+      setMeasures({});
       setOptionsOpen(false);
       setSoundtrackId(null);
       setSoundtrackStartMs(0);
@@ -598,6 +608,15 @@ export function SellFlow({
               </View>
             ) : null}
 
+            <View style={styles.measures}>
+              <ProductMeasuresFields
+                value={measures}
+                onChange={(changed) =>
+                  setMeasures((prev) => ({ ...prev, ...changed }))
+                }
+              />
+            </View>
+
             <Text style={styles.label}>Description</Text>
             <TextInput
               value={description}
@@ -618,6 +637,11 @@ export function SellFlow({
                 if (!category) {
                   setCategoryOpen(true);
                   showToast("Choisis une catégorie", "error");
+                  return;
+                }
+                const invalid = measuresError(measures);
+                if (invalid) {
+                  showToast(invalid, "error");
                   return;
                 }
                 setStep(3);
@@ -663,6 +687,11 @@ export function SellFlow({
               {pickedSizes.length > 0 ? (
                 <Text style={styles.previewMeta}>
                   Tailles : {pickedSizes.join(", ")}
+                </Text>
+              ) : null}
+              {formatMeasures(measures) ? (
+                <Text style={styles.previewMeta}>
+                  Poids et dimensions : {formatMeasures(measures)}
                 </Text>
               ) : null}
               {description.trim() ? (
@@ -867,6 +896,13 @@ function makeSellStyles(c: ThemeColors = colors) {
     moreTitle: { color: c.text, fontWeight: "800" },
     moreSub: { color: c.textMuted, fontSize: 12, marginTop: 2 },
     options: { gap: 10 },
+    measures: {
+      borderRadius: 18,
+      padding: 14,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: HAIRLINE,
+    },
     swatchWrap: {
       width: 72,
       alignItems: "center",

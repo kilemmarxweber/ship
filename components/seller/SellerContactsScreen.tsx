@@ -99,14 +99,14 @@ export function SellerContactsScreen() {
             Se connecter
           </Text>
         </Pressable>
-      ) : q.isLoading ? (
+      ) : q.isPending ? (
         <ActivityIndicator color={c.primary} />
       ) : (
         <>
           <ShopPicker
             shops={q.data?.shops ?? []}
             value={shopId}
-            allLabel="Toutes mes boutiques"
+            allLabel="Toutes les boutiques"
             onChange={setShopId}
           />
           <View style={styles.tabs}>

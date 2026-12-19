@@ -8,6 +8,7 @@ import { FeeSettingsScreen } from "@/components/seller/admin/FeeSettingsScreen";
 import { ModerationAdminScreen } from "@/components/seller/admin/ModerationAdminScreen";
 import { PartnerCampaignsScreen } from "@/components/seller/admin/PartnerCampaignsScreen";
 import { PlatformRevenueScreen } from "@/components/seller/admin/PlatformRevenueScreen";
+import { ProductsAdminScreen } from "@/components/seller/admin/ProductsAdminScreen";
 import { VendorsAdminScreen } from "@/components/seller/admin/VendorsAdminScreen";
 import { SellerAdminScreen } from "@/components/seller/SellerAdminScreen";
 
@@ -21,6 +22,7 @@ export default function ShopAdminRoute() {
   if (page === "attention") return <AttentionKpiScreen />;
   if (page === "expansion") return <ExpansionAdminScreen />;
   if (page === "moderation") return <ModerationAdminScreen />;
+  if (page === "products") return <ProductsAdminScreen />;
   if (page === "vendors") return <VendorsAdminScreen />;
   if (page === "revenue") return <PlatformRevenueScreen />;
   if (page === "fee-settings") return <FeeSettingsScreen />;

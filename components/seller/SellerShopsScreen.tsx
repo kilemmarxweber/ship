@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { isShopPro, ShopCard, type Shop } from "@/components/seller/ShopCard";
+import { canResetPassword } from "@/components/seller/admin/shared";
 import { Drawer } from "@/components/ui/Drawer";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SearchField } from "@/components/ui/SearchField";
@@ -86,19 +87,23 @@ export function SellerShopsScreen() {
       }>("/api/shops?mine=1");
       let members: OrgMember[] = [];
       let isOrgOwner = false;
+      let isPlatform = Boolean(mine.isPlatformOwner);
       try {
         const org = await api<{
           members?: OrgMember[];
           isOwner?: boolean;
+          myRole?: string;
         }>("/api/org/members");
         members = org.members ?? [];
-        isOrgOwner = Boolean(org.isOwner);
+        isPlatform ||= Boolean(org.isOwner);
+        // `isOwner` vaut aussi pour un admin, que le serveur refuse ici.
+        isOrgOwner = org.myRole === "owner";
       } catch {
         members = [];
       }
       return {
         shops: mine.shops ?? [],
-        isOwner: Boolean(mine.isPlatformOwner || isOrgOwner),
+        isOwner: isPlatform,
         isOrgOwner,
         members,
       };
@@ -587,7 +592,7 @@ export function SellerShopsScreen() {
                             </Text>
                           </Pressable>
                         ) : null}
-                          {isOwner ? (
+                        {isOwner && canResetPassword(isOrgOwner, m.role) ? (
                           <Pressable
                             onPress={() => resetPassword(m.user)}
                             style={[styles.miniBtn, { borderColor: HAIRLINE }]}

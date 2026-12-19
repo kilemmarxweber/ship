@@ -66,6 +66,15 @@ export function isTeam(account: Account) {
   return account.role === "owner" || account.role === "admin";
 }
 
+/**
+ * Même règle que le serveur : réinitialiser donne accès au compte, donc jamais
+ * celui d'un owner, et celui d'un admin seulement par l'owner.
+ */
+export function canResetPassword(isOwner: boolean, targetRole: string | undefined) {
+  if (targetRole === "owner") return false;
+  return targetRole !== "admin" || isOwner;
+}
+
 export function kycText(status: string | undefined) {
   if (status === "APPROVED") return "Vérifié";
   if (status === "PENDING") return "En attente de vérification";

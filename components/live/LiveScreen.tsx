@@ -77,6 +77,7 @@ import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { friendlyError } from "@/src/errors";
+import { usePartnerAccount } from "@/src/work-account";
 
 function LiveKeepAwake() {
   useKeepAwake("shipshop-live");
@@ -121,6 +122,8 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const [localPresented, setLocalPresented] = useState<string | null>(null);
   const [localScroll, setLocalScroll] = useState(0);
   const [giftOpen, setGiftOpen] = useState(false);
+  /** Partenaire de livraison : il regarde, sans acheter ni offrir. */
+  const partner = usePartnerAccount();
   const [layoutPickerOpen, setLayoutPickerOpen] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
   const [localViewers, setLocalViewers] = useState<LiveViewer[]>([]);
@@ -1025,7 +1028,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               productId={presentedProductId}
               buying={buyingId === presentedProductId}
               onOpen={() => setViewerSheet({ open: true, follow: true })}
-              onBuy={(product) => void openBuy(product)}
+              onBuy={partner ? undefined : (product) => void openBuy(product)}
             />
           ) : null}
           {chatVisible ? (
@@ -1103,7 +1106,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               </Text>
             </View>
           )}
-          {!isHost ? (
+          {!isHost && partner ? null : !isHost ? (
             <Pressable
               style={styles.railBtn}
               onPress={() => {
@@ -1332,7 +1335,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               });
             }
           }}
-          onBuy={isHost ? undefined : (product) => void openBuy(product)}
+          onBuy={isHost || partner ? undefined : (product) => void openBuy(product)}
         />
         <LiveGiftSheet
           open={giftOpen}

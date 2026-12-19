@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { safeBack } from "@/src/nav";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     FlatList,
     Pressable,
@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { useT } from "@/src/i18n";
-import { statusLabel, type OrderListItem } from "@/src/orders";
+import { needsBuyer, orderStepLabel, type OrderListItem } from "@/src/orders";
 import { useSession } from "@/src/session";
 import { BUYER_STAGE, etaLabel, variantLabel, type ShipDealDetail } from "@/src/shipdeal";
 import { colors } from "@/src/theme";
@@ -45,7 +45,11 @@ export function OrdersListScreen() {
       ),
   });
 
-  const rows = orders.data?.orders ?? [];
+  // À accepter ou à confirmer d'abord : c'est l'acheteur qui doit agir.
+  const rows = useMemo(
+    () => [...(orders.data?.orders ?? [])].sort((a, b) => Number(needsBuyer(b)) - Number(needsBuyer(a))),
+    [orders.data],
+  );
   const preorderRows = preorders.data?.deals ?? [];
 
   if (!token) {
@@ -150,9 +154,10 @@ export function OrdersListScreen() {
           renderItem={({ item }) => {
             const cover = mediaUrl(item.product?.images?.[0]);
             const pickup = item.fulfillmentType === "PICKUP";
+            const mine = needsBuyer(item);
             return (
               <Pressable
-                style={styles.row}
+                style={[styles.row, mine && styles.rowReady]}
                 onPress={() =>
                   router.push({
                     pathname: "/orders/[id]",
@@ -173,9 +178,9 @@ export function OrdersListScreen() {
                   <Text style={styles.name} numberOfLines={1}>
                     {item.product?.title ?? t("orders")}
                   </Text>
-                  <Text style={styles.meta} numberOfLines={1}>
-                    {pickup ? "Retrait" : "Livraison"} ·{" "}
-                    {statusLabel(item.status)}
+                  <Text style={[styles.meta, mine && styles.metaReady]} numberOfLines={1}>
+                    {pickup ? "Retrait" : item.handover?.shipment ? "Envoi" : "Livraison"} ·{" "}
+                    {orderStepLabel(item)}
                   </Text>
                 </View>
                 <Text style={styles.price}>

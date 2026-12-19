@@ -41,6 +41,7 @@ import { usePushNotifications } from "@/src/push";
 import { useSession } from "@/src/session";
 import { paletteOf } from "@/src/theme";
 import { watchStoreUpdates } from "@/src/updates";
+import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
 
 // Écran d'erreur traduit — jamais de stack / message système en prod.
 export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
@@ -128,6 +129,7 @@ function RootLayout() {
     let stopSync: (() => void) | undefined;
     void Promise.all([hydrate(), hydratePrefs()])
       .then(() => hydrateOffline(queryClient))
+      .then(restorePartnerAccount)
       .catch(() => undefined)
       .finally(() => {
         bootReady.current = true;
@@ -164,9 +166,15 @@ function RootLayout() {
         body: JSON.stringify({ locale: chosen }),
       }).catch(() => undefined);
     }
-    void api<{ user?: { locale?: string | null; theme?: string | null } }>(
-      "/api/profile",
-    )
+    // Même clé que les écrans : une seule requête au lancement.
+    void queryClient
+      .fetchQuery({
+        queryKey: ["profile", token],
+        queryFn: () =>
+          api<{ user?: { locale?: string | null; theme?: string | null } }>(
+            "/api/profile",
+          ),
+      })
       .then((data) => {
         if (data.user) {
           void applyRemote({
@@ -192,6 +200,7 @@ function RootLayout() {
       style={{ flex: 1, backgroundColor: palette.background }}
     >
       <QueryClientProvider client={queryClient}>
+        <WorkAccountSync />
         <StatusBar style={theme === "light" ? "dark" : "light"} />
         <Stack
           screenOptions={{
@@ -238,6 +247,7 @@ function RootLayout() {
           <Stack.Screen name="shops/new" />
           <Stack.Screen name="shops/contacts" />
           <Stack.Screen name="shops/orders" />
+          <Stack.Screen name="shops/shipments" />
           <Stack.Screen name="shops/delivery" />
           <Stack.Screen name="shops/shipdeals" />
           <Stack.Screen name="shops/kyc" />

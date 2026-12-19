@@ -278,6 +278,7 @@ export function SellerShopsScreen() {
   const shortcuts = [
     { href: "/seller/products", label: "Produits" },
     { href: "/shops/orders", label: "Commandes" },
+    { href: "/shops/shipments", label: "Expéditions" },
     { href: "/shops/shipdeals", label: "Précommandes" },
     { href: "/seller/reports", label: "Rapports" },
     { href: "/seller/boost", label: "ShipBoost" },

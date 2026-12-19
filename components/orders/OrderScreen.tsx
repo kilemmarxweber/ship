@@ -18,6 +18,7 @@ import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScre
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
+import { ShipmentOrderScreen } from "@/components/shipments/ShipmentOrderScreen";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import {
@@ -38,6 +39,7 @@ export function OrderScreen({ orderId }: { orderId: string }) {
   const openAuth = useSession((state) => state.openAuth);
   const [busy, setBusy] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pulling, setPulling] = useState(false);
 
   const orderQuery = useQuery({
     queryKey: ["order", orderId, token ?? "guest"],
@@ -51,6 +53,8 @@ export function OrderScreen({ orderId }: { orderId: string }) {
         if (["DELIVERED", "CANCELLED", "REFUNDED", "FAILED"].includes(order.status)) {
           return false;
         }
+        // Prix proposé, départ, arrivée : l'écran suit sans être rechargé.
+        if (order.shipment) return 10_000;
         return isAwaitingConfirm(order) || isLiveTracking(order) ? 10_000 : 30_000;
       }
       return isAwaitingConfirm(order) ? 4000 : false;
@@ -76,6 +80,12 @@ export function OrderScreen({ orderId }: { orderId: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function pull() {
+    setPulling(true);
+    await orderQuery.refetch();
+    setPulling(false);
   }
 
   if (!token) {
@@ -124,6 +134,21 @@ export function OrderScreen({ orderId }: { orderId: string }) {
       onClose={() => setReceiptOpen(false)}
     />
   );
+
+  if (order.shipment) {
+    return (
+      <>
+        <ShipmentOrderScreen
+          order={order}
+          shipment={order.shipment}
+          refreshing={pulling}
+          onRefresh={() => void pull()}
+          onOpenReceipt={() => setReceiptOpen(true)}
+        />
+        {receiptSheet}
+      </>
+    );
+  }
 
   if (order.fulfillmentType === "DELIVERY") {
     return (

@@ -91,7 +91,8 @@ type WalletPayload = {
   fees?: PublicFeeSettings;
 };
 
-export function WalletScreen() {
+/** `withdrawOnly` : ancien solde d'un compte qui n'achète plus (partenaire). */
+export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean }) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
@@ -135,7 +136,7 @@ export function WalletScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   // Dépôt et retrait sont deux parcours séparés : un seul visible à la fois.
   const [mode, setMode] = useState<"deposit" | "withdraw">(() =>
-    params.mode === "withdraw" ? "withdraw" : "deposit",
+    withdrawOnly || params.mode === "withdraw" ? "withdraw" : "deposit",
   );
   const [provider, setProvider] = useState<RailProvider>("MPESA");
   const [amount, setAmount] = useState("50");
@@ -538,24 +539,26 @@ export function WalletScreen() {
           </View>
 
           {/* ── Choix de l'opération : jamais les deux à la fois ── */}
-          <View style={styles.modeRow} accessibilityRole="tablist">
-            <ModeTab
-              on={isDeposit}
-              icon="arrow-down"
-              label="Déposer"
-              sub="Ajouter de l'argent"
-              color={ORANGE}
-              onPress={() => setMode("deposit")}
-            />
-            <ModeTab
-              on={!isDeposit}
-              icon="arrow-up"
-              label="Retirer"
-              sub="Vers Mobile Money"
-              color={colors.emerald}
-              onPress={() => setMode("withdraw")}
-            />
-          </View>
+          {withdrawOnly ? null : (
+            <View style={styles.modeRow} accessibilityRole="tablist">
+              <ModeTab
+                on={isDeposit}
+                icon="arrow-down"
+                label="Déposer"
+                sub="Ajouter de l'argent"
+                color={ORANGE}
+                onPress={() => setMode("deposit")}
+              />
+              <ModeTab
+                on={!isDeposit}
+                icon="arrow-up"
+                label="Retirer"
+                sub="Vers Mobile Money"
+                color={colors.emerald}
+                onPress={() => setMode("withdraw")}
+              />
+            </View>
+          )}
 
           {isDeposit ? (
             <View style={[styles.panel, { borderColor: `${ORANGE}55` }]}>
@@ -970,7 +973,7 @@ export function WalletScreen() {
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.txnTitle}>{txnLabel(row.type)}</Text>
+                      <Text style={styles.txnTitle}>{txnLabel(row)}</Text>
                       <Text style={styles.txnMeta}>
                         {providerLabel(row.provider)} · {statusLabel(row.status)}
                       </Text>

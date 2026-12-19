@@ -26,6 +26,7 @@ import { prefetchImages } from "@/src/media-prefetch";
 import { thumbUrl } from "@/src/media-thumb";
 import { colors } from "@/src/theme";
 import type { Product } from "@/src/types";
+import { usePartnerAccount } from "@/src/work-account";
 
 const PROMO_YELLOW = "#FFD600";
 
@@ -74,6 +75,7 @@ export function DiscoverCard({
   useEffect(() => {
     if (playing) prefetchImages(galleryKey.split("|"));
   }, [playing, galleryKey]);
+  const partner = usePartnerAccount();
   const audio = productHasAudio(product);
   const hasVideo = urls.some((url) => isVideoUrl(url));
   const inStock = productInStock(product);
@@ -301,7 +303,7 @@ export function DiscoverCard({
             <Ionicons name="eye-outline" size={15} color="#fff" />
             <Text style={styles.viewText}>Voir</Text>
           </PressableScale>
-          {inStock ? (
+          {partner && inStock ? null : inStock ? (
             <PressableScale
               onPress={onBuy}
               haptic="tap"

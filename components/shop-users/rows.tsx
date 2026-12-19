@@ -78,6 +78,36 @@ export function CourierRow({ courier, onPress }: { courier: Courier; onPress?: (
   );
 }
 
+/** Livreur vu par sa société : où le joindre, s'il est libre, ses courses. */
+export function FleetRow({ courier, onPress }: { courier: Courier; onPress?: () => void }) {
+  return (
+    <PersonRow
+      name={courier.name}
+      image={courier.image}
+      subtitle={[courier.zone, courier.phone].filter(Boolean).join(" · ")}
+      meta={`${courier.stats.ongoing} en cours · ${plural(courier.stats.completed, "livrée", "livrées")}`}
+      badges={<FleetBadges courier={courier} />}
+      onPress={onPress}
+    />
+  );
+}
+
+export function FleetBadges({ courier }: { courier: Courier }) {
+  return (
+    <>
+      {courier.suspended ? (
+        <Badge tone="red" label="Suspendu par ShipShop" />
+      ) : courier.available ? (
+        <Badge tone="green" label="Disponible" />
+      ) : (
+        <Badge tone="orange" label="En pause" />
+      )}
+      {courier.kind === "shop" ? <Badge tone="blue" icon="storefront" label="Affecté à une boutique" /> : null}
+      {courier.hasAccount ? null : <Badge tone="grey" label="Pas encore inscrit" />}
+    </>
+  );
+}
+
 export function PartnerRow({ partner, onPress }: { partner: Partner; onPress?: () => void }) {
   const sub = [partner.contactName, partner.coverage].filter(Boolean).join(" · ");
   return (

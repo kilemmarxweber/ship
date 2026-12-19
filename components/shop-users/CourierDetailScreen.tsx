@@ -1,7 +1,8 @@
 /**
  * Fiche livreur. Vue boutique (`shop`) : lecture seule, courses de la
  * boutique. Vue partenaire (`partner`) : toutes ses courses et les actions
- * réservées au partenaire et à l'équipe ShipShop.
+ * réservées au partenaire et à l'équipe ShipShop ; un responsable du
+ * partenaire n'y voit que ce qui sert au travail, avec un filtre par date.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,9 +10,12 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { DateFilter } from "@/components/deliveries/DateFilter";
+import { DeliveryList } from "@/components/deliveries/DeliveryList";
+import { Tabs } from "@/components/deliveries/Tabs";
 import { CourierFormSheet } from "@/components/shop-users/PartnerForms";
 import { DetailScroll, Hero } from "@/components/shop-users/DetailScroll";
-import { CourierBadges } from "@/components/shop-users/rows";
+import { CourierBadges, FleetBadges } from "@/components/shop-users/rows";
 import {
   ActionButton,
   Badge,
@@ -22,6 +26,8 @@ import {
   StatGrid,
 } from "@/components/shop-users/ui";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ALL_DAYS, type DayFilter } from "@/src/day-filter";
+import type { DeliveryState } from "@/src/deliveries";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
 import {
@@ -62,7 +68,9 @@ export function CourierDetailScreen() {
     queryKey: ["people-courier", token ?? "guest", shopId, partnerId, id],
     enabled: Boolean(token && id && (shopId || partnerId)),
     queryFn: async () =>
-      manage ? (await partnersApi.courier(partnerId, id)).courier : (await shopUsersApi.courier(shopId, id)).courier,
+      manage
+        ? partnersApi.courier(partnerId, id)
+        : { courier: (await shopUsersApi.courier(shopId, id)).courier, role: "shop" as const },
   });
   const zonesQ = useQuery({
     queryKey: ["partner-zones", token ?? "guest", partnerId],
@@ -153,14 +161,17 @@ export function CourierDetailScreen() {
 
   return (
     <>
-      <DetailScroll query={query}>
-        {(courier) => (
+      <DetailScroll
+        query={query}
+        onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["deliveries"] })}
+      >
+        {({ courier, role }) => (
           <>
             <Hero
               name={courier.name}
               image={courier.image}
               line={courier.lastSeenAt ? `Vu ${formatAgo(courier.lastSeenAt)}` : "Pas encore connecté"}
-              badges={<CourierBadges courier={courier} />}
+              badges={role === "partner" ? <FleetBadges courier={courier} /> : <CourierBadges courier={courier} />}
             />
             {courier.suspended && courier.suspendedReason ? (
               <Badge tone="red" icon="alert-circle" label={`Suspendu : ${courier.suspendedReason}`} />
@@ -171,40 +182,57 @@ export function CourierDetailScreen() {
               <ContactRows phone={courier.phone} email={courier.email} />
               <InfoRow icon="map" label="Zone de livraison" value={courier.zone} />
               {manage ? <InfoRow icon="home" label="Adresse" value={courier.address} /> : null}
-              <InfoRow
-                icon="business"
-                label="Partenaire"
-                value={courier.partner?.name ?? "Aucun (indépendant)"}
-              />
-              <InfoRow icon="calendar" label="Inscrit le" value={formatDay(courier.joinedAt)} />
-              <InfoRow
-                icon="person-circle"
-                label="Compte ShipShop"
-                value={courier.hasAccount ? "Relié" : "Pas encore relié"}
-              />
+              {role === "partner" ? null : (
+                <>
+                  <InfoRow
+                    icon="business"
+                    label="Partenaire"
+                    value={courier.partner?.name ?? "Aucun (indépendant)"}
+                  />
+                  <InfoRow icon="calendar" label="Inscrit le" value={formatDay(courier.joinedAt)} />
+                  <InfoRow
+                    icon="person-circle"
+                    label="Compte ShipShop"
+                    value={courier.hasAccount ? "Relié" : "Pas encore relié"}
+                  />
+                </>
+              )}
             </Card>
-
-            <SectionTitle label={manage ? "Activité" : "Activité pour votre boutique"} />
-            <Card>
-              <StatGrid
-                items={[
-                  { label: "Livraisons au total", value: courier.stats.total },
-                  { label: "Terminées", value: courier.stats.completed, tone: "green" },
-                  { label: "En cours", value: courier.stats.ongoing, tone: "orange" },
-                  { label: "Annulées", value: courier.stats.cancelled },
-                  { label: "Échouées", value: courier.stats.failed, tone: courier.stats.failed ? "red" : undefined },
-                  { label: "Incidents", value: courier.stats.incidents, tone: courier.stats.incidents ? "red" : undefined },
-                  {
-                    label: "Taux de réussite",
-                    value: courier.stats.successRate === null ? "—" : `${courier.stats.successRate} %`,
-                  },
-                  {
-                    label: "Durée moyenne",
-                    value: courier.stats.avgDeliveryMin === null ? "—" : `${courier.stats.avgDeliveryMin} min`,
-                  },
-                ]}
-              />
-            </Card>
+            {role === "partner" ? (
+              courier.hasAccount ? null : (
+                <Text style={local.muted}>
+                  Pas encore de compte ShipShop relié. Ce livreur doit s’inscrire avec ce numéro.
+                </Text>
+              )
+            ) : (
+              <>
+                <SectionTitle label={manage ? "Activité" : "Activité pour votre boutique"} />
+                <Card>
+                  <StatGrid
+                    items={[
+                      { label: "Livraisons au total", value: courier.stats.total },
+                      { label: "Terminées", value: courier.stats.completed, tone: "green" },
+                      { label: "En cours", value: courier.stats.ongoing, tone: "orange" },
+                      { label: "Annulées", value: courier.stats.cancelled },
+                      { label: "Échouées", value: courier.stats.failed, tone: courier.stats.failed ? "red" : undefined },
+                      {
+                        label: "Incidents",
+                        value: courier.stats.incidents,
+                        tone: courier.stats.incidents ? "red" : undefined,
+                      },
+                      {
+                        label: "Taux de réussite",
+                        value: courier.stats.successRate === null ? "—" : `${courier.stats.successRate} %`,
+                      },
+                      {
+                        label: "Durée moyenne",
+                        value: courier.stats.avgDeliveryMin === null ? "—" : `${courier.stats.avgDeliveryMin} min`,
+                      },
+                    ]}
+                  />
+                </Card>
+              </>
+            )}
 
             {manage ? (
               <>
@@ -224,11 +252,21 @@ export function CourierDetailScreen() {
               </>
             ) : null}
 
-            <Deliveries title="Livraisons en cours" rows={courier.ongoing} empty="Aucune course en cours." />
-            <Deliveries title="Historique des livraisons" rows={courier.history} empty="Pas encore de course terminée." />
+            {role === "partner" ? (
+              <FleetDeliveries partnerId={partnerId} courierId={id} />
+            ) : (
+              <>
+                <Deliveries title="Livraisons en cours" rows={courier.ongoing} empty="Aucune course en cours." />
+                <Deliveries
+                  title="Historique des livraisons"
+                  rows={courier.history}
+                  empty="Pas encore de course terminée."
+                />
+              </>
+            )}
 
-            <SectionTitle label="Incidents" />
-            {courier.incidents.length === 0 ? (
+            {role === "partner" && courier.incidents.length === 0 ? null : <SectionTitle label="Incidents" />}
+            {role === "partner" && courier.incidents.length === 0 ? null : courier.incidents.length === 0 ? (
               <Card>
                 <Text style={local.muted}>Aucun incident signalé.</Text>
               </Card>
@@ -298,6 +336,27 @@ function IncidentText({ title, note, when }: { title: string; note: string | nul
   );
 }
 
+/** Courses de ce livreur vues par sa société (pas de lien vers la commande). */
+function FleetDeliveries({ partnerId, courierId }: { partnerId: string; courierId: string }) {
+  const [tab, setTab] = useState<DeliveryState>("ongoing");
+  const [day, setDay] = useState<DayFilter>(ALL_DAYS);
+  return (
+    <>
+      <SectionTitle label="Ses courses" />
+      <Tabs
+        options={[
+          { key: "ongoing", label: "En cours" },
+          { key: "delivered", label: "Livrées" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      <DateFilter value={day} onChange={setDay} />
+      <DeliveryList scope={{ partnerId, courierId }} state={tab} filter={day} />
+    </>
+  );
+}
+
 function Deliveries({ title, rows, empty }: { title: string; rows: DeliveryRow[]; empty: string }) {
   const c = useColors();
   return (
@@ -329,7 +388,7 @@ function Deliveries({ title, rows, empty }: { title: string; rows: DeliveryRow[]
 }
 
 const local = StyleSheet.create({
-  muted: { fontSize: 12, color: "#8E8E99" },
+  muted: { fontSize: 12, lineHeight: 17, color: "#8E8E99" },
   mutedText: { fontSize: 12, lineHeight: 17, fontWeight: "500" },
   rowCard: { flexDirection: "row", alignItems: "center", gap: 10 },
   rowBody: { flex: 1, minWidth: 0, gap: 4 },

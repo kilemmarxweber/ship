@@ -1,7 +1,8 @@
 /**
  * Fiche partenaire : A. informations, B. livreurs, C. activité,
  * D. gestion du partenariat. Vue boutique (`shop`) en lecture seule ;
- * vue gestion pour l'équipe ShipShop et les responsables du partenaire.
+ * vue gestion pour l'équipe ShipShop. Un responsable du partenaire voit son
+ * espace de travail (`PartnerWorkspace`) : courses, livreurs, coordonnées.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CourierFormSheet, PartnerInfoSheet, PhoneSheet, ReasonSheet } from "@/components/shop-users/PartnerForms";
 import { DetailScroll, Hero } from "@/components/shop-users/DetailScroll";
+import { PartnerWorkspace } from "@/components/shop-users/PartnerWorkspace";
 import { CourierRow, partnerTone } from "@/components/shop-users/rows";
 import {
   ActionButton,
@@ -66,7 +68,15 @@ const STATUS_COPY: Record<StatusAction, { title: string; message: string; label:
   },
 };
 
-export function PartnerDetailScreen({ id, shopId }: { id: string; shopId?: string }) {
+export function PartnerDetailScreen({
+  id,
+  shopId,
+  onSettings,
+}: {
+  id: string;
+  shopId?: string;
+  onSettings?: () => void;
+}) {
   const c = useColors();
   const token = useSession((state) => state.token);
   const queryClient = useQueryClient();
@@ -136,131 +146,157 @@ export function PartnerDetailScreen({ id, shopId }: { id: string; shopId?: strin
 
   return (
     <>
-      <DetailScroll query={query}>
+      <DetailScroll
+        query={query}
+        onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["deliveries"] })}
+        right={
+          onSettings ? (
+            <Pressable
+              onPress={onSettings}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Paramètres"
+              style={[local.settings, { backgroundColor: c.card, borderColor: HAIRLINE }]}
+            >
+              <Ionicons name="settings-outline" size={20} color={c.text} />
+            </Pressable>
+          ) : undefined
+        }
+      >
         {({ partner, zones, role }) => (
           <>
-            <Hero
-              square
-              name={partner.name}
-              image={partner.logoUrl}
-              line={`Partenaire depuis le ${formatDay(partner.joinedAt)}`}
-              badges={<Badge tone={partnerTone(partner.status)} label={PARTNER_STATUS_LABEL[partner.status]} />}
-            />
-            {partner.status !== "active" && partner.statusReason ? (
-              <Text style={[local.reason, { color: c.textMuted }]}>Motif : {partner.statusReason}</Text>
-            ) : null}
-
-            <SectionTitle label="A · Informations générales" />
-            <Card>
-              <InfoRow icon="person" label="Responsable" value={partner.contactName} />
-              <ContactRows phone={partner.phone} email={partner.email} />
-              <InfoRow icon="location" label="Adresse" value={partner.address} />
-              <InfoRow icon="map" label="Zone de couverture" value={partner.coverage} />
-              <InfoRow icon="calendar" label="Date de partenariat" value={formatDay(partner.joinedAt)} />
-              <InfoRow
-                icon="flag"
-                label="Statut"
-                value={`${PARTNER_STATUS_LABEL[partner.status]}${
-                  partner.status === "suspended" && partner.suspendedAt
-                    ? ` depuis le ${formatDay(partner.suspendedAt)}`
-                    : partner.status === "ended" && partner.endedAt
-                      ? ` le ${formatDay(partner.endedAt)}`
-                      : ""
-                }`}
-              />
-              {manage ? (
-                <>
-                  <InfoRow icon="document-text" label="RCCM" value={partner.rccm} />
-                  <InfoRow icon="document-text" label="ID national" value={partner.idnat} />
-                </>
-              ) : null}
-            </Card>
-
-            <SectionTitle
-              label={`B · ${manage ? "Ses livreurs" : "Ses livreurs pour votre boutique"} (${partner.couriers.length < 50 ? partner.couriers.length : "50+"})`}
-            />
-            <Text style={[local.muted, { color: c.textMuted }]}>
-              {plural(partner.availableCouriers, "disponible", "disponibles")} maintenant
-            </Text>
-            {manage ? (
-              <ActionButton
-                icon="person-add"
-                label="Ajouter un livreur au partenaire"
-                disabled={partner.status !== "active"}
-                onPress={() => setAdding(true)}
-              />
-            ) : null}
-            {manage && partner.status !== "active" ? (
-              <Text style={[local.muted, { color: c.textMuted }]}>
-                L’ajout de livreurs est fermé tant que le partenariat n’est pas actif.
-              </Text>
-            ) : null}
-            {partner.couriers.length === 0 ? (
-              <Card>
-                <Text style={[local.muted, { color: c.textMuted }]}>Aucun livreur pour l’instant.</Text>
-              </Card>
-            ) : (
-              partner.couriers.map((courier) => (
-                <CourierRow
-                  key={courier.id}
-                  courier={courier}
-                  onPress={() =>
-                    router.push(
-                      manage
-                        ? screenHref("/partner/courier", { partner: id, id: courier.id })
-                        : screenHref("/shops/users/courier", { shop: shopId, id: courier.id }),
-                    )
-                  }
-                />
-              ))
-            )}
-            {manage ? (
-              <Pressable
-                onPress={() => router.push(screenHref("/partner/couriers", { partner: id }))}
-                style={[local.link, { borderColor: HAIRLINE }]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="search" size={16} color={c.primary} />
-                <Text style={[local.linkText, { color: c.primary }]}>Rechercher dans tous ses livreurs</Text>
-              </Pressable>
-            ) : null}
-
-            <SectionTitle label={`C · Activité${manage ? "" : " pour votre boutique"}`} />
-            <Card>
-              <StatGrid
-                items={[
-                  { label: "Livraisons au total", value: partner.activity.total },
-                  { label: "Terminées", value: partner.activity.completed, tone: "green" },
-                  { label: "En cours", value: partner.activity.ongoing, tone: "orange" },
-                  { label: "Annulées", value: partner.activity.cancelled },
-                  { label: "Incidents", value: partner.activity.incidents, tone: partner.activity.incidents ? "red" : undefined },
-                  {
-                    label: "Performance (réussite)",
-                    value: partner.activity.successRate === null ? "—" : `${partner.activity.successRate} %`,
-                    tone: "green",
-                  },
-                  {
-                    label: "Durée moyenne d’une course",
-                    value: partner.activity.avgDeliveryMin === null ? "—" : `${partner.activity.avgDeliveryMin} min`,
-                  },
-                  { label: "Échouées", value: partner.activity.failed, tone: partner.activity.failed ? "red" : undefined },
-                ]}
-              />
-            </Card>
-
-            {manage ? (
-              <ManageSection
+            {role === "partner" ? (
+              <PartnerWorkspace
                 partner={partner}
-                platform={role === "platform"}
+                onAddCourier={() => setAdding(true)}
                 onEdit={() => setEditing(true)}
-                onStatus={setStatusAction}
-                onAddManager={() => setAddingManager(true)}
-                onRemoveManager={(memberId, name) => setRemoveMember({ id: memberId, name })}
               />
             ) : (
-              <Text style={[local.muted, { color: c.textMuted }]}>
-                Ce partenaire et ses livreurs sont gérés par l’équipe ShipShop et le partenaire lui-même.
-              </Text>
+              <>
+                <Hero
+                  square
+                  name={partner.name}
+                  image={partner.logoUrl}
+                  line={`Partenaire depuis le ${formatDay(partner.joinedAt)}`}
+                  badges={<Badge tone={partnerTone(partner.status)} label={PARTNER_STATUS_LABEL[partner.status]} />}
+                />
+                {partner.status !== "active" && partner.statusReason ? (
+                  <Text style={[local.reason, { color: c.textMuted }]}>Motif : {partner.statusReason}</Text>
+                ) : null}
+
+                <SectionTitle label="A · Informations générales" />
+                <Card>
+                  <InfoRow icon="person" label="Responsable" value={partner.contactName} />
+                  <ContactRows phone={partner.phone} email={partner.email} />
+                  <InfoRow icon="location" label="Adresse" value={partner.address} />
+                  <InfoRow icon="map" label="Zone de couverture" value={partner.coverage} />
+                  <InfoRow icon="calendar" label="Date de partenariat" value={formatDay(partner.joinedAt)} />
+                  <InfoRow
+                    icon="flag"
+                    label="Statut"
+                    value={`${PARTNER_STATUS_LABEL[partner.status]}${
+                      partner.status === "suspended" && partner.suspendedAt
+                        ? ` depuis le ${formatDay(partner.suspendedAt)}`
+                        : partner.status === "ended" && partner.endedAt
+                          ? ` le ${formatDay(partner.endedAt)}`
+                          : ""
+                    }`}
+                  />
+                  {manage ? (
+                    <>
+                      <InfoRow icon="document-text" label="RCCM" value={partner.rccm} />
+                      <InfoRow icon="document-text" label="ID national" value={partner.idnat} />
+                    </>
+                  ) : null}
+                </Card>
+
+                <SectionTitle
+                  label={`B · ${manage ? "Ses livreurs" : "Ses livreurs pour votre boutique"} (${partner.couriers.length < 50 ? partner.couriers.length : "50+"})`}
+                />
+                <Text style={[local.muted, { color: c.textMuted }]}>
+                  {plural(partner.availableCouriers, "disponible", "disponibles")} maintenant
+                </Text>
+                {manage ? (
+                  <ActionButton
+                    icon="person-add"
+                    label="Ajouter un livreur au partenaire"
+                    disabled={partner.status !== "active"}
+                    onPress={() => setAdding(true)}
+                  />
+                ) : null}
+                {manage && partner.status !== "active" ? (
+                  <Text style={[local.muted, { color: c.textMuted }]}>
+                    L’ajout de livreurs est fermé tant que le partenariat n’est pas actif.
+                  </Text>
+                ) : null}
+                {partner.couriers.length === 0 ? (
+                  <Card>
+                    <Text style={[local.muted, { color: c.textMuted }]}>Aucun livreur pour l’instant.</Text>
+                  </Card>
+                ) : (
+                  partner.couriers.map((courier) => (
+                    <CourierRow
+                      key={courier.id}
+                      courier={courier}
+                      onPress={() =>
+                        router.push(
+                          manage
+                            ? screenHref("/partner/courier", { partner: id, id: courier.id })
+                            : screenHref("/shops/users/courier", { shop: shopId, id: courier.id }),
+                        )
+                      }
+                    />
+                  ))
+                )}
+                {manage ? (
+                  <Pressable
+                    onPress={() => router.push(screenHref("/partner/couriers", { partner: id }))}
+                    style={[local.link, { borderColor: HAIRLINE }]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="search" size={16} color={c.primary} />
+                    <Text style={[local.linkText, { color: c.primary }]}>Rechercher dans tous ses livreurs</Text>
+                  </Pressable>
+                ) : null}
+
+                <SectionTitle label={`C · Activité${manage ? "" : " pour votre boutique"}`} />
+                <Card>
+                  <StatGrid
+                    items={[
+                      { label: "Livraisons au total", value: partner.activity.total },
+                      { label: "Terminées", value: partner.activity.completed, tone: "green" },
+                      { label: "En cours", value: partner.activity.ongoing, tone: "orange" },
+                      { label: "Annulées", value: partner.activity.cancelled },
+                      { label: "Incidents", value: partner.activity.incidents, tone: partner.activity.incidents ? "red" : undefined },
+                      {
+                        label: "Performance (réussite)",
+                        value: partner.activity.successRate === null ? "—" : `${partner.activity.successRate} %`,
+                        tone: "green",
+                      },
+                      {
+                        label: "Durée moyenne d’une course",
+                        value: partner.activity.avgDeliveryMin === null ? "—" : `${partner.activity.avgDeliveryMin} min`,
+                      },
+                      { label: "Échouées", value: partner.activity.failed, tone: partner.activity.failed ? "red" : undefined },
+                    ]}
+                  />
+                </Card>
+
+                {manage ? (
+                  <ManageSection
+                    partner={partner}
+                    platform={role === "platform"}
+                    onEdit={() => setEditing(true)}
+                    onStatus={setStatusAction}
+                    onAddManager={() => setAddingManager(true)}
+                    onRemoveManager={(memberId, name) => setRemoveMember({ id: memberId, name })}
+                  />
+                ) : (
+                  <Text style={[local.muted, { color: c.textMuted }]}>
+                    Ce partenaire et ses livreurs sont gérés par l’équipe ShipShop et le partenaire lui-même.
+                  </Text>
+                )}
+              </>
             )}
 
             {editing ? (
@@ -426,6 +462,14 @@ function ManageSection({
 }
 
 const local = StyleSheet.create({
+  settings: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   reason: { fontSize: 13, lineHeight: 18, fontWeight: "600" },
   muted: { fontSize: 12, lineHeight: 17, fontWeight: "500" },
   link: {

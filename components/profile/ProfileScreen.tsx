@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CourierScreen } from "@/components/courier/CourierScreen";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import {
   CatalogListRow,
@@ -33,6 +34,9 @@ import {
   ShopPicker,
   type ShopPickerShop,
 } from "@/components/profile/ShopPicker";
+import { ScreenState } from "@/components/shop-users/DetailScroll";
+import { PartnerSpaceScreen } from "@/components/shop-users/PartnerSpaceScreen";
+import { Loading } from "@/components/shop-users/ui";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
@@ -59,6 +63,7 @@ import {
   type WalletBalances,
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
+import { useWorkAccount } from "@/src/work-account";
 
 type ProfileUser = {
   id?: string;
@@ -89,10 +94,49 @@ function handleOf(user?: ProfileUser | null) {
 }
 
 /**
+ * Profil du compte connecté. Livreur ou partenaire de livraison : seulement
+ * son espace de travail. Les autres : le catalogue.
+ */
+export function ProfileScreen() {
+  const { work, loading } = useWorkAccount();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  if (loading) {
+    return (
+      <ScreenState>
+        <Loading />
+      </ScreenState>
+    );
+  }
+  if (!work?.role) return <CatalogProfile />;
+  const openSettings = () => setSettingsOpen(true);
+  return (
+    <View style={styles.root}>
+      {/* L'espace reste monté sous les réglages : le suivi GPS continue. */}
+      <View
+        style={styles.root}
+        accessibilityElementsHidden={settingsOpen}
+        importantForAccessibility={settingsOpen ? "no-hide-descendants" : "auto"}
+      >
+        {work.role === "courier" ? (
+          <CourierScreen onSettings={openSettings} />
+        ) : (
+          <PartnerSpaceScreen onSettings={openSettings} />
+        )}
+      </View>
+      {settingsOpen ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ProfileSettingsPane onBack={() => setSettingsOpen(false)} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * Profil catalogue (type TikTok) — catalogues boutique / membre connecté.
  * ⚙ en haut à droite ouvre les paramètres (dont la déconnexion).
  */
-export function ProfileScreen() {
+function CatalogProfile() {
   const insets = useSafeAreaInsets();
   const c = useColors();
   const { width } = useWindowDimensions();

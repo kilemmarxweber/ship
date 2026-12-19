@@ -12,9 +12,15 @@ import { useColors } from "@/src/use-colors";
 /** Page de détail : retour, actualisation, chargement et erreur gérés. */
 export function DetailScroll<T>({
   query,
+  right,
+  onRefresh,
   children,
 }: {
   query: UseQueryResult<T>;
+  /** En haut à droite (ex. paramètres). */
+  right?: ReactNode;
+  /** Autres listes à actualiser en tirant la page. */
+  onRefresh?: () => void;
   children: (data: T) => ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -32,13 +38,19 @@ export function DetailScroll<T>({
       refreshControl={
         <RefreshControl
           refreshing={query.isRefetching}
-          onRefresh={() => void query.refetch()}
+          onRefresh={() => {
+            onRefresh?.();
+            void query.refetch();
+          }}
           tintColor={c.primary}
           colors={[c.primary]}
         />
       }
     >
-      <IconBackButton color={c.text} />
+      <View style={local.top}>
+        <IconBackButton color={c.text} />
+        {right}
+      </View>
       {query.isLoading ? (
         <Loading />
       ) : query.isError || query.data === undefined ? (
@@ -83,6 +95,7 @@ export function Hero({
 }
 
 const local = StyleSheet.create({
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   hero: { flexDirection: "row", alignItems: "center", gap: 14 },
   square: { borderRadius: 16, overflow: "hidden" },
   body: { flex: 1, minWidth: 0, gap: 4 },

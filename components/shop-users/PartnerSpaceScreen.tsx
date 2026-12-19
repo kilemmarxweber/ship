@@ -10,7 +10,7 @@ import { ScreenState } from "@/components/shop-users/DetailScroll";
 import { PartnerDetailScreen } from "@/components/shop-users/PartnerDetailScreen";
 import { PartnerInfoSheet } from "@/components/shop-users/PartnerForms";
 import { PeopleList } from "@/components/shop-users/PeopleList";
-import { CourierRow, PartnerRow } from "@/components/shop-users/rows";
+import { FleetRow, PartnerRow } from "@/components/shop-users/rows";
 import { ActionButton, EmptyState, Loading } from "@/components/shop-users/ui";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
@@ -19,7 +19,8 @@ import { showToast } from "@/src/toast";
 
 const NO_FILTERS = { q: "", status: "all", joined: "all", kind: "all" } as const;
 
-export function PartnerSpaceScreen() {
+/** `onSettings` : affiché comme profil d'un compte partenaire, avec ⚙. */
+export function PartnerSpaceScreen({ onSettings }: { onSettings?: () => void }) {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
   const token = useSession((state) => state.token);
@@ -51,7 +52,7 @@ export function PartnerSpaceScreen() {
   const role = roleQ.data?.role ?? "none";
   // Un responsable d'un seul partenaire arrive directement sur sa fiche.
   if (role === "partner" && roleQ.data?.total === 1 && roleQ.data.items[0]) {
-    return <PartnerDetailScreen id={roleQ.data.items[0].id} />;
+    return <PartnerDetailScreen id={roleQ.data.items[0].id} onSettings={onSettings} />;
   }
 
   return (
@@ -75,6 +76,8 @@ export function PartnerSpaceScreen() {
         headerExtra={
           role === "platform" ? (
             <ActionButton icon="add-circle" label="Créer un partenaire" onPress={() => setCreating(true)} />
+          ) : onSettings ? (
+            <ActionButton icon="settings" label="Paramètres et confidentialité" tone="grey" onPress={onSettings} />
           ) : undefined
         }
         renderItem={(partner) => (
@@ -132,7 +135,7 @@ export function PartnerCouriersScreen() {
       emptyBody="Ajoutez vos livreurs depuis la fiche du partenaire."
       kindFilter
       renderItem={(courier) => (
-        <CourierRow
+        <FleetRow
           courier={courier}
           onPress={() => router.push(screenHref("/partner/courier", { partner: partnerId, id: courier.id }))}
         />

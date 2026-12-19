@@ -79,10 +79,15 @@ import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
 import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
 import { haptic } from "@/src/animations/haptics";
+import {
+  REVEAL_VIEWABILITY,
+  useScrollReveal,
+} from "@/src/animations/useScrollReveal";
 import { prefetchEvent } from "@/src/public-events";
 import {
   emptyWeaveMemory,
@@ -287,6 +292,8 @@ export function FeedScreen() {
   const online = useOnline();
   const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
   const listRef = useRef<FlashListRef<FeedRow>>(null);
+  // Textes et boutons de la carte qui arrive ; la photo, elle, ne bouge pas.
+  const reveal = useScrollReveal();
   const [refreshing, setRefreshing] = useState(false);
   const lastRefreshAt = useRef(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -1294,6 +1301,8 @@ export function FeedScreen() {
               showsVerticalScrollIndicator={false}
               keyExtractor={(item) => item.key}
               getItemType={(item) => item.kind}
+              onViewableItemsChanged={reveal.onViewable}
+              viewabilityConfig={REVEAL_VIEWABILITY}
               onScrollEndDrag={onMomentumScrollEnd}
               onMomentumScrollEnd={onMomentumScrollEnd}
               extraData={feedExtraData}
@@ -1503,7 +1512,14 @@ export function FeedScreen() {
                         </View>
                       </Pressable>
                     ) : null}
-                    <View style={[styles.rail, { bottom: bottom + 118 }]}>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      from="right"
+                      delay={120}
+                      style={[styles.rail, { bottom: bottom + 118 }]}
+                    >
                       <AiChatRailButton
                         onPress={() =>
                           token
@@ -1611,8 +1627,14 @@ export function FeedScreen() {
                           <Ionicons name="gift" size={26} color="#ff8a3d" />
                         </Pressable>
                       ) : null}
-                    </View>
-                    <View style={[styles.meta, { bottom: bottom + 100 }]}>
+                    </ScrollReveal>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      delay={60}
+                      style={[styles.meta, { bottom: bottom + 100 }]}
+                    >
                       <View style={styles.shopCopy}>
                         <View style={styles.sellerRow}>
                           <View style={styles.shopFaceWrap}>
@@ -1730,8 +1752,13 @@ export function FeedScreen() {
                           </Text>
                         </Pressable>
                       </View>
-                    </View>
-                    <View style={[styles.card, { bottom: bottom + 8 }]}>
+                    </ScrollReveal>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      style={[styles.card, { bottom: bottom + 8 }]}
+                    >
                       {coverOf(item.images) ? (
                         <ProductWallImage
                           uri={coverOf(item.images)!}
@@ -1814,7 +1841,7 @@ export function FeedScreen() {
                           </Text>
                         </LinearGradient>
                       </Pressable>
-                    </View>
+                    </ScrollReveal>
                   </View>
                 );
               }}

@@ -47,6 +47,7 @@ import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
 import { translate } from "@/src/i18n";
+import { usePartnerAccount } from "@/src/work-account";
 
 function productImageGallery(images: string[] | null | undefined) {
   const all = mediaList(images);
@@ -75,6 +76,8 @@ type BuySheetProps = {
 };
 
 export function BuySheet(props: BuySheetProps) {
+  // Partenaire de livraison : il consulte, il n'achète pas.
+  if (usePartnerAccount()) return null;
   return <BuySheetContent key={props.product?.id ?? "closed"} {...props} />;
 }
 

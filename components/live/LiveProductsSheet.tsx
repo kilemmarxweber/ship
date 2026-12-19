@@ -454,7 +454,7 @@ export function LivePresentedCard({
   productId: string;
   buying?: boolean;
   onOpen: () => void;
-  onBuy: (product: Product) => void;
+  onBuy?: (product: Product) => void;
 }) {
   const { rows } = useLiveCatalog({ liveId, shopId, seed, featured });
   const row = rows.find((item) => item.id === productId);
@@ -481,20 +481,22 @@ export function LivePresentedCard({
           {formatMoney(row.priceCents, row.currency)}
         </Text>
       </View>
-      <Pressable
-        style={styles.see}
-        disabled={buying}
-        hitSlop={6}
-        onPress={() => onBuy(asProduct(row, shopId))}
-        accessibilityRole="button"
-        accessibilityLabel={`Acheter ${row.title}`}
-      >
-        {buying ? (
-          <ActivityIndicator size="small" color="#05140F" />
-        ) : (
-          <Text style={styles.seeText}>Acheter</Text>
-        )}
-      </Pressable>
+      {onBuy ? (
+        <Pressable
+          style={styles.see}
+          disabled={buying}
+          hitSlop={6}
+          onPress={() => onBuy(asProduct(row, shopId))}
+          accessibilityRole="button"
+          accessibilityLabel={`Acheter ${row.title}`}
+        >
+          {buying ? (
+            <ActivityIndicator size="small" color="#05140F" />
+          ) : (
+            <Text style={styles.seeText}>Acheter</Text>
+          )}
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }

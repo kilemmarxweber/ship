@@ -39,6 +39,7 @@ import {
 } from "@/src/order-cancel";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
+import { isShipmentOpen, SHIPMENT_STATUS_LABEL, type ShipmentRef } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -93,7 +94,13 @@ type VendorOrder = {
     redeemedAt: string | null;
     scannedAt: string | null;
   } | null;
-  handover?: { id: string; code: string; completedAt: string | null } | null;
+  handover?: {
+    id: string;
+    code: string;
+    completedAt: string | null;
+    /** Colis pour une autre ville : géré dans « Expéditions ». */
+    shipment?: ShipmentRef | null;
+  } | null;
 };
 
 export function SellerOrdersScreen() {
@@ -291,6 +298,9 @@ export function SellerOrdersScreen() {
       o.pickupReceipt?.scannedAt,
     );
     const cover = mediaUrl(o.product.images[0]);
+    const shipment = o.handover?.shipment;
+    const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
+    const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment;
     const fee =
       o.productCents != null
         ? resolveSaleFeeCents(
@@ -334,12 +344,17 @@ export function SellerOrdersScreen() {
               {o.contactPhone || o.buyer.phone || "—"}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
-              {statusLabel(o.status)} · {o.fulfillmentType} ·{" "}
+              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType} ·{" "}
               {formatMoney(o.totalCents || o.amountCents)}
               {o.productCents != null
                 ? ` · net ${formatMoney(Math.max(0, o.productCents - fee))}`
                 : ""}
             </Text>
+            {shipment && shipping ? (
+              <Text style={{ color: c.primary, fontSize: 11, fontWeight: "700" }}>
+                {SHIPMENT_STATUS_LABEL[shipment.status]}
+              </Text>
+            ) : null}
             {awaitingClient ? (
               <Text style={{ color: "#FBBF24", fontSize: 11 }}>
                 Attente confirmation client
@@ -373,9 +388,18 @@ export function SellerOrdersScreen() {
               Suivi
             </Text>
           </Pressable>
-          {o.fulfillmentType === "DELIVERY" &&
-          !redeemed &&
-          !awaitingClient ? (
+          {shipment ? (
+            <Pressable
+              onPress={() => router.push(`/shops/shipments?id=${shipment.id}` as Href)}
+              accessibilityRole="button"
+              style={[styles.chip, shipping ? { backgroundColor: c.primary } : { borderColor: HAIRLINE }]}
+            >
+              <Text style={{ color: shipping ? c.primaryForeground : c.text, fontWeight: "700", fontSize: 11 }}>
+                Expédition
+              </Text>
+            </Pressable>
+          ) : null}
+          {delivering ? (
             <>
               {/* ShipDelivery : étiquette scannée par le livreur au retrait. */}
               <Pressable
@@ -456,9 +480,7 @@ export function SellerOrdersScreen() {
             </Pressable>
           ) : null}
         </View>
-        {o.fulfillmentType === "DELIVERY" &&
-        !redeemed &&
-        !awaitingClient &&
+        {delivering &&
         couriers.filter((x) => x.isAvailable).length > 0 ? (
           <ScrollView
             horizontal

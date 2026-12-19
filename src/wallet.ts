@@ -30,6 +30,10 @@ export type WalletTxn = {
   phone: string | null;
   reference: string | null;
   createdAt: string;
+  metadata?: {
+    /** Transport d'un colis vers une autre ville. */
+    transport?: "PAID" | "REFUNDED";
+  } | null;
 };
 
 export type PayResult = {
@@ -77,7 +81,13 @@ export function providerLabel(id: string) {
   return id;
 }
 
-export function txnLabel(type: string) {
+export function txnLabel({ type, metadata }: Pick<WalletTxn, "type" | "metadata">) {
+  if (metadata?.transport === "PAID") {
+    return type === "PURCHASE" ? "Transport payé" : "Transport reçu, à payer au transporteur";
+  }
+  if (metadata?.transport === "REFUNDED") {
+    return type === "REFUND" ? "Transport remboursé" : "Transport rendu au client";
+  }
   if (type === "REFUND") return "Remboursement";
   if (type === "PURCHASE") return "Achat";
   if (type === "ADJUSTMENT") return "Ajustement";

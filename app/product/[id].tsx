@@ -58,6 +58,7 @@ import {
 } from "@/src/stock";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { usePartnerAccount } from "@/src/work-account";
 
 /** Fiche article : blanc, vert confiance, touches dorées. */
 const G = {
@@ -163,6 +164,8 @@ export default function PublishedProductScreen() {
   const [pending, setPending] = useState(false);
   const [buying, setBuying] = useState(false);
   const [showComments, setShowComments] = useState(false);
+  /** Partenaire de livraison : il consulte l'article, sans acheter. */
+  const partner = usePartnerAccount();
   const [expanded, setExpanded] = useState(false);
 
   const novelties = useMemo(() => {
@@ -332,14 +335,16 @@ export default function PublishedProductScreen() {
               <Ionicons name="flag-outline" size={20} color={G.ink} />
             </Pressable>
           ) : null}
-          <Pressable
-            onPress={() => router.push("/(tabs)/cart" as Href)}
-            hitSlop={8}
-            style={ui.headBtn}
-            accessibilityLabel="Ouvrir le sac"
-          >
-            <Ionicons name="bag-handle-outline" size={21} color={G.ink} />
-          </Pressable>
+          {partner ? null : (
+            <Pressable
+              onPress={() => router.push("/(tabs)/cart" as Href)}
+              hitSlop={8}
+              style={ui.headBtn}
+              accessibilityLabel="Ouvrir le sac"
+            >
+              <Ionicons name="bag-handle-outline" size={21} color={G.ink} />
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -405,17 +410,19 @@ export default function PublishedProductScreen() {
                 background={G.white}
                 style={ui.heroLike}
               />
-              <FavoriteButton
-                kind="favorite"
-                liked={Boolean(product.favoritedByMe)}
-                onToggle={favorite}
-                size={20}
-                diameter={42}
-                color={G.ink}
-                likedColor={G.gold}
-                background={G.white}
-                style={[ui.heroLike, ui.heroSave]}
-              />
+              {partner ? null : (
+                <FavoriteButton
+                  kind="favorite"
+                  liked={Boolean(product.favoritedByMe)}
+                  onToggle={favorite}
+                  size={20}
+                  diameter={42}
+                  color={G.ink}
+                  likedColor={G.gold}
+                  background={G.white}
+                  style={[ui.heroLike, ui.heroSave]}
+                />
+              )}
             </View>
 
             {gallery.length > 1 ? (
@@ -622,7 +629,7 @@ export default function PublishedProductScreen() {
             {/* Options */}
             {product.sizes.length > 0 ||
             product.colors.length > 0 ||
-            inStock ? (
+            (inStock && !partner) ? (
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
@@ -669,7 +676,7 @@ export default function PublishedProductScreen() {
                   </View>
                 ) : null}
 
-                {inStock ? (
+                {inStock && !partner ? (
                   <View style={ui.optionBlock}>
                     <Text style={ui.sectionTitle}>Quantité</Text>
                     <View style={ui.qtyRow}>
@@ -773,6 +780,7 @@ export default function PublishedProductScreen() {
             ) : null}
           </ScrollView>
 
+          {partner ? null : (
           <View
             style={[
               ui.footer,
@@ -813,6 +821,7 @@ export default function PublishedProductScreen() {
               ) : null}
             </View>
           </View>
+          )}
 
           <CommentsSheet
             product={showComments ? product : null}

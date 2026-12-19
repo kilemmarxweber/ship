@@ -30,6 +30,7 @@ import { shopSocialPayload } from "@/src/shop-social";
 import { colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { noShopReason, useWorkAccount } from "@/src/work-account";
 import { friendlyError } from "@/src/errors";
 
 type Block = "shop" | "place" | "money";
@@ -111,6 +112,7 @@ export function OnboardFlow({
   const [instagram, setInstagram] = useState("");
   const [x, setX] = useState("");
   const sellerAge = useSellerAge();
+  const noShop = noShopReason(useWorkAccount().work);
 
   const nameMissing = name.trim().length < 2;
 
@@ -153,6 +155,26 @@ export function OnboardFlow({
     } finally {
       setBusy(false);
     }
+  }
+
+  // Livreur ou partenaire de livraison : le serveur refuse la boutique.
+  if (noShop) {
+    return (
+      <ScrollView contentContainerStyle={styles.wrap}>
+        <IconBackButton color={c.text} onPress={onBack} />
+        <Text style={styles.title}>Devenir Business</Text>
+        <View style={styles.ageCard}>
+          <Ionicons name="bicycle" size={28} color={c.primary} />
+          <Text style={styles.ageTitle}>Pas de boutique avec ce compte</Text>
+          <Text style={[styles.lead, styles.ageText]}>{noShop}</Text>
+        </View>
+        <Pressable style={styles.ctaPress} onPress={onBack}>
+          <View style={[styles.cta, { backgroundColor: c.primary }]}>
+            <Text style={styles.ctaText}>Retour</Text>
+          </View>
+        </Pressable>
+      </ScrollView>
+    );
   }
 
   // Compte mineur (sous la majorité du pays, jamais moins de 18 ans) : pas

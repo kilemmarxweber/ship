@@ -23,6 +23,7 @@ import {
     type DeliveryAddress,
 } from "@/components/cart/SavedAddresses";
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { TransportChoice } from "@/components/shipments/TransportChoice";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
@@ -56,6 +57,7 @@ import {
 } from "@/src/pay-idempotency";
 import { useSession } from "@/src/session";
 import { refreshSoldProducts } from "@/src/shelf";
+import { tripModes, type TransportMode, type Trip } from "@/src/shipments";
 import { productInStock, stockAlertColor, stockRemaining } from "@/src/stock";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -80,6 +82,24 @@ function composeAddress(parts: {
     .join(", ");
 }
 
+/** Un colis par boutique : chacun a son propre transport. */
+type QuoteRequest = {
+  parcels: { shopId: string; items: { productId: string; quantity: number }[] }[];
+  to: {
+    cityId: CityChoice["id"];
+    city: string;
+    commune: string | null;
+    lat: number | null;
+    lng: number | null;
+  };
+};
+type QuoteAnswer = {
+  quote?: { shippingCents: number; distanceKm: number } | null;
+  /** Boutique dans une autre ville : transport payé après la pesée. */
+  transport?: Trip;
+};
+const NO_TRIPS: Trip[] = [];
+
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -100,9 +120,12 @@ export default function CartScreen() {
     key: string;
     shippingCents: number;
     distanceKm: number | null;
+    trips: Trip[];
     /** Livraison refusée (ville non desservie…) : pas de paiement. */
     error: string | null;
   } | null>(null);
+  /** Moyen de transport choisi pour les colis vers une autre ville. */
+  const [wantedMode, setWantedMode] = useState<TransportMode | null>(null);
   const [quotingKey, setQuotingKey] = useState<string | null>(null);
   const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
   const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
@@ -143,24 +166,37 @@ export default function CartScreen() {
   }, [token]);
 
   const groups = groupByShop(payload.items);
-  const shopId = groups[0]?.[0] ?? "";
   const currency = payload.items[0]?.product.currency ?? "USD";
   const quoteKey =
-    fulfillmentType === "DELIVERY" && shopId && city.name.trim()
-      ? JSON.stringify([
-          shopId,
-          city.id,
-          city.name.trim(),
-          commune.trim(),
-          deliveryLat,
-          deliveryLng,
-        ])
+    fulfillmentType === "DELIVERY" && groups.length > 0 && city.name.trim()
+      ? JSON.stringify({
+          parcels: groups.map(([shopId, items]) => ({
+            shopId,
+            items: items.map(({ productId, quantity }) => ({ productId, quantity })),
+          })),
+          to: {
+            cityId: city.id,
+            city: city.name.trim(),
+            commune: commune.trim() || null,
+            lat: deliveryLat,
+            lng: deliveryLng,
+          },
+        } satisfies QuoteRequest)
       : null;
   const currentQuote =
     quoteKey && shippingQuote?.key === quoteKey ? shippingQuote : null;
   const shippingCents = currentQuote?.shippingCents ?? 0;
   const distanceKm = currentQuote?.distanceKm ?? null;
   const quoteError = currentQuote?.error ?? null;
+  const trips = currentQuote?.trips ?? NO_TRIPS;
+  // Toutes les boutiques sont dans une autre ville : pas de transport à payer maintenant.
+  const allLater = trips.length > 0 && trips.length === groups.length;
+  const transportMode =
+    trips.length === 0
+      ? null
+      : wantedMode && tripModes(trips).includes(wantedMode)
+        ? wantedMode
+        : (trips[0].options[0]?.mode ?? null);
   const quoting = quoteKey !== null && quotingKey === quoteKey;
   const payable =
     payload.totalCents + (fulfillmentType === "DELIVERY" ? shippingCents : 0);
@@ -174,25 +210,23 @@ export default function CartScreen() {
     const key = quoteKey;
     const timer = setTimeout(() => {
       setQuotingKey(key);
-      void api<{
-        quote?: { shippingCents: number; distanceKm: number };
-      }>("/api/shipping/quote", {
-        method: "POST",
-        body: JSON.stringify({
-          shopId,
-          cityId: city.id,
-          city: city.name.trim(),
-          commune: commune.trim() || null,
-          lat: deliveryLat,
-          lng: deliveryLng,
-        }),
-      })
-        .then((data) => {
+      const { parcels, to } = JSON.parse(key) as QuoteRequest;
+      void Promise.all(
+        parcels.map((parcel) =>
+          api<QuoteAnswer>("/api/shipping/quote", {
+            method: "POST",
+            body: JSON.stringify({ ...to, ...parcel, transport: true }),
+          }),
+        ),
+      )
+        .then((answers) => {
+          const complete = answers.every((answer) => answer.quote || answer.transport);
           setShippingQuote({
             key,
-            shippingCents: data.quote?.shippingCents ?? 0,
-            distanceKm: data.quote?.distanceKm ?? null,
-            error: data.quote ? null : "Frais de transport indisponibles",
+            shippingCents: answers.reduce((sum, { quote }) => sum + (quote?.shippingCents ?? 0), 0),
+            distanceKm: answers.length === 1 ? (answers[0].quote?.distanceKm ?? null) : null,
+            trips: answers.flatMap(({ transport }) => transport ?? []),
+            error: complete ? null : "Frais de transport indisponibles",
           });
         })
         .catch((cause) => {
@@ -200,6 +234,7 @@ export default function CartScreen() {
             key,
             shippingCents: 0,
             distanceKm: null,
+            trips: [],
             error:
               cause instanceof Error
                 ? friendlyError(cause)
@@ -211,7 +246,7 @@ export default function CartScreen() {
         });
     }, 450);
     return () => clearTimeout(timer);
-  }, [quoteKey, shopId, city, commune, deliveryLat, deliveryLng]);
+  }, [quoteKey]);
 
   const { data: savedAddresses } = useSavedAddresses(
     fulfillmentType === "DELIVERY",
@@ -379,8 +414,8 @@ export default function CartScreen() {
   async function openPaid(result?: CheckoutResult | null) {
     let path: CheckoutHref = result
       ? checkoutPath(result, fulfillmentType)
-      : "/orders/index";
-    if (path === "/orders/index") {
+      : "/orders";
+    if (path === "/orders") {
       try {
         const latest = await api<{
           orders?: {
@@ -401,13 +436,15 @@ export default function CartScreen() {
           path = { pathname: "/orders/[id]", params: { id: first.id } };
         }
       } catch {
-        path = "/orders/index";
+        path = "/orders";
       }
     }
     showToast(
       fulfillmentType === "PICKUP"
         ? "Payé — présente le QR en boutique"
-        : "Payé — suis le colis et le QR de remise",
+        : allLater
+          ? "Payé — la boutique va peser ton colis"
+          : "Payé — suis le colis et le QR de remise",
       "success",
     );
     router.push(path);
@@ -456,6 +493,7 @@ export default function CartScreen() {
         replayScope: "CHECKOUT",
         body: JSON.stringify({
           fulfillmentType,
+          transportMode,
           deliveryCityId: city.id,
           deliveryCity: city.name.trim() || null,
           deliveryAddress:
@@ -492,6 +530,12 @@ export default function CartScreen() {
       const next = parseCart(
         refreshed.data ?? { items: [], totalCents: 0, count: 0 },
       );
+      // La réponse d'un paiement précédent s'était perdue : le prochain essai est un nouvel achat.
+      if (cause instanceof ApiError && cause.body.code === "ALREADY_PAID") {
+        await clearPaymentIdempotencyKey(intent);
+        showToast(cause.message, "warning", { href: "/orders", label: "Mes commandes" });
+        return;
+      }
       const cleared =
         hadItems &&
         (next.items.length === 0 ||
@@ -720,6 +764,8 @@ export default function CartScreen() {
                   <Text style={styles.quoteError} accessibilityRole="alert">
                     {quoteError}
                   </Text>
+                ) : trips.length > 0 ? (
+                  <TransportChoice trips={trips} mode={transportMode} onMode={setWantedMode} />
                 ) : null}
                 <Field
                   label="Commune"
@@ -762,14 +808,16 @@ export default function CartScreen() {
                       ? "Indisponible"
                       : quoteKey && (quoting || !currentQuote)
                     ? "Calcul…"
+                    : allLater
+                      ? "Après la pesée"
                     : `${formatMoney(
                         fulfillmentType === "DELIVERY" ? shippingCents : 0,
                         currency,
-                      )}${distanceKm != null ? ` · ${distanceKm} km` : ""}`
+                      )}${distanceKm != null ? ` · ${distanceKm} km` : ""}${trips.length > 0 ? " + envoi après la pesée" : ""}`
                 }
               />
               <SummaryRow
-                label="Total à payer"
+                label={trips.length > 0 ? "À payer maintenant" : "Total à payer"}
                 value={formatMoney(payable, currency)}
                 strong
               />
@@ -795,7 +843,9 @@ export default function CartScreen() {
                         ? "Retire les ruptures de stock"
                         : fulfillmentType === "PICKUP"
                           ? `Payer en boutique · ${formatMoney(payable, currency)}`
-                          : `Payer livraison · ${formatMoney(payable, currency)}`}
+                          : allLater
+                            ? `Payer les articles · ${formatMoney(payable, currency)}`
+                            : `Payer livraison · ${formatMoney(payable, currency)}`}
                     </Text>
                   </>
                 )}

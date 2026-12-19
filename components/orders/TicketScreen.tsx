@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { safeBack } from "@/src/nav";
 import {
     ActivityIndicator,
@@ -22,6 +22,7 @@ type Ticket = {
   code: string;
   qrPayload: string;
   completedAt: string | null;
+  shipment?: { id: string } | null;
   shop: { id: string; name: string };
   orders: {
     id: string;
@@ -70,6 +71,11 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         </Pressable>
       </View>
     );
+  }
+
+  // Colis vers une autre ville : pas de QR de remise, tout est sur la commande.
+  if (ticket.shipment && ticket.orders[0]) {
+    return <Redirect href={{ pathname: "/orders/[id]", params: { id: ticket.orders[0].id } }} />;
   }
 
   return (

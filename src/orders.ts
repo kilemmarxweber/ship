@@ -1,4 +1,5 @@
 import type { WeightEstimate } from "@/src/product-measures";
+import { SHIPMENT_SHORT_LABEL, type ShipmentRef, type ShipmentView } from "@/src/shipments";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 
 export type CheckoutTicket = {
@@ -86,6 +87,8 @@ export type OrderDetail = {
   deliveryEvents?: DeliveryEvent[];
   /** Indicatif : calculé d’après le poids déclaré des articles. */
   estimatedWeight?: WeightEstimate;
+  /** Colis envoyé vers une autre ville : remplace le livreur et le QR. */
+  shipment?: ShipmentView | null;
   buyerId?: string;
   /** Remboursement après remise décidé par l'équipe ShipShop. */
   supportRefund?: {
@@ -107,10 +110,23 @@ export type OrderListItem = {
   amountCents?: number;
   product?: { title?: string; images?: string[] };
   shop?: { name?: string };
-  handover?: { id: string; code?: string } | null;
+  handover?: { id: string; code?: string; shipment?: ShipmentRef | null } | null;
   pickupReceipt?: PickupReceipt | null;
   courier?: OrderCourier | null;
 };
+
+/** Étape de l'envoi vers une autre ville, tant que la commande est en cours. */
+export const shipmentStep = (order: OrderListItem) =>
+  ["PAID", "OUT_FOR_DELIVERY"].includes(order.status) ? order.handover?.shipment?.status : undefined;
+
+/** C'est au client d'agir : accepter le transport ou confirmer la réception. */
+export const needsBuyer = (order: OrderListItem) =>
+  order.status === "AWAITING_CONFIRM" || ["QUOTED", "ARRIVED"].includes(shipmentStep(order) ?? "");
+
+export function orderStepLabel(order: OrderListItem) {
+  const step = shipmentStep(order);
+  return step ? SHIPMENT_SHORT_LABEL[step] : statusLabel(order.status);
+}
 
 export const STATUS_LABEL: Record<string, string> = {
   PAID: "Payé",
@@ -171,7 +187,7 @@ export function isAwaitingConfirm(order: OrderDetail) {
 }
 
 export type CheckoutHref =
-  | "/orders/index"
+  | "/orders"
   | { pathname: "/orders/[id]"; params: { id: string } }
   | { pathname: "/orders/ticket/[id]"; params: { id: string } };
 
@@ -191,5 +207,5 @@ export function checkoutPath(
   if (result.orders?.[0]?.id) {
     return { pathname: "/orders/[id]", params: { id: result.orders[0].id } };
   }
-  return "/orders/index";
+  return "/orders";
 }

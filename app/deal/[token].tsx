@@ -30,6 +30,7 @@ import {
   variantLabel,
   type ShipDealDetail,
 } from "@/src/shipdeal";
+import { usePartnerAccount } from "@/src/work-account";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -83,8 +84,10 @@ export default function DealPayScreen() {
   const deal = dealQuery.data;
   const preorder = isPreorder(deal);
   const expired = deal?.expiresAt != null && new Date(deal.expiresAt).getTime() <= now;
+  const partner = usePartnerAccount();
   const payable =
     deal &&
+    !partner &&
     !expired &&
     !deal.orderId &&
     (deal.status === "PENDING" || deal.status === "ACCEPTED");
@@ -338,6 +341,8 @@ export default function DealPayScreen() {
             <Text style={[styles.blockedText, { color: c.textMuted }]}>
               {deal.status === "PAID"
                 ? "Offre déjà payée."
+                : partner
+                  ? "Un compte partenaire de livraison ne fait pas d’achats."
                 : expired || deal.status === "EXPIRED"
                   ? "Offre expirée : demande une nouvelle offre au vendeur."
                   : deal.status === "CANCELLED"

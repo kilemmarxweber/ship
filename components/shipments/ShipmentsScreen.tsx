@@ -32,6 +32,7 @@ const GROUPS: Record<"open" | "done", Group[]> = {
     { title: "À faire", statuses: ["TO_WEIGH", "DECLINED", "READY"] },
     { title: "En attente du client", statuses: ["QUOTED"] },
     { title: "En route", statuses: ["IN_TRANSIT", "ARRIVED"] },
+    { title: "Chez le partenaire", statuses: ["AT_PARTNER", "TO_DELIVER", "DELIVERING"] },
   ],
   done: [{ title: null, statuses: ["RECEIVED", "CANCELLED"] }],
 };

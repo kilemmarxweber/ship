@@ -50,6 +50,9 @@ function sanitizeAmount(raw: string) {
   return rest.length ? `${whole},${rest.join("").slice(0, 2)}` : whole;
 }
 const amountCents = (text: string) => Math.round((Number.parseFloat(text.replace(",", ".")) || 0) * 100) || null;
+/** Vide : null ; « 0 » reste 0 (pas de douane). */
+const centsOrZero = (text: string) => (text.trim() ? (amountCents(text) ?? 0) : null);
+const amountText = (cents: number) => (cents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
 
 /**
  * Pesée et prix du transport. Le total affiché est recalculé par le serveur à
@@ -73,6 +76,10 @@ export function WeighForm({
     quote ? quote.parcels.map(parcelText) : [emptyParcel(0)],
   );
   const [amount, setAmount] = useState("");
+  const abroad = shipment.kind === "INTERNATIONAL";
+  const [customs, setCustoms] = useState(() => (quote && abroad ? amountText(quote.customsCents) : ""));
+  const [fees, setFees] = useState(() => (quote?.feesCents ? amountText(quote.feesCents) : ""));
+  const [feesLabel, setFeesLabel] = useState(() => quote?.feesLabel ?? "");
   const [note, setNote] = useState("");
   const option = options.find((o) => o.rateId === rateId) ?? options[0];
 
@@ -89,8 +96,13 @@ export function WeighForm({
   const weighed = values.every((p) => p.weightGrams > 0);
   const measured = !byVolume || values.every((p) => p.lengthCm && p.widthCm && p.heightCm);
   const manualCents = option.pricePerKgCents == null ? amountCents(amount) : null;
-  const total = option.pricePerKgCents == null ? manualCents : cargoCents(values, option);
-  const ready = weighed && measured && Boolean(total);
+  const cargo = option.pricePerKgCents == null ? manualCents : cargoCents(values, option);
+  // Douane fixée par l'équipe sur ce tarif, sinon indiquée ici (0 s'il n'y en a pas).
+  const customsCents = abroad ? (option.customsCents ?? centsOrZero(customs)) : 0;
+  const feesCents = abroad ? (amountCents(fees) ?? 0) : 0;
+  const feesNamed = feesCents === 0 || feesLabel.trim().length > 0;
+  const total = cargo != null && customsCents != null ? cargo + customsCents + feesCents : null;
+  const ready = weighed && measured && Boolean(cargo) && customsCents != null && feesNamed;
   const billed = billableGrams(values, option.volumetricDivisor);
   const due = (total ?? 0) - paidCents;
   const estimate = formatEstimate(shipment.estimatedWeight);
@@ -181,19 +193,60 @@ export function WeighForm({
         />
       ) : null}
 
+      {abroad ? (
+        <View style={{ gap: 10 }}>
+          <Text style={heading}>Envoi vers un autre pays</Text>
+          {option.customsCents != null ? (
+            <Text style={{ color: c.text, fontSize: 14 }}>
+              {`Douane et formalités : ${money(option.customsCents)}, fixées par ShipShop pour ce tarif.`}
+            </Text>
+          ) : (
+            <LabeledInput
+              label={`Douane et formalités (${option.currency})`}
+              hint="0 s’il n’y en a pas"
+              placeholder="Ex. 15"
+              keyboardType="decimal-pad"
+              value={customs}
+              onChangeText={(text) => setCustoms(sanitizeAmount(text))}
+            />
+          )}
+          <LabeledInput
+            label={`Autres frais (${option.currency}, facultatif)`}
+            placeholder="0"
+            keyboardType="decimal-pad"
+            value={fees}
+            onChangeText={(text) => setFees(sanitizeAmount(text))}
+          />
+          <LabeledInput
+            label="Nom de ces frais"
+            placeholder="Ex. emballage renforcé"
+            value={feesLabel}
+            onChangeText={setFeesLabel}
+            maxLength={80}
+          />
+        </View>
+      ) : null}
+
       <LabeledInput label="Message au client (facultatif)" value={note} onChangeText={setNote} maxLength={300} />
 
       <View style={styles.total} accessibilityLiveRegion="polite">
         {ready ? (
           <>
+            {abroad ? (
+              <>
+                <Line label="Transport" value={money(cargo ?? 0)} />
+                <Line label="Douane et formalités" value={money(customsCents ?? 0)} />
+                {feesCents > 0 ? <Line label={feesLabel.trim()} value={money(feesCents)} /> : null}
+              </>
+            ) : null}
             <View style={styles.totalRow}>
-              <Text style={[styles.totalText, { color: c.text }]}>Prix du transport</Text>
+              <Text style={[styles.totalText, { color: c.text }]}>{abroad ? "Total" : "Prix du transport"}</Text>
               <Text style={[styles.totalText, { color: c.text }]}>{money(total ?? 0)}</Text>
             </View>
             <Text style={muted}>
               {formatWeight(totalGrams(values))}
               {billed > totalGrams(values) ? ` · ${formatWeight(billed)} facturés (volume)` : ""}
-              {option.pricePerKgCents != null && total === option.minCents ? " · minimum du transporteur" : ""}
+              {option.pricePerKgCents != null && cargo === option.minCents ? " · minimum du transporteur" : ""}
             </Text>
             {paidCents > 0 ? (
               <Text style={[muted, { color: c.text }]}>
@@ -209,7 +262,11 @@ export function WeighForm({
               ? "Indique le poids pour voir le prix."
               : !measured
                 ? "Ce transporteur tient compte du volume : indique les trois dimensions."
-                : "Indique le montant demandé par le transporteur."}
+                : !cargo
+                  ? "Indique le montant demandé par le transporteur."
+                  : customsCents == null
+                    ? "Indique la douane et les formalités (0 s’il n’y en a pas)."
+                    : "Donne un nom aux autres frais : le client doit savoir ce qu’il paie."}
           </Text>
         )}
       </View>
@@ -224,10 +281,27 @@ export function WeighForm({
             rateId: option.rateId,
             parcels: byVolume ? values : values.map(({ weightGrams }) => ({ weightGrams })),
             manualCents,
+            ...(abroad
+              ? {
+                  customsCents: option.customsCents == null ? customsCents : null,
+                  feesCents,
+                  feesLabel: feesCents > 0 ? feesLabel.trim() : null,
+                }
+              : {}),
             note,
           })
         }
       />
+    </View>
+  );
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  const c = useColors();
+  return (
+    <View style={styles.totalRow}>
+      <Text style={{ flex: 1, minWidth: 0, color: c.text, fontSize: 14 }}>{label}</Text>
+      <Text style={{ color: c.text, fontSize: 14 }}>{value}</Text>
     </View>
   );
 }

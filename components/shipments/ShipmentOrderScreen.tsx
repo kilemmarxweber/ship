@@ -10,7 +10,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { statusLabel, type OrderDetail } from "@/src/orders";
-import type { ShipmentView } from "@/src/shipments";
+import type { OrderShipment } from "@/src/shipments";
 import { usePrefs } from "@/src/prefs";
 import { useColors } from "@/src/use-colors";
 
@@ -21,12 +21,15 @@ export function ShipmentOrderScreen({
   refreshing,
   onRefresh,
   onOpenReceipt,
+  onTrack,
 }: {
   order: OrderDetail;
-  shipment: ShipmentView;
+  shipment: OrderShipment;
   refreshing: boolean;
   onRefresh: () => void;
   onOpenReceipt: () => void;
+  /** Carte du livreur du partenaire, pendant la livraison à domicile. */
+  onTrack: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const c = useColors();
@@ -49,7 +52,7 @@ export function ShipmentOrderScreen({
           <Text style={{ color: c.textMuted, fontSize: 13 }}>Commande #{order.id.slice(-6).toUpperCase()}</Text>
         </View>
 
-        <ShipmentCard shipment={shipment} />
+        <ShipmentCard shipment={shipment} onTrack={onTrack} />
 
         <Panel>
           <View style={styles.product}>
@@ -68,6 +71,11 @@ export function ShipmentOrderScreen({
               <Text style={{ color: c.emerald, fontSize: 14, fontWeight: "800" }}>
                 {formatMoney(order.totalCents || order.amountCents || 0)}
               </Text>
+              {(order.shippingCents ?? 0) > 0 ? (
+                <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                  dont livraison à domicile {formatMoney(order.shippingCents ?? 0, shipment.delivery.currency)}
+                </Text>
+              ) : null}
             </View>
           </View>
           {order.deliveryAddress ? (

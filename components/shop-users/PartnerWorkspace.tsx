@@ -11,6 +11,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DateFilter } from "@/components/deliveries/DateFilter";
 import { DeliveryList } from "@/components/deliveries/DeliveryList";
 import { Tabs } from "@/components/deliveries/Tabs";
+import { PartnerParcels } from "@/components/shipments/PartnerParcels";
 import { Hero } from "@/components/shop-users/DetailScroll";
 import { FleetRow, partnerTone } from "@/components/shop-users/rows";
 import {
@@ -27,11 +28,12 @@ import { PARTNER_STATUS_LABEL, plural, screenHref, type PartnerDetail } from "@/
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
-type Tab = "ongoing" | "delivered" | "couriers" | "company";
+type Tab = "ongoing" | "delivered" | "parcels" | "couriers" | "company";
 
 const TABS = [
   { key: "ongoing", label: "En cours" },
   { key: "delivered", label: "Livrées" },
+  { key: "parcels", label: "Colis" },
   { key: "couriers", label: "Livreurs" },
   { key: "company", label: "Société" },
 ] as const satisfies readonly { key: Tab; label: string }[];
@@ -81,6 +83,8 @@ export function PartnerWorkspace({
           <DeliveryList scope={{ partnerId: partner.id }} state={tab} filter={day} />
         </>
       ) : null}
+
+      {tab === "parcels" ? <PartnerParcels companyId={partner.id} /> : null}
 
       {tab === "couriers" ? (
         <>

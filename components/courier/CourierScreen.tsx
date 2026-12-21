@@ -68,7 +68,15 @@ type Job = {
   deliveryLat: number | null;
   deliveryLng: number | null;
   product: { title: string; images: string[] };
-  shop: { name: string; lat?: number | null; lng?: number | null; phone?: string | null };
+  /** Où prendre le colis : la boutique, ou un partenaire (`partner`) si le colis vient d'une autre ville. */
+  shop: {
+    name: string;
+    lat?: number | null;
+    lng?: number | null;
+    phone?: string | null;
+    address?: string | null;
+    partner?: boolean;
+  };
   buyer?: { name?: string | null; phone?: string | null };
   /** Étiquette ShipDelivery de la boutique (null : pas d'étiquette). */
   parcel?: { ready: boolean; readyAt?: string | null; scannedAt?: string | null } | null;
@@ -134,6 +142,7 @@ function withParcelScan(
 }
 
 function primaryActions(job: Job): { action: Action; label: string; icon: string }[] {
+  const place = job.shop.partner ? "au point de retrait" : "à la boutique";
   switch (job.stage) {
     case "ASSIGNED":
       return [
@@ -144,7 +153,7 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
       return job.courierAtStoreAt
         ? [{ action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" }]
         : [
-            { action: "arrive_store", label: "Je suis à la boutique", icon: "storefront-outline" },
+            { action: "arrive_store", label: `Je suis ${place}`, icon: "storefront-outline" },
             { action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" },
           ];
     case "PICKED_UP":
@@ -155,7 +164,7 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
     case "ARRIVED":
       return [{ action: "deliver", label: "Confirmer la livraison", icon: "qrcode-scan" }];
     case "DELIVERY_FAILED":
-      return [{ action: "return", label: "Colis rendu à la boutique", icon: "keyboard-return" }];
+      return [{ action: "return", label: `Colis rendu ${place}`, icon: "keyboard-return" }];
     default:
       return [];
   }
@@ -466,6 +475,9 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
                 </View>
               </View>
               <Row icon="storefront-outline" text={job.shop.name} />
+              {job.shop.partner && job.shop.address ? (
+                <Row icon="package-variant" text={`À prendre : ${job.shop.address}`} />
+              ) : null}
               {job.parcel && !job.parcel.scannedAt ? (
                 <Text style={[styles.parcel, job.parcel.ready ? styles.parcelReady : styles.parcelWait]}>
                   {job.parcel.ready ? t("parcelScanReadyAtShop") : t("parcelScanWaitingShop")}
@@ -500,7 +512,7 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
                 {job.shop.phone ? (
                   <QuickBtn
                     icon="storefront-outline"
-                    label="Boutique"
+                    label={job.shop.partner ? "Retrait" : "Boutique"}
                     onPress={() => void Linking.openURL(`tel:${job.shop.phone}`)}
                   />
                 ) : null}

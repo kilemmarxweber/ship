@@ -33,7 +33,8 @@ import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
-export function OrderScreen({ orderId }: { orderId: string }) {
+/** `track` : carte du livreur, pour un colis d'une autre ville en livraison à domicile. */
+export function OrderScreen({ orderId, track = false }: { orderId: string; track?: boolean }) {
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
@@ -136,6 +137,22 @@ export function OrderScreen({ orderId }: { orderId: string }) {
   );
 
   if (order.shipment) {
+    // Le livreur du partenaire est en route : même carte qu'une livraison locale.
+    // La réception se confirme sur l'envoi, pas ici (awaitingConfirm à false).
+    if (track && order.shipment.status === "DELIVERING") {
+      return (
+        <>
+          <DeliveryTrackingScreen
+            orderId={order.id}
+            order={order}
+            awaitingConfirm={false}
+            handedOver={handedOver}
+            onOpenReceipt={() => setReceiptOpen(true)}
+          />
+          {receiptSheet}
+        </>
+      );
+    }
     return (
       <>
         <ShipmentOrderScreen
@@ -144,6 +161,9 @@ export function OrderScreen({ orderId }: { orderId: string }) {
           refreshing={pulling}
           onRefresh={() => void pull()}
           onOpenReceipt={() => setReceiptOpen(true)}
+          onTrack={() =>
+            router.push({ pathname: "/orders/[id]", params: { id: order.id, track: "1" } })
+          }
         />
         {receiptSheet}
       </>

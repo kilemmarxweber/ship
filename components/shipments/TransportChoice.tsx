@@ -4,11 +4,15 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Radio } from "@/components/shipments/parts";
 import { formatEstimate } from "@/src/product-measures";
 import {
+  arrivalText,
+  customsText,
   delayText,
+  isAbroad,
   MODE_ICON,
   MODE_LABEL,
   tripModes,
   tripOption,
+  tripPlace,
   tripPrice,
   type TransportMode,
   type Trip,
@@ -30,13 +34,14 @@ export function TransportChoice({
   onMode: (mode: TransportMode) => void;
 }) {
   const only = trips.length === 1 ? trips[0] : null;
-  const to = trips[0].to.name;
+  const to = tripPlace(trips[0], "to");
   const weight = only ? formatEstimate(only.estimatedWeight) : null;
+  const abroad = isAbroad(trips);
   return (
     <View style={styles.box}>
       <View style={styles.head}>
         <Ionicons name="cube-outline" size={18} color={colors.primary} />
-        <Text style={styles.title}>{only ? `Envoi de ${only.from.name} à ${to}` : `Envois vers ${to}`}</Text>
+        <Text style={styles.title}>{only ? `Envoi de ${tripPlace(only, "from")} à ${to}` : `Envois vers ${to}`}</Text>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Moyen de transport" style={{ gap: 8 }}>
         {tripModes(trips).map((value) => {
@@ -44,13 +49,14 @@ export function TransportChoice({
           const option = only?.options.find((o) => o.mode === value);
           const delay = option ? delayText(option.minDays, option.maxDays) : null;
           const price = option && only ? tripPrice(option, only.estimatedWeight) : null;
+          const customs = option && only?.kind === "INTERNATIONAL" ? customsText(option) : null;
           return (
             <Pressable
               key={value}
               onPress={() => onMode(value)}
               accessibilityRole="radio"
               aria-checked={selected}
-              accessibilityLabel={[MODE_LABEL[value], price, delay].filter(Boolean).join(", ")}
+              accessibilityLabel={[MODE_LABEL[value], price, customs, delay].filter(Boolean).join(", ")}
               style={[styles.option, selected && styles.optionOn]}
             >
               <Ionicons name={MODE_ICON[value]} size={20} color={selected ? colors.primary : colors.muted} />
@@ -58,6 +64,7 @@ export function TransportChoice({
               {price ? (
                 <View style={styles.priceBox}>
                   <Text style={styles.price}>{price}</Text>
+                  {customs ? <Text style={styles.delay}>{customs}</Text> : null}
                   {delay ? <Text style={styles.delay}>{delay}</Text> : null}
                 </View>
               ) : null}
@@ -73,17 +80,20 @@ export function TransportChoice({
             const delay = delayText(option.minDays, option.maxDays);
             return (
               <Text key={index} style={styles.text}>
-                Depuis {trip.from.name} : {MODE_LABEL[option.mode]} · {tripPrice(option, trip.estimatedWeight)}
+                Depuis {tripPlace(trip, "from")} : {MODE_LABEL[option.mode]} · {tripPrice(option, trip.estimatedWeight)}
+                {trip.kind === "INTERNATIONAL" ? ` · ${customsText(option)}` : ""}
                 {delay ? ` · ${delay}` : ""}
               </Text>
             );
           })}
       <Text style={styles.text}>
-        Tu paies maintenant les articles seulement. La boutique pèse le colis et t’envoie le prix exact du transport :
-        rien n’est débité sans ton accord.
+        {abroad
+          ? "Envoi vers un autre pays. Tu paies maintenant les articles seulement. La boutique pèse le colis et t’envoie le prix exact : transport, douane et formalités, et autres frais éventuels, chacun sur sa ligne. Rien n’est débité sans ton accord."
+          : "Tu paies maintenant les articles seulement. La boutique pèse le colis et t’envoie le prix exact du transport : rien n’est débité sans ton accord."}
       </Text>
       <Text style={[styles.text, { color: colors.muted }]}>
-        {weight ? `Poids estimé : ${weight}. ` : ""}À l’arrivée, tu récupères le colis à {to}, auprès du transporteur.
+        {weight ? `Poids estimé : ${weight}. ` : ""}
+        {arrivalText(trips, to)}
       </Text>
     </View>
   );

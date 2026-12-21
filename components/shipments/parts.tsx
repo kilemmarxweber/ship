@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 
 import { formatMoney } from "@/src/format";
 import { formatWeight } from "@/src/product-measures";
 import {
+  ACTOR_LABEL,
   delayText,
   MODE_LABEL,
+  type ShipmentPartner,
   type ShipmentQuoteView,
   type ShipmentStatus,
   type ShipmentView,
@@ -23,6 +25,9 @@ const DONE: Record<ShipmentStatus, number> = {
   READY: 2,
   IN_TRANSIT: 3,
   ARRIVED: 4,
+  AT_PARTNER: 4,
+  TO_DELIVER: 4,
+  DELIVERING: 4,
   RECEIVED: 5,
   CANCELLED: 0,
 };
@@ -31,14 +36,16 @@ export function ShipmentSteps({ status }: { status: ShipmentStatus }) {
   const c = useColors();
   if (status === "CANCELLED") return null;
   const done = DONE[status];
+  // Livraison à domicile demandée : la dernière étape est la livraison.
+  const steps = status === "TO_DELIVER" || status === "DELIVERING" ? [...STEPS.slice(0, 4), "Livraison"] : STEPS;
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`Étapes de l’envoi : ${done} sur ${STEPS.length} terminées`}
+      accessibilityLabel={`Étapes de l’envoi : ${done} sur ${steps.length} terminées, en cours : ${steps[done] ?? "terminé"}`}
       style={styles.steps}
     >
-      {STEPS.map((step, index) => (
+      {steps.map((step, index) => (
         <View key={step} style={styles.step}>
           <View
             style={[
@@ -73,7 +80,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function QuoteDetails({ quote }: { quote: ShipmentQuoteView }) {
   const c = useColors();
   const delay = delayText(quote.minDays, quote.maxDays);
-  const already = quote.amountCents - quote.dueCents;
+  const already = quote.totalCents - quote.dueCents;
+  const detailed = quote.customsCents > 0 || quote.feesCents > 0;
   return (
     <View style={{ gap: 6 }}>
       <Row label="Transport">{[MODE_LABEL[quote.mode], quote.providerName].filter(Boolean).join(" · ")}</Row>
@@ -91,6 +99,15 @@ export function QuoteDetails({ quote }: { quote: ShipmentQuoteView }) {
       </Row>
       {delay ? <Row label="Délai">{delay}</Row> : null}
       <Row label="Prix du transport">{formatMoney(quote.amountCents, quote.currency)}</Row>
+      {detailed ? (
+        <>
+          <Row label="Douane et formalités">{formatMoney(quote.customsCents, quote.currency)}</Row>
+          {quote.feesCents > 0 ? (
+            <Row label={quote.feesLabel ?? "Autres frais"}>{formatMoney(quote.feesCents, quote.currency)}</Row>
+          ) : null}
+          <Row label="Total">{formatMoney(quote.totalCents, quote.currency)}</Row>
+        </>
+      ) : null}
       {already > 0 ? (
         <>
           <Row label="Déjà payé">{formatMoney(already, quote.currency)}</Row>
@@ -122,7 +139,7 @@ export function ShipmentHistory({ events }: { events: ShipmentView["events"] }) 
             ) : null}
             <Text style={[styles.tiny, { color: c.textMuted }]}>
               {stamp(event.createdAt)}
-              {event.by ? ` · ${event.by === "BUYER" ? "client" : "boutique"}` : ""}
+              {event.by ? ` · ${ACTOR_LABEL[event.by]}` : ""}
             </Text>
           </View>
         ))}
@@ -169,6 +186,40 @@ export function RefundNotice({ shipment }: { shipment: ShipmentView }) {
     );
   }
   return null;
+}
+
+/** Bouton rond pour appeler quelqu'un. */
+export function CallButton({ phone, name }: { phone: string; name: string }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={() => void Linking.openURL(`tel:${phone}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`Appeler ${name}`}
+      hitSlop={4}
+      style={[styles.call, { borderColor: HAIRLINE }]}
+    >
+      <Ionicons name="call" size={18} color={c.primary} />
+    </Pressable>
+  );
+}
+
+/** Point de retrait du partenaire, avec son téléphone. */
+export function PartnerPlace({ partner, children }: { partner: ShipmentPartner; children?: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={styles.place}>
+      <Ionicons name="location" size={18} color={c.primary} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[styles.eventTitle, { color: c.text }]}>{partner.name}</Text>
+        <Text selectable style={[styles.body, { color: c.textMuted }]}>
+          {partner.address}
+        </Text>
+        {children}
+      </View>
+      {partner.phone ? <CallButton phone={partner.phone} name={partner.name} /> : null}
+    </View>
+  );
 }
 
 export function Panel({ children }: { children: ReactNode }) {
@@ -221,6 +272,22 @@ const styles = StyleSheet.create({
   tiny: { fontSize: 11, lineHeight: 16 },
   notice: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   panel: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 12 },
+  place: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    borderRadius: 12,
+    backgroundColor: "rgba(127,127,140,0.1)",
+    padding: 12,
+  },
+  call: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   inputLabel: { fontSize: 12, fontWeight: "700" },
   input: {
     minHeight: 48,

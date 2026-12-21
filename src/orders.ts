@@ -1,5 +1,5 @@
 import type { WeightEstimate } from "@/src/product-measures";
-import { SHIPMENT_SHORT_LABEL, type ShipmentRef, type ShipmentView } from "@/src/shipments";
+import { SHIPMENT_SHORT_LABEL, type OrderShipment, type ShipmentRef } from "@/src/shipments";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 
 export type CheckoutTicket = {
@@ -88,7 +88,7 @@ export type OrderDetail = {
   /** Indicatif : calculé d’après le poids déclaré des articles. */
   estimatedWeight?: WeightEstimate;
   /** Colis envoyé vers une autre ville : remplace le livreur et le QR. */
-  shipment?: ShipmentView | null;
+  shipment?: OrderShipment | null;
   buyerId?: string;
   /** Remboursement après remise décidé par l'équipe ShipShop. */
   supportRefund?: {
@@ -119,9 +119,9 @@ export type OrderListItem = {
 export const shipmentStep = (order: OrderListItem) =>
   ["PAID", "OUT_FOR_DELIVERY"].includes(order.status) ? order.handover?.shipment?.status : undefined;
 
-/** C'est au client d'agir : accepter le transport ou confirmer la réception. */
+/** C'est au client d'agir : accepter le transport, retirer le colis ou confirmer la réception. */
 export const needsBuyer = (order: OrderListItem) =>
-  order.status === "AWAITING_CONFIRM" || ["QUOTED", "ARRIVED"].includes(shipmentStep(order) ?? "");
+  order.status === "AWAITING_CONFIRM" || ["QUOTED", "ARRIVED", "AT_PARTNER"].includes(shipmentStep(order) ?? "");
 
 export function orderStepLabel(order: OrderListItem) {
   const step = shipmentStep(order);

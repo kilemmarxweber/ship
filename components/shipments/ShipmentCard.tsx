@@ -4,9 +4,11 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import {
+  CallButton,
   LabeledInput,
   Notice,
   Panel,
+  PartnerPlace,
   QuoteDetails,
   RefundNotice,
   ShipmentHistory,
@@ -18,27 +20,36 @@ import {
   MODE_ICON,
   SHIPMENT_BUYER_LABEL,
   SHIPMENT_STATUS_LABEL,
+  type OrderShipment,
   type ShipmentAction,
-  type ShipmentView,
 } from "@/src/shipments";
 import { useColors } from "@/src/use-colors";
 import { useShipmentAction } from "@/src/use-shipment-action";
 
-/** Colis envoyé vers une autre ville, sur l'écran de la commande. */
-export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
+type Step = "main" | "decline" | "receive" | "delivery" | "cancel";
+
+/**
+ * Colis envoyé vers une autre ville, sur l'écran de la commande. `onTrack` :
+ * ouvre la carte du livreur quand le partenaire a lancé la livraison à domicile.
+ */
+export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; onTrack?: () => void }) {
   const c = useColors();
   const { run, busy, failure, clear } = useShipmentAction(shipment.id);
-  const [step, setStep] = useState<"main" | "decline" | "receive">("main");
+  const [step, setStep] = useState<Step>("main");
   const [note, setNote] = useState("");
-  const { quote, status } = shipment;
+  /** Devise du dernier paiement tenté : pour dire ce qu'il manque. */
+  const [payCurrency, setPayCurrency] = useState<string | undefined>(undefined);
+  const { quote, status, partner, delivery, offer } = shipment;
   const buyer = shipment.role === "BUYER";
   const can = (action: ShipmentAction) => shipment.actions.includes(action);
+  const closed = status === "RECEIVED" || status === "CANCELLED";
 
-  function show(next: typeof step) {
+  function show(next: Step) {
     clear();
     setStep(next);
   }
-  async function act(body: object, done: string) {
+  async function act(body: object, done: string, currency?: string) {
+    setPayCurrency(currency);
     if (!(await run(body, done))) return;
     setStep("main");
     setNote("");
@@ -46,6 +57,7 @@ export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
 
   const body = { color: c.text, fontSize: 13, lineHeight: 19 };
   const muted = { color: c.textMuted, fontSize: 13, lineHeight: 19 };
+  const small = { color: c.textMuted, fontSize: 12, lineHeight: 17 };
   return (
     <Panel>
       <View style={styles.head} accessibilityLiveRegion="polite">
@@ -84,23 +96,67 @@ export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
         </View>
       ) : null}
 
-      {shipment.carrierReference ? (
+      {shipment.carrierReference && (!partner || status === "IN_TRANSIT") ? (
         <Text style={body} selectable>
           Référence du transporteur : <Text style={{ fontWeight: "800" }}>{shipment.carrierReference}</Text>
         </Text>
       ) : null}
       {status === "ARRIVED" && buyer ? (
         <Text style={body}>
-          Récupérez le colis à {shipment.to} auprès du transporteur
-          {shipment.carrierReference ? ", avec cette référence" : ""}.
+          {partner
+            ? `${partner.name} va recevoir votre colis. Vous serez prévenu dès que vous pourrez le retirer.`
+            : `Récupérez le colis à ${shipment.to} auprès du transporteur${
+                shipment.carrierReference ? ", avec cette référence" : ""
+              }.`}
         </Text>
+      ) : null}
+
+      {partner && (status === "AT_PARTNER" || !buyer) && !closed ? (
+        <PartnerPlace partner={partner}>
+          {buyer ? (
+            <Text style={small}>Ayez votre téléphone avec vous : vous confirmez la réception sur place.</Text>
+          ) : null}
+        </PartnerPlace>
+      ) : null}
+
+      {delivery.paidCents > 0 && status === "TO_DELIVER" ? (
+        <Text style={body}>
+          Livraison à domicile payée : {formatMoney(delivery.paidCents, delivery.currency)}.
+          {buyer ? ` ${partner?.name ?? "Le partenaire"} choisit un livreur, vous serez prévenu.` : ""}
+        </Text>
+      ) : null}
+
+      {delivery.courier && status === "DELIVERING" ? (
+        <View style={styles.quote}>
+          <View style={styles.courier}>
+            <Ionicons name="bicycle" size={20} color={c.primary} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[body, { fontWeight: "800" }]}>{delivery.courier.name}</Text>
+              <Text style={muted}>{delivery.courier.stageLabel}</Text>
+            </View>
+            {delivery.courier.phone ? (
+              <CallButton phone={delivery.courier.phone} name={delivery.courier.name} />
+            ) : null}
+          </View>
+          {buyer && delivery.courier.stage !== "DELIVERED" ? (
+            <>
+              {onTrack ? <ShipButton label="Suivre le livreur" icon="map" variant="ghost" onPress={onTrack} /> : null}
+              <ShipButton
+                label="Montrer le QR au livreur"
+                icon="qr-code"
+                variant="ghost"
+                onPress={() => router.push(`/orders/ticket/${shipment.handoverId}` as Href)}
+              />
+            </>
+          ) : null}
+        </View>
       ) : null}
 
       {failure ? (
         <>
           <Notice tone="error">
             {failure.missingCents
-              ? `${failure.message} : il manque ${formatMoney(failure.missingCents, quote?.currency)}.`
+              ? `${failure.message} : il manque ${formatMoney(failure.missingCents, payCurrency)}.`
               : failure.message}
           </Notice>
           {failure.missingCents ? (
@@ -139,11 +195,12 @@ export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
                 void act(
                   { action: "accept", quoteId: quote.id, dueCents: quote.dueCents },
                   "Transport payé : la boutique peut expédier",
+                  quote.currency,
                 )
               }
             />
             <ShipButton label="Refuser ce prix" variant="ghost" disabled={busy} onPress={() => show("decline")} />
-            <Text style={{ color: c.textMuted, fontSize: 12, lineHeight: 17 }}>
+            <Text style={small}>
               La somme est versée à la boutique, qui paie le transporteur. Si l’envoi est annulé avant le départ du
               colis, elle vous est rendue en entier.
             </Text>
@@ -151,7 +208,53 @@ export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
         )
       ) : null}
 
-      {can("receive") ? (
+      {can("cancel_delivery") && buyer && step === "cancel" ? (
+        <View style={styles.actions}>
+          <Notice tone="warning">
+            {`${formatMoney(delivery.paidCents, delivery.currency)} reviennent sur votre portefeuille. Vous retirez alors le colis${
+              partner ? ` chez ${partner.name}, ${partner.address}` : ""
+            }.`}
+          </Notice>
+          <ShipButton
+            label="Annuler la livraison"
+            busy={busy}
+            onPress={() => void act({ action: "cancel_delivery" }, "Livraison annulée et remboursée")}
+          />
+          <ShipButton label="Garder la livraison" variant="ghost" disabled={busy} onPress={() => show("main")} />
+        </View>
+      ) : null}
+
+      {can("request_delivery") && offer && step === "delivery" ? (
+        <View style={[styles.offer, { borderColor: `${c.primary}59`, backgroundColor: `${c.primary}14` }]}>
+          <Text style={body}>
+            Livraison à : <Text style={{ fontWeight: "800" }}>{delivery.address ?? offer.commune}</Text>
+          </Text>
+          <Text style={small}>
+            Tarif {offer.commune}. La somme est gardée par ShipShop et versée au livreur quand vous avez le colis.
+          </Text>
+          <ShipButton
+            label={`Payer ${formatMoney(offer.cents, offer.currency)}`}
+            variant="green"
+            busy={busy}
+            onPress={() =>
+              void act(
+                { action: "request_delivery", cents: offer.cents, currency: offer.currency },
+                "Livraison payée : un livreur va être choisi",
+                offer.currency,
+              )
+            }
+          />
+          <ShipButton label="Je viens le chercher" variant="ghost" disabled={busy} onPress={() => show("main")} />
+        </View>
+      ) : can("request_delivery") && offer && step === "main" ? (
+        <ShipButton
+          label={`Me faire livrer · ${formatMoney(offer.cents, offer.currency)}`}
+          icon="bicycle"
+          onPress={() => show("delivery")}
+        />
+      ) : null}
+
+      {can("receive") && (step === "main" || step === "receive" || step === "decline") ? (
         step === "receive" ? (
           <View style={styles.actions}>
             <Notice tone="success">
@@ -168,6 +271,10 @@ export function ShipmentCard({ shipment }: { shipment: ShipmentView }) {
         ) : (
           <ShipButton label="J’ai reçu mon colis" variant="green" onPress={() => show("receive")} />
         )
+      ) : null}
+
+      {can("cancel_delivery") && buyer && step === "main" ? (
+        <ShipButton label="Annuler la livraison à domicile" variant="ghost" onPress={() => show("cancel")} />
       ) : null}
 
       {buyer ? null : (
@@ -188,5 +295,7 @@ const styles = StyleSheet.create({
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 16, lineHeight: 21, fontWeight: "800" },
   quote: { gap: 8, borderRadius: 12, backgroundColor: "rgba(127,127,140,0.1)", padding: 12 },
+  courier: { flexDirection: "row", alignItems: "center", gap: 10 },
+  offer: { gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
   actions: { gap: 10 },
 });

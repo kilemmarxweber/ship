@@ -4,10 +4,12 @@ import { useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PartnerActions } from "@/components/shipments/PartnerActions";
 import {
   LabeledInput,
   Notice,
   Panel,
+  PartnerPlace,
   QuoteDetails,
   RefundNotice,
   ShipmentHistory,
@@ -203,7 +205,13 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
             Le client doit accepter et payer ce prix. Tu seras prévenu, et l’argent sera sur ton portefeuille.
           </Text>
         ) : null}
-        {status === "ARRIVED" ? (
+        <PartnerActions
+          key={`${status}-${shipment.partner?.id ?? ""}`}
+          shipment={shipment}
+          busy={busy}
+          run={(body, done) => void act(body, done)}
+        />
+        {["ARRIVED", "AT_PARTNER", "TO_DELIVER", "DELIVERING"].includes(status) ? (
           <Text style={muted}>
             Le client confirme la réception dans ShipShop : tu es alors payé pour les articles.
           </Text>
@@ -288,6 +296,11 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
         <Text selectable style={text}>
           Référence du transporteur : {shipment.carrierReference}
         </Text>
+      ) : null}
+      {shipment.partner && isShipmentOpen(status) ? (
+        <PartnerPlace partner={shipment.partner}>
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>Reçoit le colis à {shipment.to}</Text>
+        </PartnerPlace>
       ) : null}
       {failure ? <Notice tone="error">{failure.message}</Notice> : null}
       <View style={{ gap: 10 }}>{actions()}</View>

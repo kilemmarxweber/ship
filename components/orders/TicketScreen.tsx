@@ -22,7 +22,7 @@ type Ticket = {
   code: string;
   qrPayload: string;
   completedAt: string | null;
-  shipment?: { id: string } | null;
+  shipment?: { id: string; status: string } | null;
   shop: { id: string; name: string };
   orders: {
     id: string;
@@ -73,8 +73,9 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
     );
   }
 
-  // Colis vers une autre ville : pas de QR de remise, tout est sur la commande.
-  if (ticket.shipment && ticket.orders[0]) {
+  // Colis vers une autre ville : il se suit sur la commande. Le QR ne sert
+  // qu'à la fin, au livreur du partenaire qui l'apporte au client.
+  if (ticket.shipment && ticket.shipment.status !== "DELIVERING" && ticket.orders[0]) {
     return <Redirect href={{ pathname: "/orders/[id]", params: { id: ticket.orders[0].id } }} />;
   }
 

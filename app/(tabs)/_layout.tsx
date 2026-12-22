@@ -30,6 +30,7 @@ import { syncAppBadge } from "@/src/push";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { BRAND, colors } from "@/src/theme";
+import { usePartnerAccount } from "@/src/work-account";
 
 const LOGO_ORANGE = BRAND.orange;
 
@@ -114,7 +115,8 @@ function PublishFab() {
   );
 }
 
-function TabBarShape() {
+/** `plain` : barre pleine, sans le creux du bouton « Publier ». */
+function TabBarShape({ plain }: { plain?: boolean }) {
   const { holeR, cy, radius } = useTabBarMetrics();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const diskR =
@@ -137,7 +139,7 @@ function TabBarShape() {
         );
       }}
     >
-      {diskR > holeR ? (
+      {diskR > holeR && !plain ? (
         <View
           style={{
             position: "absolute",
@@ -162,6 +164,8 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const metrics = useTabBarMetrics();
   const t = useT();
+  /** Partenaire : société, Découvrir, portefeuille et messages seulement. */
+  const partner = usePartnerAccount();
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const modeRaw = params.mode;
@@ -229,7 +233,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: "rgba(255,255,255,0.48)",
         tabBarShowLabel: true,
-        tabBarBackground: hideTabBar ? undefined : () => <TabBarShape />,
+        tabBarBackground: hideTabBar ? undefined : () => <TabBarShape plain={partner} />,
         tabBarStyle,
         tabBarLabelStyle: {
           fontSize: metrics.label,
@@ -251,11 +255,11 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: t("tabHome"),
+          title: partner ? "Société" : t("tabHome"),
           tabBarIcon: ({ color, focused }) => (
             <AnimatedTabIcon
-              name="home-outline"
-              focusedName="home"
+              name={partner ? "business-outline" : "home-outline"}
+              focusedName={partner ? "business" : "home"}
               focused={focused}
               size={metrics.icon}
               color={typeof color === "string" ? color : "#9AA0A6"}
@@ -279,8 +283,25 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="publish"
+        name="company-wallet"
         options={{
+          title: "Portefeuille",
+          href: partner ? undefined : null,
+          tabBarIcon: ({ color, focused }) => (
+            <AnimatedTabIcon
+              name="wallet-outline"
+              focusedName="wallet"
+              focused={focused}
+              size={metrics.icon}
+              color={typeof color === "string" ? color : "#9AA0A6"}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="publish"
+        // Expo Router refuse `href` avec un bouton sur mesure : l'un ou l'autre.
+        options={partner ? { href: null } : {
           title: t("tabPublish"),
           tabBarItemStyle: {
             paddingTop: 0,
@@ -336,6 +357,7 @@ export default function TabLayout() {
         name="cart"
         options={{
           title: t("tabCart"),
+          href: partner ? null : undefined,
           tabBarBadge: cartCount > 0 ? compactCount(cartCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: colors.buyStart,

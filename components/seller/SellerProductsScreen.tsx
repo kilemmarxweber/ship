@@ -28,6 +28,7 @@ import {
   MusicStudio,
   uploadLocalSoundtrack,
 } from "@/components/publish/MusicStudio";
+import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { ProductToolsSheet } from "@/components/seller/ProductToolsSheet";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -42,6 +43,7 @@ import {
   sanitizePriceInput,
   type AppCurrency,
 } from "@/src/product-options";
+import { measuresError, pickMeasures } from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -89,11 +91,14 @@ export function SellerProductsScreen() {
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ shopId?: string }>();
+  const params = useLocalSearchParams<{ shopId?: string; tab?: string }>();
   const [shopId, setShopId] = useState(
     typeof params.shopId === "string" ? params.shopId : "",
   );
-  const [tab, setTab] = useState<Tab>("all");
+  // « Paramètres des publications » ouvre directement Brouillons, Archivés…
+  const [tab, setTab] = useState<Tab>(
+    TABS.find((item) => item.key === params.tab)?.key ?? "all",
+  );
   const [editing, setEditing] = useState<SellerProduct | null>(null);
   const [priceText, setPriceText] = useState("");
   const [qtyText, setQtyText] = useState("0");
@@ -167,6 +172,11 @@ export function SellerProductsScreen() {
       showToast("Ajoutez au moins une image ou une vidéo", "error");
       return;
     }
+    const invalid = measuresError(editing);
+    if (invalid) {
+      showToast(invalid, "error");
+      return;
+    }
     setBusy(true);
     try {
       // Son importé du téléphone : extrait envoyé au serveur avant la mise à jour.
@@ -192,6 +202,7 @@ export function SellerProductsScreen() {
           currency: parseCurrency(editing.currency),
           quantity: parseInt(qtyText || "0", 10) || 0,
           category: editing.category,
+          ...pickMeasures(editing),
           images: editing.images,
           location: editing.location ?? null,
           status: editing.status,
@@ -802,6 +813,15 @@ export function SellerProductsScreen() {
                   />
                 </View>
               </View>
+              {editing ? (
+                <ProductMeasuresFields
+                  key={editing.id}
+                  value={editing}
+                  onChange={(changed) =>
+                    setEditing((prev) => (prev ? { ...prev, ...changed } : prev))
+                  }
+                />
+              ) : null}
               <Text style={[styles.label, { color: c.textMuted }]}>Statut</Text>
               <View style={styles.tabs}>
                 {(

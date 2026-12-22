@@ -3,9 +3,11 @@ import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { CityPicker } from "@/components/ui/CityPicker";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
+import { NO_CITY, type CityChoice } from "@/src/cities";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import {
@@ -52,7 +54,7 @@ export function PreorderTracker({
   const [busy, setBusy] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
   const [choice, setChoice] = useState<"PICKUP" | "DELIVERY">("PICKUP");
-  const [city, setCity] = useState("Kinshasa");
+  const [city, setCity] = useState<CityChoice>(NO_CITY);
   const [commune, setCommune] = useState("");
   const [quartier, setQuartier] = useState("");
   const [avenue, setAvenue] = useState("");
@@ -102,8 +104,8 @@ export function PreorderTracker({
       if (result?.orderId) router.push(`/orders/${result.orderId}` as Href);
       return;
     }
-    if (city.trim().length < 2) {
-      showToast("Indique la ville de livraison", "error");
+    if (!city.name) {
+      showToast("Choisis la ville de livraison", "error");
       return;
     }
     await run(
@@ -112,7 +114,7 @@ export function PreorderTracker({
         action: "delivery",
         contactPhone: phone,
         address: {
-          city: city.trim(),
+          city: city.name,
           commune: commune.trim() || null,
           quartier: quartier.trim() || null,
           avenue: avenue.trim() || null,
@@ -262,12 +264,7 @@ export function PreorderTracker({
           {choice === "DELIVERY" ? (
             <>
               <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
-              <TextInput
-                style={field}
-                value={city}
-                onChangeText={setCity}
-                accessibilityLabel="Ville de livraison"
-              />
+              <CityPicker value={city} onChange={setCity} palette={c} />
               <View style={styles.row2}>
                 <TextInput
                   style={[...field, styles.half]}

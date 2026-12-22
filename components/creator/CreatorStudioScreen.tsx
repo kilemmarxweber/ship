@@ -337,7 +337,7 @@ export function CreatorStudioScreen() {
                   style={[styles.goLive, { backgroundColor: c.live }]}
                 >
                   <Ionicons name="storefront" size={16} color="#fff" />
-                  <Text style={styles.goLiveText}>Créer ma boutique</Text>
+                  <Text style={styles.goLiveText}>Créer mon Business</Text>
                 </Pressable>
               </View>
             )}

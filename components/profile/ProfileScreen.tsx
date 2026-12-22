@@ -21,17 +21,22 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CourierScreen } from "@/components/courier/CourierScreen";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import {
   CatalogListRow,
   LIST_THUMB,
 } from "@/components/profile/CatalogListRow";
 import { CatalogToolbar } from "@/components/profile/CatalogToolbar";
+import { ProfileLiveButton } from "@/components/profile/ProfileLiveButton";
 import { ProfileSettingsPane } from "@/components/profile/ProfileSettingsPane";
 import {
   ShopPicker,
   type ShopPickerShop,
 } from "@/components/profile/ShopPicker";
+import { ScreenState } from "@/components/shop-users/DetailScroll";
+import { PartnerSpaceScreen } from "@/components/shop-users/PartnerSpaceScreen";
+import { Loading } from "@/components/shop-users/ui";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
@@ -58,8 +63,10 @@ import {
   type WalletBalances,
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
+import { useWorkAccount } from "@/src/work-account";
 
 type ProfileUser = {
+  id?: string;
   name: string;
   email: string;
   phone: string | null;
@@ -71,6 +78,7 @@ type ShopRow = ShopPickerShop & {
   logoUrl?: string | null;
   description?: string | null;
   followersCount?: number;
+  owner?: { id?: string; name?: string | null } | null;
 };
 
 const PROFILE_SHOP_KEY = "profile.catalogShopId";
@@ -86,10 +94,50 @@ function handleOf(user?: ProfileUser | null) {
 }
 
 /**
+ * Profil du compte connecté. Livreur ou partenaire de livraison : seulement
+ * son espace de travail. Les autres : le catalogue. `tab` : accueil d'un
+ * partenaire, dans la barre du bas.
+ */
+export function ProfileScreen({ tab }: { tab?: boolean } = {}) {
+  const { work, loading } = useWorkAccount();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  if (loading) {
+    return (
+      <ScreenState>
+        <Loading />
+      </ScreenState>
+    );
+  }
+  if (!work?.role) return <CatalogProfile />;
+  const openSettings = () => setSettingsOpen(true);
+  return (
+    <View style={styles.root}>
+      {/* L'espace reste monté sous les réglages : le suivi GPS continue. */}
+      <View
+        style={styles.root}
+        accessibilityElementsHidden={settingsOpen}
+        importantForAccessibility={settingsOpen ? "no-hide-descendants" : "auto"}
+      >
+        {work.role === "courier" ? (
+          <CourierScreen onSettings={openSettings} />
+        ) : (
+          <PartnerSpaceScreen onSettings={openSettings} tab={tab} />
+        )}
+      </View>
+      {settingsOpen ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ProfileSettingsPane onBack={() => setSettingsOpen(false)} tab={tab} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * Profil catalogue (type TikTok) — catalogues boutique / membre connecté.
  * ⚙ en haut à droite ouvre les paramètres (dont la déconnexion).
  */
-export function ProfileScreen() {
+function CatalogProfile() {
   const insets = useSafeAreaInsets();
   const c = useColors();
   const { width } = useWindowDimensions();
@@ -211,6 +259,13 @@ export function ProfileScreen() {
   const firstPage = catalogQ.data?.pages[0];
   const counts = firstPage?.counts ?? null;
   const switching = catalogQ.isPlaceholderData;
+  // Live : réservé au propriétaire d'une boutique (même règle que le serveur).
+  // L'admin ShipShop voit toutes les boutiques, mais n'en a pas forcément une.
+  const ownShops = user?.id
+    ? shops.filter((shop) => shop.owner?.id === user.id)
+    : [];
+  const liveShop =
+    ownShops.find((shop) => shop.id === shopId) ?? ownShops[0] ?? null;
   const displayName =
     selectedShop?.name || user?.name || shops[0]?.name || "Utilisateur";
   const displayImage =
@@ -356,6 +411,43 @@ export function ProfileScreen() {
     router.push({ pathname: "/seller/products", params: { edit: id } });
   }
 
+  // Vendeur : sur toute la largeur, pour que LIVE reste à côté de « J'aime ».
+  const stats = (
+    <View style={[styles.stats, liveShop && styles.statsWide]}>
+      <View style={styles.stat}>
+        <Text style={[styles.statN, { color: c.text }]}>
+          {compactCount(boutiquesCount)}
+        </Text>
+        <Text style={[styles.statL, { color: c.textMuted }]}>
+          Boutique{boutiquesCount > 1 ? "s" : ""}
+        </Text>
+      </View>
+      <View style={styles.stat}>
+        <Text style={[styles.statN, { color: c.text }]}>
+          {catalogQ.isLoading
+            ? "…"
+            : compactCount(followers)}
+        </Text>
+        <Text style={[styles.statL, { color: c.textMuted }]}>
+          Followers
+        </Text>
+      </View>
+      <View style={styles.stat}>
+        <Text style={[styles.statN, { color: c.text }]}>
+          {catalogQ.isLoading
+            ? "…"
+            : compactCount(likes)}
+        </Text>
+        <Text style={[styles.statL, { color: c.textMuted }]}>
+          J{"'"}aime
+        </Text>
+      </View>
+      {liveShop && user?.id ? (
+        <ProfileLiveButton userId={user.id} shop={liveShop} />
+      ) : null}
+    </View>
+  );
+
   if (settingsOpen) {
     return <ProfileSettingsPane onBack={() => setSettingsOpen(false)} />;
   }
@@ -443,36 +535,7 @@ export function ProfileScreen() {
                   <Text style={[styles.handle, { color: c.textMuted }]}>
                     {handle}
                   </Text>
-                  <View style={styles.stats}>
-                    <View style={styles.stat}>
-                      <Text style={[styles.statN, { color: c.text }]}>
-                        {compactCount(boutiquesCount)}
-                      </Text>
-                      <Text style={[styles.statL, { color: c.textMuted }]}>
-                        Boutique{boutiquesCount > 1 ? "s" : ""}
-                      </Text>
-                    </View>
-                    <View style={styles.stat}>
-                      <Text style={[styles.statN, { color: c.text }]}>
-                        {catalogQ.isLoading
-                          ? "…"
-                          : compactCount(followers)}
-                      </Text>
-                      <Text style={[styles.statL, { color: c.textMuted }]}>
-                        Followers
-                      </Text>
-                    </View>
-                    <View style={styles.stat}>
-                      <Text style={[styles.statN, { color: c.text }]}>
-                        {catalogQ.isLoading
-                          ? "…"
-                          : compactCount(likes)}
-                      </Text>
-                      <Text style={[styles.statL, { color: c.textMuted }]}>
-                        J{"'"}aime
-                      </Text>
-                    </View>
-                  </View>
+                  {liveShop ? null : stats}
                 </View>
                 <Pressable
                   onPress={() => setSettingsOpen(true)}
@@ -481,13 +544,13 @@ export function ProfileScreen() {
                   {displayImage ? (
                     <Image
                       source={{ uri: mediaUrl(displayImage) ?? displayImage }}
-                      style={styles.avatar}
+                      style={[styles.avatar, liveShop && styles.avatarSmall]}
                       contentFit="cover"
                     />
                   ) : (
                     <LinearGradient
                       colors={[BRAND.orange, BRAND.green]}
-                      style={styles.avatar}
+                      style={[styles.avatar, liveShop && styles.avatarSmall]}
                     >
                       <Text style={styles.letter}>
                         {displayName.slice(0, 1).toUpperCase()}
@@ -496,6 +559,7 @@ export function ProfileScreen() {
                   )}
                 </Pressable>
               </View>
+              {liveShop ? stats : null}
 
               {bio ? (
                 <Text style={[styles.bio, { color: c.text }]} numberOfLines={3}>
@@ -882,6 +946,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontWeight: "800" },
   handle: { fontSize: 14, fontWeight: "600" },
   stats: { flexDirection: "row", gap: 18, marginTop: 10 },
+  /** Vendeur, sous l'avatar : passe à la ligne si le texte est agrandi. */
+  statsWide: { marginTop: 0, rowGap: 8, flexWrap: "wrap" },
   stat: { gap: 2 },
   statN: { fontSize: 17, fontWeight: "800" },
   statL: { fontSize: 12, fontWeight: "600" },
@@ -892,6 +958,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  avatarSmall: { width: 72, height: 72, borderRadius: 36 },
   letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
   bio: { fontSize: 14, lineHeight: 20 },
   shopRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },

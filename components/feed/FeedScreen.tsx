@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
   type ComponentRef,
+  type RefObject,
 } from "react";
 import {
   ActivityIndicator,
@@ -50,8 +51,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
 import { ChallengesBoardCard } from "@/components/growth/ChallengesBoardCard";
+import {
+  HEART_FLIGHT_MS,
+  launchHearts,
+  LikeHearts,
+  pulseLike,
+  WallLikeButton,
+} from "@/components/feed/LikeHearts";
 import { ReelGallery } from "@/components/feed/ReelGallery";
 import { useFeedDwell } from "@/src/feed-dwell";
+import { trackBoost, useBoostImpression } from "@/src/boost-track";
+import { toggleProductFavorite } from "@/src/product-like";
 import {
   useNearbyAlert,
   useNearbyShops,
@@ -77,10 +87,15 @@ import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
 import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
 import { haptic } from "@/src/animations/haptics";
+import {
+  REVEAL_VIEWABILITY,
+  useScrollReveal,
+} from "@/src/animations/useScrollReveal";
 import { prefetchEvent } from "@/src/public-events";
 import {
   emptyWeaveMemory,
@@ -103,6 +118,7 @@ import {
   flattenUniqueProducts,
   isLocalFeedCursor,
   normalizeFeedPage,
+  productRowKey,
   safeNextCursor,
 } from "@/src/product-normalize";
 import { useMediaHold } from "@/src/media-hold";
@@ -140,6 +156,40 @@ const PULL_REFRESH_PX = 90;
  * (RefreshControl). Web / iOS : geste mesuré au toucher + molette.
  */
 const NATIVE_PULL = Platform.OS === "android";
+/** Double appui « J'aime » : temps laissé pour le 2e appui (souple). */
+const DOUBLE_TAP_MS = 350;
+/** Après un double appui, chaque appui rapproché relance des cœurs. */
+const LIKE_COMBO_MS = 600;
+
+type Box = { x: number; y: number; width: number; height: number };
+type ViewNode = ComponentRef<typeof View>;
+
+/** Heure d'un appui (lue seulement dans les gestionnaires d'appui). */
+function tapTime() {
+  return Date.now();
+}
+
+/** Place d'une vue à l'écran ; null si absente ou pas encore posée. */
+function measureNode(
+  node: ViewNode | undefined,
+  done: (box: Box | null) => void,
+) {
+  if (!node) {
+    done(null);
+    return;
+  }
+  node.measureInWindow((x, y, width, height) =>
+    done(width > 0 && height > 0 ? { x, y, width, height } : null),
+  );
+}
+
+/** Ref qui range la vue par article (cases recyclées par la liste). */
+function keepNode(nodes: RefObject<Map<string, ViewNode>>, id: string) {
+  return (node: ViewNode | null) => {
+    if (node) nodes.current.set(id, node);
+    else nodes.current.delete(id);
+  };
+}
 
 /** Position d'un doigt (natif : pageX/Y ; web : changedTouches). */
 function touchPoint(event: GestureResponderEvent) {
@@ -284,6 +334,8 @@ export function FeedScreen() {
   const online = useOnline();
   const [activeState, setActiveState] = useState({ rowCount: 0, index: 0 });
   const listRef = useRef<FlashListRef<FeedRow>>(null);
+  // Textes et boutons de la carte qui arrive ; la photo, elle, ne bouge pas.
+  const reveal = useScrollReveal();
   const [refreshing, setRefreshing] = useState(false);
   const lastRefreshAt = useRef(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -304,8 +356,14 @@ export function FeedScreen() {
   const [busyChallengeId, setBusyChallengeId] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [likeBurstId, setLikeBurstId] = useState<string | null>(null);
-  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef<{
+    id: string;
+    at: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    comboUntil: number;
+  } | null>(null);
+  const pageNodes = useRef(new Map<string, ViewNode>());
+  const likeNodes = useRef(new Map<string, ViewNode>());
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
   /** Boutique dont on regarde les stories (avatar du mur). */
@@ -437,7 +495,8 @@ export function FeedScreen() {
     const woven: FeedRow[] = weaveChallenges(
       products,
       challenges,
-      (item) => item.id,
+      // Un article boosté revenu plus loin garde une ligne distincte.
+      (item) => productRowKey(item),
       seed,
       weaveMemory,
       "feed",
@@ -477,6 +536,12 @@ export function FeedScreen() {
     nearbyShops,
   ]);
   const active = Math.min(activeState.index, Math.max(0, feedRows.length - 1));
+  // Autre page ou autre onglet : l'appui en attente ne vaut plus.
+  useEffect(() => {
+    const pending = lastTap.current;
+    if (pending?.timer) clearTimeout(pending.timer);
+    lastTap.current = null;
+  }, [active, tab]);
   const setActive = useCallback(
     (next: number | ((current: number) => number)) => {
       setActiveState((current) => {
@@ -567,7 +632,13 @@ export function FeedScreen() {
   const dwellRow = feedRows[active];
   useFeedDwell(
     isReelTab && dwellRow?.kind === "item" ? dwellRow.item.id : null,
-    focused && !paused && !storyOpen && !commentProduct && !mediaHeld,
+    focused && !paused && !storyOpen && !commentProduct && !mediaHeld && !buyProduct,
+  );
+  // ShipBoost : impression visible = carte affichée ≥ 1 s (même en pause,
+  // elle reste à l'écran) ; rien n'est compté à la simple réception.
+  useBoostImpression(
+    isReelTab && dwellRow?.kind === "item" ? dwellRow.item.boost : null,
+    focused && !storyOpen && !buyProduct,
   );
 
   const remainingProductsByRow = useMemo(() => {
@@ -818,7 +889,6 @@ export function FeedScreen() {
       paused,
       muted,
       focused,
-      likeBurstId,
       expandedCaptionId,
       startingLiveId,
       liveStamp: lives.dataUpdatedAt,
@@ -833,7 +903,6 @@ export function FeedScreen() {
       busyChallengeId,
       expandedCaptionId,
       focused,
-      likeBurstId,
       lives.dataUpdatedAt,
       me.data?.id,
       muted,
@@ -980,28 +1049,88 @@ export function FeedScreen() {
     return true;
   }
 
-  function onMediaPress(product: Product) {
-    if (pendingTap.current) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
-      setMuted(false);
-      if (!requireAuth()) return;
-      void toggleLike(product, { forceLike: true });
-      setLikeBurstId(product.id);
-      setTimeout(
-        () =>
-          setLikeBurstId((current) =>
-            current === product.id ? null : current,
-          ),
-        650,
-      );
+  async function toggleFavorite(product: Product) {
+    if (!requireAuth()) return;
+    const ok = await toggleProductFavorite(
+      queryClient,
+      liveProduct(product.id, product),
+    );
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
+  }
+
+  function toggleMediaPlay() {
+    setPaused((value) => !value);
+    setMuted(false);
+  }
+
+  /**
+   * Appui sur le mur : image, nom de la boutique, couleurs, tailles,
+   * description ou son. Un appui seul fait `single` après un court délai ;
+   * deux appuis rapprochés sur le même article l'aiment, où que tombe le
+   * doigt, même d'une zone à l'autre. Les appuis qui suivent relancent des
+   * cœurs, sans mettre en pause.
+   */
+  function onWallTap(
+    product: Product,
+    event?: GestureResponderEvent,
+    single?: () => void,
+  ) {
+    const now = tapTime();
+    const last = lastTap.current;
+    if (
+      last?.id === product.id &&
+      (now < last.comboUntil || (last.timer && now - last.at <= DOUBLE_TAP_MS))
+    ) {
+      if (last.timer) clearTimeout(last.timer);
+      lastTap.current = {
+        id: product.id,
+        at: now,
+        timer: null,
+        comboUntil: now + LIKE_COMBO_MS,
+      };
+      likeFromWall(product, event ? touchPoint(event) : null);
       return;
     }
-    pendingTap.current = setTimeout(() => {
-      pendingTap.current = null;
-      setPaused((value) => !value);
-      setMuted(false);
-    }, 280);
+    if (last?.timer) clearTimeout(last.timer);
+    const timer = setTimeout(() => {
+      if (lastTap.current?.timer === timer) lastTap.current = null;
+      single?.();
+    }, DOUBLE_TAP_MS);
+    lastTap.current = { id: product.id, at: now, timer, comboUntil: 0 };
+  }
+
+  /** Double appui : cœurs du doigt jusqu'au bouton J'aime, qui se remplit. */
+  function likeFromWall(
+    product: Product,
+    point: { x: number; y: number } | null,
+  ) {
+    setMuted(false);
+    if (!requireAuth()) return;
+    haptic("toggleOn");
+    measureNode(pageNodes.current.get(product.id), (page) => {
+      const frame = page ?? { x: 0, y: 0, width, height };
+      measureNode(likeNodes.current.get(product.id), (button) => {
+        launchHearts({
+          productId: product.id,
+          x: point ? point.x - frame.x : frame.width / 2,
+          y: point ? point.y - frame.y : frame.height / 2,
+          tx: button
+            ? button.x - frame.x + button.width / 2
+            : frame.width - 30,
+          ty: button
+            ? button.y - frame.y + button.height / 2
+            : frame.height * 0.55,
+        });
+      });
+    });
+    // « J'aime » quand les petits cœurs arrivent sur le bouton.
+    setTimeout(() => {
+      if (liveProduct(product.id, product).likedByMe) {
+        pulseLike(product.id);
+      } else {
+        void toggleLike(product, { forceLike: true });
+      }
+    }, HEART_FLIGHT_MS);
   }
 
   async function messageShop(product: Product) {
@@ -1275,6 +1404,8 @@ export function FeedScreen() {
               showsVerticalScrollIndicator={false}
               keyExtractor={(item) => item.key}
               getItemType={(item) => item.kind}
+              onViewableItemsChanged={reveal.onViewable}
+              viewabilityConfig={REVEAL_VIEWABILITY}
               onScrollEndDrag={onMomentumScrollEnd}
               onMomentumScrollEnd={onMomentumScrollEnd}
               extraData={feedExtraData}
@@ -1358,10 +1489,12 @@ export function FeedScreen() {
                 const followed = Boolean(item.shop.followedByMe);
                 const hasStory = Boolean(storyShopIds?.has(item.shop.id));
                 // Avatar : stories de cette boutique seulement, sinon sa page.
+                const openShop = () => {
+                  trackBoost(item.boost, "shop_visit");
+                  openShopPage(item.shop, item.id);
+                };
                 const onAvatar = () =>
-                  hasStory
-                    ? setStoryShop(item.shop)
-                    : openShopPage(item.shop, item.id);
+                  hasStory ? setStoryShop(item.shop) : openShop();
                 // Carte affichée + suivante (préchargée en pause) : la lecture
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
                 const isCurrent = index === active;
@@ -1372,7 +1505,11 @@ export function FeedScreen() {
                   !storyOpen &&
                   (focused || commentProduct?.id === item.id);
                 return (
-                  <View style={[styles.page, { height, width }]}>
+                  <View
+                    ref={keepNode(pageNodes, item.id)}
+                    collapsable={false}
+                    style={[styles.page, { height, width }]}
+                  >
                     {still ? (
                       <View
                         style={StyleSheet.absoluteFill}
@@ -1388,7 +1525,9 @@ export function FeedScreen() {
                         muted={muted || Boolean(item.soundtrack?.audioUrl)}
                         width={width}
                         height={height}
-                        onTap={() => onMediaPress(item)}
+                        onTap={(event) =>
+                          onWallTap(item, event, toggleMediaPlay)
+                        }
                         dotsBottom={bottom + 100}
                         restartToken={item.id}
                         poster={still}
@@ -1396,7 +1535,9 @@ export function FeedScreen() {
                     ) : (
                       <Pressable
                         style={StyleSheet.absoluteFill}
-                        onPress={() => onMediaPress(item)}
+                        onPress={(event) =>
+                          onWallTap(item, event, toggleMediaPlay)
+                        }
                       />
                     )}
                     {item.soundtrack?.audioUrl && mountMedia ? (
@@ -1434,20 +1575,6 @@ export function FeedScreen() {
                           <Ionicons name="play" size={34} color="#fff" />
                         </Animated.View>
                       ) : null}
-                      {likeBurstId === item.id ? (
-                        <Animated.View
-                          entering={ZoomIn.springify()
-                            .damping(11)
-                            .stiffness(220)}
-                          exiting={FadeOut.duration(180)}
-                        >
-                          <Ionicons
-                            name="heart"
-                            size={92}
-                            color={colors.buyStart}
-                          />
-                        </Animated.View>
-                      ) : null}
                     </View>
                     {tendance ? (
                       <View style={[styles.trend, { top: insets.top + 58 }]}>
@@ -1482,7 +1609,14 @@ export function FeedScreen() {
                         </View>
                       </Pressable>
                     ) : null}
-                    <View style={[styles.rail, { bottom: bottom + 118 }]}>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      from="right"
+                      delay={120}
+                      style={[styles.rail, { bottom: bottom + 118 }]}
+                    >
                       <AiChatRailButton
                         onPress={() =>
                           token
@@ -1536,8 +1670,13 @@ export function FeedScreen() {
                           {compactCount(item.shop.followersCount ?? 0)}
                         </Text>
                       </View>
-                      <View style={styles.railBtn}>
-                        <FavoriteButton
+                      <View
+                        ref={keepNode(likeNodes, item.id)}
+                        collapsable={false}
+                        style={styles.railBtn}
+                      >
+                        <WallLikeButton
+                          productId={item.id}
                           liked={item.likedByMe}
                           onToggle={() => toggleLike(item)}
                           size={28}
@@ -1557,6 +1696,24 @@ export function FeedScreen() {
                           requireAuth() ? setCommentProduct(item) : undefined
                         }
                       />
+                      {/* Petit écran avec cadeau de live : pas la place,
+                          le favori reste dans la fiche. */}
+                      {liveOn && height < 700 ? null : (
+                        <View style={styles.railBtn}>
+                          <FavoriteButton
+                            kind="favorite"
+                            liked={Boolean(item.favoritedByMe)}
+                            onToggle={() => toggleFavorite(item)}
+                            size={26}
+                            diameter={34}
+                          />
+                          <AnimatedCounter
+                            value={item.favoritesCount ?? 0}
+                            format={compactCount}
+                            style={styles.railLabel}
+                          />
+                        </View>
+                      )}
                       <RailButton
                         icon="arrow-redo"
                         label={compactCount(item.sharesCount ?? 0)}
@@ -1572,9 +1729,21 @@ export function FeedScreen() {
                           <Ionicons name="gift" size={26} color="#ff8a3d" />
                         </Pressable>
                       ) : null}
-                    </View>
-                    <View style={[styles.meta, { bottom: bottom + 100 }]}>
-                      <View style={styles.shopCopy}>
+                    </ScrollReveal>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      delay={60}
+                      style={[styles.meta, { bottom: bottom + 100 }]}
+                    >
+                      {/* Toute la zone de texte compte pour le double appui. */}
+                      <Pressable
+                        style={styles.shopCopy}
+                        accessible={false}
+                        focusable={false}
+                        onPress={(event) => onWallTap(item, event)}
+                      >
                         <View style={styles.sellerRow}>
                           <View style={styles.shopFaceWrap}>
                             <ShopLiveAvatar
@@ -1593,7 +1762,9 @@ export function FeedScreen() {
                             />
                           </View>
                           <Pressable
-                            onPress={() => openShopPage(item.shop, item.id)}
+                            onPress={(event) =>
+                              onWallTap(item, event, openShop)
+                            }
                             style={styles.sellerHit}
                           >
                             <Text
@@ -1613,9 +1784,26 @@ export function FeedScreen() {
                             ) : null}
                           </Pressable>
                         </View>
-                        <Text style={styles.viewsLine}>
-                          {compactCount(item.viewsCount ?? 0)} vues
-                        </Text>
+                        {item.sponsored ? (
+                          <View style={styles.viewsRow}>
+                            <View
+                              style={styles.sponsoredPill}
+                              accessibilityLabel="Article sponsorisé par le vendeur (ShipBoost)"
+                            >
+                              <Text style={styles.sponsoredText} numberOfLines={1}>
+                                <Ionicons name="flash" size={10} color="#111" />
+                                {" Sponsorisé"}
+                              </Text>
+                            </View>
+                            <Text style={[styles.viewsLine, styles.viewsAfterPill]}>
+                              {compactCount(item.viewsCount ?? 0)} vues
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.viewsLine}>
+                            {compactCount(item.viewsCount ?? 0)} vues
+                          </Text>
+                        )}
                         {(item.colors?.length ?? 0) > 0 ||
                         (item.sizes?.length ?? 0) > 0 ? (
                           <View style={styles.optionsBlock}>
@@ -1643,9 +1831,11 @@ export function FeedScreen() {
                         ) : null}
                         {item.description ? (
                           <Pressable
-                            onPress={() =>
-                              setExpandedCaptionId((current) =>
-                                current === item.id ? null : item.id,
+                            onPress={(event) =>
+                              onWallTap(item, event, () =>
+                                setExpandedCaptionId((current) =>
+                                  current === item.id ? null : item.id,
+                                ),
                               )
                             }
                           >
@@ -1665,7 +1855,11 @@ export function FeedScreen() {
                         ) : null}
                         <Pressable
                           style={styles.soundRow}
-                          onPress={() => setMuted((value) => !value)}
+                          onPress={(event) =>
+                            onWallTap(item, event, () =>
+                              setMuted((value) => !value),
+                            )
+                          }
                         >
                           <Text style={styles.sound} numberOfLines={1}>
                             ♪{" "}
@@ -1673,9 +1867,14 @@ export function FeedScreen() {
                               `Son original - ${item.shop.name}`}
                           </Text>
                         </Pressable>
-                      </View>
-                    </View>
-                    <View style={[styles.card, { bottom: bottom + 8 }]}>
+                      </Pressable>
+                    </ScrollReveal>
+                    <ScrollReveal
+                      scope={reveal}
+                      id={row.key}
+                      visible={isCurrent}
+                      style={[styles.card, { bottom: bottom + 8 }]}
+                    >
                       {coverOf(item.images) ? (
                         <ProductWallImage
                           uri={coverOf(item.images)!}
@@ -1730,7 +1929,10 @@ export function FeedScreen() {
                         </View>
                       </View>
                       <Pressable
-                        onPress={() => setBuyProduct(item)}
+                        onPress={() => {
+                          trackBoost(item.boost, "click");
+                          setBuyProduct(item);
+                        }}
                         accessibilityRole="button"
                         accessibilityLabel={`Acheter ${item.title}`}
                         style={({ pressed }) => [
@@ -1755,7 +1957,8 @@ export function FeedScreen() {
                           </Text>
                         </LinearGradient>
                       </Pressable>
-                    </View>
+                    </ScrollReveal>
+                    <LikeHearts productId={item.id} color={colors.buyStart} />
                   </View>
                 );
               }}
@@ -2388,6 +2591,31 @@ const styles = StyleSheet.create({
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  viewsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginLeft: 34,
+    marginTop: 3,
+  },
+  // Texte étiré (flex: 1) : jamais mesuré au contenu (polices OEM).
+  viewsAfterPill: {
+    flex: 1,
+    marginLeft: 6,
+    marginTop: 0,
+  },
+  // Largeur fixe : le texte n'est jamais mesuré au contenu (polices OEM).
+  sponsoredPill: {
+    width: 92,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,193,7,0.95)",
+  },
+  sponsoredText: {
+    color: "#111",
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
   },
   viewsLine: {
     textShadowColor: "rgba(0,0,0,0.6)",

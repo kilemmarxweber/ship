@@ -39,6 +39,16 @@ const memOutbox: OutboxRow[] = [];
 const memCisOutbox: CisOutboxRow[] = [];
 const memMedia = new Map<string, MediaCacheRow>();
 
+/** Web : pas de vidéo gardée (le navigateur a son propre cache). */
+export type KeptVideoRow = {
+  owner: string;
+  remoteUrl: string;
+  localUri: string;
+  bytes: number;
+  keptAt: number;
+  playedAt: number;
+};
+
 let opened = false;
 
 export async function openOfflineDb() {
@@ -137,6 +147,49 @@ export function mediaCacheRemove(remoteUrl: string) {
 export function mediaCacheClear() {
   memMedia.clear();
 }
+
+export function keptVideoUpsert(row: KeptVideoRow) {
+  void row;
+}
+
+export function keptVideoList(): KeptVideoRow[] {
+  return [];
+}
+
+export function keptVideoRemove(owner: string, remoteUrl: string) {
+  void owner;
+  void remoteUrl;
+}
+
+export function keptVideoClear() {}
+
+/** Web : pas de notification native, rien à retenir. */
+export type ShownNotificationRow = {
+  jobId: string;
+  deliveryId: string;
+  shownAt: number;
+};
+
+export function notificationShown(jobId: string) {
+  void jobId;
+  return false;
+}
+
+export function notificationRemember(row: ShownNotificationRow, keepMs: number) {
+  void row;
+  void keepMs;
+}
+
+export function notificationAcksPending(limit = 100): string[] {
+  void limit;
+  return [];
+}
+
+export function notificationAcked(deliveryIds: string[]) {
+  void deliveryIds;
+}
+
+export function notificationShownClear() {}
 
 export function wipeUserCache() {
   memSnap.clear();

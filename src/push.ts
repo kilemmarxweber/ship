@@ -1,13 +1,12 @@
 /**
  * Push Android / iOS (expo-notifications, SDK 58).
  *
- * - Canaux Android par catégorie (l'utilisateur peut en couper un dans les
- *   réglages système). Ils sont créés AVANT de demander le jeton : sur
+ * - Canaux Android (push-channels.ts) créés AVANT de demander le jeton : sur
  *   Android 13+ c'est ce qui fait apparaître la demande d'autorisation.
- *   Importance MAX/HIGH + son par défaut : bannière et sonnerie même app
- *   fermée. Id versionnés (`messages_v2`) : voir CHANNEL_VERSION.
- * - Android app fermée : exige Firebase (google-services.json, ajouté au
- *   build par app.config.ts) + clé FCM v1 dans les credentials EAS.
+ * - iOS : push Expo → APNs, instantané même app fermée.
+ * - Android : ShipShop n'utilise pas Firebase, donc pas de jeton push. Le
+ *   téléphone vient chercher ses notifications (push-inbox.ts) : immédiat app
+ *   ouverte, différé (15 min au mieux) app fermée.
  * - La demande native n'est jamais faite au lancement : seulement après un
  *   geste explicite (`requestPushPermission`, écran d'onboarding).
  * - Jeton Expo envoyé au serveur (`/api/push/devices`) ; retiré à la
@@ -21,18 +20,14 @@
  *   les données (inbox, fil) sont rafraîchies dès qu'une notification arrive.
  * - Pastille de l'icône = total non lu, remise à jour par l'app.
  *
- * Aucun « écouteur » permanent n'est nécessaire : app fermée, c'est le
- * système (FCM / APNs) qui reçoit et affiche la notification.
+ * Chaque notification porte le compte destinataire (`data.userId`) : celle
+ * d'un autre compte resté sur le téléphone ne s'ouvre pas.
  */
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Notifications from "expo-notifications";
-import {
-  AndroidImportance,
-  AndroidNotificationVisibility,
-  IosAuthorizationStatus,
-} from "expo-notifications";
+import { IosAuthorizationStatus } from "expo-notifications";
 import { router, type Href } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import * as TaskManager from "expo-task-manager";
@@ -41,60 +36,28 @@ import { Linking, Platform } from "react-native";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "@/src/api";
-import { translate, type MsgKey } from "@/src/i18n";
-import { resolveNotificationHref } from "@/src/notification-links";
+import { translate } from "@/src/i18n";
+import { belongsToAccount, resolveNotificationHref } from "@/src/notification-links";
+import { notificationShownClear } from "@/src/offline/db";
+import { currentChannelId, ensureChannels } from "@/src/push-channels";
+import {
+  isPullActive,
+  pullNotifications,
+  pullToken,
+  setPullActive,
+  watchInbox,
+} from "@/src/push-inbox";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
+import { showToast } from "@/src/toast";
 
 const TOKEN_KEY = "shipshop.pushToken";
 const ASKED_KEY = "shipshop.pushAskedAt";
 const BATTERY_KEY = "shipshop.batteryUnrestricted";
+/** Compte qui reçoit les notifications de ce téléphone. */
+const USER_KEY = "shipshop.pushUserId";
 
 export type PushPermission = "granted" | "denied" | "undetermined" | "provisional";
-
-/**
- * Version des canaux Android. Un canal est figé dès sa création (seuls nom
- * et description changent) : pour modifier son, importance ou visibilité,
- * on crée de nouveaux id (`messages_v2`…) et on supprime les anciens.
- * Le serveur (`androidChannel`) doit envoyer les mêmes id.
- */
-const CHANNEL_VERSION = "v2";
-const LEGACY_CHANNEL_IDS = [
-  "delivery",
-  "messages",
-  "orders",
-  "security",
-  "shops",
-  "promotions",
-  "default",
-];
-
-export function channelId(base: string) {
-  return `${base}_${CHANNEL_VERSION}`;
-}
-
-/**
- * Noms affichés dans les réglages Android : traduits dans la langue de l'app.
- * MAX / HIGH = bannière en haut de l'écran + son du téléphone, même app
- * fermée ou téléphone verrouillé (comme Duolingo / Klambo).
- */
-const CHANNELS: {
-  id: string;
-  name: MsgKey;
-  importance: AndroidImportance;
-  description: MsgKey;
-  /** Texte visible sur l'écran verrouillé (sauf sécurité : codes, connexions). */
-  lockscreen: AndroidNotificationVisibility;
-  sound: boolean;
-}[] = [
-  { id: "delivery", name: "chDelivery", importance: AndroidImportance.MAX, description: "chDeliveryDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
-  { id: "messages", name: "chMessages", importance: AndroidImportance.MAX, description: "chMessagesDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
-  { id: "orders", name: "chOrders", importance: AndroidImportance.MAX, description: "chOrdersDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
-  { id: "security", name: "chSecurity", importance: AndroidImportance.HIGH, description: "chSecurityDesc", lockscreen: AndroidNotificationVisibility.PRIVATE, sound: true },
-  { id: "shops", name: "chShops", importance: AndroidImportance.HIGH, description: "chShopsDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
-  { id: "promotions", name: "chPromotions", importance: AndroidImportance.DEFAULT, description: "chPromotionsDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: false },
-  { id: "default", name: "chDefault", importance: AndroidImportance.HIGH, description: "chDefaultDesc", lockscreen: AndroidNotificationVisibility.PUBLIC, sound: true },
-];
 
 /** Catégorie déclarée sur l'appareil (`categoryId` côté serveur). */
 export const MESSAGE_CATEGORY = "message";
@@ -157,38 +120,6 @@ async function ensureCategories() {
   ]).catch(() => null);
 }
 
-let legacyChannelsRemoved = false;
-
-async function ensureChannels() {
-  if (Platform.OS !== "android") return;
-  await Promise.all(
-    CHANNELS.map((channel) =>
-      Notifications.setNotificationChannelAsync(channelId(channel.id), {
-        name: translate(channel.name),
-        description: translate(channel.description),
-        importance: channel.importance,
-        // Son de notification par défaut du téléphone (pas de fichier perso).
-        sound: channel.sound ? "default" : null,
-        enableVibrate: channel.sound,
-        vibrationPattern: channel.sound ? [0, 250, 150, 250] : null,
-        showBadge: true,
-        enableLights: true,
-        lightColor: "#00D68F",
-        lockscreenVisibility: channel.lockscreen,
-      }).catch(() => null),
-    ),
-  );
-  // Anciens canaux (réglages figés, parfois muets) : retirés une fois.
-  if (!legacyChannelsRemoved) {
-    legacyChannelsRemoved = true;
-    await Promise.all(
-      LEGACY_CHANNEL_IDS.map((id) =>
-        Notifications.deleteNotificationChannelAsync(id).catch(() => null),
-      ),
-    );
-  }
-}
-
 function toPermission(
   status: Notifications.NotificationPermissionsStatus,
 ): PushPermission {
@@ -220,6 +151,11 @@ export async function canAskPushAgain() {
   return status.canAskAgain;
 }
 
+/** Réglages de ShipShop changés : canaux Android recréés tout de suite. */
+export { ensureChannels as applyAlertSettings } from "@/src/push-channels";
+/** Téléphone sans push (Android sans Firebase) : alertes différées app fermée. */
+export { isPullActive as isDelayedDelivery } from "@/src/push-inbox";
+
 function projectId() {
   return (
     Constants.easConfig?.projectId ??
@@ -238,31 +174,56 @@ export async function syncPushRegistration(): Promise<PushPermission> {
   await ensureChannels();
   const permission = await getPushPermission();
   if (permission !== "granted" && permission !== "provisional") {
-    const previous = await SecureStore.getItemAsync(TOKEN_KEY);
-    if (previous) {
-      // Autorisation retirée dans les réglages : le serveur arrête d'envoyer.
-      await registerToken(previous, permission).catch(() => undefined);
-    }
+    // Autorisation retirée dans les réglages : le serveur arrête d'envoyer.
+    const previous =
+      (await SecureStore.getItemAsync(TOKEN_KEY)) ?? (await knownPullToken());
+    if (previous) await registerToken(previous, permission).catch(() => undefined);
+    await setPullActive(false);
     return permission;
   }
-  const id = projectId();
-  if (!id) return permission;
-  let token: string;
-  try {
-    ({ data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id }));
-  } catch (error) {
-    // Android : sans google-services.json (Firebase) dans le build, aucun
-    // jeton → le serveur ne peut rien envoyer quand l'app est fermée.
-    console.warn("[push] jeton indisponible (Firebase configuré ?)", error);
-    throw error;
+  const token = await expoToken();
+  if (token) {
+    await registerToken(token, permission);
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+    // Vrai push disponible : le téléphone n'a plus à venir chercher.
+    const pull = await knownPullToken();
+    if (pull) await removeDevice(pull);
+    await setPullActive(false);
+    return permission;
   }
-  await registerToken(token, permission);
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  await registerToken(await pullToken(), permission);
+  await setPullActive(true);
+  void pullNotifications();
   return permission;
 }
 
-async function registerToken(token: string, permission: PushPermission) {
+/** Jeton push Expo, ou null si ce téléphone n'en aura pas (Android sans Firebase). */
+async function expoToken() {
+  const id = projectId();
+  if (!id) return null;
+  try {
+    return (await Notifications.getExpoPushTokenAsync({ projectId: id })).data;
+  } catch (error) {
+    // Il en a déjà eu un : panne passagère (réseau). Passer en retrait ferait
+    // arriver chaque notification deux fois.
+    if (await SecureStore.getItemAsync(TOKEN_KEY)) throw error;
+    return null;
+  }
+}
+
+async function knownPullToken() {
+  return (await isPullActive()) ? pullToken() : null;
+}
+
+async function removeDevice(token: string) {
   await api("/api/push/devices", {
+    method: "DELETE",
+    body: JSON.stringify({ token }),
+  }).catch(() => undefined);
+}
+
+async function registerToken(token: string, permission: PushPermission) {
+  const { userId } = await api<{ userId?: string }>("/api/push/devices", {
     method: "POST",
     body: JSON.stringify({
       token,
@@ -274,6 +235,16 @@ async function registerToken(token: string, permission: PushPermission) {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
     }),
   });
+  if (!userId) return;
+  const previous = await SecureStore.getItemAsync(USER_KEY).catch(() => null);
+  // Autre compte sur ce téléphone : les alertes du précédent disparaissent.
+  if (previous && previous !== userId) await clearShownNotifications();
+  await SecureStore.setItemAsync(USER_KEY, userId).catch(() => undefined);
+}
+
+async function clearShownNotifications() {
+  await Notifications.dismissAllNotificationsAsync().catch(() => undefined);
+  notificationShownClear();
 }
 
 /** Après un tap explicite sur « Activer les notifications ». */
@@ -304,7 +275,20 @@ export async function markPushAsked() {
   await SecureStore.setItemAsync(ASKED_KEY, String(Date.now())).catch(() => undefined);
 }
 
+/** Page « Notifications » de ShipShop dans les réglages du téléphone. */
 export async function openNotificationSettings() {
+  const pkg = Constants.expoConfig?.android?.package;
+  if (Platform.OS === "android" && pkg) {
+    try {
+      await IntentLauncher.startActivityAsync(
+        IntentLauncher.ActivityAction.APP_NOTIFICATION_SETTINGS,
+        { extra: { "android.provider.extra.APP_PACKAGE": pkg } },
+      );
+      return;
+    } catch {
+      // Écran absent sur ce téléphone : réglages généraux de l'app.
+    }
+  }
   await Linking.openSettings();
 }
 
@@ -372,21 +356,26 @@ export async function sendTestNotification() {
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 3,
-      channelId: channelId("messages"),
+      channelId: await currentChannelId("messages"),
     },
   });
   return true;
 }
 
-/** Déconnexion : désactive le jeton côté serveur pour ce compte. */
+/**
+ * Déconnexion : ce téléphone ne reçoit plus rien pour ce compte, et les
+ * notifications déjà affichées (noms, messages) quittent l'écran.
+ */
 export async function unregisterPush() {
   if (Platform.OS === "web") return;
-  const token = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
-  if (!token) return;
-  await api("/api/push/devices", {
-    method: "DELETE",
-    body: JSON.stringify({ token }),
-  }).catch(() => undefined);
+  const expo = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+  const pull = await knownPullToken().catch(() => null);
+  await setPullActive(false);
+  await Promise.all([expo, pull].flatMap((token) => (token ? [removeDevice(token)] : [])));
+  await SecureStore.deleteItemAsync(USER_KEY).catch(() => undefined);
+  pendingOpen = null;
+  await clearShownNotifications();
+  syncAppBadge(0);
 }
 
 /** Réponses déjà traitées (la tâche et l'écouteur peuvent voir la même). */
@@ -483,6 +472,33 @@ function navigateTo(href: string, attempt = 0) {
   }
 }
 
+/** Notification touchée sans être connecté : écran ouvert après la connexion. */
+let pendingOpen: { data: Record<string, unknown>; at: number } | null = null;
+const PENDING_OPEN_MS = 15 * 60_000;
+
+async function openTarget(data: Record<string, unknown>) {
+  const href = resolveNotificationHref(data);
+  if (!href) return;
+  if (!useSession.getState().token) {
+    pendingOpen = { data, at: Date.now() };
+    useSession.getState().openAuth();
+    return;
+  }
+  const account = await SecureStore.getItemAsync(USER_KEY).catch(() => null);
+  if (!belongsToAccount(data, account)) {
+    showToast(translate("notifOtherAccount"), "info");
+    return;
+  }
+  navigateTo(href);
+}
+
+/** Après connexion (compte connu) : reprend la notification touchée avant. */
+function openPending() {
+  const pending = pendingOpen;
+  pendingOpen = null;
+  if (pending && Date.now() - pending.at < PENDING_OPEN_MS) void openTarget(pending.data);
+}
+
 function trackOpened(data: Record<string, unknown>) {
   const jobId = typeof data.jobId === "string" ? data.jobId : null;
   if (jobId && useSession.getState().token) {
@@ -505,15 +521,13 @@ function handleResponse(response: Notifications.NotificationResponse) {
     }).then((handled) => {
       // iOS : « Répondre » a rouvert l'app → afficher la conversation.
       if (handled && Platform.OS === "ios" && response.actionIdentifier === ACTION_REPLY) {
-        const href = resolveNotificationHref(data);
-        if (href) navigateTo(href);
+        void openTarget(data);
       }
     });
     return;
   }
   trackOpened(data);
-  const href = resolveNotificationHref(data);
-  if (href) navigateTo(href);
+  void openTarget(data);
 }
 
 /** Charge utile de la tâche : réponse (bouton) ou notification reçue. */
@@ -597,20 +611,18 @@ export function usePushNotifications(queryClient?: QueryClient) {
 
   useEffect(() => {
     if (!ready || !token || Platform.OS === "web") return;
-    let onboarding: ReturnType<typeof setTimeout> | null = null;
+    // Écran d'autorisation puis choix des alertes, une fois par compte :
+    // NotificationsSetupHost. Jamais la demande native à froid.
     void syncPushRegistration()
-      .then(async (permission) => {
-        // Écran d'explication une seule fois, jamais la demande native à froid.
-        if (permission !== "undetermined" || (await pushAskedAt())) return;
-        onboarding = setTimeout(() => router.push("/notifications-onboarding" as Href), 4000);
-      })
+      .finally(openPending)
       .catch(() => undefined);
     const sub = Notifications.addPushTokenListener(() => {
       void syncPushRegistration().catch(() => undefined);
     });
+    const stopInbox = watchInbox();
     return () => {
-      if (onboarding) clearTimeout(onboarding);
       sub.remove();
+      stopInbox();
     };
   }, [ready, token]);
 

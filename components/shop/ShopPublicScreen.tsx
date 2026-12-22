@@ -31,7 +31,12 @@ import {
 } from "@/components/shop/VerifiedShopHero";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { SearchField } from "@/components/ui/SearchField";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
+import {
+  REVEAL_VIEWABILITY,
+  useScrollReveal,
+} from "@/src/animations/useScrollReveal";
 import { api, apiOrigin } from "@/src/api";
 import { trackCisEvent } from "@/src/cis/events";
 import { compactCount, formatMoney } from "@/src/format";
@@ -47,6 +52,7 @@ import { showToast } from "@/src/toast";
 import type { LiveTeaser, Product, ShopCard } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { useWallPrefetch } from "@/src/use-wall-prefetch";
+import { usePartnerAccount } from "@/src/work-account";
 
 type ShopDetail = ShopCard & {
   description?: string | null;
@@ -108,6 +114,7 @@ export function ShopPublicScreen() {
   /** null = présentation + grille ; sinon index de la carte du mur. */
   const [reelIndex, setReelIndex] = useState<number | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
+  const partner = usePartnerAccount();
 
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -201,15 +208,22 @@ export function ShopPublicScreen() {
   const cardCover = (product: Product) =>
     thumbUrl(coverOf(product.images ?? []), cardW);
   const prefetchVisible = useWallPrefetch(products, cardCover);
+  const reveal = useScrollReveal();
   // Doit rester la même fonction (FlatList refuse un changement à la volée).
   const onViewableItems = useCallback(
     ({
       viewableItems,
     }: {
-      viewableItems: { index?: number | null; isViewable: boolean }[];
-    }) =>
-      prefetchVisible(viewableItems),
-    [prefetchVisible],
+      viewableItems: {
+        key: string;
+        index?: number | null;
+        isViewable: boolean;
+      }[];
+    }) => {
+      reveal.onViewable({ viewableItems });
+      prefetchVisible(viewableItems);
+    },
+    [prefetchVisible, reveal],
   );
   const liveMatch = shop
     ? matchOpenLive(livesQ.data?.lives, { ownerUserId: shop.ownerUserId })
@@ -552,6 +566,7 @@ ${shopUrl}`,
           maxToRenderPerBatch={8}
           windowSize={7}
           onViewableItemsChanged={onViewableItems}
+          viewabilityConfig={REVEAL_VIEWABILITY}
           contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -561,58 +576,65 @@ ${shopUrl}`,
             const cover = cardCover(product);
             const focused = product.id === focusId && !filtering;
             return (
-              <Pressable
-                onLayout={
-                  productIndex === 0
-                    ? (event) => {
-                        rowHeight.current = event.nativeEvent.layout.height;
-                      }
-                    : undefined
-                }
-                style={[
-                  ui.card,
-                  { backgroundColor: c.card, borderColor: HAIRLINE },
-                  focused && {
-                    borderColor: c.emerald,
-                    borderWidth: 2,
-                  },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/product/[id]",
-                    params: { id: product.id },
-                  })
-                }
+              <ScrollReveal
+                scope={reveal}
+                id={product.id}
+                from="grow"
+                style={ui.cell}
               >
-                {focused ? (
-                  <View
-                    style={[
-                      ui.focusBadge,
-                      { backgroundColor: verified ? VERIFIED.gold : c.emerald },
-                    ]}
-                  >
-                    <Text style={ui.focusBadgeText}>Article choisi</Text>
-                  </View>
-                ) : product.category ? (
-                  <View style={ui.catBadge}>
-                    <Text style={ui.catBadgeText}>{product.category}</Text>
-                  </View>
-                ) : null}
-                <Image
-                  source={{ uri: cover ?? undefined }}
-                  style={ui.cover}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  recyclingKey={product.id}
-                  transition={0}
-                />
-                <Text style={[ui.title, { color: c.text }]} numberOfLines={2}>
-                  {product.title}
-                </Text>
-                <Text style={[ui.price, { color: c.emerald }]}>
-                  {formatMoney(product.priceCents, product.currency)}
-                </Text>
-              </Pressable>
+                <Pressable
+                  onLayout={
+                    productIndex === 0
+                      ? (event) => {
+                          rowHeight.current = event.nativeEvent.layout.height;
+                        }
+                      : undefined
+                  }
+                  style={[
+                    ui.card,
+                    { backgroundColor: c.card, borderColor: HAIRLINE },
+                    focused && {
+                      borderColor: c.emerald,
+                      borderWidth: 2,
+                    },
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/product/[id]",
+                      params: { id: product.id },
+                    })
+                  }
+                >
+                  {focused ? (
+                    <View
+                      style={[
+                        ui.focusBadge,
+                        { backgroundColor: verified ? VERIFIED.gold : c.emerald },
+                      ]}
+                    >
+                      <Text style={ui.focusBadgeText}>Article choisi</Text>
+                    </View>
+                  ) : product.category ? (
+                    <View style={ui.catBadge}>
+                      <Text style={ui.catBadgeText}>{product.category}</Text>
+                    </View>
+                  ) : null}
+                  <Image
+                    source={{ uri: cover ?? undefined }}
+                    style={ui.cover}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={product.id}
+                    transition={0}
+                  />
+                  <Text style={[ui.title, { color: c.text }]} numberOfLines={2}>
+                    {product.title}
+                  </Text>
+                  <Text style={[ui.price, { color: c.emerald }]}>
+                    {formatMoney(product.priceCents, product.currency)}
+                  </Text>
+                </Pressable>
+              </ScrollReveal>
             );
           }}
           ListEmptyComponent={
@@ -713,26 +735,28 @@ ${shopUrl}`,
                 </View>
 
                 <View style={ui.actions}>
-                  <Pressable
-                    style={[
-                      ui.followBtn,
-                      {
-                        backgroundColor: followed ? c.card : c.primary,
-                        borderColor: followed ? HAIRLINE : c.primary,
-                      },
-                    ]}
-                    onPress={() => void toggleFollow()}
-                    disabled={followBusy}
-                  >
-                    <Text
+                  {partner ? null : (
+                    <Pressable
                       style={[
-                        ui.followText,
-                        { color: followed ? c.text : c.primaryForeground },
+                        ui.followBtn,
+                        {
+                          backgroundColor: followed ? c.card : c.primary,
+                          borderColor: followed ? HAIRLINE : c.primary,
+                        },
                       ]}
+                      onPress={() => void toggleFollow()}
+                      disabled={followBusy}
                     >
-                      {followed ? "Abonné" : "S'abonner"}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={[
+                          ui.followText,
+                          { color: followed ? c.text : c.primaryForeground },
+                        ]}
+                      >
+                        {followed ? "Abonné" : "S'abonner"}
+                      </Text>
+                    </Pressable>
+                  )}
 
                   {shop.contactPhone ? (
                     <Pressable
@@ -1186,11 +1210,15 @@ const ui = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontWeight: "800" },
   emptyHint: { fontSize: 13, textAlign: "center" },
   gridRow: { gap: 10, paddingHorizontal: 16 },
-  card: {
+  cell: {
     flex: 1,
     minWidth: 0,
     // Une carte seule sur sa ligne garde la largeur d'une colonne.
     maxWidth: "48.6%",
+  },
+  card: {
+    // Même hauteur que sa voisine de ligne.
+    flexGrow: 1,
     borderRadius: 14,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,

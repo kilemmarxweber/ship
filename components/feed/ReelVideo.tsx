@@ -1,24 +1,33 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   AppState,
   Platform,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useT } from "@/src/i18n";
 import { useMediaHold } from "@/src/media-hold";
 import { thumbUrl } from "@/src/media-thumb";
 import {
   dropCachedMedia,
   holdDownloads,
+  keepVideo,
   playbackSource,
+  useKeepState,
 } from "@/src/offline/media-cache";
 import { lastOnline } from "@/src/offline/network";
+import { BRAND } from "@/src/theme";
 
 /**
  * Web : expo-video appelle `video.play()` sans gérer sa promesse. Si la vidéo
@@ -74,6 +83,13 @@ const GIVE_UP_AFTER = 3;
 const STUCK_NUDGE_S = 3;
 const STUCK_RESET_S = 8;
 const STEADY_S = 5;
+/** « Gardée sur ton téléphone » : affiché ce temps-là, puis retiré. */
+const KEPT_NOTICE_MS = 2500;
+/**
+ * Encart en haut à gauche, sous l'en-tête du fil et sa puce « Tendance »
+ * (et sous la barre de la boutique) : en bas, il passait sous le texte.
+ */
+const BADGE_TOP = 92;
 
 function useAppActive() {
   const [active, setActive] = useState(AppState.currentState !== "background");
@@ -159,6 +175,8 @@ function useReelPlayer({
   startAt = 0,
   sound = false,
   onEnded,
+  onWatched,
+  onBuffered,
 }: {
   uri: string;
   life: Life;
@@ -168,11 +186,16 @@ function useReelPlayer({
   startAt?: number;
   sound?: boolean;
   onEnded?: () => void;
+  /** Lue jusqu'au bout (une fois par lecteur, boucle comprise). */
+  onWatched?: () => void;
+  /** Part de la vidéo déjà téléchargée, de 0 à 1 (null : inconnue). */
+  onBuffered?: (share: number | null) => void;
 }) {
   // Choisie une seule fois : changer de source en cours de lecture la coupe.
   const [source] = useState(() => playbackSource(uri));
   const started = useRef(false);
   const ended = useRef(false);
+  const watched = useRef(false);
   const tick = useRef({ at: -1, still: 0, moving: 0 });
   const release = useRef<(() => void) | null>(null);
   const { resumeAt, onFail, onProgress } = life;
@@ -192,7 +215,9 @@ function useReelPlayer({
   });
 
   function fail() {
-    if (typeof source === "string" && source !== uri) dropCachedMedia(uri);
+    if (typeof source === "string" && source !== uri) {
+      dropCachedMedia(uri, source);
+    }
     onFail();
   }
 
@@ -237,12 +262,41 @@ function useReelPlayer({
     if (status === "error") fail();
   });
 
+  function reachedEnd() {
+    if (watched.current) return;
+    watched.current = true;
+    onWatched?.();
+  }
+
   useEventListener(player, "playToEnd", () => {
     ended.current = !loop;
+    reachedEnd();
     onEnded?.();
   });
 
-  useEventListener(player, "timeUpdate", ({ currentTime }) => {
+  useEventListener(player, "timeUpdate", ({ currentTime, bufferedPosition }) => {
+    let duration = 0;
+    quiet(() => {
+      duration = player.duration;
+    });
+    if (onBuffered) {
+      onBuffered(
+        duration > 0 && bufferedPosition >= 0
+          ? Math.min(1, bufferedPosition / duration)
+          : null,
+      );
+    }
+    // Android en boucle n'envoie pas « playToEnd » : on repère la fin, ou le
+    // retour au début après les dernières secondes.
+    if (playing && duration > 1 && !watched.current) {
+      const before = tick.current.at;
+      if (
+        currentTime >= duration - 0.8 ||
+        (before >= duration * 0.8 && currentTime + 1 < before)
+      ) {
+        reachedEnd();
+      }
+    }
     const last = tick.current;
     if (!playing || ended.current) {
       last.still = 0;
@@ -270,7 +324,9 @@ function useReelPlayer({
     if (last.still === STUCK_RESET_S) fail();
   });
 
-  return player;
+  // Fichier du téléphone (vidéo gardée ou téléchargée d'avance) : pas de réseau.
+  const local = typeof source === "string" && source !== uri;
+  return { player, local };
 }
 
 type ReelVideoProps = {
@@ -279,6 +335,10 @@ type ReelVideoProps = {
   muted: boolean;
   loop?: boolean;
   onEnded?: () => void;
+  /** Lue jusqu'au bout : gardée sur le téléphone pour ce compte. */
+  keep?: boolean;
+  /** Encart « Téléchargement 42 % » (vidéo plein écran seulement). */
+  badge?: boolean;
 };
 
 /**
@@ -300,16 +360,29 @@ function ReelVideoLayer({
   muted,
   loop = true,
   onEnded,
+  keep = false,
+  badge = false,
   life,
 }: ReelVideoProps & { life: Life }) {
   const [frameReady, setFrameReady] = useState(false);
-  const player = useReelPlayer({
+  // Plus haute part téléchargée vue : en boucle, le lecteur repart de son
+  // cache et la valeur redescend, sans rien retélécharger.
+  const [buffered, setBuffered] = useState<number | null>(null);
+  const { player, local } = useReelPlayer({
     uri,
     life,
     playing: life.playing,
     muted,
     loop,
     onEnded,
+    onWatched: keep ? () => keepVideo(uri) : undefined,
+    onBuffered: badge
+      ? (share) => {
+          if (share == null) return;
+          const next = Math.round(share * 100) / 100;
+          setBuffered((prev) => (prev == null || next > prev ? next : prev));
+        }
+      : undefined,
   });
 
   return (
@@ -323,7 +396,124 @@ function ReelVideoLayer({
         onFirstFrameRender={() => setFrameReady(true)}
         style={[styles.mediaPhoto, frameReady ? null : styles.hiddenUntilFrame]}
       />
+      {badge ? (
+        <LoadBadge
+          uri={uri}
+          playing={life.playing}
+          local={local}
+          buffered={buffered}
+        />
+      ) : null}
     </View>
+  );
+}
+
+/**
+ * Encart en haut à gauche de la vidéo affichée :
+ * - lue depuis le réseau : « Téléchargement 42 % » jusqu'à la vidéo complète ;
+ * - lue jusqu'au bout : « Enregistrement 60 % », puis « Gardée sur ton
+ *   téléphone » quelques secondes ;
+ * - déjà sur le téléphone : « Gardée sur ton téléphone », puis rien.
+ */
+function LoadBadge({
+  uri,
+  playing,
+  local,
+  buffered,
+}: {
+  uri: string;
+  playing: boolean;
+  local: boolean;
+  buffered: number | null;
+}) {
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  const keep = useKeepState(uri);
+  const keptAt = keep && "keptAt" in keep ? keep.keptAt : null;
+  // Fichier du téléphone : annoncé au début de la lecture, puis retiré.
+  const [localNotice, setLocalNotice] = useState(local);
+  const [seenKeptAt, setSeenKeptAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!localNotice || !playing) return;
+    const timer = setTimeout(() => setLocalNotice(false), KEPT_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [localNotice, playing]);
+
+  useEffect(() => {
+    if (keptAt == null) return;
+    const left = KEPT_NOTICE_MS - (Date.now() - keptAt);
+    const timer = setTimeout(() => setSeenKeptAt(keptAt), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [keptAt]);
+
+  if (!playing) return null;
+  // Une fois gardée, plus d'encart de téléchargement pour cette lecture.
+  const state:
+    | { kind: "download" | "save"; share: number | null }
+    | { kind: "kept" }
+    | null =
+    keep && "saving" in keep
+      ? { kind: "save", share: keep.saving }
+      : keptAt != null
+        ? seenKeptAt === keptAt
+          ? null
+          : { kind: "kept" }
+        : localNotice
+          ? { kind: "kept" }
+          : !local && (buffered == null || buffered < 0.99)
+            ? { kind: "download", share: buffered }
+            : null;
+  if (!state) return null;
+
+  const share = state.kind === "kept" ? 1 : state.share;
+  const label =
+    state.kind === "kept"
+      ? t("videoKept")
+      : state.kind === "save"
+        ? t("videoSaving")
+        : t("videoDownloading");
+  return (
+    <Animated.View
+      entering={FadeIn.duration(180)}
+      exiting={FadeOut.duration(220)}
+      style={[styles.badge, { top: insets.top + BADGE_TOP }]}
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={
+        share == null ? undefined : { min: 0, max: 100, now: Math.round(share * 100) }
+      }
+    >
+      {state.kind === "kept" ? (
+        <Ionicons name="checkmark-circle" size={16} color={BRAND.green} />
+      ) : state.kind === "save" ? (
+        <Ionicons name="arrow-down-circle-outline" size={16} color="#fff" />
+      ) : (
+        <ActivityIndicator size="small" color="#fff" style={styles.badgeSpin} />
+      )}
+      {/* Texte étiré, pourcentage à largeur fixe : rien n'est coupé. */}
+      <Text style={styles.badgeText} numberOfLines={1}>
+        {label}
+      </Text>
+      {state.kind === "kept" ? null : (
+        <Text style={styles.badgePct} numberOfLines={1}>
+          {share == null ? "" : `${Math.round(share * 100)} %`}
+        </Text>
+      )}
+      {state.kind === "kept" || share == null ? null : (
+        <View style={styles.badgeTrack}>
+          <View
+            style={[
+              styles.badgeFill,
+              {
+                width: `${Math.round(share * 100)}%`,
+                backgroundColor: state.kind === "save" ? BRAND.green : "#fff",
+              },
+            ]}
+          />
+        </View>
+      )}
+    </Animated.View>
   );
 }
 
@@ -493,7 +683,7 @@ function ReelSoundtrackLayer({
   startMs = 0,
   life,
 }: ReelSoundtrackProps & { life: Life }) {
-  const player = useReelPlayer({
+  const { player } = useReelPlayer({
     uri,
     life,
     playing: life.playing && !muted,
@@ -534,4 +724,42 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   hiddenAudio: { width: 1, height: 1, opacity: 0, position: "absolute" },
+  badge: {
+    position: "absolute",
+    left: 12,
+    width: 212,
+    height: 30,
+    borderRadius: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 10,
+    overflow: "hidden",
+    backgroundColor: "rgba(0,0,0,0.58)",
+  },
+  badgeSpin: { transform: [{ scale: 0.75 }], width: 16, height: 16 },
+  badgeText: {
+    flex: 1,
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+    includeFontPadding: false,
+  },
+  badgePct: {
+    width: 40,
+    textAlign: "right",
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "800",
+    includeFontPadding: false,
+  },
+  badgeTrack: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  badgeFill: { height: 2 },
 });

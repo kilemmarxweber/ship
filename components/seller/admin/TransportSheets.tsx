@@ -1,0 +1,653 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useState, type ReactNode } from "react";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { LabeledInput } from "@/components/shipments/parts";
+import { CityPicker } from "@/components/ui/CityPicker";
+import { ShipButton } from "@/components/ui/ShipButton";
+import { NO_CITY, useCities, type CityChoice } from "@/src/cities";
+import { formatMoney } from "@/src/format";
+import { MODE_LABEL, TRANSPORT_MODES, type TransportMode } from "@/src/shipments";
+import { HAIRLINE } from "@/src/theme";
+import {
+  amountText,
+  APP_CURRENCIES,
+  digits,
+  parseAmount,
+  sanitizeAmount,
+  type Company,
+  type DestinationPartner,
+  type ModeDefault,
+  type Provider,
+  type Rate,
+  type TransportRoute,
+} from "@/src/transport-admin";
+import { useColors } from "@/src/use-colors";
+
+/** Enregistre ; renvoie la raison d'un refus, sinon null (la fenêtre se ferme). */
+export type Save = (method: "POST" | "PATCH", body: object, done: string) => Promise<string | null>;
+
+type SheetProps = { onClose: () => void; save: Save };
+
+const MODE_CHOICES = TRANSPORT_MODES.map((value) => ({ value, label: MODE_LABEL[value] }));
+const number = (text: string) => (text ? Number(text) : null);
+
+/* --------------------------------- Pièces -------------------------------- */
+
+function FormSheet({
+  title,
+  hint,
+  error,
+  busy,
+  action,
+  onClose,
+  onSubmit,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  error: string | null;
+  busy: boolean;
+  action: string;
+  onClose: () => void;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer" />
+        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
+          <View style={styles.head}>
+            <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+              {title}
+            </Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer">
+              <Ionicons name="close" size={22} color={c.text} />
+            </Pressable>
+          </View>
+          {hint ? <Text style={[styles.hint, { color: c.textMuted }]}>{hint}</Text> : null}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 4 }}>
+            {children}
+          </ScrollView>
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+          <ShipButton label={action} busy={busy} onPress={onSubmit} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function useSubmit({ onClose, save }: SheetProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(method: "POST" | "PATCH", body: object, done: string) {
+    setBusy(true);
+    setError(null);
+    const refused = await save(method, body, done);
+    setBusy(false);
+    if (refused) setError(refused);
+    else onClose();
+  }
+  return { busy, error, setError, submit };
+}
+
+export function Chips<T extends string>({
+  label,
+  options,
+  selected,
+  onPick,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  selected: readonly T[];
+  onPick: (value: T) => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      <Text style={[styles.label, { color: c.textMuted }]}>{label}</Text>
+      <View style={styles.chips}>
+        {options.map((option) => {
+          const on = selected.includes(option.value);
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="button"
+              aria-pressed={on}
+              onPress={() => onPick(option.value)}
+              style={[styles.chip, { borderColor: on ? c.primary : HAIRLINE }, on && { backgroundColor: `${c.primary}1F` }]}
+            >
+              <Text numberOfLines={1} style={{ color: on ? c.primary : c.textMuted, fontSize: 14, fontWeight: "800" }}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      aria-checked={value}
+      onPress={() => onChange(!value)}
+      style={styles.check}
+    >
+      <Ionicons name={value ? "checkbox" : "square-outline"} size={22} color={value ? c.primary : c.textMuted} />
+      <Text style={{ color: c.text, fontSize: 14, flex: 1 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={[styles.note, { borderColor: HAIRLINE }]}>
+      <Text style={{ color: c.text, fontSize: 13, lineHeight: 19 }}>{children}</Text>
+    </View>
+  );
+}
+
+/* --------------------------------- Route --------------------------------- */
+
+/** Nouvelle route, ou une ville vers toutes les autres villes de son pays. */
+export function RouteSheet({ defaults, ...sheet }: SheetProps & { defaults: ModeDefault[] }) {
+  const c = useColors();
+  const { busy, error, setError, submit } = useSubmit(sheet);
+  const { data } = useCities();
+  const [from, setFrom] = useState<CityChoice>(NO_CITY);
+  const [to, setTo] = useState<CityChoice>(NO_CITY);
+  const [toAll, setToAll] = useState(false);
+  const [kind, setKind] = useState<"INTERCITY" | "REGIONAL">("INTERCITY");
+  const [bothWays, setBothWays] = useState(true);
+  const [modes, setModes] = useState<TransportMode[]>([]);
+  const [prices, setPrices] = useState<Partial<Record<TransportMode, string>>>({});
+  const country = (id: string | null) => data?.cities.find((city) => city.id === id)?.countryIso;
+  const countryName = data?.countries.find((c) => c.iso2 === country(from.id))?.name ?? "son pays";
+  const international = Boolean(!toAll && from.id && to.id && country(from.id) !== country(to.id));
+  const general = (mode: TransportMode) => defaults.find((d) => d.mode === mode);
+  // Entre deux pays, pas de tarif général : sur devis tant que l'équipe ne fixe pas un prix.
+  const price = (mode: TransportMode) => prices[mode] ?? (international ? "" : amountText(general(mode)?.pricePerKgCents));
+
+  function onSubmit() {
+    if (!from.id || (!toAll && !to.id)) {
+      setError(toAll ? "Choisissez la ville de départ." : "Choisissez les deux villes.");
+      return;
+    }
+    void submit(
+      "POST",
+      {
+        type: "route",
+        fromCityId: from.id,
+        toCityId: toAll ? null : to.id,
+        toAll,
+        kind: toAll ? "INTERCITY" : kind,
+        bothWays,
+        rates: modes.map((mode) => ({
+          mode,
+          pricePerKgCents: parseAmount(price(mode)),
+          currency: general(mode)?.currency ?? "USD",
+        })),
+      },
+      toAll ? `Routes ajoutées vers les villes de ${countryName}` : "Route ajoutée",
+    );
+  }
+
+  return (
+    <FormSheet
+      title="Nouvelle route"
+      hint="Le transporteur, les délais et le minimum se règlent ensuite sur chaque moyen."
+      error={error}
+      busy={busy}
+      action="Créer"
+      onClose={sheet.onClose}
+      onSubmit={onSubmit}
+    >
+      <View style={{ gap: 6 }}>
+        <Text style={[styles.label, { color: c.textMuted }]}>Ville de départ</Text>
+        <CityPicker value={from} onChange={setFrom} />
+      </View>
+      <Check label={`Vers toutes les autres villes de ${countryName}`} value={toAll} onChange={setToAll} />
+      {toAll ? (
+        <Note>
+          Une route interurbaine est créée vers chaque ville qui n’en a pas encore, avec les moyens et les prix
+          ci-dessous. Les routes déjà réglées ne changent pas. Retirez ensuite un moyen là où il n’existe pas (par
+          exemple l’avion vers une ville sans aéroport).
+        </Note>
+      ) : (
+        <>
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: c.textMuted }]}>Ville d’arrivée</Text>
+            <CityPicker value={to} onChange={setTo} />
+          </View>
+          {international ? (
+            <Note>Internationale : les deux villes sont dans des pays différents.</Note>
+          ) : (
+            <Chips
+              label="Type de route"
+              options={[
+                { value: "INTERCITY", label: "Interurbaine" },
+                { value: "REGIONAL", label: "Régionale" },
+              ]}
+              selected={[kind]}
+              onPick={setKind}
+            />
+          )}
+        </>
+      )}
+      <Chips
+        label="Moyens disponibles"
+        options={MODE_CHOICES}
+        selected={modes}
+        onPick={(mode) => setModes((now) => (now.includes(mode) ? now.filter((m) => m !== mode) : [...now, mode]))}
+      />
+      {TRANSPORT_MODES.filter((mode) => modes.includes(mode)).map((mode) => (
+        <LabeledInput
+          key={mode}
+          label={`${MODE_LABEL[mode]}, par kilo (${general(mode)?.currency ?? "USD"})`}
+          hint="Vide : sur devis"
+          placeholder="Sur devis"
+          keyboardType="decimal-pad"
+          value={price(mode)}
+          onChangeText={(text) => setPrices((now) => ({ ...now, [mode]: sanitizeAmount(text) }))}
+        />
+      ))}
+      <Check
+        label={toAll ? "Créer aussi les routes du retour, aux mêmes prix" : "Créer aussi la route du retour, aux mêmes prix"}
+        value={bothWays}
+        onChange={setBothWays}
+      />
+    </FormSheet>
+  );
+}
+
+/* --------------------------------- Tarif --------------------------------- */
+
+/** Un moyen de transport sur une route : prix, délais, validité, douane si international. */
+export function RateSheet({
+  route,
+  rate,
+  providers,
+  defaults,
+  ...sheet
+}: SheetProps & { route: TransportRoute; rate: Rate | null; providers: Provider[]; defaults: ModeDefault[] }) {
+  const { busy, error, submit } = useSubmit(sheet);
+  const international = route.kind === "INTERNATIONAL";
+  const general = (mode: TransportMode) => defaults.find((d) => d.mode === mode);
+  const suggested = (mode: TransportMode) => (international ? "" : amountText(general(mode)?.pricePerKgCents));
+  const [form, setForm] = useState(() => {
+    const mode = rate?.mode ?? TRANSPORT_MODES.find((m) => !route.rates.some((r) => r.mode === m)) ?? "BUS";
+    return {
+      mode,
+      providerId: rate?.providerId ?? "",
+      price: rate ? amountText(rate.pricePerKgCents) : suggested(mode),
+      currency: rate?.currency ?? general(mode)?.currency ?? "USD",
+      min: amountText(rate?.minCents || null),
+      minDays: rate?.minDays?.toString() ?? "",
+      maxDays: rate?.maxDays?.toString() ?? "",
+      validFrom: rate?.validFrom ?? "",
+      validTo: rate?.validTo ?? "",
+      divisor: rate?.volumetricDivisor?.toString() ?? "",
+      customs: rate?.customsCents != null ? amountText(rate.customsCents) || "0" : "",
+    };
+  });
+  const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
+  const usable = providers.filter((p) => p.modes.includes(form.mode) && (p.isActive || p.id === rate?.providerId));
+
+  function pickMode(mode: TransportMode) {
+    const keeps = providers.some((p) => p.id === form.providerId && p.modes.includes(mode));
+    set({
+      mode,
+      providerId: keeps ? form.providerId : "",
+      // Nouveau moyen : le prix et la devise proposés suivent le moyen choisi.
+      ...(rate ? {} : { price: suggested(mode), currency: general(mode)?.currency ?? "USD" }),
+    });
+  }
+
+  function onSubmit() {
+    const values = {
+      mode: form.mode,
+      providerId: form.providerId || null,
+      pricePerKgCents: parseAmount(form.price),
+      currency: form.currency,
+      minCents: parseAmount(form.min) ?? 0,
+      minDays: number(form.minDays),
+      maxDays: number(form.maxDays),
+      validFrom: form.validFrom.trim() || null,
+      validTo: form.validTo.trim() || null,
+      volumetricDivisor: number(form.divisor),
+      customsCents: international ? parseAmount(form.customs) : null,
+    };
+    void (rate
+      ? submit("PATCH", { type: "rate", id: rate.id, rate: values }, "Tarif modifié")
+      : submit("POST", { type: "rate", routeId: route.id, rate: values }, "Moyen de transport ajouté"));
+  }
+
+  return (
+    <FormSheet
+      title={rate ? "Modifier le tarif" : "Ajouter un moyen de transport"}
+      hint={`${route.fromCity.name} → ${route.toCity.name}`}
+      error={error}
+      busy={busy}
+      action="Enregistrer"
+      onClose={sheet.onClose}
+      onSubmit={onSubmit}
+    >
+      <Chips label="Moyen" options={MODE_CHOICES} selected={[form.mode]} onPick={pickMode} />
+      <Chips
+        label="Transporteur (facultatif)"
+        options={[{ value: "", label: "Non précisé" }, ...usable.map((p) => ({ value: p.id, label: p.name }))]}
+        selected={[form.providerId]}
+        onPick={(providerId) => set({ providerId })}
+      />
+      <LabeledInput
+        label="Prix au kilo"
+        hint="Vide : sur devis"
+        placeholder="Sur devis"
+        keyboardType="decimal-pad"
+        value={form.price}
+        onChangeText={(text) => set({ price: sanitizeAmount(text) })}
+      />
+      <Chips
+        label="Devise"
+        options={APP_CURRENCIES.map((value) => ({ value, label: value }))}
+        selected={[form.currency as (typeof APP_CURRENCIES)[number]]}
+        onPick={(currency) => set({ currency })}
+      />
+      <LabeledInput
+        label="Minimum facturé"
+        hint="Même pour un petit colis"
+        placeholder="Aucun"
+        keyboardType="decimal-pad"
+        value={form.min}
+        onChangeText={(text) => set({ min: sanitizeAmount(text) })}
+      />
+      <LabeledInput
+        label="Diviseur volumétrique"
+        hint="Vide : poids réel seul. Avion : souvent 6000"
+        placeholder="Aucun"
+        keyboardType="number-pad"
+        maxLength={5}
+        value={form.divisor}
+        onChangeText={(text) => set({ divisor: digits(text) })}
+      />
+      <View style={styles.pair}>
+        <View style={{ flex: 1 }}>
+          <LabeledInput
+            label="Délai min. (jours)"
+            keyboardType="number-pad"
+            maxLength={3}
+            value={form.minDays}
+            onChangeText={(text) => set({ minDays: digits(text) })}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <LabeledInput
+            label="Délai max. (jours)"
+            keyboardType="number-pad"
+            maxLength={3}
+            value={form.maxDays}
+            onChangeText={(text) => set({ maxDays: digits(text) })}
+          />
+        </View>
+      </View>
+      <View style={styles.pair}>
+        <View style={{ flex: 1 }}>
+          <LabeledInput
+            label="Valable du"
+            placeholder="AAAA-MM-JJ"
+            maxLength={10}
+            value={form.validFrom}
+            onChangeText={(validFrom) => set({ validFrom })}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <LabeledInput
+            label="Jusqu’au (inclus)"
+            placeholder="AAAA-MM-JJ"
+            maxLength={10}
+            value={form.validTo}
+            onChangeText={(validTo) => set({ validTo })}
+          />
+        </View>
+      </View>
+      {international ? (
+        <LabeledInput
+          label={`Douane et formalités, par envoi (${form.currency})`}
+          hint="Vide : la boutique indique le montant à la pesée. 0 : pas de douane"
+          placeholder="À indiquer par la boutique"
+          keyboardType="decimal-pad"
+          value={form.customs}
+          onChangeText={(text) => set({ customs: sanitizeAmount(text) })}
+        />
+      ) : null}
+    </FormSheet>
+  );
+}
+
+/* ------------------------------ Transporteur ------------------------------ */
+
+export function ProviderSheet({ provider, ...sheet }: SheetProps & { provider: Provider | null }) {
+  const { busy, error, submit } = useSubmit(sheet);
+  const [form, setForm] = useState({
+    name: provider?.name ?? "",
+    modes: provider?.modes ?? ([] as TransportMode[]),
+    phone: provider?.phone ?? "",
+    note: provider?.note ?? "",
+  });
+  const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
+
+  function onSubmit() {
+    const values = { ...form, phone: form.phone.trim() || null, note: form.note.trim() || null };
+    void (provider
+      ? submit("PATCH", { type: "provider", id: provider.id, ...values }, "Transporteur modifié")
+      : submit("POST", { type: "provider", ...values }, "Transporteur ajouté"));
+  }
+
+  return (
+    <FormSheet
+      title={provider ? "Modifier le transporteur" : "Nouveau transporteur"}
+      hint="Compagnie de bus, agence de fret ou compagnie aérienne qui porte les colis."
+      error={error}
+      busy={busy}
+      action="Enregistrer"
+      onClose={sheet.onClose}
+      onSubmit={onSubmit}
+    >
+      <LabeledInput label="Nom" maxLength={80} value={form.name} onChangeText={(name) => set({ name })} />
+      <Chips
+        label="Moyens proposés"
+        options={MODE_CHOICES}
+        selected={form.modes}
+        onPick={(mode) => set({ modes: form.modes.includes(mode) ? form.modes.filter((m) => m !== mode) : [...form.modes, mode] })}
+      />
+      <LabeledInput
+        label="Téléphone (facultatif)"
+        keyboardType="phone-pad"
+        maxLength={30}
+        value={form.phone}
+        onChangeText={(phone) => set({ phone })}
+      />
+      <LabeledInput label="Note interne (facultatif)" maxLength={300} value={form.note} onChangeText={(note) => set({ note })} />
+    </FormSheet>
+  );
+}
+
+/* ------------------------------- Partenaire ------------------------------- */
+
+/** « -11.66, 27.48 », tel que copié depuis une carte. Vide : pas de position. */
+function parsePosition(text: string) {
+  if (!text.trim()) return { lat: null, lng: null };
+  const match = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(text);
+  return match ? { lat: Number(match[1]), lng: Number(match[2]) } : null;
+}
+
+/** Société de livraison qui reçoit, dans une ville, les colis venus d'ailleurs. */
+export function PartnerSheet({
+  partner,
+  companies,
+  ...sheet
+}: SheetProps & { partner: DestinationPartner | null; companies: Company[] }) {
+  const c = useColors();
+  const { busy, error, setError, submit } = useSubmit(sheet);
+  const [companyId, setCompanyId] = useState(partner?.companyId ?? "");
+  const [city, setCity] = useState<CityChoice>(partner ? { id: partner.city.id, name: partner.city.name } : NO_CITY);
+  const [address, setAddress] = useState(partner?.address ?? "");
+  const [phone, setPhone] = useState(partner?.phone ?? "");
+  const [position, setPosition] = useState(partner?.lat != null ? `${partner.lat}, ${partner.lng}` : "");
+
+  function pickCompany(id: string) {
+    setCompanyId(id);
+    const company = companies.find((row) => row.id === id);
+    if (!address) setAddress(company?.address ?? "");
+    if (!phone) setPhone(company?.phone ?? "");
+  }
+
+  function onSubmit() {
+    const at = parsePosition(position);
+    const refused = !companyId
+      ? "Choisissez la société."
+      : !city.id
+        ? "Choisissez la ville."
+        : !at
+          ? "Position non reconnue : écrivez la latitude puis la longitude, par exemple -11.66, 27.48."
+          : null;
+    if (refused || !at) {
+      setError(refused);
+      return;
+    }
+    const values = { address, phone: phone.trim() || null, ...at };
+    void (partner
+      ? submit("PATCH", { type: "partner", id: partner.id, ...values }, "Partenaire modifié")
+      : submit("POST", { type: "partner", companyId, cityId: city.id, ...values }, "Partenaire ajouté"));
+  }
+
+  return (
+    <FormSheet
+      title={partner ? `${partner.name} à ${partner.city.name}` : "Partenaire à l’arrivée"}
+      hint="Société de livraison qui reçoit les colis venus d’autres villes."
+      error={error}
+      busy={busy}
+      action="Enregistrer"
+      onClose={sheet.onClose}
+      onSubmit={onSubmit}
+    >
+      {partner ? null : (
+        <>
+          {companies.length ? (
+            <Chips
+              label="Société"
+              options={companies.map((company) => ({ value: company.id, label: company.name }))}
+              selected={[companyId]}
+              onPick={pickCompany}
+            />
+          ) : (
+            <Note>Aucune société de livraison active : créez-la d’abord parmi les partenaires.</Note>
+          )}
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
+            <CityPicker value={city} onChange={setCity} />
+          </View>
+        </>
+      )}
+      <LabeledInput
+        label="Adresse du point de retrait"
+        maxLength={200}
+        value={address}
+        onChangeText={setAddress}
+      />
+      <LabeledInput
+        label="Téléphone du point de retrait (facultatif)"
+        keyboardType="phone-pad"
+        maxLength={30}
+        value={phone}
+        onChangeText={setPhone}
+      />
+      <LabeledInput
+        label="Position (facultatif)"
+        hint="Latitude, longitude, copiées depuis une carte. Vide : centre de la ville"
+        placeholder="-11.66, 27.48"
+        value={position}
+        onChangeText={setPosition}
+      />
+    </FormSheet>
+  );
+}
+
+/* ------------------------------ Tarif général ------------------------------ */
+
+/** Valeur proposée quand on ajoute ce moyen à une route ; ne change aucune route existante. */
+export function DefaultPrice({ value, busy, save }: { value: ModeDefault; busy: boolean; save: Save }) {
+  const c = useColors();
+  const [price, setPrice] = useState(amountText(value.pricePerKgCents));
+  const [currency, setCurrency] = useState(value.currency);
+  const [error, setError] = useState<string | null>(null);
+  const changed = parseAmount(price) !== value.pricePerKgCents || currency !== value.currency;
+  return (
+    <View style={[styles.defaultBox, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
+      <LabeledInput
+        label={`${MODE_LABEL[value.mode]}, par kilo`}
+        hint={value.pricePerKgCents == null ? "Vide : sur devis" : `Actuel : ${formatMoney(value.pricePerKgCents, value.currency)} / kg`}
+        placeholder="Sur devis"
+        keyboardType="decimal-pad"
+        value={price}
+        onChangeText={(text) => setPrice(sanitizeAmount(text))}
+      />
+      <Chips
+        label="Devise"
+        options={APP_CURRENCIES.map((code) => ({ value: code, label: code }))}
+        selected={[currency as (typeof APP_CURRENCIES)[number]]}
+        onPick={setCurrency}
+      />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ShipButton
+        label="Enregistrer"
+        variant="ghost"
+        busy={busy}
+        disabled={!changed}
+        onPress={() =>
+          void save(
+            "PATCH",
+            { type: "default", mode: value.mode, pricePerKgCents: parseAmount(price), currency },
+            "Tarif général modifié",
+          ).then(setError)
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+  sheet: {
+    maxHeight: "90%",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 10,
+  },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  title: { fontSize: 17, fontWeight: "900", flex: 1 },
+  hint: { fontSize: 12, lineHeight: 17 },
+  error: { color: "#E5484D", fontSize: 13, lineHeight: 18 },
+  label: { fontSize: 12, fontWeight: "700" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, justifyContent: "center", maxWidth: "100%" },
+  check: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
+  note: { borderWidth: 1, borderRadius: 12, padding: 10 },
+  pair: { flexDirection: "row", gap: 10 },
+  defaultBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
+});

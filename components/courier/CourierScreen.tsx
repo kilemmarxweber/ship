@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -15,7 +16,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DateFilter } from "@/components/deliveries/DateFilter";
+import { DeliveryList } from "@/components/deliveries/DeliveryList";
+import { Tabs } from "@/components/deliveries/Tabs";
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { Hero } from "@/components/shop-users/DetailScroll";
+import { Badge, EmptyState, ErrorState } from "@/components/shop-users/ui";
+import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ApiError, api } from "@/src/api";
 import {
     courierLocationPermissions,
@@ -28,14 +35,19 @@ import {
     watchCourierForeground,
     type TrackingMode,
 } from "@/src/courier-tracking";
+import { ALL_DAYS, dayFilterText, inDayRange, type DayFilter } from "@/src/day-filter";
+import { formatDayTime, type DeliveryState } from "@/src/deliveries";
 import { formatMoney } from "@/src/format";
 import { openDeviceLocationSettings } from "@/src/geo";
 import { captureKycPhoto } from "@/src/kyc-upload";
-import { safeBack } from "@/src/nav";
+import { useT } from "@/src/i18n";
 import { useSession } from "@/src/session";
-import { BRAND, colors } from "@/src/theme";
+import { BRAND, HAIRLINE, palettes, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
+import { plural } from "@/src/shop-users";
+import { usePrefs } from "@/src/prefs";
+import { useColors } from "@/src/use-colors";
 
 type Job = {
   id: string;
@@ -44,6 +56,11 @@ type Job = {
   stageLabel: string;
   gpsActive: boolean;
   courierAtStoreAt?: string | null;
+  createdAt?: string;
+  quantity?: number;
+  /** Ce que touche le livreur (serveur à jour). */
+  gainCents?: number;
+  currency?: string;
   shippingCents: number;
   shippingFeeCents?: number;
   deliveryAddress: string | null;
@@ -51,8 +68,18 @@ type Job = {
   deliveryLat: number | null;
   deliveryLng: number | null;
   product: { title: string; images: string[] };
-  shop: { name: string; lat?: number | null; lng?: number | null };
+  /** Où prendre le colis : la boutique, ou un partenaire (`partner`) si le colis vient d'une autre ville. */
+  shop: {
+    name: string;
+    lat?: number | null;
+    lng?: number | null;
+    phone?: string | null;
+    address?: string | null;
+    partner?: boolean;
+  };
   buyer?: { name?: string | null; phone?: string | null };
+  /** Étiquette ShipDelivery de la boutique (null : pas d'étiquette). */
+  parcel?: { ready: boolean; readyAt?: string | null; scannedAt?: string | null } | null;
 };
 
 type CourierMe = {
@@ -63,6 +90,11 @@ type CourierMe = {
     lng?: number;
     lastLat?: number | null;
     lastLng?: number | null;
+    available?: boolean;
+    zone?: string | null;
+    partner?: string | null;
+    /** Courses payées à sa société : aucun gain à montrer. */
+    paidToCompany?: boolean;
   };
   jobs?: Job[];
   wallet?: { currency?: string; courierCents?: number };
@@ -97,7 +129,20 @@ const STAGE_ORDER = [
   "ARRIVED",
 ];
 
+/** Étiquette préparée par la boutique : le retrait passe par le scanner. */
+function withParcelScan(
+  job: Job,
+  actions: { action: Action; label: string; icon: string }[],
+  scanLabel: string,
+) {
+  if (!job.parcel) return actions;
+  return actions.map((item) =>
+    item.action === "pickup" ? { ...item, label: scanLabel, icon: "barcode-scan" } : item,
+  );
+}
+
 function primaryActions(job: Job): { action: Action; label: string; icon: string }[] {
+  const place = job.shop.partner ? "au point de retrait" : "à la boutique";
   switch (job.stage) {
     case "ASSIGNED":
       return [
@@ -108,7 +153,7 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
       return job.courierAtStoreAt
         ? [{ action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" }]
         : [
-            { action: "arrive_store", label: "Je suis à la boutique", icon: "storefront-outline" },
+            { action: "arrive_store", label: `Je suis ${place}`, icon: "storefront-outline" },
             { action: "pickup", label: "Colis récupéré", icon: "package-variant-closed" },
           ];
     case "PICKED_UP":
@@ -119,14 +164,28 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
     case "ARRIVED":
       return [{ action: "deliver", label: "Confirmer la livraison", icon: "qrcode-scan" }];
     case "DELIVERY_FAILED":
-      return [{ action: "return", label: "Colis rendu à la boutique", icon: "keyboard-return" }];
+      return [{ action: "return", label: `Colis rendu ${place}`, icon: "keyboard-return" }];
     default:
       return [];
   }
 }
 
-export function CourierScreen() {
+function gainOf(job: Job) {
+  return job.gainCents ?? Math.max(0, job.shippingCents - (job.shippingFeeCents || 50));
+}
+
+/**
+ * Espace livreur : courses en cours et livrées, filtrées par date, et gains.
+ * C'est aussi le profil d'un compte livreur (`onSettings` affiche ⚙).
+ */
+export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
   const insets = useSafeAreaInsets();
+  const t = useT();
+  const c = useColors();
+  const styles = useStyles();
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<DeliveryState>("ongoing");
+  const [day, setDay] = useState<DayFilter>(ALL_DAYS);
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -147,7 +206,14 @@ export function CourierScreen() {
 
   const courier = me.data?.courier;
   const jobs = useMemo(() => me.data?.jobs ?? [], [me.data?.jobs]);
-  const open = jobs.find((job) => job.id === openId) ?? jobs[0] ?? null;
+  const shown = jobs.filter((job) => inDayRange(job.createdAt, day));
+  const hidden = jobs.length - shown.length;
+  const open = shown.find((job) => job.id === openId) ?? shown[0] ?? null;
+  const account = useQuery({
+    queryKey: ["profile", token ?? "guest"],
+    enabled: Boolean(token),
+    queryFn: () => api<{ user?: { image?: string | null } }>("/api/profile"),
+  });
 
   // Course qui pilote la fréquence GPS : la plus avancée parmi les actives.
   const trackedStage = useMemo(() => {
@@ -222,8 +288,15 @@ export function CourierScreen() {
         body: JSON.stringify({ action, ...extra }),
       });
       await me.refetch();
+      if (action === "deliver") void queryClient.invalidateQueries({ queryKey: ["deliveries"] });
       return true;
     } catch (cause) {
+      // Étiquette créée entre-temps par la boutique : retrait par scan.
+      if (cause instanceof ApiError && cause.body.code === "PARCEL_SCAN_REQUIRED") {
+        void me.refetch();
+        router.push("/courier-scan");
+        return false;
+      }
       showToast(cause instanceof Error ? friendlyError(cause) : "Action impossible", "error");
       return false;
     } finally {
@@ -257,19 +330,42 @@ export function CourierScreen() {
   if (me.isLoading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={colors.emerald} />
+        <ActivityIndicator color={c.primary} />
       </View>
     );
   }
 
-  if (!courier) {
-    return (
-      <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
-          <Ionicons name="chevron-back" size={22} color="#fff" />
+  const topBar = (
+    <View style={styles.topBar}>
+      <IconBackButton color={c.text} />
+      {onSettings ? (
+        <Pressable
+          style={styles.settings}
+          onPress={onSettings}
+          accessibilityRole="button"
+          accessibilityLabel="Paramètres"
+          hitSlop={6}
+        >
+          <Ionicons name="settings-outline" size={20} color={c.text} />
         </Pressable>
-        <Text style={styles.title}>Courses</Text>
-        <Text style={styles.empty}>Aucun compte livreur lié à cet utilisateur.</Text>
+      ) : null}
+    </View>
+  );
+
+  if (!courier) {
+    const unknown = !(me.error instanceof ApiError) || me.error.status !== 404;
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + 8, paddingHorizontal: 16 }]}>
+        {topBar}
+        {unknown && me.error ? (
+          <ErrorState message={friendlyError(me.error)} onRetry={() => void me.refetch()} />
+        ) : (
+          <EmptyState
+            icon="bicycle"
+            title="Pas de compte livreur"
+            body="Cet espace est réservé aux livreurs ajoutés par un partenaire de livraison."
+          />
+        )}
       </View>
     );
   }
@@ -285,19 +381,63 @@ export function CourierScreen() {
           gap: 12,
         }}
       >
-        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
-          <Ionicons name="chevron-back" size={22} color="#fff" />
+        {topBar}
+        <Hero
+          name={courier.name ?? "Livreur"}
+          image={account.data?.user?.image ?? null}
+          line={[courier.partner, courier.zone].filter(Boolean).join(" · ") || "Livreur"}
+          badges={
+            courier.available === undefined ? undefined : courier.available ? (
+              <Badge tone="green" label="Disponible" />
+            ) : (
+              <Badge tone="orange" label="En pause : pas de nouvelle course" />
+            )
+          }
+        />
+
+        {/* Payé par sa société : le bloc ne reste que pour d'anciens gains à retirer. */}
+        {courier.paidToCompany && !me.data?.wallet?.courierCents ? null : (
+          <View style={styles.wallet}>
+            <View style={styles.walletBody}>
+              <Text style={styles.walletLabel}>Mes gains</Text>
+              <Text style={styles.walletValue}>
+                {formatMoney(me.data?.wallet?.courierCents ?? 0, me.data?.wallet?.currency)}
+              </Text>
+            </View>
+            <Pressable
+              style={styles.withdraw}
+              onPress={() => router.push("/wallet")}
+              accessibilityRole="button"
+              accessibilityLabel="Retirer mes gains"
+            >
+              <Text style={styles.withdrawText}>Retirer</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <Pressable
+          style={styles.scanBtn}
+          onPress={() => router.push("/courier-scan")}
+          accessibilityRole="button"
+          accessibilityLabel={t("parcelScanTitle")}
+        >
+          <MaterialCommunityIcons name="barcode-scan" size={20} color="#04281c" />
+          <Text style={styles.scanBtnText}>{t("parcelScanTitle")}</Text>
         </Pressable>
-        <Text style={styles.title}>Courses</Text>
 
-        <View style={styles.wallet}>
-          <Text style={styles.walletLabel}>Pot courses</Text>
-          <Text style={styles.walletValue}>
-            {formatMoney(me.data?.wallet?.courierCents ?? 0)}
-          </Text>
-        </View>
+        <Tabs
+          options={[
+            { key: "ongoing", label: jobs.length ? `En cours (${jobs.length})` : "En cours" },
+            { key: "delivered", label: "Livrées" },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+        <DateFilter value={day} onChange={setDay} />
 
-        {trackedStage ? (
+        {tab === "delivered" ? <DeliveryList scope={{}} state="delivered" filter={day} /> : null}
+
+        {tab === "ongoing" && trackedStage ? (
           <GpsBanner
             mode={mode}
             needsAlways={needsAlways}
@@ -306,10 +446,18 @@ export function CourierScreen() {
           />
         ) : null}
 
-        {jobs.map((job) => {
-          const net = Math.max(0, job.shippingCents - (job.shippingFeeCents || 50));
+        {tab === "ongoing" && hidden > 0 ? (
+          <Pressable style={styles.hiddenJobs} onPress={() => setDay(ALL_DAYS)} accessibilityRole="button">
+            <Text style={styles.hiddenText}>
+              {plural(hidden, "course en cours", "courses en cours")} à une autre date
+            </Text>
+            <Text style={styles.hiddenLink}>Tout voir</Text>
+          </Pressable>
+        ) : null}
+
+        {(tab === "ongoing" ? shown : []).map((job) => {
           const selected = open?.id === job.id;
-          const actions = primaryActions(job);
+          const actions = withParcelScan(job, primaryActions(job), t("parcelScanAction"));
           const canReport = STAGE_ORDER.includes(job.stage);
           return (
             <Pressable
@@ -318,14 +466,23 @@ export function CourierScreen() {
               onPress={() => setOpenId(job.id)}
             >
               <View style={styles.jobHead}>
-                <Text style={styles.jobTitle} numberOfLines={1}>
+                <Text style={styles.jobTitle} numberOfLines={2}>
                   {job.product.title}
+                  {(job.quantity ?? 1) > 1 ? ` × ${job.quantity}` : ""}
                 </Text>
                 <View style={styles.stagePill}>
                   <Text style={styles.stagePillText}>{job.stageLabel}</Text>
                 </View>
               </View>
               <Row icon="storefront-outline" text={job.shop.name} />
+              {job.shop.partner && job.shop.address ? (
+                <Row icon="package-variant" text={`À prendre : ${job.shop.address}`} />
+              ) : null}
+              {job.parcel && !job.parcel.scannedAt ? (
+                <Text style={[styles.parcel, job.parcel.ready ? styles.parcelReady : styles.parcelWait]}>
+                  {job.parcel.ready ? t("parcelScanReadyAtShop") : t("parcelScanWaitingShop")}
+                </Text>
+              ) : null}
               {job.deliveryAddress ? (
                 <Row
                   icon="map-marker-outline"
@@ -335,14 +492,34 @@ export function CourierScreen() {
               {job.buyer?.name ? (
                 <Row icon="account-outline" text={job.buyer.name} />
               ) : null}
-              <Text style={styles.meta}>Net {formatMoney(net)}</Text>
+              <View style={styles.jobFoot}>
+                <Text style={styles.meta}>
+                  {job.createdAt ? `Commandée le ${formatDayTime(job.createdAt)}` : ""}
+                </Text>
+                {courier.paidToCompany ? null : (
+                  <Text style={styles.gain}>Gain {formatMoney(gainOf(job), job.currency)}</Text>
+                )}
+              </View>
 
               <View style={styles.quick}>
+                {/* Discussion avec le client (sa société la lit). */}
+                <QuickBtn
+                  icon="message-text-outline"
+                  label="Message"
+                  onPress={() => router.push(`/orders/${job.id}/chat` as never)}
+                />
                 {job.buyer?.phone ? (
                   <QuickBtn
                     icon="phone"
                     label="Client"
                     onPress={() => void Linking.openURL(`tel:${job.buyer?.phone}`)}
+                  />
+                ) : null}
+                {job.shop.phone ? (
+                  <QuickBtn
+                    icon="storefront-outline"
+                    label={job.shop.partner ? "Retrait" : "Boutique"}
+                    onPress={() => void Linking.openURL(`tel:${job.shop.phone}`)}
                   />
                 ) : null}
                 {job.deliveryLat != null && job.deliveryLng != null ? (
@@ -378,10 +555,13 @@ export function CourierScreen() {
                     key={item.action}
                     style={[styles.go, busy === key && { opacity: 0.6 }]}
                     disabled={Boolean(busy)}
-                    onPress={() =>
-                      item.action === "deliver" ? setDeliverJob(job) : void run(job, item.action)
-                    }
+                    onPress={() => {
+                      if (item.action === "deliver") setDeliverJob(job);
+                      else if (item.action === "pickup" && job.parcel) router.push("/courier-scan");
+                      else void run(job, item.action);
+                    }}
                     accessibilityRole="button"
+                    accessibilityLabel={item.label}
                   >
                     <MaterialCommunityIcons
                       name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap}
@@ -399,9 +579,15 @@ export function CourierScreen() {
           );
         })}
 
-        {jobs.length === 0 ? <Text style={styles.empty}>Aucune course en cours</Text> : null}
+        {tab === "ongoing" && shown.length === 0 ? (
+          <EmptyState
+            icon="bicycle"
+            title={["Aucune course en cours", dayFilterText(day)].filter(Boolean).join(" ")}
+            body={hidden > 0 ? undefined : "Les nouvelles courses apparaissent ici dès qu’on te les confie."}
+          />
+        ) : null}
 
-        {open && open.deliveryLat != null && open.deliveryLng != null ? (
+        {tab === "ongoing" && open && open.deliveryLat != null && open.deliveryLng != null ? (
           <ParcelMap
             mode="courier"
             live={open.gpsActive}
@@ -461,6 +647,7 @@ function GpsBanner({
   pending: number;
   onEnable: () => void;
 }) {
+  const styles = useStyles();
   const ok = mode === "background";
   return (
     <View style={[styles.gps, ok ? styles.gpsOk : styles.gpsWarn]}>
@@ -496,12 +683,14 @@ function GpsBanner({
 }
 
 function Row({ icon, text }: { icon: string; text: string }) {
+  const c = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <MaterialCommunityIcons
         name={icon as keyof typeof MaterialCommunityIcons.glyphMap}
         size={15}
-        color={colors.muted}
+        color={c.textMuted}
       />
       <Text style={styles.meta} numberOfLines={2}>
         {text}
@@ -519,6 +708,7 @@ function QuickBtn({
   label: string;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable style={styles.quickBtn} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <MaterialCommunityIcons
@@ -544,6 +734,8 @@ function DeliverSheet({
   onClose: () => void;
   onDone: (job: Job, proofUrl: string | null) => Promise<void>;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   const [code, setCode] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [step, setStep] = useState<"idle" | "code" | "photo" | "send">("idle");
@@ -602,12 +794,12 @@ function DeliverSheet({
           value={code}
           onChangeText={setCode}
           placeholder="Code de remise"
-          placeholderTextColor="rgba(255,255,255,0.4)"
+          placeholderTextColor={c.textMuted}
           autoCapitalize="characters"
           style={styles.input}
         />
         <Pressable style={styles.secondary} onPress={() => void takePhoto()} disabled={step !== "idle"}>
-          <MaterialCommunityIcons name="camera-outline" size={18} color="#fff" />
+          <MaterialCommunityIcons name="camera-outline" size={18} color={c.text} />
           <Text style={styles.secondaryText}>
             {step === "photo" ? "…" : photo ? "Photo ajoutée ✓" : "Photo du colis remis (facultatif)"}
           </Text>
@@ -635,6 +827,8 @@ function IncidentSheet({
   onClose: () => void;
   onSubmit: (job: Job, type: string, note: string, stop: boolean) => Promise<void>;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   const [type, setType] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
@@ -674,7 +868,7 @@ function IncidentSheet({
           value={note}
           onChangeText={setNote}
           placeholder="Détails (facultatif)"
-          placeholderTextColor="rgba(255,255,255,0.4)"
+          placeholderTextColor={c.textMuted}
           multiline
           style={[styles.input, { minHeight: 70 }]}
         />
@@ -693,29 +887,75 @@ function IncidentSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  scroll: { flex: 1, backgroundColor: colors.background },
+const makeStyles = (c: ThemeColors) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.background },
+  scroll: { flex: 1, backgroundColor: c.background },
   center: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
   },
-  back: {
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  settings: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: HAIRLINE,
+    backgroundColor: c.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: { color: c.text, fontSize: 26, fontWeight: "800" },
+  scanBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingRight: 16,
-    minWidth: 44,
-    minHeight: 44,
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: BRAND.green,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    minHeight: 48,
   },
-  title: { color: "#fff", fontSize: 26, fontWeight: "800" },
-  empty: { color: colors.muted, marginTop: 12, lineHeight: 20 },
-  wallet: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 18, padding: 16 },
-  walletLabel: { color: colors.muted, fontSize: 12, fontWeight: "700" },
-  walletValue: { color: colors.emerald, fontSize: 28, fontWeight: "800" },
+  scanBtnText: { color: "#04281c", fontWeight: "800", fontSize: 15 },
+  hiddenJobs: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,102,0,0.12)",
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  hiddenText: { color: c.text, flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  hiddenLink: { color: c.primary, fontSize: 13, fontWeight: "800" },
+  parcel: { fontSize: 12, fontWeight: "700", alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: "hidden" },
+  parcelReady: { color: "#04281c", backgroundColor: BRAND.green },
+  parcelWait: { color: "#fbbf24", backgroundColor: "rgba(251,191,36,0.14)" },
+  wallet: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: c.card,
+    borderWidth: 1,
+    borderColor: HAIRLINE,
+    borderRadius: 18,
+    padding: 16,
+  },
+  walletBody: { flex: 1, minWidth: 0 },
+  walletLabel: { color: c.textMuted, fontSize: 13, fontWeight: "700" },
+  walletValue: { color: c.emerald, fontSize: 26, fontWeight: "800" },
+  withdraw: {
+    minHeight: 44,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: c.primary,
+  },
+  withdrawText: { color: c.primaryForeground, fontSize: 14, fontWeight: "800" },
   gps: {
     flexDirection: "row",
     alignItems: "center",
@@ -726,45 +966,47 @@ const styles = StyleSheet.create({
   },
   gpsOk: { borderColor: "rgba(0,200,83,0.35)", backgroundColor: "rgba(0,200,83,0.08)" },
   gpsWarn: { borderColor: "rgba(251,191,36,0.4)", backgroundColor: "rgba(251,191,36,0.08)" },
-  gpsTitle: { color: "#fff", fontWeight: "800", fontSize: 13 },
-  gpsText: { color: colors.muted, fontSize: 12, marginTop: 2, lineHeight: 17 },
+  gpsTitle: { color: c.text, fontWeight: "800", fontSize: 13 },
+  gpsText: { color: c.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17 },
   gpsBtn: { backgroundColor: "#fbbf24", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   gpsBtnText: { color: "#1f1300", fontWeight: "800", fontSize: 12 },
   job: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderColor: HAIRLINE,
+    backgroundColor: c.card,
     padding: 14,
     gap: 6,
   },
   jobOn: { borderColor: "rgba(0,200,83,0.45)" },
-  jobHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  jobTitle: { color: "#fff", fontWeight: "800", flex: 1 },
+  jobHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  jobTitle: { color: c.text, fontSize: 15, lineHeight: 20, fontWeight: "800", flex: 1 },
+  jobFoot: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  gain: { color: c.emerald, fontSize: 15, fontWeight: "800" },
   stagePill: {
     backgroundColor: "rgba(0,200,83,0.14)",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  stagePillText: { color: BRAND.green, fontSize: 11, fontWeight: "800" },
+  stagePillText: { color: c.emerald, fontSize: 11, fontWeight: "800" },
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
-  meta: { color: colors.muted, fontSize: 12, flexShrink: 1 },
-  quick: { flexDirection: "row", gap: 8, marginTop: 4 },
+  meta: { color: c.textMuted, fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  quick: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   quickBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: HAIRLINE,
     paddingHorizontal: 10,
     minHeight: 40,
   },
-  quickText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  quickText: { color: c.text, fontSize: 12, fontWeight: "700" },
   go: {
     marginTop: 8,
-    backgroundColor: colors.emerald,
+    backgroundColor: BRAND.green,
     borderRadius: 14,
     paddingVertical: 13,
     flexDirection: "row",
@@ -774,7 +1016,7 @@ const styles = StyleSheet.create({
   },
   goText: { color: "#04281c", fontWeight: "800" },
   cta: {
-    backgroundColor: colors.emerald,
+    backgroundColor: BRAND.green,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -782,20 +1024,20 @@ const styles = StyleSheet.create({
   ctaText: { color: "#04281c", fontWeight: "800" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
   modal: {
-    backgroundColor: "#141418",
+    backgroundColor: c.sheet,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     padding: 18,
     paddingBottom: 34,
     gap: 12,
   },
-  modalTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
-  modalHint: { color: colors.muted, lineHeight: 19 },
+  modalTitle: { color: c.text, fontSize: 20, fontWeight: "800" },
+  modalHint: { color: c.textMuted, lineHeight: 19 },
   input: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
-    color: "#fff",
+    borderColor: HAIRLINE,
+    color: c.text,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
@@ -807,10 +1049,10 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
+    borderColor: HAIRLINE,
     paddingVertical: 12,
   },
-  secondaryText: { color: "#fff", fontWeight: "700" },
+  secondaryText: { color: c.text, fontWeight: "700" },
   danger: {
     backgroundColor: "#DC2626",
     borderRadius: 14,
@@ -822,11 +1064,17 @@ const styles = StyleSheet.create({
   chip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
+    borderColor: HAIRLINE,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   chipOn: { borderColor: BRAND.green, backgroundColor: "rgba(0,200,83,0.14)" },
-  chipText: { color: "#fff", fontSize: 13 },
-  chipTextOn: { color: BRAND.green, fontWeight: "800" },
+  chipText: { color: c.text, fontSize: 13 },
+  chipTextOn: { color: c.emerald, fontWeight: "800" },
 });
+
+const STYLES = { light: makeStyles(palettes.light), dark: makeStyles(palettes.dark) };
+
+function useStyles() {
+  return STYLES[usePrefs((state) => state.theme)];
+}

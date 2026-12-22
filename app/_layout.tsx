@@ -1,5 +1,7 @@
 // Tâche GPS livreur : doit être définie au niveau module, au démarrage.
 import "@/src/courier-tracking";
+// Web : police des icônes déclarée avant le premier rendu.
+import "@/src/icon-fonts";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
     MutationCache,
@@ -19,7 +21,9 @@ import { AuthSheet } from "@/components/auth/AuthSheet";
 import { WelcomeHost } from "@/components/auth/WelcomeHost";
 import { ReportSheet } from "@/components/report/ReportSheet";
 import { BirthDateHost } from "@/components/auth/BirthDateHost";
+import { TermsHost } from "@/components/auth/TermsHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
+import { NotificationsSetupHost } from "@/components/inbox/NotificationsSetupHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { ToastHost } from "@/components/Toast";
@@ -38,6 +42,7 @@ import { usePushNotifications } from "@/src/push";
 import { useSession } from "@/src/session";
 import { paletteOf } from "@/src/theme";
 import { watchStoreUpdates } from "@/src/updates";
+import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
 
 // Écran d'erreur traduit — jamais de stack / message système en prod.
 export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
@@ -125,6 +130,7 @@ function RootLayout() {
     let stopSync: (() => void) | undefined;
     void Promise.all([hydrate(), hydratePrefs()])
       .then(() => hydrateOffline(queryClient))
+      .then(restorePartnerAccount)
       .catch(() => undefined)
       .finally(() => {
         bootReady.current = true;
@@ -161,9 +167,15 @@ function RootLayout() {
         body: JSON.stringify({ locale: chosen }),
       }).catch(() => undefined);
     }
-    void api<{ user?: { locale?: string | null; theme?: string | null } }>(
-      "/api/profile",
-    )
+    // Même clé que les écrans : une seule requête au lancement.
+    void queryClient
+      .fetchQuery({
+        queryKey: ["profile", token],
+        queryFn: () =>
+          api<{ user?: { locale?: string | null; theme?: string | null } }>(
+            "/api/profile",
+          ),
+      })
       .then((data) => {
         if (data.user) {
           void applyRemote({
@@ -189,6 +201,7 @@ function RootLayout() {
       style={{ flex: 1, backgroundColor: palette.background }}
     >
       <QueryClientProvider client={queryClient}>
+        <WorkAccountSync />
         <StatusBar style={theme === "light" ? "dark" : "light"} />
         <Stack
           screenOptions={{
@@ -210,6 +223,7 @@ function RootLayout() {
           <Stack.Screen name="profile/shipconnect-import" />
           <Stack.Screen name="profile/shipconnect-media" />
           <Stack.Screen name="profile/liked" />
+          <Stack.Screen name="profile/favorites" />
           <Stack.Screen name="profile/notifications" />
           <Stack.Screen name="profile/delete-account" />
           <Stack.Screen name="auth/callback" />
@@ -226,6 +240,7 @@ function RootLayout() {
             options={{ animation: motionOn ? "fade_from_bottom" : "none" }}
           />
           <Stack.Screen name="courier" />
+          <Stack.Screen name="courier-scan" />
           <Stack.Screen name="notifications-onboarding" />
           <Stack.Screen name="seller/products" />
           <Stack.Screen name="seller/reports" />
@@ -233,6 +248,7 @@ function RootLayout() {
           <Stack.Screen name="shops/new" />
           <Stack.Screen name="shops/contacts" />
           <Stack.Screen name="shops/orders" />
+          <Stack.Screen name="shops/shipments" />
           <Stack.Screen name="shops/delivery" />
           <Stack.Screen name="shops/shipdeals" />
           <Stack.Screen name="shops/kyc" />
@@ -257,6 +273,10 @@ function RootLayout() {
         <EmailClaimHost />
         {/* Après l'écran de lancement : question obligatoire si besoin. */}
         {showLaunch ? null : <BirthDateHost />}
+        {/* Puis les CGU (ancien compte ou nouvelle version). */}
+        {showLaunch ? null : <TermsHost />}
+        {/* Une fois par compte : autoriser les notifications, choisir les alertes. */}
+        {showLaunch ? null : <NotificationsSetupHost />}
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

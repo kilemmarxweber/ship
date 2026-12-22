@@ -47,6 +47,7 @@ import { usePrefs } from "@/src/prefs";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
 import { usePartnerRole } from "@/src/shop-users";
+import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -56,6 +57,7 @@ import {
     type WalletBalances,
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
+import { usePartnerAccount, type WorkAccount } from "@/src/work-account";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -67,6 +69,7 @@ type SubPage =
   | "content"
   | "display"
   | "security"
+  | "publications"
   | "seller"
   | "shopHours"
   | "create"
@@ -79,10 +82,17 @@ const SUB_TITLES: Record<SubPage, string> = {
   content: "Préférences de contenu",
   display: "Affichage et langue",
   security: "Sécurité et autorisations",
+  publications: "Paramètres des publications",
   seller: "Outils vendeur",
   shopHours: "Horaires de la boutique",
   create: "Créer et animer",
   admin: "Administration",
+};
+
+/** Retour : page d'où l'on vient (sinon la liste des réglages). */
+const SUB_PARENT: Partial<Record<SubPage, SubPage>> = {
+  edit: "account",
+  shopHours: "seller",
 };
 
 /** Section : petit titre gris + carte blanche de lignes. */
@@ -173,6 +183,14 @@ function isPhoneBackedEmail(email: string) {
   );
 }
 
+/** Onglets de « Mes produits » : ce que les clients voient ou non. */
+const PUBLICATION_TABS: [string, string, string, IconName][] = [
+  ["ACTIVE", "Publiés", "Visibles", "eye"],
+  ["DRAFT", "Brouillons", "Pas encore visibles", "create"],
+  ["HIDDEN", "Archivés", "Masqués", "eye-off"],
+  ["SOLD", "Épuisés", "Plus de stock", "cube"],
+];
+
 const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/messaging" as Href, "Messagerie & SMS", "chatbubbles"],
   ["/shops/admin/products" as Href, "Modération produits", "shield"],
@@ -180,6 +198,8 @@ const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/admin/ledger" as Href, "Paiements", "cash"],
   ["/shops/admin/revenue" as Href, "Bénéfices plateforme", "trending-up"],
   ["/shops/admin/fee-settings" as Href, "Frais & pourcentages", "options"],
+  ["/shops/admin/transport" as Href, "Transport entre villes", "airplane"],
+  ["/shops/admin/shipments" as Href, "Expéditions", "stats-chart"],
   ["/shops/admin/attention" as Href, "KPI attention", "pulse"],
   ["/shops/admin/campaigns" as Href, "Stories partenaires", "images"],
   ["/shops/admin/challenges" as Href, "Challenges", "flag"],
@@ -190,8 +210,9 @@ const ADMIN_LINKS: [Href, string, IconName][] = [
 ];
 
 /** Paramètres et confidentialité — ouvert depuis l’icône ⚙ du profil. */
-export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
+export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?: boolean }) {
   const insets = useSafeAreaInsets();
+  const { barBody } = useTabBarMetrics();
   const t = useT();
   const c = useColors();
   const queryClient = useQueryClient();
@@ -218,6 +239,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         user?: ProfileUser;
         needsEmail?: boolean;
         claimProvider?: string | null;
+        work?: WorkAccount;
       }>("/api/profile"),
   });
   const [claimOpen, setClaimOpen] = useState(false);
@@ -264,7 +286,13 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   const isOwner = Boolean(kyc.data?.isOwner);
   const partnerRole = usePartnerRole();
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
-  const isSeller = (me.data?.shopIds.length ?? 0) > 0 || isPro || isOwner;
+  const hasShop = (me.data?.shopIds.length ?? 0) > 0;
+  const isSeller = hasShop || isPro || isOwner;
+  /** Livreur ou partenaire de livraison sans boutique : rien pour vendre. */
+  const work = profile.data?.work ?? null;
+  const workOnly = Boolean(work?.role) && !hasShop;
+  /** Partenaire : livraisons et « Découvrir » seulement, aucun achat. */
+  const partner = usePartnerAccount();
   // Date de naissance : ajout ou modification ; vendeur = âge du pays (18+).
   const sellerMin = user?.sellerMinAge ?? 18;
   const birthLocked = Boolean(user?.birthDateVerified && user.birthDate);
@@ -300,7 +328,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
   useEffect(() => {
     if (!page) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPage(null);
+      setPage(SUB_PARENT[page] ?? null);
       return true;
     });
     return () => sub.remove();
@@ -351,7 +379,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         });
         birthSaved = true;
       }
-      const data = await api<{ user?: ProfileUser }>("/api/profile", {
+      const data = await api<{
+        user?: ProfileUser;
+        needsEmail?: boolean;
+        claimProvider?: string | null;
+      }>("/api/profile", {
         method: "PATCH",
         body: JSON.stringify({
           name: name.trim(),
@@ -361,10 +393,22 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         }),
       });
       if (!data.user) throw new Error("Échec enregistrement");
-      await queryClient.invalidateQueries({
-        queryKey: ["profile", token ?? "guest"],
-      });
-      setPage(null);
+      const saved = data.user;
+      // Seulement ce qui vient d'être enregistré : pas de rechargement du profil.
+      queryClient.setQueryData<{ user?: ProfileUser | null } & Record<string, unknown>>(
+        ["profile", token ?? "guest"],
+        (old) =>
+          old
+            ? {
+                ...old,
+                needsEmail: data.needsEmail,
+                claimProvider: data.claimProvider,
+                ...(saved.birthDate ? { needsBirthDate: false } : {}),
+                user: { ...(old.user ?? {}), ...saved },
+              }
+            : old,
+      );
+      setPage("account");
       showToast("Profil mis à jour", "success");
     } catch (cause) {
       showToast(
@@ -517,7 +561,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}
-                onPress={() => setPage(null)}
+                onPress={() => setPage("account")}
               >
                 <Text style={[styles.ghostText, { color: c.text }]}>
                   Annuler
@@ -605,18 +649,22 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
             ) : null}
             <Section title="Informations">
               <Row icon="create" label="Modifier le profil" onPress={startEdit} />
-              <Row
-                icon="shield-checkmark"
-                label="Vérification d’identité"
-                value={kycLabel}
-                onPress={go("/kyc" as Href)}
-              />
-              <Row
-                icon="wallet"
-                label="Portefeuille"
-                value={formatMoney(balance, currency)}
-                onPress={go("/wallet" as Href)}
-              />
+              {workOnly ? null : (
+                <Row
+                  icon="shield-checkmark"
+                  label="Vérification d’identité"
+                  value={kycLabel}
+                  onPress={go("/kyc" as Href)}
+                />
+              )}
+              {partner ? null : (
+                <Row
+                  icon="wallet"
+                  label="Portefeuille"
+                  value={formatMoney(balance, currency)}
+                  onPress={go("/wallet" as Href)}
+                />
+              )}
             </Section>
             <View style={[styles.groupCard, { backgroundColor: c.card }]}>
               <Row
@@ -677,19 +725,90 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       case "security":
         return (
           <Section title="Connexion">
-            <Row
-              icon="link"
-              label="Comptes connectés"
-              value="Google, TikTok, Facebook"
-              onPress={go("/profile/shipconnect" as Href)}
-            />
-            <Row
-              icon="shield-checkmark"
-              label="Vérification d’identité"
-              value={kycLabel}
-              onPress={go("/kyc" as Href)}
-            />
+            {partner ? null : (
+              <Row
+                icon="link"
+                label="Comptes connectés"
+                value="Google, TikTok, Facebook"
+                onPress={go("/profile/shipconnect" as Href)}
+              />
+            )}
+            {workOnly ? null : (
+              <Row
+                icon="shield-checkmark"
+                label="Vérification d’identité"
+                value={kycLabel}
+                onPress={go("/kyc" as Href)}
+              />
+            )}
           </Section>
+        );
+      case "publications":
+        return (
+          <>
+            <Section title="Publier">
+              {isSeller ? (
+                <Row
+                  icon="bag-add"
+                  label="Publier un article"
+                  onPress={go("/publish?mode=sell" as Href)}
+                />
+              ) : (
+                <Row
+                  icon="business"
+                  label="Ouvrir ma boutique"
+                  onPress={go("/shops/new" as Href)}
+                />
+              )}
+              <Row
+                icon="search"
+                label="Je cherche"
+                value="Demande d’achat"
+                onPress={go("/publish?mode=wanted" as Href)}
+              />
+            </Section>
+            {isSeller ? (
+              <>
+                <Section title="Visibilité de mes articles">
+                  {PUBLICATION_TABS.map(([tab, label, hint, icon]) => (
+                    <Row
+                      key={tab}
+                      icon={icon}
+                      label={label}
+                      value={hint}
+                      onPress={go(`/seller/products?tab=${tab}` as Href)}
+                    />
+                  ))}
+                </Section>
+                <Section title="Depuis mes réseaux">
+                  <Row
+                    icon="cloud-download"
+                    label="Importer des articles"
+                    onPress={go("/profile/shipconnect" as Href)}
+                  />
+                  <Row
+                    icon="time"
+                    label="Historique des imports"
+                    onPress={go("/profile/shipconnect-history" as Href)}
+                  />
+                </Section>
+              </>
+            ) : null}
+            <Section title="Règles">
+              <Row
+                icon="checkmark-circle"
+                label={t("usagePolicy")}
+                onPress={go("/legal/utilisation" as Href)}
+              />
+              {isSeller ? (
+                <Row
+                  icon="document-text"
+                  label="Conditions vendeur"
+                  onPress={go("/legal/vendeur" as Href)}
+                />
+              ) : null}
+            </Section>
+          </>
         );
       case "seller":
         return (
@@ -706,6 +825,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 onPress={go("/shops/orders" as Href)}
               />
               <Row
+                icon="cube"
+                label="Expéditions"
+                onPress={go("/shops/shipments" as Href)}
+              />
+              <Row
                 icon="people"
                 label={t("contacts")}
                 onPress={go("/shops/contacts" as Href)}
@@ -719,6 +843,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 icon="bar-chart"
                 label={t("reports")}
                 onPress={go("/seller/reports" as Href)}
+              />
+              <Row
+                icon="rocket"
+                label="ShipBoost"
+                onPress={go("/seller/boost" as Href)}
               />
               <Row
                 icon="storefront"
@@ -737,11 +866,13 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 label={t("publish")}
                 onPress={go("/publish?mode=sell" as Href)}
               />
-              <Row
-                icon="business"
-                label={t("onboard")}
-                onPress={go("/shops/new" as Href)}
-              />
+              {work && !work.canOpenShop ? null : (
+                <Row
+                  icon="business"
+                  label={t("onboard")}
+                  onPress={go("/shops/new" as Href)}
+                />
+              )}
             </Section>
           </>
         );
@@ -783,7 +914,9 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
       <IconBackButton
         color={c.text}
         onPress={
-          page ? () => setPage(null) : (onBack ?? (() => safeBack()))
+          page
+            ? () => setPage(SUB_PARENT[page] ?? null)
+            : (onBack ?? (() => safeBack()))
         }
       />
       <Text style={[styles.bigTitle, { color: c.text }]}>
@@ -798,7 +931,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         style={[styles.wrap, { backgroundColor: c.background }]}
         contentContainerStyle={{
           paddingTop: insets.top + 8,
-          paddingBottom: insets.bottom + 32,
+          paddingBottom: insets.bottom + (tab ? barBody : 0) + 32,
           paddingHorizontal: 16,
           gap: 18,
         }}
@@ -814,23 +947,32 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
           renderSubPage(page)
         ) : (
           <>
-            <Section title="Interactions">
-              <Row
-                icon="heart"
-                label="J’aime"
-                onPress={needAuth(go("/profile/liked" as Href))}
-              />
-              <Row
-                icon="qr-code"
-                label={t("myTickets")}
-                onPress={go("/tickets" as Href)}
-              />
-              <Row
-                icon="trophy"
-                label={t("missions")}
-                onPress={go("/community" as Href)}
-              />
-            </Section>
+            {partner ? null : (
+              <Section title="Interactions">
+                <Row
+                  icon="heart"
+                  label="J’aime"
+                  onPress={needAuth(go("/profile/liked" as Href))}
+                />
+                <Row
+                  icon="bookmark"
+                  label="Favoris"
+                  onPress={needAuth(go("/profile/favorites" as Href))}
+                />
+                <Row
+                  icon="qr-code"
+                  label={t("myTickets")}
+                  onPress={go("/tickets" as Href)}
+                />
+                {workOnly ? null : (
+                  <Row
+                    icon="trophy"
+                    label={t("missions")}
+                    onPress={go("/community" as Href)}
+                  />
+                )}
+              </Section>
+            )}
 
             <Section title="Compte">
               <Row
@@ -843,41 +985,46 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 label="Confidentialité"
                 onPress={() => setPage("privacy")}
               />
-              <Row
-                icon="cloud-upload"
-                label="Paramètres des publications"
-                onPress={needAuth(() => setPage("seller"))}
-              />
-              <Row
-                icon="shield"
-                label="Sécurité et autorisations"
-                onPress={needAuth(() => setPage("security"))}
-              />
-              <Row
-                icon="pencil"
-                label="Modifier le profil"
-                onPress={needAuth(startEdit)}
-              />
+              {workOnly ? null : (
+                <Row
+                  icon="cloud-upload"
+                  label="Paramètres des publications"
+                  onPress={needAuth(() => setPage("publications"))}
+                />
+              )}
+              {partner ? null : (
+                <Row
+                  icon="shield"
+                  label="Sécurité et autorisations"
+                  onPress={needAuth(() => setPage("security"))}
+                />
+              )}
             </Section>
 
-            <Section title="Achats et argent">
+            <Section title={partner ? "Société" : "Achats et argent"}>
               <Row
                 icon="wallet"
-                label="Portefeuille"
-                value={token ? formatMoney(balance, currency) : undefined}
+                label={partner ? "Portefeuille de la société" : "Portefeuille"}
+                value={token && !partner ? formatMoney(balance, currency) : undefined}
                 onPress={needAuth(go("/wallet" as Href))}
               />
-              <Row
-                icon="receipt"
-                label={t("orders")}
-                onPress={go("/orders" as Href)}
-              />
-              <Row
-                icon="bicycle"
-                label={t("courier")}
-                onPress={go("/courier" as Href)}
-              />
-              {partnerRole.data === "partner" || partnerRole.data === "platform" ? (
+              {partner ? null : (
+                <Row
+                  icon="receipt"
+                  label={workOnly ? "Mes achats" : t("orders")}
+                  onPress={go("/orders" as Href)}
+                />
+              )}
+              {/* Livreur : l'espace est déjà son profil. Autres comptes : rien à y voir. */}
+              {work && (!work.courier || work.role === "courier") ? null : (
+                <Row
+                  icon="bicycle"
+                  label={t("courier")}
+                  onPress={go("/courier" as Href)}
+                />
+              )}
+              {work?.role !== "partner" &&
+              (partnerRole.data === "partner" || partnerRole.data === "platform") ? (
                 <Row
                   icon="briefcase"
                   label={
@@ -890,17 +1037,19 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               ) : null}
             </Section>
 
-            <Section title="Contenu et affichage">
+            <Section title={partner ? "Application" : "Contenu et affichage"}>
               <Row
                 icon="notifications"
                 label="Notifications"
                 onPress={needAuth(go("/profile/notifications" as Href))}
               />
-              <Row
-                icon="sparkles"
-                label="Préférences de contenu"
-                onPress={() => setPage("content")}
-              />
+              {partner ? null : (
+                <Row
+                  icon="sparkles"
+                  label="Préférences de contenu"
+                  onPress={() => setPage("content")}
+                />
+              )}
               <Row
                 icon="contrast"
                 label="Affichage et langue"
@@ -908,35 +1057,37 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
               />
             </Section>
 
-            <Section title="Vendeur">
-              {isSeller ? (
-                <>
+            {workOnly ? null : (
+              <Section title="Vendeur">
+                {isSeller ? (
+                  <>
+                    <Row
+                      icon="storefront"
+                      label="Outils vendeur"
+                      onPress={() => setPage("seller")}
+                    />
+                    <Row
+                      icon="color-wand"
+                      label="Créer et animer"
+                      onPress={() => setPage("create")}
+                    />
+                  </>
+                ) : (
                   <Row
-                    icon="storefront"
-                    label="Outils vendeur"
-                    onPress={() => setPage("seller")}
+                    icon="business"
+                    label="Ouvrir ma boutique"
+                    onPress={needAuth(go("/shops/new" as Href))}
                   />
+                )}
+                {isOwner ? (
                   <Row
-                    icon="color-wand"
-                    label="Créer et animer"
-                    onPress={() => setPage("create")}
+                    icon="settings"
+                    label="Administration"
+                    onPress={() => setPage("admin")}
                   />
-                </>
-              ) : (
-                <Row
-                  icon="business"
-                  label="Ouvrir ma boutique"
-                  onPress={needAuth(go("/shops/new" as Href))}
-                />
-              )}
-              {isOwner ? (
-                <Row
-                  icon="settings"
-                  label="Administration"
-                  onPress={() => setPage("admin")}
-                />
-              ) : null}
-            </Section>
+                ) : null}
+              </Section>
+            )}
 
             <Section title="Aide et informations">
               <Row
@@ -949,11 +1100,13 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                 label={t("lexicon")}
                 onPress={go("/legal/lexique" as Href)}
               />
-              <Row
-                icon="gift"
-                label={t("shiprewards")}
-                onPress={go("/legal/shiprewards" as Href)}
-              />
+              {partner ? null : (
+                <Row
+                  icon="gift"
+                  label={t("shiprewards")}
+                  onPress={go("/legal/shiprewards" as Href)}
+                />
+              )}
               <Row
                 icon="document-text"
                 label={t("policies")}

@@ -31,6 +31,30 @@ export type MediaCacheRow = {
   updatedAt: number;
 };
 
+/**
+ * Vidéo lue jusqu'au bout, gardée sur l'appareil pour un compte (`owner` :
+ * empreinte de la session, jamais le jeton) : relue sans la retélécharger.
+ */
+export type KeptVideoRow = {
+  owner: string;
+  remoteUrl: string;
+  localUri: string;
+  bytes: number;
+  keptAt: number;
+  playedAt: number;
+};
+
+/**
+ * Notification déjà affichée sur ce téléphone (clé : `jobId` du serveur).
+ * Empêche d'afficher deux fois la même, même après un redémarrage, et garde
+ * les accusés à renvoyer si le réseau a coupé entre-temps.
+ */
+export type ShownNotificationRow = {
+  jobId: string;
+  deliveryId: string;
+  shownAt: number;
+};
+
 type SqliteHandle = {
   execSync: (sql: string) => void;
   getAllSync: <T>(sql: string, params?: unknown[]) => T[];
@@ -42,6 +66,8 @@ const memSnap = new Map<string, string>();
 const memOutbox: OutboxRow[] = [];
 const memCisOutbox: CisOutboxRow[] = [];
 const memMedia = new Map<string, MediaCacheRow>();
+const memKept = new Map<string, KeptVideoRow>();
+const memShown = new Map<string, ShownNotificationRow & { acked: boolean }>();
 
 let sqlite: SqliteHandle | null = null;
 let opened = false;
@@ -92,6 +118,23 @@ export async function openOfflineDb() {
       );
       CREATE INDEX IF NOT EXISTS cis_event_outbox_created
         ON cis_event_outbox (createdAt ASC);
+      CREATE TABLE IF NOT EXISTS kept_video (
+        owner TEXT NOT NULL,
+        remoteUrl TEXT NOT NULL,
+        localUri TEXT NOT NULL,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        keptAt INTEGER NOT NULL,
+        playedAt INTEGER NOT NULL,
+        PRIMARY KEY (owner, remoteUrl)
+      );
+      CREATE INDEX IF NOT EXISTS kept_video_played
+        ON kept_video (playedAt DESC);
+      CREATE TABLE IF NOT EXISTS notification_shown (
+        jobId TEXT PRIMARY KEY NOT NULL,
+        deliveryId TEXT NOT NULL,
+        shownAt INTEGER NOT NULL,
+        acked INTEGER NOT NULL DEFAULT 0
+      );
     `);
     sqlite = db as unknown as SqliteHandle;
     const row = sqlite.getAllSync<{ value: string }>(
@@ -349,7 +392,128 @@ export function mediaCacheClear() {
   }
 }
 
+const keptKey = (owner: string, remoteUrl: string) => `${owner}\n${remoteUrl}`;
+
+export function keptVideoUpsert(row: KeptVideoRow) {
+  memKept.set(keptKey(row.owner, row.remoteUrl), row);
+  try {
+    sqlite?.runSync(
+      "INSERT OR REPLACE INTO kept_video (owner, remoteUrl, localUri, bytes, keptAt, playedAt) VALUES (?, ?, ?, ?, ?, ?)",
+      [row.owner, row.remoteUrl, row.localUri, row.bytes, row.keptAt, row.playedAt],
+    );
+  } catch {
+    /* memory only */
+  }
+}
+
+export function keptVideoList(): KeptVideoRow[] {
+  try {
+    if (sqlite) {
+      return sqlite.getAllSync<KeptVideoRow>(
+        "SELECT owner, remoteUrl, localUri, bytes, keptAt, playedAt FROM kept_video ORDER BY playedAt DESC",
+      );
+    }
+  } catch {
+    /* memory only */
+  }
+  return [...memKept.values()].sort((a, b) => b.playedAt - a.playedAt);
+}
+
+export function keptVideoRemove(owner: string, remoteUrl: string) {
+  memKept.delete(keptKey(owner, remoteUrl));
+  try {
+    sqlite?.runSync(
+      "DELETE FROM kept_video WHERE owner = ? AND remoteUrl = ?",
+      [owner, remoteUrl],
+    );
+  } catch {
+    /* memory only */
+  }
+}
+
+export function keptVideoClear() {
+  memKept.clear();
+  try {
+    sqlite?.execSync("DELETE FROM kept_video;");
+  } catch {
+    /* memory only */
+  }
+}
+
+export function notificationShown(jobId: string) {
+  if (memShown.has(jobId)) return true;
+  try {
+    return Boolean(
+      sqlite?.getAllSync("SELECT jobId FROM notification_shown WHERE jobId = ?", [jobId])
+        .length,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Retient la notification affichée (accusé à envoyer) et oublie les anciennes. */
+export function notificationRemember(row: ShownNotificationRow, keepMs: number) {
+  memShown.set(row.jobId, { ...row, acked: false });
+  const before = Date.now() - keepMs;
+  for (const [id, item] of memShown) {
+    if (item.acked && item.shownAt < before) memShown.delete(id);
+  }
+  try {
+    sqlite?.runSync(
+      "INSERT OR REPLACE INTO notification_shown (jobId, deliveryId, shownAt, acked) VALUES (?, ?, ?, 0)",
+      [row.jobId, row.deliveryId, row.shownAt],
+    );
+    sqlite?.runSync("DELETE FROM notification_shown WHERE acked = 1 AND shownAt < ?", [before]);
+  } catch {
+    /* memory only */
+  }
+}
+
+/** Livraisons affichées que le serveur n'a pas encore enregistrées. */
+export function notificationAcksPending(limit = 100): string[] {
+  try {
+    if (sqlite) {
+      return sqlite
+        .getAllSync<{ deliveryId: string }>(
+          "SELECT deliveryId FROM notification_shown WHERE acked = 0 ORDER BY shownAt ASC LIMIT ?",
+          [limit],
+        )
+        .map((row) => row.deliveryId);
+    }
+  } catch {
+    /* memory only */
+  }
+  return [...memShown.values()]
+    .filter((row) => !row.acked)
+    .slice(0, limit)
+    .map((row) => row.deliveryId);
+}
+
+export function notificationAcked(deliveryIds: string[]) {
+  for (const row of memShown.values()) {
+    if (deliveryIds.includes(row.deliveryId)) row.acked = true;
+  }
+  for (const id of deliveryIds) {
+    try {
+      sqlite?.runSync("UPDATE notification_shown SET acked = 1 WHERE deliveryId = ?", [id]);
+    } catch {
+      /* memory only */
+    }
+  }
+}
+
+export function notificationShownClear() {
+  memShown.clear();
+  try {
+    sqlite?.execSync("DELETE FROM notification_shown;");
+  } catch {
+    /* memory only */
+  }
+}
+
 export function wipeUserCache() {
+  notificationShownClear();
   memSnap.clear();
   memOutbox.length = 0;
   memCisOutbox.length = 0;
@@ -364,5 +528,6 @@ export function wipeUserCache() {
     .then((mod) => mod.clearMediaCacheFiles())
     .catch(() => {
       mediaCacheClear();
+      keptVideoClear();
     });
 }

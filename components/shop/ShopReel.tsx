@@ -13,16 +13,23 @@ import { CommentsSheet } from "@/components/feed/Sheets";
 import { AnimatedCounter } from "@/components/motion/AnimatedCounter";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ReelPager } from "@/components/reel/ReelPager";
+import { useScrollReveal } from "@/src/animations/useScrollReveal";
 import { apiOrigin, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, stillOf } from "@/src/media";
 import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
-import { bumpComments, toggleProductLike } from "@/src/product-like";
+import {
+  bumpComments,
+  toggleProductFavorite,
+  toggleProductLike,
+} from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { usePartnerAccount } from "@/src/work-account";
 
 type ShopInfo = { name: string; logoUrl?: string | null; verified: boolean };
 
@@ -57,6 +64,7 @@ export function ShopReel({
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
+  const reveal = useScrollReveal();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
@@ -71,6 +79,9 @@ export function ShopReel({
     prefetchImages(order.map((i) => stillOf(products[i]?.images)));
   }, [active, products]);
 
+  /** Partenaire de livraison : il consulte, sans acheter. */
+  const partner = usePartnerAccount();
+
   async function like(product: Product) {
     if (!token) {
       openAuth();
@@ -78,6 +89,15 @@ export function ShopReel({
     }
     const ok = await toggleProductLike(queryClient, product, "shop_reel");
     if (!ok) showToast("J'aime non enregistré. Réessaie.", "error");
+  }
+
+  async function favorite(product: Product) {
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const ok = await toggleProductFavorite(queryClient, product);
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
   }
 
   function comment(product: Product) {
@@ -179,7 +199,14 @@ export function ShopReel({
                 </View>
               ) : null}
 
-              <View style={[styles.rail, { bottom: bottom + 196 }]}>
+              <ScrollReveal
+                scope={reveal}
+                id={item.id}
+                visible={isActive}
+                from="right"
+                delay={80}
+                style={[styles.rail, { bottom: bottom + 196 }]}
+              >
                 <View style={styles.railBtn}>
                   <FavoriteButton
                     liked={item.likedByMe}
@@ -200,6 +227,22 @@ export function ShopReel({
                   a11y="Commentaires"
                   onPress={() => comment(item)}
                 />
+                {partner ? null : (
+                  <View style={styles.railBtn}>
+                    <FavoriteButton
+                      kind="favorite"
+                      liked={Boolean(item.favoritedByMe)}
+                      onToggle={() => favorite(item)}
+                      size={25}
+                      diameter={34}
+                    />
+                    <AnimatedCounter
+                      value={item.favoritesCount ?? 0}
+                      format={compactCount}
+                      style={styles.railLabel}
+                    />
+                  </View>
+                )}
                 <RailButton
                   icon="eye"
                   label={compactCount(item.viewsCount ?? 0)}
@@ -216,9 +259,14 @@ export function ShopReel({
                   label={muted ? "Muet" : "Son"}
                   onPress={() => setMuted((value) => !value)}
                 />
-              </View>
+              </ScrollReveal>
 
-              <View style={[styles.meta, { bottom }]}>
+              <ScrollReveal
+                scope={reveal}
+                id={item.id}
+                visible={isActive}
+                style={[styles.meta, { bottom }]}
+              >
                 {item.id === focusId ? (
                   <View style={styles.focusBadge}>
                     <Text style={styles.focusText}>Article choisi</Text>
@@ -265,23 +313,25 @@ export function ShopReel({
                     <Ionicons name="eye-outline" size={17} color="#fff" />
                     <Text style={styles.viewText}>Voir l’article</Text>
                   </Pressable>
-                  <Pressable
-                    style={styles.buyHit}
-                    onPress={() => onBuy(item)}
-                    accessibilityRole="button"
-                  >
-                    <LinearGradient
-                      colors={[colors.buyStart, colors.buyEnd]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.buy}
+                  {partner ? null : (
+                    <Pressable
+                      style={styles.buyHit}
+                      onPress={() => onBuy(item)}
+                      accessibilityRole="button"
                     >
-                      <Ionicons name="cart" size={17} color="#fff" />
-                      <Text style={styles.buyText}>Acheter</Text>
-                    </LinearGradient>
-                  </Pressable>
+                      <LinearGradient
+                        colors={[colors.buyStart, colors.buyEnd]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.buy}
+                      >
+                        <Ionicons name="cart" size={17} color="#fff" />
+                        <Text style={styles.buyText}>Acheter</Text>
+                      </LinearGradient>
+                    </Pressable>
+                  )}
                 </View>
-              </View>
+              </ScrollReveal>
             </View>
           );
         }}

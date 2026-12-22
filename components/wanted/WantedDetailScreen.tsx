@@ -22,9 +22,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
+import { CityPicker } from "@/components/ui/CityPicker";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
 import { openReport } from "@/src/report";
 import {
     countries,
@@ -110,7 +112,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const [national, setNational] = useState("");
   const [pickingCountry, setPickingCountry] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
-  const city = "Kinshasa";
+  const [city, setCity] = useState<CityChoice>(NO_CITY);
   const [commune, setCommune] = useState("");
   const quartier = "";
   const avenue = "";
@@ -120,13 +122,15 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const [shippingQuote, setShippingQuote] = useState<{
     key: string;
     shippingCents: number;
+    error: string | null;
   } | null>(null);
 
   const quoteKey =
-    intent === "DELIVERY" && offer?.shop?.id && city.trim()
+    intent === "DELIVERY" && offer?.shop?.id && city.name
       ? JSON.stringify([
           offer.shop.id,
-          city.trim(),
+          city.id,
+          city.name,
           commune.trim(),
           deliveryLat,
           deliveryLng,
@@ -136,6 +140,8 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
     quoteKey && shippingQuote?.key === quoteKey
       ? shippingQuote.shippingCents
       : 0;
+  const quoteError =
+    quoteKey && shippingQuote?.key === quoteKey ? shippingQuote.error : null;
 
   useEffect(() => {
     if (!token) return;
@@ -160,7 +166,8 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
         method: "POST",
         body: JSON.stringify({
           shopId: offer?.shop?.id,
-          city: city.trim(),
+          cityId: city.id,
+          city: city.name,
           commune: commune.trim() || null,
           lat: deliveryLat,
           lng: deliveryLng,
@@ -170,9 +177,19 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           setShippingQuote({
             key,
             shippingCents: data.quote?.shippingCents ?? 0,
+            error: data.quote ? null : "Frais de transport indisponibles",
           }),
         )
-        .catch(() => setShippingQuote({ key, shippingCents: 0 }));
+        .catch((cause) =>
+          setShippingQuote({
+            key,
+            shippingCents: 0,
+            error:
+              cause instanceof Error
+                ? friendlyError(cause)
+                : "Frais de transport indisponibles",
+          }),
+        );
     }, 450);
     return () => clearTimeout(timer);
   }, [quoteKey, commune, deliveryLat, deliveryLng, offer?.shop?.id, city]);
@@ -204,6 +221,13 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
       const point = await getDeviceCoords();
       setDeliveryLat(point.latitude);
       setDeliveryLng(point.longitude);
+      const place = await reverseGeo(point.latitude, point.longitude).catch(
+        () => null,
+      );
+      if (place?.city.name) {
+        setCity(place.city);
+        setCommune(place.commune);
+      }
     } catch {
       showToast("Position indisponible", "error");
     }
@@ -232,6 +256,10 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
       );
       return;
     }
+    if (intent === "DELIVERY" && rail === "SHIPSHOP" && (!city.name || quoteError)) {
+      showToast(quoteError ?? "Choisis la ville de livraison", "error");
+      return;
+    }
     const contactPhone = composePhone(country.dial, local);
     setBusy(true);
     const intentKey = `wanted:${requestId}:${offer.id}`;
@@ -247,9 +275,9 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
             paymentRail: rail,
             fulfillmentType: intent,
             waiver: rail === "OFF_PLATFORM" ? true : undefined,
-            deliveryCity: city.trim() || null,
+            deliveryCity: city.name || null,
             deliveryAddress:
-              composeAddress({ city, commune, quartier, avenue, parcelle }) ||
+              composeAddress({ city: city.name, commune, quartier, avenue, parcelle }) ||
               null,
             deliveryCommune: commune.trim() || null,
             deliveryQuartier: quartier.trim() || null,
@@ -738,6 +766,21 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
                     destination={{ lat: deliveryLat, lng: deliveryLng }}
                     label="Livraison ici"
                   />
+                ) : null}
+                <CityPicker
+                  palette={c}
+                  value={city}
+                  onChange={(next) => {
+                    setCity(next);
+                    setCommune("");
+                    setDeliveryLat(null);
+                    setDeliveryLng(null);
+                  }}
+                />
+                {quoteError ? (
+                  <Text style={{ color: "#f5a524", fontSize: 13 }}>
+                    {quoteError}
+                  </Text>
                 ) : null}
                 <TextInput
                   value={commune}

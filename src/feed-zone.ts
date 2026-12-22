@@ -23,6 +23,9 @@ export type FeedZone = {
   city?: string | null;
   commune?: string | null;
   quartier?: string | null;
+  /** Code pays ISO (CD…) et province : ciblage ShipBoost, jamais de coordonnées en plus */
+  country?: string | null;
+  province?: string | null;
   at: number;
 };
 
@@ -52,6 +55,8 @@ export function saveFeedZone(zone: Omit<FeedZone, "at">) {
       city: zone.city ?? (same ? prev?.city : null),
       commune: zone.commune ?? (same ? prev?.commune : null),
       quartier: zone.quartier ?? (same ? prev?.quartier : null),
+      country: zone.country ?? (same ? prev?.country : null),
+      province: zone.province ?? (same ? prev?.province : null),
       at: Date.now(),
     }),
   );
@@ -89,7 +94,13 @@ export function refreshFeedZone(): Promise<FeedZone | null> {
       const coords = await getDeviceCoords();
       // Coordonnées tout de suite (proximité) ; ville / commune ensuite.
       saveFeedZone({ lat: coords.latitude, lng: coords.longitude });
-      let place: { city?: string; commune?: string; quartier?: string } = {};
+      let place: {
+        city?: string;
+        commune?: string;
+        quartier?: string;
+        countryCode?: string;
+        province?: string;
+      } = {};
       try {
         place = await api(
           `/api/geo/reverse?lat=${encodeURIComponent(String(coords.latitude))}&lng=${encodeURIComponent(String(coords.longitude))}`,
@@ -103,6 +114,8 @@ export function refreshFeedZone(): Promise<FeedZone | null> {
         city: place.city ?? null,
         commune: place.commune ?? null,
         quartier: place.quartier ?? null,
+        country: place.countryCode || null,
+        province: place.province || null,
       });
       return readFeedZone();
     } catch {
@@ -123,6 +136,8 @@ export function appendFeedZone(params: URLSearchParams) {
   if (zone.city) params.set("nearCity", zone.city);
   if (zone.commune) params.set("nearCommune", zone.commune);
   if (zone.quartier) params.set("nearQuartier", zone.quartier);
+  if (zone.country) params.set("nearCountry", zone.country);
+  if (zone.province) params.set("nearProvince", zone.province);
 }
 
 /** Graine du fil : nouvelle à chaque ouverture de l'app → ordre renouvelé. */

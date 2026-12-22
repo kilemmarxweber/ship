@@ -15,8 +15,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
+import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
+import { ShipmentOrderScreen } from "@/components/shipments/ShipmentOrderScreen";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import {
@@ -31,12 +33,14 @@ import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
-export function OrderScreen({ orderId }: { orderId: string }) {
+/** `track` : carte du livreur, pour un colis d'une autre ville en livraison à domicile. */
+export function OrderScreen({ orderId, track = false }: { orderId: string; track?: boolean }) {
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const [busy, setBusy] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pulling, setPulling] = useState(false);
 
   const orderQuery = useQuery({
     queryKey: ["order", orderId, token ?? "guest"],
@@ -50,6 +54,8 @@ export function OrderScreen({ orderId }: { orderId: string }) {
         if (["DELIVERED", "CANCELLED", "REFUNDED", "FAILED"].includes(order.status)) {
           return false;
         }
+        // Prix proposé, départ, arrivée : l'écran suit sans être rechargé.
+        if (order.shipment) return 10_000;
         return isAwaitingConfirm(order) || isLiveTracking(order) ? 10_000 : 30_000;
       }
       return isAwaitingConfirm(order) ? 4000 : false;
@@ -75,6 +81,12 @@ export function OrderScreen({ orderId }: { orderId: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function pull() {
+    setPulling(true);
+    await orderQuery.refetch();
+    setPulling(false);
   }
 
   if (!token) {
@@ -123,6 +135,40 @@ export function OrderScreen({ orderId }: { orderId: string }) {
       onClose={() => setReceiptOpen(false)}
     />
   );
+
+  if (order.shipment) {
+    // Le livreur du partenaire est en route : même carte qu'une livraison locale.
+    // La réception se confirme sur l'envoi, pas ici (awaitingConfirm à false).
+    if (track && order.shipment.status === "DELIVERING") {
+      return (
+        <>
+          <DeliveryTrackingScreen
+            orderId={order.id}
+            order={order}
+            awaitingConfirm={false}
+            handedOver={handedOver}
+            onOpenReceipt={() => setReceiptOpen(true)}
+          />
+          {receiptSheet}
+        </>
+      );
+    }
+    return (
+      <>
+        <ShipmentOrderScreen
+          order={order}
+          shipment={order.shipment}
+          refreshing={pulling}
+          onRefresh={() => void pull()}
+          onOpenReceipt={() => setReceiptOpen(true)}
+          onTrack={() =>
+            router.push({ pathname: "/orders/[id]", params: { id: order.id, track: "1" } })
+          }
+        />
+        {receiptSheet}
+      </>
+    );
+  }
 
   if (order.fulfillmentType === "DELIVERY") {
     return (
@@ -252,6 +298,8 @@ export function OrderScreen({ orderId }: { orderId: string }) {
           </Pressable>
         </View>
       ) : null}
+
+      {handedOver ? <OrderIssueBlock order={order} /> : null}
 
       {order.handover?.id ? (
         <Pressable

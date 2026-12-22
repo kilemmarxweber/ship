@@ -820,7 +820,7 @@ export function SellerPreordersScreen() {
                   <View style={[styles.notice, { backgroundColor: c.card, borderColor: DANGER }]}>
                     <Ionicons name="pause-circle-outline" size={18} color={DANGER} />
                     <Text style={[styles.noticeText, { color: c.text, flex: 1 }]}>
-                      Boutique suspendue : une avance de précommande n’a pas été rendue à temps. Elle est réactivée dès que l’acheteur est remboursé.
+                      Boutique suspendue : l’argent d’un remboursement client n’a pas été rendu à temps. Elle est réactivée dès que l’acheteur est remboursé (voir ton portefeuille).
                     </Text>
                   </View>
                 ) : null}

@@ -477,7 +477,16 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: "#fff", fontWeight: "800" },
   status: { alignItems: "center", gap: 8, paddingTop: 24 },
-  statusTitle: { color: "#fff", fontWeight: "800", fontSize: 18 },
+  // Pleine largeur, centré : la boîte ne dépend pas de la largeur mesurée du
+  // texte (sinon « Dossier en revue » perd son dernier mot sur certains
+  // Android), et un titre sur deux lignes reste centré.
+  statusTitle: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 18,
+    alignSelf: "stretch",
+    textAlign: "center",
+  },
   reject: {
     backgroundColor: "rgba(255,77,77,0.12)",
     borderRadius: 16,

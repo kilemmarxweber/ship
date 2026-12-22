@@ -37,6 +37,7 @@ import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { parseWalletCurrency } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
+import { usePartnerAccount } from "@/src/work-account";
 
 const BAR_HEIGHT = 76;
 
@@ -179,6 +180,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
   const loading = !row && event.isPending;
   const ready = Boolean(row && selected);
+  /** Partenaire de livraison : il consulte l'événement, sans acheter. */
+  const partner = usePartnerAccount();
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -210,7 +213,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             kind={row.organizerKind}
             tall
             priceLabel={fromCents != null ? `dès ${price(fromCents)}` : null}
-            buyLabel="Acheter billet"
+            buyLabel={partner ? null : "Acheter billet"}
             style={styles.cover}
           />
         ) : (
@@ -253,13 +256,14 @@ export function EventScreen({ eventId }: { eventId: string }) {
             ) : null}
 
             <Text style={[styles.section, { color: c.text }]}>
-              Choisis ton billet
+              {partner ? "Billets" : "Choisis ton billet"}
             </Text>
             {row.ticketTypes.map((type) => {
-              const on = selected === type.id;
+              const on = !partner && selected === type.id;
               return (
                 <Pressable
                   key={type.id}
+                  disabled={partner}
                   onPress={() => {
                     if (!on) haptic("select");
                     setTypeId(type.id);
@@ -313,7 +317,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             </Text>
 
             <Animated.View
-              style={policyAnim}
+              style={[policyAnim, partner && styles.gone]}
               onLayout={(e) => {
                 policyY.current = e.nativeEvent.layout.y;
               }}
@@ -389,6 +393,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
       <View
         style={[
           styles.bar,
+          partner && styles.gone,
           {
             paddingBottom: insets.bottom + 12,
             backgroundColor: c.background,
@@ -433,6 +438,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
 }
 
 const styles = StyleSheet.create({
+  gone: { display: "none" },
   cover: { width: "100%", height: 240, borderRadius: 20 },
   kicker: { fontSize: 12, textTransform: "uppercase", fontWeight: "700" },
   title: { fontSize: 24, fontWeight: "800", includeFontPadding: false },

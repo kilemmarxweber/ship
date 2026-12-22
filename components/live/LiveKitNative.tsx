@@ -181,21 +181,72 @@ function screenShareCaptureOptions(
 const MAX_STAGE_PIPS = 8;
 const CONNECT_OPTIONS = { autoSubscribe: true };
 
-const SPEAKER_ROUTE = ["speaker", "bluetooth", "headset", "earpiece"] as const;
+/** Casque ou Bluetooth s'ils sont branchés, sinon haut-parleur — l'écouteur en dernier. */
+const LIVE_OUTPUTS = ["bluetooth", "headset", "speaker", "earpiece"] as const;
+
+function liveAudioConfig(talk: boolean) {
+  return {
+    android: {
+      preferredOutputList: [...LIVE_OUTPUTS],
+      // Micro publié : mode appel (annulation d'écho du téléphone).
+      audioTypeOptions: talk
+        ? AndroidAudioTypePresets.communication
+        : AndroidAudioTypePresets.media,
+    },
+    ios: { defaultOutput: "speaker" as const },
+  };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let audioGate: Promise<void> = Promise.resolve();
+
+/**
+ * Démarre la session audio du live. Android ne lit la liste des sorties qu'au
+ * démarrage, et passer en mode appel en cours de session peut envoyer le son
+ * dans l'écouteur : au changement de rôle (viewer ↔ sur scène), on redémarre
+ * la session puis on force le haut-parleur si aucun casque n'est branché.
+ */
+function startLiveAudio(talk: boolean, restart: boolean) {
+  const run = async () => {
+    if (restart && Platform.OS === "android") {
+      await AudioSession.stopAudioSession();
+      // L'arrêt natif est asynchrone : sinon le redémarrage serait ignoré.
+      await wait(200);
+    }
+    await AudioSession.configureAudio(liveAudioConfig(talk));
+    await AudioSession.startAudioSession();
+    if (Platform.OS !== "android") return;
+    let outputs: string[] = [];
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      outputs = await AudioSession.getAudioOutputs().catch(() => []);
+      if (outputs.length) break;
+      // Session pas encore là (arrêt passé après le départ) : on relance.
+      if (attempt === 3) await AudioSession.startAudioSession();
+      await wait(150);
+    }
+    if (
+      outputs.includes("speaker") &&
+      !outputs.includes("bluetooth") &&
+      !outputs.includes("headset")
+    ) {
+      await AudioSession.selectAudioOutput("speaker").catch(() => undefined);
+    }
+  };
+  const next = audioGate.then(run, run);
+  audioGate = next.catch(() => undefined);
+  return next;
+}
 
 async function setDeviceMicOpen(open: boolean) {
-  try {
-    await AudioSession.configureAudio({
-      android: {
-        preferredOutputList: [...SPEAKER_ROUTE],
-        audioTypeOptions: open
-          ? AndroidAudioTypePresets.communication
-          : AndroidAudioTypePresets.media,
-      },
-      ios: { defaultOutput: "speaker" },
-    });
-  } catch {
-    /* session déjà active */
+  // Android : le mode audio suit le rôle (startLiveAudio), pas chaque
+  // coupure du micro — changer de mode ici faisait sauter le haut-parleur.
+  if (Platform.OS === "ios") {
+    try {
+      await AudioSession.configureAudio(liveAudioConfig(open));
+    } catch {
+      /* session déjà active */
+    }
   }
   try {
     await AudioSession.setAppleAudioConfiguration(
@@ -851,6 +902,7 @@ export function LiveKitRoomGate({
     };
   }, [room]);
 
+  const audioStarted = useRef(false);
   useEffect(() => {
     let stop = false;
     void (async () => {
@@ -862,21 +914,11 @@ export function LiveKitRoomGate({
             notifications: true,
           });
       try {
-      await AudioSession.configureAudio({
-        android: {
-            preferredOutputList: [
-              "speaker",
-              "bluetooth",
-              "headset",
-              "earpiece",
-            ],
-          audioTypeOptions: canPublish
-            ? AndroidAudioTypePresets.communication
-            : AndroidAudioTypePresets.media,
-        },
-        ios: { defaultOutput: "speaker" },
-      });
-      await AudioSession.startAudioSession();
+        // 1er passage : démarrage. Ensuite (monté / descendu de scène) :
+        // redémarrage dans le bon mode, son sur le haut-parleur.
+        const restart = audioStarted.current;
+        audioStarted.current = true;
+        await startLiveAudio(canPublish, restart);
         const access = await permissionTask;
         if (stop) return;
         if (canPublish) {
@@ -1178,6 +1220,12 @@ function LiveKitVideoInner({
                       width: pipW,
                       height: pipH,
                     };
+            // Caméra coupée (piste en sourdine) : carte « caméra off » —
+            // la vidéo n'est pas rendue (une SurfaceView passerait dessus).
+            const camOff = Boolean(row.publication?.isMuted);
+            const who = row.participant.isLocal
+              ? "Toi"
+              : row.participant.name?.trim() || "Invité";
             return (
               <View
                 key={row.participant.sid || row.participant.identity}
@@ -1192,18 +1240,34 @@ function LiveKitVideoInner({
                   width={pipW}
                   height={pipH}
                 />
-                <TrackSafe fallback={null}>
-                  <VideoTrack
-                    trackRef={row}
-          style={styles.fill}
-          objectFit="cover"
-                    zOrder={3 + index}
-                    mirror={row.participant.isLocal}
-        />
-                </TrackSafe>
-                {hasVideo ? (
+                {camOff ? (
+                  <View
+                    style={[styles.fill, styles.pipOff]}
+                    accessibilityLabel={`${who}, caméra coupée`}
+                  >
+                    <Ionicons
+                      name="videocam-off"
+                      size={20}
+                      color="rgba(255,255,255,0.75)"
+                    />
+                    <Text style={styles.pipOffText} numberOfLines={1}>
+                      {who}
+                    </Text>
+                  </View>
+                ) : (
+                  <TrackSafe fallback={null}>
+                    <VideoTrack
+                      trackRef={row}
+                      style={styles.fill}
+                      objectFit="cover"
+                      zOrder={3 + index}
+                      mirror={row.participant.isLocal}
+                    />
+                  </TrackSafe>
+                )}
+                {hasVideo && !camOff ? (
                   <LiveFilterOverlay look={look} intensity="pip" />
-      ) : null}
+                ) : null}
               </View>
             );
           })}
@@ -1510,6 +1574,8 @@ function LiveScreenShareBannerInner({ liveId }: { liveId?: string }) {
 export function LiveHostAvButtons(props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;
+  micLocked?: boolean;
+  onMicLocked?: () => void;
 }) {
   const room = useLiveRoomOrNull();
   if (!room) return null;
@@ -1519,9 +1585,13 @@ export function LiveHostAvButtons(props: {
 function LiveHostAvButtonsInner({
   onCamera,
   onMic,
+  micLocked = false,
+  onMicLocked,
 }: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;
+  micLocked?: boolean;
+  onMicLocked?: () => void;
 }) {
   const {
     isCameraEnabled,
@@ -1534,7 +1604,14 @@ function LiveHostAvButtonsInner({
   return (
     <>
       <Pressable
-        style={[styles.avBtn, isScreenShareEnabled && styles.avBtnOff]}
+        style={[
+          styles.avBtn,
+          (isScreenShareEnabled || !isCameraEnabled) && styles.avBtnOff,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isCameraEnabled ? "Couper la caméra" : "Allumer la caméra"
+        }
         onPress={() => {
           if (isScreenShareEnabled) {
             showToast(
@@ -1571,8 +1648,21 @@ function LiveHostAvButtonsInner({
       </Pressable>
       <Pressable
         style={[styles.avBtn, !isMicrophoneEnabled && styles.avBtnOff]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isMicrophoneEnabled
+            ? "Couper le micro"
+            : micLocked
+              ? "Lever la main pour parler"
+              : "Allumer le micro"
+        }
         onPress={() => {
           const next = !isMicrophoneEnabled;
+          if (next && micLocked) {
+            // Plusieurs invités : le vendeur donne la parole.
+            onMicLocked?.();
+            return;
+          }
           void (async () => {
             if (next) {
               const ok = await demanderMicro();
@@ -1589,7 +1679,9 @@ function LiveHostAvButtonsInner({
         }}
       >
         <Ionicons
-          name={isMicrophoneEnabled ? "mic" : "mic-off"}
+          name={
+            isMicrophoneEnabled ? "mic" : micLocked ? "hand-left" : "mic-off"
+          }
           size={20}
           color={isMicrophoneEnabled ? "#fff" : "#FBBF24"}
         />
@@ -1688,6 +1780,19 @@ const styles = StyleSheet.create({
     backgroundColor: "#111",
     borderWidth: 1.5,
     borderColor: "rgba(255,255,255,0.28)",
+  },
+  pipOff: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 6,
+    backgroundColor: "#16161f",
+  },
+  pipOffText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+    fontWeight: "700",
+    textAlign: "center",
   },
   shareLocalStage: {
     alignItems: "center",

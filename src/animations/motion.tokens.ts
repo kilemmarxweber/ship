@@ -37,12 +37,18 @@ export const OPACITY = {
   disabled: 0.45,
 } as const;
 
+/** Carte qui apparaît au défilement. */
+export const REVEAL = {
+  duration: 420,
+  /** Trajet en pixels, et réduction de départ des cartes de grille. */
+  distance: 36,
+  shrink: 0.06,
+} as const;
+
 /** Apparition en cascade : limitée pour ne jamais faire attendre. */
 export const STAGGER = {
   step: 45,
   /** Au-delà de cet index, les éléments apparaissent sans délai. */
   maxItems: 8,
   maxDelay: 320,
-  /** Après ce délai, une liste n'anime plus ses nouveaux éléments. */
-  windowMs: 900,
 } as const;

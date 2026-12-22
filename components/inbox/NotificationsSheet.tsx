@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -19,6 +20,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
+import { useDeliveryChats, type DeliveryChatThread } from "@/src/delivery-chat";
 import { compactCount } from "@/src/format";
 import {
   conversationAvatar,
@@ -33,12 +35,14 @@ import {
 } from "@/src/inbox";
 import { conversationIsUnread } from "@/src/inbox-totals";
 import { useMe } from "@/src/me";
+import { resolveNotificationHref } from "@/src/notification-links";
 import { getPushPermission } from "@/src/push";
 import { translate } from "@/src/i18n";
 import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { usePartnerAccount } from "@/src/work-account";
 import { friendlyError } from "@/src/errors";
 
 type MessageFilter = "all" | "unread";
@@ -76,7 +80,21 @@ export function NotificationsSheet({
   const token = useSession((state) => state.token);
   const me = useMe();
   const inbox = useInbox();
-  const [tab, setTab] = useState<"messages" | "comments">("messages");
+  const [tab, setTab] = useState<"messages" | "comments" | "alerts">("messages");
+  // Société de livraison : messages et alertes, pas de commentaires de produits.
+  const partner = usePartnerAccount();
+  const notices = useQuery({
+    queryKey: ["notices", token ?? "guest"],
+    enabled: Boolean(token) && partner && open,
+    queryFn: () => api<{ notices: Notice[]; unread: number }>("/api/notices"),
+  });
+  const delivery = useDeliveryChats();
+  const deliveryThreads = delivery.data?.threads ?? [];
+  const refetchDelivery = delivery.refetch;
+  // Relue à l'ouverture du panneau, pas à intervalle fixe.
+  useEffect(() => {
+    if (open) void refetchDelivery();
+  }, [open, refetchDelivery]);
   const [messageFilter, setMessageFilter] = useState<MessageFilter>("all");
   const [commentTarget, setCommentTarget] = useState<InboxComment | null>(null);
   const [deletingComment, setDeletingComment] = useState(false);
@@ -204,7 +222,9 @@ export function NotificationsSheet({
             <Text style={styles.hint}>
               {unreadMessages > 0 || readThreads > 0
                 ? `${compactCount(unreadMessages)} non lu${unreadMessages > 1 ? "s" : ""} · ${compactCount(readThreads)} lu${readThreads > 1 ? "s" : ""} — le compteur baisse dès qu’ils sont lus.`
-                : "Messages et commentaires — le compteur baisse dès qu’ils sont lus."}
+                : partner
+                  ? "Messages et alertes de vos livraisons."
+                  : "Messages et commentaires — le compteur baisse dès qu’ils sont lus."}
             </Text>
             {alertsOff ? (
               <Pressable
@@ -243,6 +263,24 @@ export function NotificationsSheet({
                     : ""}
                 </Text>
               </Pressable>
+              {partner ? (
+                <Pressable
+                  onPress={() => setTab("alerts")}
+                  style={[styles.mode, tab === "alerts" && styles.modeOn]}
+                >
+                  <Ionicons
+                    name="notifications"
+                    size={18}
+                    color={tab === "alerts" ? "#fff" : colors.muted}
+                  />
+                  <Text style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
+                    Alertes
+                    {(notices.data?.unread ?? 0) > 0
+                      ? ` · ${compactCount(notices.data?.unread ?? 0)}`
+                      : ""}
+                  </Text>
+                </Pressable>
+              ) : (
               <Pressable
                 onPress={() => void openComments()}
                 style={[styles.mode, tab === "comments" && styles.modeOn]}
@@ -264,6 +302,7 @@ export function NotificationsSheet({
                     : ""}
                 </Text>
               </Pressable>
+              )}
             </View>
             {tab === "messages" && conversations.length > 0 ? (
               <View style={styles.filterRow}>
@@ -306,9 +345,41 @@ export function NotificationsSheet({
               contentContainerStyle={styles.list}
               keyboardShouldPersistTaps="handled"
             >
-              {tab === "messages" ? (
+              {tab === "alerts" ? (
+                <AlertsList
+                  loading={notices.isLoading}
+                  rows={notices.data?.notices ?? []}
+                  onOpen={(row) => {
+                    if (!row.readAt && !row.pinned) {
+                      void api("/api/notices", {
+                        method: "POST",
+                        body: JSON.stringify({ ids: [row.id] }),
+                      })
+                        .then(() => queryClient.invalidateQueries({ queryKey: ["notices"] }))
+                        .catch(() => undefined);
+                    }
+                    const href = resolveNotificationHref({ href: row.href });
+                    onClose();
+                    if (href) router.push(href as Href);
+                  }}
+                />
+              ) : tab === "messages" ? (
                 conversations.length === 0 ? (
-                  <Text style={styles.empty}>Aucun message</Text>
+                  deliveryThreads.length > 0 ? (
+                    // Livreur ou société : leurs messages sont ceux des livraisons.
+                    deliveryThreads.map((row) => (
+                      <DeliveryThreadRow
+                        key={row.orderId}
+                        row={row}
+                        onPress={() => {
+                          onClose();
+                          router.push(`/orders/${row.orderId}/chat` as Href);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <Text style={styles.empty}>Aucun message</Text>
+                  )
                 ) : visibleConversations.length === 0 ? (
                   <Text style={styles.empty}>Aucun message non lu</Text>
                 ) : (
@@ -367,6 +438,79 @@ export function NotificationsSheet({
         }}
       />
     </>
+  );
+}
+
+type Notice = {
+  id: string;
+  title: string;
+  body: string;
+  href: string | null;
+  readAt: string | null;
+  createdAt?: string;
+  /** Rappel de commande en cours : ni « lu » ni supprimé. */
+  pinned?: boolean;
+};
+
+function AlertsList({
+  loading,
+  rows,
+  onOpen,
+}: {
+  loading: boolean;
+  rows: Notice[];
+  onOpen: (row: Notice) => void;
+}) {
+  if (loading) return <ActivityIndicator color={colors.primary} style={{ marginVertical: 24 }} />;
+  if (!rows.length) return <Text style={styles.empty}>Aucune alerte</Text>;
+  return (
+    <>
+      {rows.map((row) => {
+        const unread = !row.readAt && !row.pinned;
+        return (
+          <Pressable
+            key={row.id}
+            onPress={() => onOpen(row)}
+            style={[styles.item, unread && styles.itemUnread]}
+            accessibilityRole="button"
+          >
+            <View style={styles.alertIcon}>
+              <Ionicons name="notifications" size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={2}>
+                {row.title}
+              </Text>
+              <Text style={styles.preview} numberOfLines={3}>
+                {row.body}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </>
+  );
+}
+
+function DeliveryThreadRow({ row, onPress }: { row: DeliveryChatThread; onPress: () => void }) {
+  const unread = row.unread > 0;
+  return (
+    <Pressable onPress={onPress} style={[styles.item, unread && styles.itemUnread]} accessibilityRole="button">
+      <View style={styles.alertIcon}>
+        <Ionicons name="bicycle" size={18} color={colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
+          {row.name}
+        </Text>
+        <Text style={styles.ctx} numberOfLines={1}>
+          {row.role === "company" ? `Lecture seule · ${row.title}` : row.title}
+        </Text>
+        <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={2}>
+          {row.last?.body ?? "Discussion de livraison"}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -612,6 +756,14 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   itemUnread: { borderWidth: 1, borderColor: "rgba(255,77,141,0.35)" },
+  alertIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,102,0,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   deleteBtn: { alignSelf: "center", padding: 6 },
   avatarWrap: { position: "relative" },
   avatar: {

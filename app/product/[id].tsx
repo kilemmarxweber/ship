@@ -1,7 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import {
+  router,
+  useIsFocused,
+  useLocalSearchParams,
+  type Href,
+} from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,14 +35,17 @@ import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { friendlyError } from "@/src/errors";
+import { useSheetDwell } from "@/src/feed-dwell";
 import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
 import { coverOf, mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
+import { formatMeasures } from "@/src/product-measures";
 import { openReport } from "@/src/report";
 import {
   bumpComments,
   cachedViews,
+  toggleProductFavorite,
   toggleProductLike,
 } from "@/src/product-like";
 import { useSession } from "@/src/session";
@@ -50,6 +58,7 @@ import {
 } from "@/src/stock";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { usePartnerAccount } from "@/src/work-account";
 
 /** Fiche article : blanc, vert confiance, touches dorées. */
 const G = {
@@ -105,6 +114,8 @@ export default function PublishedProductScreen() {
   });
   const product = query.data?.product;
   const shopId = product?.shop?.id;
+  // Temps passé sur la fiche, tant qu'elle est l'écran affiché.
+  useSheetDwell(product?.id ?? null, useIsFocused());
 
   // Même cache que la page boutique : les nouveautés sont souvent déjà là.
   const shopProducts = useQuery({
@@ -153,6 +164,8 @@ export default function PublishedProductScreen() {
   const [pending, setPending] = useState(false);
   const [buying, setBuying] = useState(false);
   const [showComments, setShowComments] = useState(false);
+  /** Partenaire de livraison : il consulte l'article, sans acheter. */
+  const partner = usePartnerAccount();
   const [expanded, setExpanded] = useState(false);
 
   const novelties = useMemo(() => {
@@ -238,6 +251,16 @@ export default function PublishedProductScreen() {
     if (!ok) showToast("J'aime non enregistré. Réessaie.", "error");
   }
 
+  async function favorite() {
+    if (!product) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const ok = await toggleProductFavorite(queryClient, product);
+    if (!ok) showToast("Favori non enregistré. Réessaie.", "error");
+  }
+
   function openComments() {
     if (!token) {
       openAuth();
@@ -280,6 +303,7 @@ export default function PublishedProductScreen() {
     : 0;
   const description = product?.description?.trim() ?? "";
   const longDescription = description.length > DESC_PREVIEW;
+  const measures = product ? formatMeasures(product) : null;
   const shopLogo = mediaUrl(product?.shop?.logoUrl ?? undefined);
 
   return (
@@ -311,14 +335,16 @@ export default function PublishedProductScreen() {
               <Ionicons name="flag-outline" size={20} color={G.ink} />
             </Pressable>
           ) : null}
-          <Pressable
-            onPress={() => router.push("/(tabs)/cart" as Href)}
-            hitSlop={8}
-            style={ui.headBtn}
-            accessibilityLabel="Ouvrir le sac"
-          >
-            <Ionicons name="bag-handle-outline" size={21} color={G.ink} />
-          </Pressable>
+          {partner ? null : (
+            <Pressable
+              onPress={() => router.push("/(tabs)/cart" as Href)}
+              hitSlop={8}
+              style={ui.headBtn}
+              accessibilityLabel="Ouvrir le sac"
+            >
+              <Ionicons name="bag-handle-outline" size={21} color={G.ink} />
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -384,6 +410,19 @@ export default function PublishedProductScreen() {
                 background={G.white}
                 style={ui.heroLike}
               />
+              {partner ? null : (
+                <FavoriteButton
+                  kind="favorite"
+                  liked={Boolean(product.favoritedByMe)}
+                  onToggle={favorite}
+                  size={20}
+                  diameter={42}
+                  color={G.ink}
+                  likedColor={G.gold}
+                  background={G.white}
+                  style={[ui.heroLike, ui.heroSave]}
+                />
+              )}
             </View>
 
             {gallery.length > 1 ? (
@@ -561,6 +600,13 @@ export default function PublishedProductScreen() {
               </Pressable>
             ) : null}
 
+            {measures ? (
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Poids et dimensions</Text>
+                <Text style={ui.body}>{measures}</Text>
+              </View>
+            ) : null}
+
             {/* Description */}
             <View style={ui.card}>
               <Text style={ui.sectionTitle}>Description</Text>
@@ -583,7 +629,7 @@ export default function PublishedProductScreen() {
             {/* Options */}
             {product.sizes.length > 0 ||
             product.colors.length > 0 ||
-            inStock ? (
+            (inStock && !partner) ? (
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
@@ -630,7 +676,7 @@ export default function PublishedProductScreen() {
                   </View>
                 ) : null}
 
-                {inStock ? (
+                {inStock && !partner ? (
                   <View style={ui.optionBlock}>
                     <Text style={ui.sectionTitle}>Quantité</Text>
                     <View style={ui.qtyRow}>
@@ -734,6 +780,7 @@ export default function PublishedProductScreen() {
             ) : null}
           </ScrollView>
 
+          {partner ? null : (
           <View
             style={[
               ui.footer,
@@ -774,6 +821,7 @@ export default function PublishedProductScreen() {
               ) : null}
             </View>
           </View>
+          )}
 
           <CommentsSheet
             product={showComments ? product : null}
@@ -873,6 +921,7 @@ const ui = StyleSheet.create({
     paddingVertical: 5,
   },
   heroBadgeText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  heroSave: { top: 60 },
   heroLike: {
     position: "absolute",
     top: 10,

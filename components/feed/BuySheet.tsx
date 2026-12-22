@@ -34,10 +34,12 @@ import { SCALE } from "@/src/animations/motion.tokens";
 import { api, apiOrigin, isVideoUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
+import { useSheetDwell } from "@/src/feed-dwell";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
 import { usePrefs } from "@/src/prefs";
+import { toggleProductFavorite } from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { productInStock, productStock, stockLabel } from "@/src/stock";
 import { showToast } from "@/src/toast";
@@ -45,6 +47,7 @@ import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
 import { translate } from "@/src/i18n";
+import { usePartnerAccount } from "@/src/work-account";
 
 function productImageGallery(images: string[] | null | undefined) {
   const all = mediaList(images);
@@ -73,6 +76,8 @@ type BuySheetProps = {
 };
 
 export function BuySheet(props: BuySheetProps) {
+  // Partenaire de livraison : il consulte, il n'achète pas.
+  if (usePartnerAccount()) return null;
   return <BuySheetContent key={props.product?.id ?? "closed"} {...props} />;
 }
 
@@ -115,10 +120,14 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const [reserving, setReserving] = useState(false);
   const [liked, setLiked] = useState(Boolean(product?.likedByMe));
   const [likesCount, setLikesCount] = useState(product?.likesCount ?? 0);
+  const [saved, setSaved] = useState(Boolean(product?.favoritedByMe));
   const [heroH, setHeroH] = useState(Math.round(windowHeight * 0.55));
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomIndex, setZoomIndex] = useState(0);
   const messagingLock = useRef(false);
+
+  // Temps passé sur la fiche (compté par le serveur, à part du fil).
+  useSheetDwell(product?.id ?? null, Boolean(product));
 
   useEffect(() => {
     if (!product) return;
@@ -129,6 +138,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         soldCount?: number;
         likedByMe?: boolean;
         likesCount?: number;
+        favoritedByMe?: boolean;
       };
     }>(`/api/products/${product.id}`)
       .then((data) => {
@@ -141,6 +151,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         }
         if (typeof data.product.likesCount === "number") {
           setLikesCount(data.product.likesCount);
+        }
+        if (typeof data.product.favoritedByMe === "boolean") {
+          setSaved(data.product.favoritedByMe);
         }
         setQty((current) => {
           if (next <= 0) return 0;
@@ -332,6 +345,24 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     }
   }
 
+  async function toggleSaved() {
+    if (!product) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    const before = saved;
+    setSaved(!before);
+    const ok = await toggleProductFavorite(queryClient, {
+      id: product.id,
+      favoritedByMe: before,
+    });
+    if (!ok) {
+      setSaved(before);
+      showToast("Favori non enregistré. Réessaie.", "error");
+    }
+  }
+
   async function shareProduct() {
     if (!product) return;
     const link = `${apiOrigin()}/product/${product.id}`;
@@ -487,6 +518,15 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                 size={16}
                 diameter={34}
                 likedColor={c.buyStart}
+                background="rgba(0,0,0,0.4)"
+                particles={false}
+              />
+              <FavoriteButton
+                kind="favorite"
+                liked={saved}
+                onToggle={toggleSaved}
+                size={16}
+                diameter={34}
                 background="rgba(0,0,0,0.4)"
                 particles={false}
               />

@@ -26,6 +26,7 @@ import { WantedFlow } from "@/components/publish/WantedFlow";
 import { api } from "@/src/api";
 import { useRequireSession } from "@/src/require-session";
 import { useColors } from "@/src/use-colors";
+import { noShopReason, usePartnerAccount, useWorkAccount } from "@/src/work-account";
 
 export default function PublishScreen() {
   const c = useColors();
@@ -43,6 +44,10 @@ export default function PublishScreen() {
   });
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;
+  /** Livreur sans boutique : il achète, il ne vend pas. */
+  const { work } = useWorkAccount();
+  const buyerOnly = !hasShop && noShopReason(work) !== null;
+  const partner = usePartnerAccount();
   const sellStudio = mode === "sell" && hasShop && !shops.isLoading;
   const immersive = mode === "sell" || mode === "wanted" || mode === "onboard";
 
@@ -66,6 +71,9 @@ export default function PublishScreen() {
       return () => sub.remove();
     }, [onboarding]),
   );
+
+  // Partenaire de livraison : ni vente, ni « Je cherche ».
+  if (partner) return <Redirect href="/" />;
 
   // Ancienne adresse de « Devenir Business ». Dans un onglet, l'écran
   // d'origine était refermé et Retour finissait sur l'Accueil : la création
@@ -135,17 +143,20 @@ export default function PublishScreen() {
               <Text
                 style={[styles.text, { color: c.textMuted, textAlign: "left" }]}
               >
-                Publie un article, ou demande ce que tu cherches — tout le monde
-                voit les demandes.
+                {buyerOnly
+                  ? "Demande ce que tu cherches : les vendeurs te répondent."
+                  : "Publie un article, ou demande ce que tu cherches — tout le monde voit les demandes."}
               </Text>
             </Animated.View>
-            <ChoiceCard
-              icon="bag-add"
-              title="Publier un article"
-              subtitle="Photos ou vidéos, son, prix — puis tu publies"
-              delay={40}
-              onPress={() => router.setParams({ mode: "sell" })}
-            />
+            {buyerOnly ? null : (
+              <ChoiceCard
+                icon="bag-add"
+                title="Publier un article"
+                subtitle="Photos ou vidéos, son, prix — puis tu publies"
+                delay={40}
+                onPress={() => router.setParams({ mode: "sell" })}
+              />
+            )}
             <ChoiceCard
               icon="search"
               tint={c.emerald}

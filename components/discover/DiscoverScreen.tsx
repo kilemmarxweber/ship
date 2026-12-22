@@ -19,7 +19,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -33,9 +32,11 @@ import {
 import { StoryViewer } from "@/components/discover/StoryViewer";
 import { BuySheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ProductGridSkeleton } from "@/components/motion/SkeletonShimmer";
 import { SearchField } from "@/components/ui/SearchField";
-import { useEntranceAnimation } from "@/src/animations/useEntranceAnimation";
+import { STAGGER } from "@/src/animations/motion.tokens";
+import { useScrollReveal } from "@/src/animations/useScrollReveal";
 import { api, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { convertCents, eventFxRates } from "@/src/fx";
@@ -64,6 +65,10 @@ import type {
   Product,
 } from "@/src/types";
 import { parseWalletCurrency } from "@/src/wallet";
+import { usePartnerAccount } from "@/src/work-account";
+
+/** Marge autour de chaque case de la grille. */
+const GRID_PADDING = 6;
 
 const GRID_VIEWABILITY = {
   itemVisiblePercentThreshold: 55,
@@ -93,6 +98,7 @@ function DiscoverChallengeBanner({
 }) {
   const [coverIndex, setCoverIndex] = useState(0);
   const covers = useMemo(() => challengeCoverUris(challenge), [challenge]);
+  const partner = usePartnerAccount();
   const cover = covers[coverIndex];
 
   return (
@@ -148,22 +154,24 @@ function DiscoverChallengeBanner({
                 : "Sois le premier"}
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            disabled={challenge.done}
-            onPress={onJoin}
-            style={[
-              styles.challengeJoin,
-              challenge.done && styles.challengeJoinDone,
-            ]}
-          >
-            <Text style={styles.challengeJoinText}>
-              {challenge.done ? "Relevé" : "Participer"}
-            </Text>
-            {!challenge.done ? (
-              <Ionicons name="arrow-forward" size={15} color="#fff" />
-            ) : null}
-          </Pressable>
+          {partner ? null : (
+            <Pressable
+              accessibilityRole="button"
+              disabled={challenge.done}
+              onPress={onJoin}
+              style={[
+                styles.challengeJoin,
+                challenge.done && styles.challengeJoinDone,
+              ]}
+            >
+              <Text style={styles.challengeJoinText}>
+                {challenge.done ? "Relevé" : "Participer"}
+              </Text>
+              {!challenge.done ? (
+                <Ionicons name="arrow-forward" size={15} color="#fff" />
+              ) : null}
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -298,7 +306,7 @@ export function DiscoverScreen() {
     retry: 1,
   });
   // Cascade limitée au premier affichage de la grille.
-  const enterCard = useEntranceAnimation({ ready: !feed.isLoading });
+  const reveal = useScrollReveal();
 
   useEffect(() => {
     if (debounced || category || !feed.data?.pages) return;
@@ -428,6 +436,24 @@ export function DiscoverScreen() {
     [stripW],
   );
 
+  // Cartes à montrer : toutes celles au-dessus du bas de l'écran. Calculé ici
+  // (cases de même taille) car FlashList garde l'ancienne position quand
+  // l'en-tête change de hauteur : en recherche, rien ne serait signalé.
+  const headerHeight = useRef(0);
+  const revealTo = useCallback(
+    (offset: number) => {
+      reveal.scrolledTo(offset + height);
+      if (!headerHeight.current) return;
+      const below = offset + height - headerHeight.current;
+      const rows = Math.ceil(below / (colH + GRID_PADDING * 2) - 0.25);
+      if (rows > 0) {
+        reveal.show(products.slice(0, rows * 2).map((item) => item.id));
+      }
+    },
+    [colH, height, products, reveal],
+  );
+  useEffect(() => revealTo(listOffset.current), [revealTo]);
+
   const onViewableItemsChanged = useCallback(
     ({
       viewableItems,
@@ -508,7 +534,12 @@ export function DiscoverScreen() {
       focusStrip(prefix, items, event.nativeEvent.contentOffset.x);
     };
     return (
-      <View style={styles.section}>
+      <View
+        style={styles.section}
+        onLayout={(event) =>
+          reveal.place(`strip:${prefix}`, event.nativeEvent.layout.y)
+        }
+      >
         <Text style={styles.kicker}>{title}</Text>
         <ScrollView
           horizontal
@@ -521,25 +552,32 @@ export function DiscoverScreen() {
           onMomentumScrollEnd={onStripScroll}
           onScrollEndDrag={onStripScroll}
         >
-          {items.map((item) => {
+          {items.map((item, index) => {
             const key = `${prefix}:${item.id}`;
             return (
-              <DiscoverCard
+              <ScrollReveal
                 key={key}
-                product={item}
-                width={stripW}
-                height={stripH}
-                videoBadge={videoBadge}
-                playing={playing && activeFocus === key}
-                muted={muted || activeFocus !== key}
-                onFocus={() => setFocusKey(key)}
-                onMute={() => {
-                  setFocusKey(key);
-                  setMuted((value) => (activeFocus === key ? !value : false));
-                }}
-                onBuy={() => setBuyProduct(item)}
-                onOpen={() => openShop(item)}
-              />
+                scope={reveal}
+                id={`strip:${prefix}`}
+                from="grow"
+                delay={Math.min(index, 3) * STAGGER.step * 2}
+              >
+                <DiscoverCard
+                  product={item}
+                  width={stripW}
+                  height={stripH}
+                  videoBadge={videoBadge}
+                  playing={playing && activeFocus === key}
+                  muted={muted || activeFocus !== key}
+                  onFocus={() => setFocusKey(key)}
+                  onMute={() => {
+                    setFocusKey(key);
+                    setMuted((value) => (activeFocus === key ? !value : false));
+                  }}
+                  onBuy={() => setBuyProduct(item)}
+                  onOpen={() => openShop(item)}
+                />
+              </ScrollReveal>
             );
           })}
         </ScrollView>
@@ -548,7 +586,13 @@ export function DiscoverScreen() {
   }
 
   const header = (
-    <View style={{ paddingTop: insets.top + 8 }}>
+    <View
+      style={{ paddingTop: insets.top + 8 }}
+      onLayout={(event) => {
+        headerHeight.current = event.nativeEvent.layout.height;
+        revealTo(listOffset.current);
+      }}
+    >
       <View>
         <Text style={styles.hero}>Découvrir</Text>
         <SearchField
@@ -959,6 +1003,7 @@ export function DiscoverScreen() {
         }}
         onScroll={(event) => {
           rememberOffset(event.nativeEvent.contentOffset.y);
+          revealTo(event.nativeEvent.contentOffset.y);
           if (event.nativeEvent.contentOffset.y > 80) {
             stripFocusLock.current = false;
           }
@@ -969,7 +1014,7 @@ export function DiscoverScreen() {
         onMomentumScrollEnd={(event) => {
           rememberOffset(event.nativeEvent.contentOffset.y);
         }}
-        scrollEventThrottle={80}
+        scrollEventThrottle={32}
         // Page suivante en route : cases de chargement au lieu du vide.
         ListFooterComponent={
           feed.isFetchingNextPage ? (
@@ -996,10 +1041,15 @@ export function DiscoverScreen() {
           )
         }
         extraData={cardExtraData}
-        renderItem={({ item, index }) => {
+        renderItem={({ item }) => {
           const key = `results:${item.id}`;
           return (
-            <Animated.View style={styles.gridItem} entering={enterCard(index)}>
+            <ScrollReveal
+              scope={reveal}
+              id={item.id}
+              from="grow"
+              style={styles.gridItem}
+            >
               <DiscoverCard
                 product={item}
                 width={colW}
@@ -1014,7 +1064,7 @@ export function DiscoverScreen() {
                 onBuy={() => setBuyProduct(item)}
                 onOpen={() => openShop(item)}
               />
-            </Animated.View>
+            </ScrollReveal>
           );
         }}
       />
@@ -1400,7 +1450,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: "center",
   },
-  gridItem: { padding: 6 },
+  gridItem: { padding: GRID_PADDING },
   skeleton: { paddingHorizontal: 12, paddingTop: 12 },
   emptyBox: {
     alignItems: "center",

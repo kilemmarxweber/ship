@@ -19,6 +19,7 @@ import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSh
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { MyStorySheet } from "@/components/publish/MyStorySheet";
+import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -35,6 +36,12 @@ import {
   SHOE_SIZES,
   type AppCurrency,
 } from "@/src/product-options";
+import {
+  formatMeasures,
+  measuresError,
+  pickMeasures,
+  type ProductMeasures,
+} from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import {
   LOCAL_SOUNDTRACK_ID,
@@ -48,6 +55,7 @@ import {
   HAIRLINE,
   type ThemeColors,
 } from "@/src/theme";
+import { useCities } from "@/src/cities";
 import { showToast } from "@/src/toast";
 import type { FeedPage, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
@@ -56,6 +64,7 @@ import { friendlyError } from "@/src/errors";
 export type SellShop = {
   id: string;
   name: string;
+  cityId?: string | null;
   currency?: string;
   logoUrl?: string | null;
 };
@@ -96,6 +105,7 @@ export function SellFlow({
   const [description, setDescription] = useState("");
   const [pickedColors, setPickedColors] = useState<string[]>([]);
   const [pickedSizes, setPickedSizes] = useState<string[]>([]);
+  const [measures, setMeasures] = useState<ProductMeasures>({});
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -140,6 +150,10 @@ export function SellFlow({
     () => shops.find((item) => item.id === shopId) ?? shops[0],
     [shops, shopId],
   );
+  const { data: geo } = useCities();
+  const shopCity =
+    geo?.cities.find((item) => item.id === shop?.cityId)?.name ??
+    "ville non indiquée";
 
   function toggle(
     list: string[],
@@ -212,7 +226,7 @@ export function SellFlow({
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           colors: pickedColors,
           sizes: pickedSizes,
-          location: "Kinshasa",
+          ...pickMeasures(measures),
           soundtrackId: publishedSoundtrackId,
           soundtrackStartMs: publishedStartMs,
           imageMotions: normalizeMotions(images.length, imageMotions),
@@ -258,6 +272,7 @@ export function SellFlow({
       setDescription("");
       setPickedColors([]);
       setPickedSizes([]);
+      setMeasures({});
       setOptionsOpen(false);
       setSoundtrackId(null);
       setSoundtrackStartMs(0);
@@ -588,10 +603,19 @@ export function SellFlow({
                   ))}
                 </View>
                 <Text style={styles.location}>
-                  Localisation boutique · Kinshasa
+                  Localisation boutique · {shopCity}
                 </Text>
               </View>
             ) : null}
+
+            <View style={styles.measures}>
+              <ProductMeasuresFields
+                value={measures}
+                onChange={(changed) =>
+                  setMeasures((prev) => ({ ...prev, ...changed }))
+                }
+              />
+            </View>
 
             <Text style={styles.label}>Description</Text>
             <TextInput
@@ -615,6 +639,11 @@ export function SellFlow({
                   showToast("Choisis une catégorie", "error");
                   return;
                 }
+                const invalid = measuresError(measures);
+                if (invalid) {
+                  showToast(invalid, "error");
+                  return;
+                }
                 setStep(3);
               }}
               style={styles.step3Publish}
@@ -636,7 +665,7 @@ export function SellFlow({
                 {formatMoney(priceToCents(price), currency)} · stock {quantity}
               </Text>
               <Text style={styles.previewMeta}>
-                {category || "Catégorie requise"} · Kinshasa · {images.length}{" "}
+                {category || "Catégorie requise"} · {shopCity} · {images.length}{" "}
                 média
                 {images.length > 1 ? "s" : ""}
                 {soundtrackId ? " · son" : ""}
@@ -658,6 +687,11 @@ export function SellFlow({
               {pickedSizes.length > 0 ? (
                 <Text style={styles.previewMeta}>
                   Tailles : {pickedSizes.join(", ")}
+                </Text>
+              ) : null}
+              {formatMeasures(measures) ? (
+                <Text style={styles.previewMeta}>
+                  Poids et dimensions : {formatMeasures(measures)}
                 </Text>
               ) : null}
               {description.trim() ? (
@@ -862,6 +896,13 @@ function makeSellStyles(c: ThemeColors = colors) {
     moreTitle: { color: c.text, fontWeight: "800" },
     moreSub: { color: c.textMuted, fontSize: 12, marginTop: 2 },
     options: { gap: 10 },
+    measures: {
+      borderRadius: 18,
+      padding: 14,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: HAIRLINE,
+    },
     swatchWrap: {
       width: 72,
       alignItems: "center",

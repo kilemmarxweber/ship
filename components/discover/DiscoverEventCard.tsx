@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { mediaUrl } from "@/src/api";
 import { eventPosterTone, eventPosterUrl } from "@/src/event-poster";
 import type { PublicEvent } from "@/src/tickets";
+import { usePartnerAccount } from "@/src/work-account";
 
 function formatWhen(iso: string) {
   try {
@@ -35,6 +36,7 @@ export function DiscoverEventCard({
   priceLabel?: string | null;
   onPress: () => void;
 }) {
+  const action = usePartnerAccount() ? "Voir" : "Acheter billet";
   const uri =
     mediaUrl(eventPosterUrl(event.imageUrl, event.id)) ??
     eventPosterUrl(event.imageUrl, event.id);
@@ -53,7 +55,7 @@ export function DiscoverEventCard({
         pressed && { opacity: 0.94, transform: [{ scale: 0.985 }] },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`Acheter billet ${event.title}`}
+      accessibilityLabel={`${action} ${event.title}`}
     >
       <Image
         source={{ uri }}
@@ -107,7 +109,7 @@ export function DiscoverEventCard({
             end={{ x: 1, y: 0.5 }}
             style={styles.cta}
           >
-            <Text style={styles.ctaText}>Acheter billet</Text>
+            <Text style={styles.ctaText}>{action}</Text>
             <Ionicons name="arrow-forward" size={14} color="#fff" />
           </LinearGradient>
         </View>

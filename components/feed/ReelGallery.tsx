@@ -3,7 +3,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -14,6 +16,11 @@ import { colors } from "@/src/theme";
 
 const AUTO_MS = 3200;
 const IDLE_MS = 4500;
+/**
+ * Vidéo plein écran (fil, boutique) : encart de téléchargement et vidéo gardée
+ * une fois lue jusqu'au bout. Les petites cartes du mur, muettes, n'en ont pas.
+ */
+const FULL_SHARE = 0.9;
 
 function SlideMedia({
   uri,
@@ -23,6 +30,7 @@ function SlideMedia({
   muted,
   loop,
   onEnded,
+  full = false,
 }: {
   uri: string;
   poster?: string | null;
@@ -31,6 +39,7 @@ function SlideMedia({
   muted: boolean;
   loop?: boolean;
   onEnded?: () => void;
+  full?: boolean;
 }) {
   if (!isVideoUrl(uri)) {
     return <ReelCover uri={uri} />;
@@ -47,6 +56,8 @@ function SlideMedia({
           muted={muted}
           loop={loop}
           onEnded={onEnded}
+          keep={full}
+          badge={full}
         />
       ) : null}
     </View>
@@ -69,7 +80,8 @@ type ReelGalleryProps = {
   muted: boolean;
   width: number;
   height: number;
-  onTap: () => void;
+  /** Reçoit l'appui (position du doigt) : double appui « J'aime ». */
+  onTap: (event: GestureResponderEvent) => void;
   dotsBottom: number;
   restartToken: string | number;
   poster?: string | null;
@@ -92,6 +104,7 @@ function ReelGalleryContent({
   const dragging = useRef(false);
   const resumeAt = useRef(0);
   const [index, setIndex] = useState(0);
+  const { width: screenWidth } = useWindowDimensions();
 
   const canCarousel = urls.length > 1;
   const currentIsVideo = canCarousel && isVideoUrl(urls[index] ?? "");
@@ -128,6 +141,7 @@ function ReelGalleryContent({
   if (urls.length === 0) {
     return <View style={[styles.frame, { width, height }]} />;
   }
+  const full = width >= screenWidth * FULL_SHARE;
 
   if (!canCarousel) {
     const only = urls[0];
@@ -139,6 +153,7 @@ function ReelGalleryContent({
           active
           playing={playing}
           muted={muted}
+          full={full}
         />
       </Pressable>
     );
@@ -177,6 +192,7 @@ function ReelGalleryContent({
               muted={muted}
               loop={false}
               onEnded={playing && index === slide ? goNext : undefined}
+              full={full}
             />
           </Pressable>
         ))}

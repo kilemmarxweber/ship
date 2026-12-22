@@ -16,8 +16,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BoostProgressCard } from "@/components/seller/boost/BoostProgressCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { api } from "@/src/api";
+import { fmtInt, type BoostCampaign } from "@/src/boost-api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { BRAND, HAIRLINE } from "@/src/theme";
@@ -66,8 +68,12 @@ type BoostInfo = {
     impressions: number;
     clicks: number;
     source: string;
+    /** ShipBoost v2 : progression mesurée + estimation (non garantie) */
+    campaign?: BoostCampaign;
   }[];
   lifetime: { boosts: number; impressions: number; clicks: number };
+  history?: (BoostCampaign & { hasReport?: boolean })[];
+  goalPerDay?: number;
 };
 
 type Zone = {
@@ -75,6 +81,8 @@ type Zone = {
   city: string;
   commune?: string;
   quartier?: string;
+  /** Zone stricte : jamais d'élargissement de secours */
+  strict?: boolean;
 };
 
 /** Barème ShipRewards (shop/src/lib/shiprewards/tiers.ts). */
@@ -529,6 +537,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
   const [city, setCity] = useState("Kinshasa");
   const [commune, setCommune] = useState("");
   const [quartier, setQuartier] = useState("");
+  const [strict, setStrict] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -573,6 +582,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
       city: city.trim(),
       commune: commune.trim() || undefined,
       quartier: quartier.trim() || undefined,
+      ...(strict ? { strict: true } : {}),
     };
     const key = JSON.stringify(zone).toLowerCase();
     if (zones.some((z) => JSON.stringify(z).toLowerCase() === key)) {
@@ -637,25 +647,51 @@ function BoostTab({ product }: { product: ToolProduct }) {
   return (
     <>
       <Text style={[styles.body, { color: c.textMuted }]}>
-        Ton produit apparaît en carte « Sponsorisé » dans le fil (1 carte sur
-        6), dans les zones choisies. Payé avec ton solde ShipShop.
+        Ton produit apparaît en carte « Sponsorisé » dans le fil des clients de
+        la zone choisie, et revient après 5 à 10 contenus parcourus, sans
+        lasser. Seules les vues réelles (carte affichée au moins 1 s) comptent.
+        Payé avec ton solde ShipShop.
       </Text>
 
       {info.active.length ? (
-        <View style={[styles.card, styles.okCard]}>
+        <View style={{ gap: 8 }}>
           <Text style={[styles.cardTitle, { color: c.text }]}>
             Boost en cours
           </Text>
-          {info.active.map((b) => (
-            <Text key={b.id} style={[styles.body, { color: c.text }]}>
-              {b.zoneLabel} · jusqu’au {shortDate(b.endsAt)} · {b.impressions}{" "}
-              vues · {b.clicks} clics
-            </Text>
-          ))}
+          {info.active.map((b) =>
+            b.campaign ? (
+              <View key={b.id} style={{ gap: 4 }}>
+                <Text style={[styles.muted, { color: c.textMuted }]} numberOfLines={1}>
+                  {b.zoneLabel}
+                </Text>
+                <BoostProgressCard
+                  compact
+                  campaign={b.campaign}
+                  onPress={() => router.push(`/seller/boost/${b.id}` as Href)}
+                />
+              </View>
+            ) : (
+              <Text key={b.id} style={[styles.body, { color: c.text }]}>
+                {b.zoneLabel} · jusqu’au {shortDate(b.endsAt)} · {b.impressions}{" "}
+                vues · {b.clicks} clics
+              </Text>
+            ),
+          )}
           <Text style={[styles.muted, { color: c.textMuted }]}>
             Racheter un pack sur la même zone prolonge le boost.
           </Text>
         </View>
+      ) : null}
+      {info.history?.length ? (
+        <Pressable
+          onPress={() => router.push("/seller/boost" as Href)}
+          style={[styles.secondary, { borderColor: HAIRLINE }]}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.secondaryText, { color: c.text }]}>
+            Campagnes terminées et rapports ({info.history.length})
+          </Text>
+        </Pressable>
       ) : null}
 
       <Text style={[styles.label, { color: c.text }]}>Où le montrer ?</Text>
@@ -702,6 +738,19 @@ function BoostTab({ product }: { product: ToolProduct }) {
               ))}
             </View>
           ) : null}
+          <View style={styles.chips}>
+            <Chip
+              label={strict ? "Zone stricte ✓" : "Zone stricte"}
+              on={strict}
+              small
+              onPress={() => setStrict((v) => !v)}
+            />
+          </View>
+          <Text style={[styles.muted, { color: c.textMuted }]}>
+            {strict
+              ? "Diffusé uniquement dans cette zone, même si l’audience y est faible."
+              : "Si l’audience manque, la diffusion peut s’élargir à la même ville (jamais au-delà)."}
+          </Text>
           <Pressable
             onPress={addZone}
             style={[styles.secondary, { borderColor: HAIRLINE }]}
@@ -715,7 +764,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
               {zones.map((z, i) => (
                 <Chip
                   key={`${i}-${z.city}-${z.commune ?? ""}`}
-                  label={`${[z.quartier, z.commune, z.city].filter(Boolean).join(", ")} ✕`}
+                  label={`${[z.quartier, z.commune, z.city].filter(Boolean).join(", ")}${z.strict ? " · stricte" : ""} ✕`}
                   on
                   small
                   onPress={() =>
@@ -760,6 +809,14 @@ function BoostTab({ product }: { product: ToolProduct }) {
           );
         })}
       </View>
+
+      {pack && info.goalPerDay ? (
+        <Text style={[styles.muted, { color: c.textMuted }]}>
+          Objectif : ~{fmtInt(pack.days * info.goalPerDay)} impressions visibles
+          {targeted && zones.length > 1 ? " par zone" : ""}. Estimation selon
+          l’audience disponible, non garantie.
+        </Text>
+      ) : null}
 
       {info.walletCents != null ? (
         <Text

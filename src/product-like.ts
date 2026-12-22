@@ -104,3 +104,34 @@ export async function toggleProductLike(
     return false;
   }
 }
+
+/**
+ * Favori : garde l'article pour plus tard. Privé, sans message au vendeur
+ * (contrairement au « J'aime »). Même principe : immédiat à l'écran, puis
+ * valeur du serveur, retour arrière en cas d'échec.
+ */
+export async function toggleProductFavorite(
+  queryClient: QueryClient,
+  product: Pick<Product, "id" | "favoritedByMe">,
+) {
+  const saved = Boolean(product.favoritedByMe);
+  const set = (value: boolean, count: (current: number) => number) =>
+    patchEverywhere(queryClient, product.id, (item) => ({
+      ...item,
+      favoritedByMe: value,
+      favoritesCount: Math.max(0, count(item.favoritesCount ?? 0)),
+    }));
+  set(!saved, (n) => n + (saved ? -1 : 1));
+  try {
+    const data = await api<{ favorited?: boolean; favoritesCount?: number }>(
+      `/api/products/${encodeURIComponent(product.id)}/favorite`,
+      { method: saved ? "DELETE" : "POST" },
+    );
+    set(data.favorited ?? !saved, (n) => data.favoritesCount ?? n);
+    void queryClient.invalidateQueries({ queryKey: ["favorite-products"] });
+    return true;
+  } catch {
+    set(saved, (n) => n + (saved ? 1 : -1));
+    return false;
+  }
+}

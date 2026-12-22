@@ -47,6 +47,7 @@ import { usePrefs } from "@/src/prefs";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
 import { usePartnerRole } from "@/src/shop-users";
+import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -209,8 +210,9 @@ const ADMIN_LINKS: [Href, string, IconName][] = [
 ];
 
 /** Paramètres et confidentialité — ouvert depuis l’icône ⚙ du profil. */
-export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
+export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?: boolean }) {
   const insets = useSafeAreaInsets();
+  const { barBody } = useTabBarMetrics();
   const t = useT();
   const c = useColors();
   const queryClient = useQueryClient();
@@ -377,7 +379,11 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         });
         birthSaved = true;
       }
-      const data = await api<{ user?: ProfileUser }>("/api/profile", {
+      const data = await api<{
+        user?: ProfileUser;
+        needsEmail?: boolean;
+        claimProvider?: string | null;
+      }>("/api/profile", {
         method: "PATCH",
         body: JSON.stringify({
           name: name.trim(),
@@ -387,9 +393,21 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         }),
       });
       if (!data.user) throw new Error("Échec enregistrement");
-      await queryClient.invalidateQueries({
-        queryKey: ["profile", token ?? "guest"],
-      });
+      const saved = data.user;
+      // Seulement ce qui vient d'être enregistré : pas de rechargement du profil.
+      queryClient.setQueryData<{ user?: ProfileUser | null } & Record<string, unknown>>(
+        ["profile", token ?? "guest"],
+        (old) =>
+          old
+            ? {
+                ...old,
+                needsEmail: data.needsEmail,
+                claimProvider: data.claimProvider,
+                ...(saved.birthDate ? { needsBirthDate: false } : {}),
+                user: { ...(old.user ?? {}), ...saved },
+              }
+            : old,
+      );
       setPage("account");
       showToast("Profil mis à jour", "success");
     } catch (cause) {
@@ -913,7 +931,7 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
         style={[styles.wrap, { backgroundColor: c.background }]}
         contentContainerStyle={{
           paddingTop: insets.top + 8,
-          paddingBottom: insets.bottom + 32,
+          paddingBottom: insets.bottom + (tab ? barBody : 0) + 32,
           paddingHorizontal: 16,
           gap: 18,
         }}
@@ -974,11 +992,13 @@ export function ProfileSettingsPane({ onBack }: { onBack?: () => void }) {
                   onPress={needAuth(() => setPage("publications"))}
                 />
               )}
-              <Row
-                icon="shield"
-                label="Sécurité et autorisations"
-                onPress={needAuth(() => setPage("security"))}
-              />
+              {partner ? null : (
+                <Row
+                  icon="shield"
+                  label="Sécurité et autorisations"
+                  onPress={needAuth(() => setPage("security"))}
+                />
+              )}
             </Section>
 
             <Section title={partner ? "Société" : "Achats et argent"}>

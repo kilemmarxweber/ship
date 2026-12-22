@@ -6,7 +6,9 @@
  * son, écran verrouillé, pastille, ouverture de l'écran visé.
  *
  * Quand l'app vient-elle les chercher ?
- * - app ouverte : toutes les 20 s, et dès qu'elle revient au premier plan ;
+ * - app ouverte : en continu. La demande reste ouverte sur le serveur
+ *   (jusqu'à 25 s) et revient dès qu'une alerte arrive : temps réel, sans
+ *   service push. Serveur plus ancien : toutes les 20 s comme avant ;
  * - course en cours (livreur) : avec les envois de position, écran éteint ;
  * - app en arrière-plan ou fermée : tâche expo-background-task (WorkManager),
  *   AU MIEUX toutes les 15 min. Android décide du moment : plus tard si le
@@ -42,6 +44,10 @@ const ACTIVE_KEY = "push.pull";
 export const INBOX_TASK = "shipshop-notification-inbox";
 
 const FOREGROUND_MS = 20_000;
+/** App ouverte : attente côté serveur (max accepté : 25 s). */
+const WAIT_SECONDS = 25;
+/** Un tour de boucle dure au moins ceci : jamais de rafale de demandes. */
+const MIN_CYCLE_MS = 1_500;
 /** Minimum accepté par Android pour une tâche périodique. */
 const BACKGROUND_MINUTES = 15;
 const KEEP_SHOWN_MS = 7 * 24 * 3600_000;
@@ -68,7 +74,15 @@ type InboxResponse =
       hasMore: boolean;
       settings: AlertSettings & { enabled: boolean };
       notifications: InboxNotification[];
+      /** Le serveur a attendu une alerte (sinon : serveur plus ancien). */
+      longPoll?: boolean;
     };
+
+/**
+ * « off » : ce téléphone ne retire pas (push réel, pas de compte) ;
+ * « short » : le serveur n'attend pas (ancienne version) ; « error » : réseau.
+ */
+export type PullResult = "ok" | "off" | "short" | "error";
 
 /**
  * Le module natif manque dans les apps installées avant son ajout : une mise
@@ -135,45 +149,64 @@ async function present(item: InboxNotification, badge: number) {
   });
 }
 
-let running: Promise<void> | null = null;
+let running: Promise<PullResult> | null = null;
+/** La demande en cours attend une alerte : elle livrera tout de suite. */
+let runningWait = false;
 let lastPullAt = 0;
 
-/** Va chercher et affiche les notifications en attente. Ne lève jamais. */
-export function pullNotifications(opts: { minGapMs?: number } = {}): Promise<void> {
-  if (Platform.OS === "web") return Promise.resolve();
+/**
+ * Va chercher et affiche les notifications en attente. Ne lève jamais.
+ * `waitSeconds` (app ouverte) : le serveur répond dès qu'une alerte arrive.
+ */
+export function pullNotifications(
+  opts: { minGapMs?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+): Promise<PullResult> {
+  if (Platform.OS === "web") return Promise.resolve("off");
+  // Une attente est ouverte : elle apportera l'alerte, inutile d'en refaire une.
+  if (running && runningWait && !opts.waitSeconds) return Promise.resolve("ok");
   if (running) return running;
-  if (opts.minGapMs && Date.now() - lastPullAt < opts.minGapMs) return Promise.resolve();
+  if (opts.minGapMs && Date.now() - lastPullAt < opts.minGapMs) return Promise.resolve("ok");
   lastPullAt = Date.now();
-  running = pullOnce()
-    .catch(() => undefined)
+  runningWait = Boolean(opts.waitSeconds);
+  const wait = opts.waitSeconds ? { seconds: opts.waitSeconds, signal: opts.signal } : null;
+  running = pullOnce(wait)
+    .catch((): PullResult => "error")
     .finally(() => {
       running = null;
+      runningWait = false;
     });
   return running;
 }
 
-async function pullOnce() {
-  if (!(await isPullActive())) return;
+async function pullOnce(
+  wait: { seconds: number; signal?: AbortSignal } | null,
+): Promise<PullResult> {
+  if (!(await isPullActive())) return "off";
   if (!useSession.getState().ready) await useSession.getState().hydrate();
   // App réveillée sans écran : langue des canaux pas encore chargée.
   if (!usePrefs.getState().ready) await usePrefs.getState().hydrate();
   const session = useSession.getState().token;
-  if (!session) return;
+  if (!session) return "off";
   const token = await pullToken();
+  let waited = false;
 
   for (let page = 0; page < MAX_PAGES; page++) {
     const ack = notificationAcksPending();
+    // Seule la 1re page attend ; les suivantes vident ce qui reste.
+    const waitNow = page === 0 && wait ? wait.seconds : 0;
     const res = await api<InboxResponse>("/api/push/inbox", {
       method: "POST",
-      body: JSON.stringify({ token, ack }),
+      body: JSON.stringify({ token, ack, ...(waitNow ? { wait: waitNow } : {}) }),
+      ...(page === 0 && wait?.signal ? { signal: wait.signal } : {}),
     });
     // Déconnexion pendant la requête : ne rien afficher de l'ancien compte.
-    if (useSession.getState().token !== session) return;
+    if (useSession.getState().token !== session) return "off";
     if (!res.registered) {
       const { syncPushRegistration } = await import("@/src/push");
       await syncPushRegistration();
-      return;
+      return "off";
     }
+    if (page === 0) waited = res.longPoll === true;
     notificationAcked(ack);
     await ensureChannels(res.settings);
     for (const item of res.notifications) {
@@ -187,22 +220,61 @@ async function pullOnce() {
     if (AppState.currentState !== "active") {
       await Notifications.setBadgeCountAsync(res.badge).catch(() => false);
     }
-    if (!res.notifications.length) return;
+    if (!res.notifications.length) break;
   }
+  return wait && !waited ? "short" : "ok";
 }
 
-/** App ouverte : retrait régulier. Renvoie la fonction d'arrêt. */
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+/**
+ * App ouverte : retrait en continu (attente côté serveur, temps réel).
+ * Repli : toutes les 20 s (serveur ancien, retrait coupé), pause croissante
+ * après une erreur réseau. Renvoie la fonction d'arrêt.
+ */
 export function watchInbox() {
   if (Platform.OS === "web") return () => undefined;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let controller: AbortController | null = null;
   const start = () => {
-    if (timer) return;
-    void pullNotifications();
-    timer = setInterval(() => void pullNotifications(), FOREGROUND_MS);
+    if (controller) return;
+    const own = new AbortController();
+    controller = own;
+    void (async () => {
+      let failures = 0;
+      while (!own.signal.aborted) {
+        const startedAt = Date.now();
+        const result = await pullNotifications({
+          waitSeconds: WAIT_SECONDS,
+          signal: own.signal,
+        });
+        if (own.signal.aborted) break;
+        failures = result === "error" ? failures + 1 : 0;
+        const pauseMs =
+          result === "ok"
+            ? MIN_CYCLE_MS - (Date.now() - startedAt)
+            : result === "error"
+              ? Math.min(60_000, 2_000 * 2 ** failures)
+              : FOREGROUND_MS;
+        if (pauseMs > 0) await sleep(pauseMs, own.signal);
+      }
+    })();
   };
   const stop = () => {
-    if (timer) clearInterval(timer);
-    timer = null;
+    controller?.abort();
+    controller = null;
   };
   if (AppState.currentState === "active") start();
   const sub = AppState.addEventListener("change", (state) => {

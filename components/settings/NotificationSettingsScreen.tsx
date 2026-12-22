@@ -34,7 +34,7 @@ import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 
-type Prefs = {
+export type Prefs = {
   enabled: boolean;
   sound: boolean;
   vibration: boolean;
@@ -50,12 +50,12 @@ type Prefs = {
   quietEnd: string | null;
 };
 
-type BoolKey = {
+export type BoolKey = {
   [K in keyof Prefs]: Prefs[K] extends boolean ? K : never;
 }[keyof Prefs];
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
-const GROUPS: { title: MsgKey; rows: [BoolKey, MsgKey, IconName][] }[] = [
+export const GROUPS: { title: MsgKey; rows: [BoolKey, MsgKey, IconName][] }[] = [
   {
     title: "nsAlerts",
     rows: [
@@ -87,7 +87,7 @@ const GROUPS: { title: MsgKey; rows: [BoolKey, MsgKey, IconName][] }[] = [
 ];
 
 /** Réglages absents des réponses d'un serveur pas encore à jour. */
-const NEW_DEFAULTS = { enabled: true, sound: true, vibration: true };
+export const NEW_DEFAULTS = { enabled: true, sound: true, vibration: true };
 
 const QUIET = { start: "22:00", end: "07:00" };
 

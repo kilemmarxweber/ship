@@ -95,9 +95,10 @@ function handleOf(user?: ProfileUser | null) {
 
 /**
  * Profil du compte connecté. Livreur ou partenaire de livraison : seulement
- * son espace de travail. Les autres : le catalogue.
+ * son espace de travail. Les autres : le catalogue. `tab` : accueil d'un
+ * partenaire, dans la barre du bas.
  */
-export function ProfileScreen() {
+export function ProfileScreen({ tab }: { tab?: boolean } = {}) {
   const { work, loading } = useWorkAccount();
   const [settingsOpen, setSettingsOpen] = useState(false);
   if (loading) {
@@ -120,12 +121,12 @@ export function ProfileScreen() {
         {work.role === "courier" ? (
           <CourierScreen onSettings={openSettings} />
         ) : (
-          <PartnerSpaceScreen onSettings={openSettings} />
+          <PartnerSpaceScreen onSettings={openSettings} tab={tab} />
         )}
       </View>
       {settingsOpen ? (
         <View style={StyleSheet.absoluteFill}>
-          <ProfileSettingsPane onBack={() => setSettingsOpen(false)} />
+          <ProfileSettingsPane onBack={() => setSettingsOpen(false)} tab={tab} />
         </View>
       ) : null}
     </View>

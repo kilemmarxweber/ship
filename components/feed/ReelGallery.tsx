@@ -5,6 +5,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -79,7 +80,8 @@ type ReelGalleryProps = {
   muted: boolean;
   width: number;
   height: number;
-  onTap: () => void;
+  /** Reçoit l'appui (position du doigt) : double appui « J'aime ». */
+  onTap: (event: GestureResponderEvent) => void;
   dotsBottom: number;
   restartToken: string | number;
   poster?: string | null;

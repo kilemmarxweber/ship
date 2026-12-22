@@ -14,6 +14,7 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { SearchField } from "@/components/ui/SearchField";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
+import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import {
   JOINED_LABEL,
   type CourierFilter,
@@ -57,6 +58,8 @@ type Props<T extends { id: string }> = {
   filters?: boolean;
   headerExtra?: ReactNode;
   enabled?: boolean;
+  /** Dans un onglet : pas de retour, place pour la barre du bas. */
+  tab?: boolean;
 };
 
 export function PeopleList<T extends { id: string }>({
@@ -72,8 +75,10 @@ export function PeopleList<T extends { id: string }>({
   filters: showFilters = true,
   headerExtra,
   enabled = true,
+  tab,
 }: Props<T>) {
   const insets = useSafeAreaInsets();
+  const { barBody } = useTabBarMetrics();
   const c = useColors();
   const token = useSession((state) => state.token);
   const [search, setSearch] = useState("");
@@ -115,7 +120,7 @@ export function PeopleList<T extends { id: string }>({
 
   const header = (
     <View style={local.head}>
-      <IconBackButton color={c.text} />
+      {tab ? null : <IconBackButton color={c.text} />}
       <Header title={title} subtitle={subtitle} />
       {headerExtra}
       {showFilters ? (
@@ -139,7 +144,7 @@ export function PeopleList<T extends { id: string }>({
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
         paddingTop: insets.top + 12,
-        paddingBottom: insets.bottom + 32,
+        paddingBottom: insets.bottom + (tab ? barBody : 0) + 32,
         paddingHorizontal: 16,
         gap: 10,
       }}

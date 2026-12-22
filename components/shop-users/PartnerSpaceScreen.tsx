@@ -19,8 +19,8 @@ import { showToast } from "@/src/toast";
 
 const NO_FILTERS = { q: "", status: "all", joined: "all", kind: "all" } as const;
 
-/** `onSettings` : affiché comme profil d'un compte partenaire, avec ⚙. */
-export function PartnerSpaceScreen({ onSettings }: { onSettings?: () => void }) {
+/** `onSettings` : profil d'un compte partenaire, avec ⚙ ; `tab` : son accueil. */
+export function PartnerSpaceScreen({ onSettings, tab }: { onSettings?: () => void; tab?: boolean }) {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
   const token = useSession((state) => state.token);
@@ -52,12 +52,13 @@ export function PartnerSpaceScreen({ onSettings }: { onSettings?: () => void }) 
   const role = roleQ.data?.role ?? "none";
   // Un responsable d'un seul partenaire arrive directement sur sa fiche.
   if (role === "partner" && roleQ.data?.total === 1 && roleQ.data.items[0]) {
-    return <PartnerDetailScreen id={roleQ.data.items[0].id} onSettings={onSettings} />;
+    return <PartnerDetailScreen id={roleQ.data.items[0].id} onSettings={onSettings} tab={tab} />;
   }
 
   return (
     <>
       <PeopleList<Partner>
+        tab={tab}
         title={role === "platform" ? "Partenaires de livraison" : "Mon espace partenaire"}
         subtitle={
           role === "platform"

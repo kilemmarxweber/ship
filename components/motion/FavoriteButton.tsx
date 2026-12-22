@@ -36,6 +36,8 @@ type Props = {
   diameter?: number;
   /** Petites particules au « J'aime » (légères, 6 points). */
   particles?: boolean;
+  /** Nouvelle valeur : relance le « pop » (cœurs du double appui). */
+  pulse?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -50,10 +52,11 @@ export function FavoriteButton({
   background = "transparent",
   diameter = 40,
   particles = true,
+  pulse,
   style,
 }: Props) {
   const t = useT();
-  const { iconStyle, burst } = useFavoriteAnimation(liked);
+  const { iconStyle, burst } = useFavoriteAnimation(liked, pulse);
   const busy = useRef(false);
   const icon = kind === "favorite" ? "bookmark" : "heart";
   const label =

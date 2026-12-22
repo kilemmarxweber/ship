@@ -23,6 +23,7 @@ import {
   SectionTitle,
   StatGrid,
 } from "@/components/shop-users/ui";
+import { InboxBell } from "@/components/inbox/InboxBell";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -72,10 +73,13 @@ export function PartnerDetailScreen({
   id,
   shopId,
   onSettings,
+  tab,
 }: {
   id: string;
   shopId?: string;
   onSettings?: () => void;
+  /** Accueil d'un compte partenaire (onglet). */
+  tab?: boolean;
 }) {
   const c = useColors();
   const token = useSession((state) => state.token);
@@ -148,18 +152,22 @@ export function PartnerDetailScreen({
     <>
       <DetailScroll
         query={query}
+        tab={tab}
         onRefresh={() => void queryClient.invalidateQueries({ queryKey: ["deliveries"] })}
         right={
           onSettings ? (
-            <Pressable
-              onPress={onSettings}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Paramètres"
-              style={[local.settings, { backgroundColor: c.card, borderColor: HAIRLINE }]}
-            >
-              <Ionicons name="settings-outline" size={20} color={c.text} />
-            </Pressable>
+            <View style={local.tools}>
+              <InboxBell />
+              <Pressable
+                onPress={onSettings}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Paramètres"
+                style={[local.settings, { backgroundColor: c.card, borderColor: HAIRLINE }]}
+              >
+                <Ionicons name="settings-outline" size={20} color={c.text} />
+              </Pressable>
+            </View>
           ) : undefined
         }
       >
@@ -462,6 +470,7 @@ function ManageSection({
 }
 
 const local = StyleSheet.create({
+  tools: { flexDirection: "row", gap: 10 },
   settings: {
     width: 40,
     height: 40,

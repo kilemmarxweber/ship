@@ -23,6 +23,7 @@ import { ReportSheet } from "@/components/report/ReportSheet";
 import { BirthDateHost } from "@/components/auth/BirthDateHost";
 import { TermsHost } from "@/components/auth/TermsHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
+import { NotificationsSetupHost } from "@/components/inbox/NotificationsSetupHost";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { ToastHost } from "@/components/Toast";
@@ -274,6 +275,8 @@ function RootLayout() {
         {showLaunch ? null : <BirthDateHost />}
         {/* Puis les CGU (ancien compte ou nouvelle version). */}
         {showLaunch ? null : <TermsHost />}
+        {/* Une fois par compte : autoriser les notifications, choisir les alertes. */}
+        {showLaunch ? null : <NotificationsSetupHost />}
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

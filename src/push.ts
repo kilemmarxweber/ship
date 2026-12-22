@@ -611,21 +611,16 @@ export function usePushNotifications(queryClient?: QueryClient) {
 
   useEffect(() => {
     if (!ready || !token || Platform.OS === "web") return;
-    let onboarding: ReturnType<typeof setTimeout> | null = null;
+    // Écran d'autorisation puis choix des alertes, une fois par compte :
+    // NotificationsSetupHost. Jamais la demande native à froid.
     void syncPushRegistration()
       .finally(openPending)
-      .then(async (permission) => {
-        // Écran d'explication une seule fois, jamais la demande native à froid.
-        if (permission !== "undetermined" || (await pushAskedAt())) return;
-        onboarding = setTimeout(() => router.push("/notifications-onboarding" as Href), 4000);
-      })
       .catch(() => undefined);
     const sub = Notifications.addPushTokenListener(() => {
       void syncPushRegistration().catch(() => undefined);
     });
     const stopInbox = watchInbox();
     return () => {
-      if (onboarding) clearTimeout(onboarding);
       sub.remove();
       stopInbox();
     };

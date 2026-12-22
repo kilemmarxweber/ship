@@ -502,6 +502,12 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
               </View>
 
               <View style={styles.quick}>
+                {/* Discussion avec le client (sa société la lit). */}
+                <QuickBtn
+                  icon="message-text-outline"
+                  label="Message"
+                  onPress={() => router.push(`/orders/${job.id}/chat` as never)}
+                />
                 {job.buyer?.phone ? (
                   <QuickBtn
                     icon="phone"

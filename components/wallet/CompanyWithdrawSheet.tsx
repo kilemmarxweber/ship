@@ -126,7 +126,10 @@ export function CompanyWithdrawSheet({
           onChange={setProvider}
         />
       </View>
-      <PhoneField value={phone} onChange={setPhone} palette={c} placeholder="Numéro qui reçoit l’argent" />
+      <View style={styles.block}>
+        <Text style={[styles.label, { color: c.textMuted }]}>Numéro qui reçoit l’argent</Text>
+        <PhoneField value={phone} onChange={setPhone} palette={c} />
+      </View>
     </FormSheet>
   );
 }

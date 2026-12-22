@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -20,6 +21,7 @@ import { QrCard } from "@/components/orders/QrCard";
 import { TrackingMap } from "@/components/orders/TrackingMap";
 import { motion } from "@/src/animations/motion.presets";
 import { mediaUrl } from "@/src/api";
+import { openWhatsApp } from "@/src/delivery-chat";
 import { safeBack } from "@/src/nav";
 import type { OrderDetail } from "@/src/orders";
 import { formatEstimate } from "@/src/product-measures";
@@ -179,6 +181,39 @@ export function DeliveryTrackingScreen({
             </Pressable>
           ) : null}
         </View>
+        {/* Pendant la course : écrire au livreur dans l'app ou sur WhatsApp. */}
+        {view?.courier?.phone && view.viewer === "buyer" ? (
+          <View style={styles.contactRow}>
+            {view.courier.inApp ? (
+              <Pressable
+                style={styles.contactBtn}
+                onPress={() => router.push(`/orders/${order.id}/chat` as Href)}
+                accessibilityRole="button"
+                accessibilityLabel={`Écrire à ${view.courier.name} dans ShipShop`}
+              >
+                <Ionicons name="chatbubble-ellipses" size={18} color={BRAND.greenDeep} />
+                <Text style={styles.contactText}>Écrire</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={styles.contactBtn}
+              onPress={() => {
+                const phone = view.courier?.phone;
+                if (phone) {
+                  void openWhatsApp(
+                    phone,
+                    `Bonjour, je vous écris au sujet de ma commande ShipShop « ${order.product.title} ».`,
+                  );
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Écrire ou appeler ${view.courier.name} sur WhatsApp`}
+            >
+              <Ionicons name="logo-whatsapp" size={18} color="#128C7E" />
+              <Text style={styles.contactText}>WhatsApp</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {awaitingConfirm && !handedOver ? (
           <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
@@ -518,6 +553,20 @@ const styles = StyleSheet.create({
   avatarImg: { width: 52, height: 52 },
   riderTitle: { color: INK, fontSize: 17, fontWeight: "800" },
   riderSub: { color: MUTED, fontSize: 14, marginTop: 2 },
+  contactRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+  contactBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.08)",
+    backgroundColor: "rgba(0,200,83,0.08)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  contactText: { fontSize: 14, fontWeight: "800", color: "#0B3D23" },
   callBtn: {
     width: 52,
     height: 52,

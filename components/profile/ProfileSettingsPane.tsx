@@ -197,6 +197,8 @@ const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/admin/ledger" as Href, "Paiements", "cash"],
   ["/shops/admin/revenue" as Href, "Bénéfices plateforme", "trending-up"],
   ["/shops/admin/fee-settings" as Href, "Frais & pourcentages", "options"],
+  ["/shops/admin/transport" as Href, "Transport entre villes", "airplane"],
+  ["/shops/admin/shipments" as Href, "Expéditions", "stats-chart"],
   ["/shops/admin/attention" as Href, "KPI attention", "pulse"],
   ["/shops/admin/campaigns" as Href, "Stories partenaires", "images"],
   ["/shops/admin/challenges" as Href, "Challenges", "flag"],

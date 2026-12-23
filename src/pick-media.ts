@@ -71,6 +71,8 @@ export async function pickMediaLibrary(opts: {
   kind: PickKind;
   limit: number;
   crop?: boolean;
+  /** Secondes (60 par défaut ; 600 pour une vidéo longue d'article). */
+  videoMaxDuration?: number;
 }) {
   const ImagePicker = await imagePicker();
   await ensureIosLibraryPermission(ImagePicker);
@@ -84,7 +86,7 @@ export async function pickMediaLibrary(opts: {
     allowsMultipleSelection: multiple,
     selectionLimit: multiple ? remaining : 1,
     quality: 0.85,
-    videoMaxDuration: 60,
+    videoMaxDuration: opts.videoMaxDuration ?? 60,
     orderedSelection: multiple,
     allowsEditing: crop && !multiple,
     aspect: crop ? [1, 1] : undefined,

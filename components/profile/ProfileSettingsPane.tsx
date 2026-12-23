@@ -51,6 +51,7 @@ import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { setDataSaver, useDataSaver } from "@/src/video-prefs";
 import {
     parseWalletCurrency,
     walletCents,
@@ -285,6 +286,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const isPro = kycStatus === "APPROVED";
   const isOwner = Boolean(kyc.data?.isOwner);
   const partnerRole = usePartnerRole();
+  const dataSaver = useDataSaver();
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
   const hasShop = (me.data?.shopIds.length ?? 0) > 0;
   const isSeller = hasShop || isPro || isOwner;
@@ -1054,6 +1056,19 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
                 icon="contrast"
                 label="Affichage et langue"
                 onPress={() => setPage("display")}
+              />
+              <Row
+                icon="cellular"
+                label="Économiseur de données"
+                value={dataSaver ? "Oui" : "Non"}
+                onPress={() => {
+                  setDataSaver(!dataSaver);
+                  showToast(
+                    dataSaver
+                      ? "Économiseur désactivé : meilleure qualité en Wi-Fi."
+                      : "Économiseur activé : vidéos en 480p, même en Wi-Fi.",
+                  );
+                }}
               />
             </Section>
 

@@ -28,6 +28,7 @@ import {
 } from "@/src/offline/media-cache";
 import { lastOnline } from "@/src/offline/network";
 import { BRAND } from "@/src/theme";
+import { usePlayableVideoUri } from "@/src/video-sources";
 
 /**
  * Web : expo-video appelle `video.play()` sans gérer sa promesse. Si la vidéo
@@ -346,7 +347,10 @@ type ReelVideoProps = {
  * de couverture, dessous, reste visible pendant un chargement ou une relance.
  */
 export function ReelVideo(props: ReelVideoProps) {
-  return <ReelVideoSlot key={props.uri} {...props} />;
+  // Version 480p / 720p selon le réseau si le serveur en a une ; choisie
+  // avant la 1re lecture (jamais changée en cours), sinon l'original.
+  const uri = usePlayableVideoUri(props.uri, props.playing);
+  return <ReelVideoSlot key={uri} {...props} uri={uri} />;
 }
 
 function ReelVideoSlot(props: ReelVideoProps) {

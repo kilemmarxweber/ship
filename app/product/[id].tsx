@@ -28,6 +28,8 @@ import {
   ProductToolsSheet,
   type ProductToolsTab,
 } from "@/components/seller/ProductToolsSheet";
+import { LongVideoCard } from "@/components/product/LongVideoCard";
+import { ProductLongVideo } from "@/components/product/LongVideoPlayer";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -500,6 +502,9 @@ export default function PublishedProductScreen() {
               </View>
             </View>
 
+            {/* Vidéo longue de l'article (prête et servie) */}
+            <ProductLongVideo productId={product.id} />
+
             {/* Vendeur : réduction, ShipBoost, ShipCreator */}
             {product.canManage ? (
               <View style={ui.card}>
@@ -527,6 +532,9 @@ export default function PublishedProductScreen() {
                 </View>
               </View>
             ) : null}
+
+            {/* Vendeur : vidéo longue (cachée tant que le serveur ne l'active pas) */}
+            {product.canManage ? <LongVideoCard productId={product.id} /> : null}
 
             {/* Stock */}
             <View style={ui.card}>

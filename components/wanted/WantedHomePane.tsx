@@ -16,6 +16,7 @@ import {
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { useMe } from "@/src/me";
+import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import {
     wantedIsOpen,
@@ -25,19 +26,55 @@ import {
 } from "@/src/wanted";
 
 
-/** Tokens maquette « Je cherche » (alignés design system dark ShipShop). */
-const T = {
-  bg: "#05080D",
-  card: "#151A22",
-  cardSoft: "#1A2230",
-  orange: "#FF5A1F",
-  text: "#F5F7FA",
-  muted: "#9AA3B5",
-  border: "rgba(255,255,255,0.06)",
-  activeBg: "rgba(0,214,165,0.16)",
-  activeFg: "#00D6A5",
-  hero: ["#FF7A3D", "#FF5A1F", "#9A3412"] as const,
-} as const;
+/** Tokens maquette « Je cherche » : sombre (maquette) et clair. */
+type Tokens = {
+  bg: string;
+  card: string;
+  cardSoft: string;
+  orange: string;
+  text: string;
+  muted: string;
+  border: string;
+  activeBg: string;
+  activeFg: string;
+  hero: readonly [string, string, string];
+  skeleton: string;
+  skeletonLine: string;
+  contactBorder: string;
+};
+
+const TOKENS: Record<"dark" | "light", Tokens> = {
+  dark: {
+    bg: "#05080D",
+    card: "#151A22",
+    cardSoft: "#1A2230",
+    orange: "#FF5A1F",
+    text: "#F5F7FA",
+    muted: "#9AA3B5",
+    border: "rgba(255,255,255,0.06)",
+    activeBg: "rgba(0,214,165,0.16)",
+    activeFg: "#00D6A5",
+    hero: ["#FF7A3D", "#FF5A1F", "#9A3412"],
+    skeleton: "#171D27",
+    skeletonLine: "#202733",
+    contactBorder: "rgba(255,255,255,0.28)",
+  },
+  light: {
+    bg: "#F3F3F7",
+    card: "#FFFFFF",
+    cardSoft: "#ECECF2",
+    orange: "#FF5A1F",
+    text: "#0F0F16",
+    muted: "#5B6475",
+    border: "rgba(0,0,0,0.08)",
+    activeBg: "rgba(0,168,120,0.14)",
+    activeFg: "#007A55",
+    hero: ["#FF7A3D", "#FF5A1F", "#9A3412"],
+    skeleton: "#E4E4EA",
+    skeletonLine: "#D6D6DE",
+    contactBorder: "rgba(0,0,0,0.14)",
+  },
+};
 
 type OfferRow = {
   key: string;
@@ -112,6 +149,7 @@ function Cover({
   icon?: keyof typeof Ionicons.glyphMap;
   radius?: number;
 }) {
+  const { T } = useWantedTheme();
   if (!uri) {
     return (
       <View
@@ -157,6 +195,7 @@ export function WantedHomePane({
   onRetry,
   paddingTop,
 }: Props) {
+  const { T, styles } = useWantedTheme();
   const token = useSession((s) => s.token);
   const openAuth = useSession((s) => s.openAuth);
   const me = useMe();
@@ -522,17 +561,18 @@ export function WantedHomePane({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (T: Tokens) =>
+  StyleSheet.create({
   pane: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   loadingWrap: { flex: 1, paddingHorizontal: 16, gap: 12 },
-  skeleton: { backgroundColor: "#171D27", overflow: "hidden" },
+  skeleton: { backgroundColor: T.skeleton, overflow: "hidden" },
   skeletonHero: { height: 220, borderRadius: 26 },
   skeletonTitle: {
     width: 130,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "#202733",
+    backgroundColor: T.skeletonLine,
     marginTop: 6,
   },
   skeletonCard: { height: 92, borderRadius: 22 },
@@ -692,7 +732,7 @@ const styles = StyleSheet.create({
   contactBtn: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
+    borderColor: T.contactBorder,
     backgroundColor: T.cardSoft,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -714,3 +754,13 @@ const styles = StyleSheet.create({
   filterText: { color: T.muted, fontSize: 12, fontWeight: "700" },
   filterTextOn: { color: T.activeFg },
 });
+
+const STYLES = {
+  light: makeStyles(TOKENS.light),
+  dark: makeStyles(TOKENS.dark),
+};
+
+function useWantedTheme() {
+  const theme = usePrefs((state) => state.theme);
+  return { T: TOKENS[theme], styles: STYLES[theme] };
+}

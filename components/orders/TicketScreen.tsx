@@ -102,6 +102,10 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         <Text style={styles.done}>
           Boutique terminée — plus d’article à remettre
         </Text>
+      ) : !ticket.qrPayload ? (
+        <Text style={styles.sub}>
+          Le code s’affiche uniquement sur le téléphone de l’acheteur.
+        </Text>
       ) : (
         <QrCard
           payload={ticket.qrPayload}

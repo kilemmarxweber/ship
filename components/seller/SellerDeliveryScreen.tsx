@@ -97,7 +97,7 @@ export function SellerDeliveryScreen() {
       <View>
         <Text style={[styles.title, { color: c.text }]}>Livraison boutique</Text>
         <Text style={[styles.lead, { color: c.textMuted }]}>
-          Livreurs et tarifs de zone
+          Vos livreurs et vos tarifs, si vous livrez vous-même
         </Text>
       </View>
 
@@ -218,6 +218,9 @@ export function SellerDeliveryScreen() {
                   </Text>
                 </View>
               ))}
+              <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                Ces tarifs servent seulement quand vos propres livreurs font la course (le transport vous revient, moins la commission ShipShop). Sinon le tarif de la société de livraison s’applique.
+              </Text>
               {rates.length === 0 ? (
                 <Text style={{ color: c.textMuted, textAlign: "center" }}>
                   Aucun tarif

@@ -41,7 +41,7 @@ yarn-error.*
 /ios
 /android
 /docs
-
+docs/
 # Sentry upload (jeton de build)
 .sentryclirc
 sentry.properties

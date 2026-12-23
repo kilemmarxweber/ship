@@ -39,8 +39,9 @@ import { resolveNotificationHref } from "@/src/notification-links";
 import { getPushPermission } from "@/src/push";
 import { translate } from "@/src/i18n";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { darkColors, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { useColors } from "@/src/use-colors";
 import type { Product } from "@/src/types";
 import { usePartnerAccount } from "@/src/work-account";
 import { friendlyError } from "@/src/errors";
@@ -75,6 +76,8 @@ export function NotificationsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
@@ -208,7 +211,7 @@ export function NotificationsSheet({
               { paddingBottom: Math.max(16, insets.bottom) },
             ]}
           >
-            <SheetReduce onPress={onClose} />
+            <SheetReduce onPress={onClose} color={c.fieldBorder} />
             <View style={styles.header}>
               <Text style={styles.title}>Notifications</Text>
               {badge > 0 ? (
@@ -236,7 +239,7 @@ export function NotificationsSheet({
                 accessibilityRole="button"
                 accessibilityLabel={translate("alertsOffA11y")}
               >
-                <Ionicons name="notifications-off-outline" size={20} color="#fbbf24" />
+                <Ionicons name="notifications-off-outline" size={20} color={c === lightColors ? "#B45309" : "#fbbf24"} />
                 <Text style={styles.alertsOffText}>{translate("alertsOff")}</Text>
                 <Text style={styles.alertsOffCta}>{translate("alertsOffCta")}</Text>
               </Pressable>
@@ -249,7 +252,7 @@ export function NotificationsSheet({
                 <Ionicons
                   name="chatbubbles"
                   size={18}
-                  color={tab === "messages" ? "#fff" : colors.muted}
+                  color={tab === "messages" ? c.primaryForeground : c.muted}
                 />
                 <Text
                   style={[
@@ -271,7 +274,7 @@ export function NotificationsSheet({
                   <Ionicons
                     name="notifications"
                     size={18}
-                    color={tab === "alerts" ? "#fff" : colors.muted}
+                    color={tab === "alerts" ? c.primaryForeground : c.muted}
                   />
                   <Text style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
                     Alertes
@@ -288,7 +291,7 @@ export function NotificationsSheet({
                 <Ionicons
                   name="chatbubble-ellipses"
                   size={18}
-                  color={tab === "comments" ? "#fff" : colors.muted}
+                  color={tab === "comments" ? c.primaryForeground : c.muted}
                 />
                 <Text
                   style={[
@@ -461,7 +464,9 @@ function AlertsList({
   rows: Notice[];
   onOpen: (row: Notice) => void;
 }) {
-  if (loading) return <ActivityIndicator color={colors.primary} style={{ marginVertical: 24 }} />;
+  const c = useColors();
+  const styles = useStyles();
+  if (loading) return <ActivityIndicator color={c.primary} style={{ marginVertical: 24 }} />;
   if (!rows.length) return <Text style={styles.empty}>Aucune alerte</Text>;
   return (
     <>
@@ -475,7 +480,7 @@ function AlertsList({
             accessibilityRole="button"
           >
             <View style={styles.alertIcon}>
-              <Ionicons name="notifications" size={18} color={colors.primary} />
+              <Ionicons name="notifications" size={18} color={c.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={2}>
@@ -493,11 +498,13 @@ function AlertsList({
 }
 
 function DeliveryThreadRow({ row, onPress }: { row: DeliveryChatThread; onPress: () => void }) {
+  const c = useColors();
+  const styles = useStyles();
   const unread = row.unread > 0;
   return (
     <Pressable onPress={onPress} style={[styles.item, unread && styles.itemUnread]} accessibilityRole="button">
       <View style={styles.alertIcon}>
-        <Ionicons name="bicycle" size={18} color={colors.primary} />
+        <Ionicons name="bicycle" size={18} color={c.primary} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
@@ -523,6 +530,7 @@ function MessageRow({
   myId?: string | null;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   const title = conversationTitle(row, myId);
   const uri = conversationAvatar(row, myId);
   const unreadCount = row.unreadCount ?? 0;
@@ -593,6 +601,8 @@ function CommentRow({
   onPress: () => void;
   onDelete: () => void;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -629,14 +639,14 @@ function CommentRow({
           <Ionicons
             name="trash-outline"
             size={16}
-            color="rgba(255,255,255,0.45)"
+            color={c.textMuted}
           />
         </Pressable>
       ) : (
         <Ionicons
           name="chevron-forward"
           size={16}
-          color="rgba(255,255,255,0.35)"
+          color={c.textMuted}
           style={{ alignSelf: "center" }}
         />
       )}
@@ -644,7 +654,13 @@ function CommentRow({
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles() {
+  return useColors() === lightColors ? SHEETS.light : SHEETS.dark;
+}
+
+const makeStyles = (c: ThemeColors) => {
+  const warn = c === lightColors ? "#B45309" : "#fbbf24";
+  return StyleSheet.create({
   alertsOff: {
     flexDirection: "row",
     alignItems: "center",
@@ -656,15 +672,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "rgba(251,191,36,0.12)",
   },
-  alertsOffText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },
-  alertsOffCta: { color: "#fbbf24", fontWeight: "800" },
+  alertsOffText: { flex: 1, color: c.text, fontSize: 13, lineHeight: 18 },
+  alertsOffCta: { color: warn, fontWeight: "800" },
   frame: { flex: 1, justifyContent: "flex-end" },
   backdrop: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.55)",
   },
   sheet: {
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 18,
@@ -682,18 +698,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
-  title: { color: "#fff", fontSize: 28, fontWeight: "800", flex: 1 },
+  title: { color: c.text, fontSize: 28, fontWeight: "800", flex: 1 },
   countPill: {
     minWidth: 24,
     height: 24,
     paddingHorizontal: 8,
     borderRadius: 12,
-    backgroundColor: colors.buyStart,
+    backgroundColor: c.buyStart,
     alignItems: "center",
     justifyContent: "center",
   },
   countText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  hint: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: -4 },
+  hint: { color: c.muted, fontSize: 13, lineHeight: 20, marginTop: -4 },
   modeRow: { flexDirection: "row", gap: 8, alignItems: "stretch" },
   mode: {
     flex: 1,
@@ -704,19 +720,20 @@ const styles = StyleSheet.create({
     minHeight: 72,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
+    borderColor: c.fieldBorder,
+    backgroundColor: c.fieldBg,
     paddingVertical: 10,
     paddingHorizontal: 6,
   },
-  modeOn: { backgroundColor: colors.buyStart, borderColor: colors.buyStart },
+  modeOn: { backgroundColor: c.buyStart, borderColor: c.buyStart },
   modeText: {
-    color: "#fff",
+    color: c.text,
     fontWeight: "800",
     fontSize: 13,
     lineHeight: 17,
     textAlign: "center",
   },
-  modeTextOn: { color: "#fff" },
+  modeTextOn: { color: c.primaryForeground },
   filterRow: { flexDirection: "row", gap: 8 },
   filterTab: {
     flex: 1,
@@ -724,7 +741,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(127,127,140,0.22)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: c.fieldBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 10,
@@ -735,14 +752,14 @@ const styles = StyleSheet.create({
     borderColor: "rgba(16,185,129,0.45)",
   },
   filterText: {
-    color: "rgba(255,255,255,0.72)",
+    color: c.textMuted,
     fontWeight: "700",
     fontSize: 13,
   },
-  filterTextOn: { color: "#fff" },
+  filterTextOn: { color: c.text },
   list: { gap: 10, paddingBottom: 8 },
   empty: {
-    color: "rgba(255,255,255,0.72)",
+    color: c.textMuted,
     textAlign: "center",
     paddingVertical: 28,
     lineHeight: 22,
@@ -751,7 +768,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: c.card,
+    borderWidth: 1,
+    borderColor: c.cardBorder,
     borderRadius: 14,
     padding: 10,
   },
@@ -776,7 +795,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: colors.buyStart,
+    backgroundColor: c.buyStart,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -790,7 +809,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     backgroundColor: "#FF2D55",
     borderWidth: 2.5,
-    borderColor: "#141414",
+    borderColor: c.background,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 2,
@@ -812,7 +831,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  name: { flex: 1, color: "#fff", fontWeight: "700" },
+  name: { flex: 1, color: c.text, fontWeight: "700" },
   nameUnread: { fontWeight: "800" },
   rowBadge: {
     minWidth: 22,
@@ -828,9 +847,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "900",
   },
-  ctx: { color: colors.emerald, fontWeight: "700", fontSize: 12, marginTop: 2 },
-  preview: { color: colors.muted, fontSize: 13, marginTop: 4, lineHeight: 18 },
-  previewUnread: { color: "#fff", fontWeight: "600" },
+  ctx: { color: c.emerald, fontWeight: "700", fontSize: 12, marginTop: 2 },
+  preview: { color: c.muted, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  previewUnread: { color: c.text, fontWeight: "600" },
   pay: {
     borderRadius: 999,
     minHeight: 54,
@@ -849,3 +868,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
+};
+
+const SHEETS = {
+  light: makeStyles(lightColors),
+  dark: makeStyles(darkColors),
+};

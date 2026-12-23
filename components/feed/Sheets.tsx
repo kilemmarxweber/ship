@@ -489,7 +489,7 @@ function CommentsBody({
             value={body}
             onChangeText={setBody}
             placeholder="Ajouter un commentaire…"
-            placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : "#8E8E93"}
+            placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : "#6E6E78"}
             style={[
               styles.composerInput,
               {

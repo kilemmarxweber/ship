@@ -90,7 +90,7 @@ function ageText(account: Account) {
 }
 
 /** Profil, cadeaux, mot de passe et suppression : pareil pour tous les comptes. */
-function AccountRows({
+export function AccountRows({
   account,
   title,
   kept,

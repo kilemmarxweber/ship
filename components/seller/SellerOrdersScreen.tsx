@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ChangeCourierSheet } from "@/components/deliveries/ChangeCourierSheet";
 import { ShopPicker, type ShopPickerShop } from "@/components/profile/ShopPicker";
 import { HandoverSteps, useHandover } from "@/components/seller/HandoverSteps";
 import {
@@ -48,13 +49,6 @@ import { friendlyError } from "@/src/errors";
 
 type Shop = ShopPickerShop & { logoUrl?: string | null };
 const EMPTY_SHOPS: Shop[] = [];
-type Courier = {
-  id: string;
-  name: string;
-  phone: string;
-  address?: string | null;
-  isAvailable: boolean;
-};
 type ShopCount = { shopId: string; total: number; open: number };
 /** Commandes montrées dans le bloc d'une boutique avant « Voir les… ». */
 const PER_BLOCK = 3;
@@ -78,6 +72,8 @@ type VendorOrder = {
   saleFeeCents?: number;
   saleFeeBps?: number;
   fulfillmentType: string;
+  courierPickedUpAt?: string | null;
+  returnedAt?: string | null;
   deliveryCommune: string | null;
   deliveryAddress: string | null;
   contactPhone: string | null;
@@ -86,6 +82,8 @@ type VendorOrder = {
   courier: {
     id: string;
     name: string;
+    passportPhotoUrl?: string | null;
+    company?: { legalName: string } | null;
     phone?: string | null;
     address?: string | null;
   } | null;
@@ -115,6 +113,7 @@ export function SellerOrdersScreen() {
   const [before, setBefore] = useState<string[]>([]);
   const [scanInput, setScanInput] = useState("");
   const [cancelOrderId, setCancelOrderId] = useState<string | null>(null);
+  const [changing, setChanging] = useState<{ id: string; title: string } | null>(null);
   const [cancelReason, setCancelReason] =
     useState<CancelReasonCode>("OUT_OF_STOCK");
   const [cancelNote, setCancelNote] = useState("");
@@ -151,18 +150,9 @@ export function SellerOrdersScreen() {
         `/api/orders?shopId=${encodeURIComponent(scope)}&status=all`,
       ),
   });
-  const couriersQ = useQuery({
-    queryKey: ["seller-couriers", token ?? "guest", activeShopId],
-    enabled: Boolean(token && activeShopId),
-    queryFn: () =>
-      api<{ couriers?: Courier[] }>(
-        `/api/shops/delivery/couriers?shopId=${activeShopId}`,
-      ).catch(() => ({ couriers: [] as Courier[] })),
-  });
 
   const orders = ordersQ.data?.orders ?? EMPTY_ORDERS;
-  const couriers = couriersQ.data?.couriers ?? [];
-  const handover = useHandover(orders);
+  const handover = useHandover();
   const paged = usePaged(orders, `${scope}-${orders.length}`);
 
   // Blocs : d'abord les boutiques qui ont des commandes en cours, puis la plus
@@ -227,14 +217,14 @@ export function SellerOrdersScreen() {
     }
   }
 
-  async function assignCourier(orderId: string, courierId?: string) {
+  async function assignCourier(orderId: string) {
     try {
       const data = await api<{
         eta?: { etaText: string; distanceKm: number; pickupKm?: number };
         order?: { courier?: { name: string; address?: string | null } | null };
       }>(`/api/orders/${orderId}/assign-courier`, {
         method: "POST",
-        body: JSON.stringify(courierId ? { courierId } : { auto: true }),
+        body: JSON.stringify({ auto: true }),
       });
       const who = data.order?.courier?.name ?? "Livreur";
       showToast(
@@ -292,7 +282,9 @@ export function SellerOrdersScreen() {
     const awaitingClient =
       o.status === "AWAITING_CONFIRM" ||
       Boolean(o.pickupReceipt?.scannedAt && !redeemed);
-    const canCancel = isOrderCancellable(
+    // Le livreur a le colis : annulation après son retour seulement.
+    const withCourier = Boolean(o.courierPickedUpAt && !o.returnedAt);
+    const canCancel = !withCourier && isOrderCancellable(
       o.status,
       o.pickupReceipt?.redeemedAt,
       o.pickupReceipt?.scannedAt,
@@ -366,10 +358,25 @@ export function SellerOrdersScreen() {
               </Text>
             ) : null}
             {o.courier ? (
-              <Text style={{ color: c.emerald, fontSize: 11 }}>
-                Livreur: {o.courier.name}
-                {o.courier.phone ? ` · ${o.courier.phone}` : ""}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                {o.courier.passportPhotoUrl ? (
+                  <Image
+                    source={{ uri: mediaUrl(o.courier.passportPhotoUrl) ?? undefined }}
+                    style={{ width: 40, height: 40, borderRadius: 20 }}
+                    accessibilityLabel={`Photo de ${o.courier.name}`}
+                  />
+                ) : null}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.emerald, fontSize: 11 }}>
+                    Livreur: {o.courier.name}
+                    {o.courier.phone ? ` · ${o.courier.phone}` : ""}
+                  </Text>
+                  {o.courier.company ? (
+                    <Text style={{ color: c.textMuted, fontSize: 11 }}>{o.courier.company.legalName}</Text>
+                  ) : null}
+                  <Text style={{ color: c.textMuted, fontSize: 10 }}>Vérification facultative : seul le scan du QR libère le colis.</Text>
+                </View>
+              </View>
             ) : null}
           </View>
         </View>
@@ -439,23 +446,15 @@ export function SellerOrdersScreen() {
                   Auto-livreur
                 </Text>
               </Pressable>
+              {/* Livreurs proches classés par le serveur, avec la distance. */}
               <Pressable
-                onPress={() =>
-                  void setStatus(o.id, "OUT_FOR_DELIVERY")
-                }
-                style={[
-                  styles.chip,
-                  { backgroundColor: "rgba(127,127,140,0.14)" },
-                ]}
+                onPress={() => setChanging({ id: o.id, title: o.product.title })}
+                style={[styles.chip, styles.changeChip, { borderColor: c.primary }]}
+                accessibilityRole="button"
               >
-                <Text
-                  style={{
-                    color: c.text,
-                    fontWeight: "700",
-                    fontSize: 11,
-                  }}
-                >
-                  En livraison
+                <Ionicons name="swap-horizontal" size={13} color={c.primary} />
+                <Text style={{ color: c.primary, fontWeight: "800", fontSize: 11 }}>
+                  {o.courier ? "Changer de livreur" : "Choisir le livreur"}
                 </Text>
               </Pressable>
             </>
@@ -480,36 +479,6 @@ export function SellerOrdersScreen() {
             </Pressable>
           ) : null}
         </View>
-        {delivering &&
-        couriers.filter((x) => x.isAvailable).length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              {couriers
-                .filter((x) => x.isAvailable)
-                .map((courier) => (
-                  <Pressable
-                    key={courier.id}
-                    onPress={() =>
-                      void assignCourier(o.id, courier.id)
-                    }
-                    style={[
-                      styles.chip,
-                      { borderColor: HAIRLINE },
-                    ]}
-                  >
-                    <Text
-                      style={{ color: c.textMuted, fontSize: 11 }}
-                    >
-                      {courier.name}
-                    </Text>
-                  </Pressable>
-                ))}
-            </View>
-          </ScrollView>
-        ) : null}
       </View>
     );
   }
@@ -720,6 +689,12 @@ export function SellerOrdersScreen() {
         )}
       </ScrollView>
 
+      <ChangeCourierSheet
+        orderId={changing?.id ?? null}
+        title={changing?.title}
+        onClose={() => setChanging(null)}
+      />
+
       <Modal
         visible={Boolean(cancelOrderId)}
         transparent
@@ -869,6 +844,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  changeChip: { flexDirection: "row", gap: 4 },
   primary: {
     borderRadius: 14,
     paddingVertical: 12,

@@ -33,6 +33,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MusicMixPanel } from "@/components/publish/MusicMixPanel";
+import { OnlineMusicSection } from "@/components/publish/OnlineMusicSection";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import {
@@ -60,23 +62,39 @@ import {
 import {
   libraryFromClip,
   libraryFromHit,
+  photoCategory,
   pickFreshSound,
   pushRecent,
   readFavorites,
   readPopular,
   readRecents,
   refreshPopularSounds,
+  lastAutoSoundKey,
   rememberAutoSound,
   soundQueryForImage,
   suggestSounds,
   toggleFavorite,
   type LibrarySound,
 } from "@/src/soundtrack-library";
-import { colors, HAIRLINE, type ThemeColors } from "@/src/theme";
+import {
+  fitsCategory,
+  importedSound,
+  libraryTrackById,
+  libraryTrackSound,
+  pickInstantSound,
+  rankedForYou,
+  readLibrary,
+  syncSoundLibrary,
+  type LibraryTrack,
+} from "@/src/sound-library";
+import { GENRE_CHIPS, GENRE_LABELS } from "@/src/sounds/genres";
+import { usePrefs } from "@/src/prefs";
+import { colors, HAIRLINE, palettes, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { DEFAULT_VIDEO_MIX, type VideoMixSettings } from "@/src/video-mix";
 
 /**
  * expo-audio expose le volume comme propriété modifiable : on passe par une
@@ -87,8 +105,35 @@ function setPlayerVolume(player: { volume: number }, volume: number) {
   player.volume = volume;
 }
 
-const SOUND_TABS = ["Populaire", "Pour toi", "Favoris", "Récents"] as const;
+/** « Musique » : musiques libres réelles (Openverse), morceau entier pour la vidéo. */
+const SOUND_TABS = ["Pour toi", "Musique", "Tendances", "Favoris", "Récents"] as const;
 type SoundTab = (typeof SOUND_TABS)[number];
+
+/**
+ * Son posé tout seul : s'il joue depuis moins de 6 s quand la photo est
+ * lue, il est remplacé par un son plus adapté (personne n'y a touché).
+ */
+const AUTO_SWITCH_WINDOW_MS = 6_000;
+/** Fondu d'entrée du son de fond : un changement de son reste doux. */
+const BED_FADE_MS = 400;
+
+/** Son libre trouvé en ligne (licence vérifiée par le serveur). */
+type OnlineHit = {
+  sourceKey: string;
+  title: string;
+  artist: string;
+  previewUrl: string;
+  creditUrl: string;
+  license: string;
+  genre: string | null;
+  /** Album, s'il est connu (serveur récent). */
+  album?: string | null;
+};
+
+/** Licence courte à afficher (« CC BY 3.0 ») à partir du crédit complet. */
+function licenseOf(credit?: string | null) {
+  return credit ? (credit.split(" · ").pop() ?? null) : null;
+}
 
 async function pickSoundtrackFile() {
   const DocumentPicker = await import("expo-document-picker");
@@ -101,7 +146,15 @@ async function pickSoundtrackFile() {
   return result.assets[0];
 }
 
-const studioStyles = makeStyles(colors);
+/** Styles du studio selon le thème clair / sombre (un jeu par thème). */
+const STUDIO_STYLES = {
+  light: makeStyles(palettes.light),
+  dark: makeStyles(palettes.dark),
+};
+
+export function useStudioStyles() {
+  return STUDIO_STYLES[usePrefs((state) => state.theme)];
+}
 
 function ClipPreview({
   uri,
@@ -123,7 +176,7 @@ function ClipPreview({
   autoPlay?: boolean;
 }) {
   const c = useColors();
-  const styles = studioStyles;
+  const styles = useStudioStyles();
   const player = useAudioPlayer(playableFileUri(uri), {
     updateInterval: 200,
     downloadFirst: !uri.startsWith("http"),
@@ -320,7 +373,7 @@ function ClipPreview({
 
 function HitPreview({ uri }: { uri: string }) {
   const c = useColors();
-  const styles = studioStyles;
+  const styles = useStudioStyles();
   const player = useAudioPlayer(uri, {
     updateInterval: 400,
     downloadFirst: false,
@@ -370,7 +423,7 @@ function KenImage({
   motion?: SlideMotion;
   slotMs: number;
 }) {
-  const styles = studioStyles;
+  const styles = useStudioStyles();
   const t = useSharedValue(0);
   useEffect(() => {
     t.value = 0;
@@ -429,7 +482,7 @@ function MontageSlides({
   playing: boolean;
 }) {
   const c = useColors();
-  const styles = studioStyles;
+  const styles = useStudioStyles();
   const list = images.slice(0, 12);
   const [picked, setPicked] = useState(0);
   const [liveState, setLiveState] = useState({ key: "", index: 0 });
@@ -569,13 +622,26 @@ function StudioBedPlayer({
     if (!ready) return;
     const token = gen.current + 1;
     gen.current = token;
-    setPlayerVolume(player, 0.75);
+    let fade: ReturnType<typeof setInterval> | null = null;
+    setPlayerVolume(player, 0);
     void player.seekTo(start / 1000).then(() => {
       if (gen.current !== token) return;
       player.play();
+      // Fondu d'entrée : un son qui en remplace un autre arrive en douceur.
+      const began = Date.now();
+      fade = setInterval(() => {
+        const k = Math.min(1, (Date.now() - began) / BED_FADE_MS);
+        try {
+          setPlayerVolume(player, 0.75 * k);
+        } catch {
+          /* released */
+        }
+        if (k >= 1 && fade) clearInterval(fade);
+      }, 40);
     });
     return () => {
       gen.current += 1;
+      if (fade) clearInterval(fade);
       try {
         player.pause();
       } catch {
@@ -631,6 +697,15 @@ export const MusicStudio = forwardRef<
       audioUrl: string;
       durationMs?: number | null;
     } | null;
+    /**
+     * Article « vidéo seulement » : vidéo (adresse lisible) sur laquelle la
+     * musique sera mixée, et réglages du mixage (volumes, fondus).
+     */
+    mixVideoUri?: string | null;
+    videoMix?: VideoMixSettings | null;
+    onVideoMix?: (next: VideoMixSettings) => void;
+    /** Musique choisie (adresse lisible et durée), pour l'aperçu du canevas. */
+    onSelectedMusic?: (music: { uri: string; durationMs: number } | null) => void;
   }
 >(function MusicStudio(
   {
@@ -652,11 +727,15 @@ export const MusicStudio = forwardRef<
     bedAutoPlay = false,
     autoPick = true,
     currentTrack = null,
+    mixVideoUri = null,
+    videoMix = null,
+    onVideoMix,
+    onSelectedMusic,
   },
   ref,
 ) {
   const c = useColors();
-  const styles = studioStyles;
+  const styles = useStudioStyles();
   const insets = useSafeAreaInsets();
   const [internalOpen, setInternalOpen] = useState(false);
   const controlled = openProp !== undefined;
@@ -674,8 +753,19 @@ export const MusicStudio = forwardRef<
   const [suggestions, setSuggestions] = useState<OnlineTrackHit[]>([]);
   /** Requête dont les suggestions sont arrivées (chargement = clé différente). */
   const [suggestedKey, setSuggestedKey] = useState<string | null>(null);
-  const [soundTab, setSoundTab] = useState<SoundTab>("Populaire");
+  const [soundTab, setSoundTab] = useState<SoundTab>("Pour toi");
   const [popular, setPopular] = useState<LibrarySound[]>(() => readPopular());
+  /** Bibliothèque ShipShop (cache SQLite), base de « Pour toi ». */
+  const [library, setLibrary] = useState<LibraryTrack[]>(() => readLibrary());
+  /** Catégorie lue sur la photo principale (Mode, Beauté…). */
+  const [photoCat, setPhotoCat] = useState<string | null>(null);
+  const [genreChip, setGenreChip] = useState<string | null>(null);
+  const [libHits, setLibHits] = useState<LibraryTrack[]>([]);
+  const [onlineHits, setOnlineHits] = useState<OnlineHit[]>([]);
+  /** « Instrumental » : seulement des sons sans voix (filtre serveur). */
+  const [instrumentalOnly, setInstrumentalOnly] = useState(false);
+  /** Message quand la source en ligne n'a pas pu répondre (saturée, panne). */
+  const [onlineNote, setOnlineNote] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<LibrarySound[]>(() =>
     readFavorites(),
   );
@@ -711,12 +801,26 @@ export const MusicStudio = forwardRef<
   }
 
   const adoptLibraryRef = useRef<(sound: LibrarySound) => void>(() => {});
+  /**
+   * Retour dans le studio avec le son tiré au sort plus tôt : il reste
+   * « automatique » (un nouvel import le re-tire), et les médias déjà là ne
+   * comptent pas comme un import.
+   */
+  const [mountState] = useState(() => {
+    const auto =
+      autoPick && soundtrackId && lastAutoSoundKey() === `track:${soundtrackId}`
+        ? libraryTrackById(soundtrackId)
+        : null;
+    return { auto, mediaAtMount: soundtrackId ? images : [] };
+  });
+  /** Médias déjà vus : un média nouveau = un import (nouveau tirage du son). */
+  const seenMedia = useRef<Set<string> | null>(null);
   /** Un son déjà présent (article existant) ou choisi à la main : pas d'auto. */
-  const userPicked = useRef(Boolean(soundtrackId));
+  const userPicked = useRef(Boolean(soundtrackId) && !mountState.auto);
   /** Vrai pendant une pose automatique (ne compte pas comme choix manuel). */
   const autoAdopting = useRef(false);
-  /** Photo pour laquelle le son automatique a été posé. */
-  const autoFor = useRef<string | null>(null);
+  /** Photo pour laquelle le son automatique a été posé (non nul : un son auto a été posé). */
+  const autoFor = useRef<string | null>(mountState.auto ? "retour" : null);
   const country = viewerCountry();
   const tasteQ = productTitle?.trim() || "afrobeats";
 
@@ -739,6 +843,10 @@ export const MusicStudio = forwardRef<
         if (alive) setPopular(readPopular());
       })
       .catch(() => undefined);
+    // Bibliothèque relue (10 min au plus) et sons probables préchargés.
+    void syncSoundLibrary().then((tracks) => {
+      if (alive) setLibrary(tracks);
+    });
     return () => {
       alive = false;
     };
@@ -759,27 +867,97 @@ export const MusicStudio = forwardRef<
     if (soundtrackId === null && autoFor.current) userPicked.current = true;
   }, [soundtrackId]);
 
+  /** Son posé automatiquement en ce moment, et quand. */
+  const autoTrack = useRef<LibraryTrack | null>(mountState.auto);
+  const autoAt = useRef(0);
+  /** Numéro du tirage en cours : un import plus récent annule l'ancien. */
+  const autoRound = useRef(0);
+  /** Dernière catégorie lue sur une photo (tirage instantané du prochain import). */
+  const lastCategory = useRef<string | null>(null);
+  /** Ambiance de secours (titre, pays) lue au moment voulu, sans relancer le choix. */
+  const fallbackRef = useRef({ tasteQ, country });
+  useEffect(() => {
+    fallbackRef.current = { tasteQ, country };
+  }, [country, tasteQ]);
+
   /**
-   * Son automatique selon la photo principale (upload ou capture) :
-   * ambiance lue sur l'image, puis un son qui change d'un article à l'autre.
-   * Vidéo en couverture : elle garde son propre son.
+   * Son automatique, tiré au sort à chaque article et à chaque import de
+   * contenu (galerie ou caméra), tant que la personne n'a pas choisi :
+   * 1. tout de suite, sans réseau, depuis la bibliothèque du téléphone,
+   *    jamais le son déjà posé (un import change vraiment de son) ;
+   * 2. la photo principale est lue en parallèle : si elle appelle une autre
+   *    ambiance (dans les 6 premières secondes), un son plus adapté, lui
+   *    aussi tiré au sort, le remplace.
+   * Vidéo en couverture : elle garde son propre son. Média retiré, remis ou
+   * déplacé : pas de nouveau tirage.
    */
   const coverStill = images[0] && !isVideoUrl(images[0]) ? images[0] : null;
   useEffect(() => {
-    if (!autoPick || !coverStill || userPicked.current) return;
-    if (autoFor.current === coverStill) return;
-    let alive = true;
+    seenMedia.current ??= new Set(mountState.mediaAtMount);
+    const seen = seenMedia.current;
+    const added = images.filter((url) => !seen.has(url));
+    for (const url of images) seen.add(url);
+    if (!autoPick || !coverStill || userPicked.current || !added.length) return;
+    autoFor.current = coverStill;
+    const round = ++autoRound.current;
+    // Un autre import est arrivé entre-temps : ce tirage ne compte plus.
+    const stale = () => autoRound.current !== round;
+    const previous = autoTrack.current;
+    const exclude = previous ? [previous.id] : [];
+    const adoptAuto = (track: LibraryTrack) => {
+      // Même son (bibliothèque d'un seul son) : la lecture continue.
+      if (autoTrack.current?.id === track.id) return;
+      autoTrack.current = track;
+      autoAt.current = Date.now();
+      rememberAutoSound(`track:${track.id}`);
+      autoAdopting.current = true;
+      try {
+        adoptLibraryRef.current(libraryTrackSound(track));
+      } finally {
+        autoAdopting.current = false;
+      }
+    };
+    const instant = pickInstantSound({ category: lastCategory.current, exclude });
+    if (instant) adoptAuto(instant);
     void (async () => {
+      const [category, tracks] = await Promise.all([
+        photoCategory(coverStill),
+        instant ? Promise.resolve(null) : syncSoundLibrary(),
+      ]);
+      if (stale()) return;
+      if (category) {
+        setPhotoCat(category);
+        lastCategory.current = category;
+      }
+      if (tracks) setLibrary(tracks);
+      if (userPicked.current) return;
+      const current = autoTrack.current;
+      if (current && current !== previous) {
+        // Tirage de cet import déjà posé : remplacé seulement s'il ne va pas
+        // avec la photo, et seulement au début de l'écoute.
+        if (!category || fitsCategory(current, category)) return;
+        if (Date.now() - autoAt.current > AUTO_SWITCH_WINDOW_MS) return;
+        const better = pickInstantSound({ category, exclude: [current.id, ...exclude] });
+        if (better && fitsCategory(better, category)) adoptAuto(better);
+        return;
+      }
+      const chosen = pickInstantSound({ category, exclude });
+      if (chosen) {
+        adoptAuto(chosen);
+        return;
+      }
+      if (current) return;
+      // Bibliothèque encore vide (premier lancement hors ligne) : ancien chemin.
+      const { tasteQ: taste, country: where } = fallbackRef.current;
       const mood = await soundQueryForImage(coverStill);
-      const hits = await suggestSounds(mood ?? tasteQ, country);
-      if (!alive || userPicked.current) return;
+      const hits = await suggestSounds(mood ?? taste, where);
+      if (stale() || userPicked.current) return;
       if (!mood) await refreshPopularSounds().catch(() => undefined);
-      if (!alive || userPicked.current) return;
+      if (stale() || userPicked.current) return;
       const choice =
         pickFreshSound(hits.map(libraryFromHit)) ??
         pickFreshSound(readPopular());
       if (!choice) return;
-      autoFor.current = coverStill;
       rememberAutoSound(choice.key);
       autoAdopting.current = true;
       try {
@@ -788,10 +966,7 @@ export const MusicStudio = forwardRef<
         autoAdopting.current = false;
       }
     })();
-    return () => {
-      alive = false;
-    };
-  }, [autoPick, country, coverStill, tasteQ]);
+  }, [autoPick, coverStill, images, mountState]);
 
   // À chaque ouverture : listes relues (ajustement pendant le rendu,
   // recommandé par React plutôt qu'un setState dans un effet).
@@ -957,7 +1132,8 @@ export const MusicStudio = forwardRef<
     );
   }
 
-  async function searchOnline() {
+  /** Recherche intelligente (serveur) : bout de titre, artiste, album, style, fautes tolérées. */
+  async function searchOnline(instrumental = instrumentalOnly) {
     const q = searchQ.trim() || productTitle?.trim() || "";
     if (q.length < 2) {
       showToast("Indique un titre ou un style (ex. rumba, jazz)", "error");
@@ -966,13 +1142,48 @@ export const MusicStudio = forwardRef<
     setSearching(true);
     setPreviewKey(null);
     try {
-      const data = await api<{ tracks?: OnlineTrackHit[]; error?: string }>(
-        `/api/soundtracks/search?q=${encodeURIComponent(q)}`,
+      const data = await api<{
+        tracks?: OnlineTrackHit[];
+        library?: LibraryTrack[];
+        online?: OnlineHit[];
+        /** Absent sur un ancien serveur. */
+        onlineStatus?: "ok" | "busy" | "unavailable";
+        /** Rien pour le texte : sons des styles de la catégorie de la photo. */
+        fallback?: { category: string; genres: string[] } | null;
+        error?: string;
+      }>(
+        `/api/soundtracks/search?q=${encodeURIComponent(q)}${
+          instrumental ? "&instrumental=1" : ""
+        }${photoCat ? `&category=${encodeURIComponent(photoCat)}` : ""}`,
       );
-      const found = data.tracks ?? [];
-      setHits(found);
-      if (!found.length) {
-        showToast("Aucun son libre trouvé — essaie un autre titre", "info");
+      const lib = data.library ?? [];
+      const online = (data.online ?? []).filter((hit) => hit.sourceKey && hit.previewUrl);
+      // Ancien serveur : résultats au format archive.org seulement.
+      const legacy = data.library || data.online ? [] : (data.tracks ?? []);
+      const offline = data.onlineStatus === "busy" || data.onlineStatus === "unavailable";
+      setLibHits(lib);
+      setOnlineHits(online);
+      setHits(legacy);
+      // Recherche en ligne impossible : le dire, au lieu de « aucun son ».
+      const offlineNote = offline
+        ? data.onlineStatus === "busy"
+          ? "Recherche en ligne saturée pour le moment : réessaie dans quelques minutes."
+          : "Recherche en ligne indisponible pour le moment : réessaie plus tard."
+        : null;
+      // Suggestions : dire que ce ne sont pas des résultats pour le texte tapé.
+      const fallbackNote = data.fallback
+        ? `Rien pour « ${q} ». Sons ${data.fallback.genres.join(" et ")} proposés pour ta photo (${data.fallback.category}).`
+        : null;
+      setOnlineNote([fallbackNote, offlineNote].filter(Boolean).join(" ") || null);
+      if (!lib.length && !online.length && !legacy.length) {
+        showToast(
+          offline
+            ? "Recherche en ligne indisponible pour le moment — réessaie plus tard"
+            : instrumental
+              ? "Aucun instrumental libre trouvé — essaie un autre style"
+              : "Aucun son libre trouvé — essaie un autre style",
+          "info",
+        );
       }
     } catch (cause) {
       showToast(
@@ -994,6 +1205,42 @@ export const MusicStudio = forwardRef<
         cause instanceof Error
           ? friendlyError(cause)
           : "Téléchargement impossible",
+        "error",
+      );
+    } finally {
+      setFetchingId(null);
+    }
+  }
+
+  /**
+   * Son libre trouvé en ligne : le serveur relit sa licence, le coupe à
+   * 1 min au refrain et l'ajoute à la bibliothèque (une seule fois).
+   */
+  async function adoptOnlineSound(hit: OnlineHit) {
+    setFetchingId(hit.sourceKey);
+    setPreviewKey(null);
+    try {
+      const posted = await api<{
+        soundtrack?: {
+          id: string;
+          title: string;
+          artist: string;
+          durationMs: number;
+          audioUrl: string;
+        };
+        error?: string;
+      }>("/api/soundtracks/clip", {
+        method: "POST",
+        body: JSON.stringify({ sourceKey: hit.sourceKey }),
+      });
+      const track = posted.soundtrack;
+      if (!track?.id) throw new Error(posted.error ?? "Son indisponible");
+      adoptLibrary(importedSound(track, hit.license));
+      void syncSoundLibrary({ force: true }).then(setLibrary);
+      showToast("Son prêt — coupé au meilleur passage", "success");
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? friendlyError(cause) : "Son indisponible",
         "error",
       );
     } finally {
@@ -1064,8 +1311,80 @@ export const MusicStudio = forwardRef<
     requestPlay();
   }
 
+  const forYou = useMemo(
+    () => rankedForYou(library, photoCat, genreChip).slice(0, 20),
+    [genreChip, library, photoCat],
+  );
+  const tabSounds =
+    soundTab === "Tendances"
+      ? popular
+      : soundTab === "Favoris"
+        ? favorites
+        : soundTab === "Récents"
+          ? recents
+          : [];
+
+  /** Ligne d'un son : choisir, voir sa licence, le garder en favori. */
+  function soundRow(sound: LibrarySound, hit?: OnlineTrackHit) {
+    const on = soundSelected(sound);
+    const fav = favorites.some((item) => item.key === sound.key);
+    const license = licenseOf(sound.credit);
+    return (
+      <View
+        key={sound.key}
+        style={[
+          styles.hit,
+          on && { borderColor: c.primary, backgroundColor: `${c.primary}18` },
+        ]}
+      >
+        <Pressable
+          onPress={() => (hit ? adoptOnline(hit) : adoptLibrary(sound))}
+          accessibilityRole="button"
+          accessibilityState={{ selected: on }}
+          style={styles.hitMain}
+        >
+          <View style={styles.hitPlay}>
+            <Ionicons
+              name={on ? "checkmark" : "musical-notes"}
+              size={16}
+              color={c.primary}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hitTitle} numberOfLines={1}>
+              {sound.title}
+            </Text>
+            <Text style={styles.hitArtist} numberOfLines={1}>
+              {sound.artist}
+              {license ? ` · ${license}` : ""}
+              {sound.uses
+                ? ` · ${sound.uses} boutique${sound.uses > 1 ? "s" : ""}`
+                : ""}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          onPress={() => setFavorites(toggleFavorite(sound))}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={fav ? "Retirer des favoris" : "Ajouter aux favoris"}
+        >
+          <Ionicons
+            name={fav ? "heart" : "heart-outline"}
+            size={20}
+            color={fav ? c.primary : c.textMuted}
+          />
+        </Pressable>
+      </View>
+    );
+  }
+
   const bedUri =
     bedAutoPlay && !open && previewUri && selectedTrack ? previewUri : null;
+  const selectedMs = selectedTrack?.durationMs ?? 0;
+  useEffect(() => {
+    onSelectedMusic?.(previewUri && selectedMs ? { uri: previewUri, durationMs: selectedMs } : null);
+  }, [onSelectedMusic, previewUri, selectedMs]);
 
   return (
     <>
@@ -1114,6 +1433,12 @@ export const MusicStudio = forwardRef<
             <SheetReduce onPress={closeStudio} />
             {storyChrome ? (
               <View style={styles.storyTabs}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.storyTabsScroll}
+                  style={{ flex: 1 }}
+                >
                 {SOUND_TABS.map((tab) => (
                   <Pressable
                     key={tab}
@@ -1132,12 +1457,8 @@ export const MusicStudio = forwardRef<
                     </Text>
                   </Pressable>
                 ))}
-                <Ionicons
-                  name="search"
-                  size={18}
-                  color="#FFFFFF"
-                  style={{ marginLeft: "auto" }}
-                />
+                </ScrollView>
+                <Ionicons name="search" size={18} color={c.text} />
               </View>
             ) : (
               <View style={styles.head}>
@@ -1164,13 +1485,56 @@ export const MusicStudio = forwardRef<
             >
               {storyChrome ? (
                 <View style={styles.searchCard}>
-                  {soundTab === "Pour toi" ? (
+                  {soundTab === "Musique" ? (
+                    <OnlineMusicSection
+                      selectedSoundtrackId={soundtrackId}
+                      paused={!open}
+                      onAdd={(sound) => {
+                        adoptLibrary(sound);
+                        if (mixVideoUri && !videoMix) onVideoMix?.(DEFAULT_VIDEO_MIX);
+                      }}
+                    />
+                  ) : soundTab === "Pour toi" ? (
                     <>
                       <Text style={styles.entryTitle}>Pour toi</Text>
                       <Text style={styles.hint}>
-                        Extraits déjà coupés, proposés pour ce produit.
+                        {photoCat
+                          ? `Choisis pour ta photo (${photoCat}), déjà coupés à 1 min.`
+                          : "Sons du moment, déjà coupés à 1 min."}
                       </Text>
-                      {suggesting && suggestions.length === 0 ? (
+                      {library.length ? (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.genreRow}
+                        >
+                          {[null, ...GENRE_CHIPS].map((genre) => {
+                            const on = genreChip === genre;
+                            return (
+                              <Pressable
+                                key={genre ?? "all"}
+                                onPress={() => setGenreChip(genre)}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: on }}
+                                style={[styles.chip, on && styles.chipOn]}
+                              >
+                                <Text
+                                  style={[styles.chipText, on && styles.chipTextOn]}
+                                >
+                                  {genre ? GENRE_LABELS[genre] : "Tout"}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      ) : null}
+                      {library.length && forYou.length === 0 ? (
+                        <Text style={styles.hint}>
+                          Pas encore de son dans ce style.
+                        </Text>
+                      ) : null}
+                      {forYou.map((track) => soundRow(libraryTrackSound(track)))}
+                      {!library.length && suggesting && suggestions.length === 0 ? (
                         <View style={styles.hit}>
                           <ActivityIndicator color={c.primary} />
                           <Text style={styles.hint}>
@@ -1178,164 +1542,43 @@ export const MusicStudio = forwardRef<
                           </Text>
                         </View>
                       ) : null}
-                      {!suggesting && suggestions.length === 0 ? (
+                      {!library.length && !suggesting && suggestions.length === 0 ? (
                         <Text style={styles.hint}>
                           Aucune proposition pour le moment.
                         </Text>
                       ) : null}
-                      {suggestions.map((hit) => {
-                        const sound = libraryFromHit(hit);
-                        const on = soundSelected(sound);
-                        const fav = favorites.some(
-                          (item) => item.key === sound.key,
-                        );
-                        return (
-                          <View key={sound.key} style={styles.hit}>
-                            <Pressable
-                              onPress={() => adoptOnline(hit)}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: on }}
-                              style={styles.hitMain}
-                            >
-                              <View style={styles.hitPlay}>
-                                <Ionicons
-                                  name={on ? "checkmark" : "musical-notes"}
-                                  size={16}
-                                  color={c.primary}
-                                />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.hitTitle} numberOfLines={1}>
-                                  {hit.title}
-                                </Text>
-                                <Text
-                                  style={styles.hitArtist}
-                                  numberOfLines={1}
-                                >
-                                  {hit.artist} · extrait prêt
-                                </Text>
-                              </View>
-                            </Pressable>
-                            <Pressable
-                              onPress={() =>
-                                setFavorites(toggleFavorite(sound))
-                              }
-                              hitSlop={8}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                fav
-                                  ? "Retirer des favoris"
-                                  : "Ajouter aux favoris"
-                              }
-                            >
-                              <Ionicons
-                                name={fav ? "heart" : "heart-outline"}
-                                size={20}
-                                color={fav ? c.primary : c.textMuted}
-                              />
-                            </Pressable>
-                          </View>
-                        );
-                      })}
+                      {library.length
+                        ? null
+                        : suggestions.map((hit) => {
+                            const sound = libraryFromHit(hit);
+                            return soundRow(sound, hit);
+                          })}
                     </>
                   ) : (
                     <>
                       <Text style={styles.entryTitle}>{soundTab}</Text>
                       <Text style={styles.hint}>
-                        {soundTab === "Populaire"
-                          ? "Les sons les plus utilisés sur ShipShop."
+                        {soundTab === "Tendances"
+                          ? "Les sons les plus utilisés par les boutiques ces 14 derniers jours."
                           : soundTab === "Favoris"
                             ? "Gardés sur cet appareil."
                             : "Tes derniers sons, sur cet appareil."}
                       </Text>
-                      {(soundTab === "Populaire"
-                        ? popular
-                        : soundTab === "Favoris"
-                          ? favorites
-                          : recents
-                      ).length === 0 ? (
+                      {tabSounds.length === 0 ? (
                         <Text style={styles.hint}>
-                          {soundTab === "Populaire"
-                            ? "Aucun son populaire en cache."
+                          {soundTab === "Tendances"
+                            ? "Aucun son tendance en cache."
                             : soundTab === "Favoris"
                               ? "Touche le cœur pour garder un son ici."
                               : "Tes derniers sons s’afficheront ici."}
                         </Text>
                       ) : null}
-                      {(soundTab === "Populaire"
-                        ? popular
-                        : soundTab === "Favoris"
-                          ? favorites
-                          : recents
-                      ).map((sound) => {
-                        const on = soundSelected(sound);
-                        const fav = favorites.some(
-                          (item) => item.key === sound.key,
-                        );
-                        return (
-                          <View
-                            key={sound.key}
-                            style={[
-                              styles.hit,
-                              on && {
-                                borderColor: c.primary,
-                                backgroundColor: `${c.primary}18`,
-                              },
-                            ]}
-                          >
-                            <Pressable
-                              onPress={() => adoptLibrary(sound)}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: on }}
-                              style={styles.hitMain}
-                            >
-                              <View style={styles.hitPlay}>
-                                <Ionicons
-                                  name={on ? "checkmark" : "musical-notes"}
-                                  size={16}
-                                  color={c.primary}
-                                />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.hitTitle} numberOfLines={1}>
-                                  {sound.title}
-                                </Text>
-                                <Text
-                                  style={styles.hitArtist}
-                                  numberOfLines={1}
-                                >
-                                  {sound.artist}
-                                  {sound.uses
-                                    ? ` · ${sound.uses} utilisation${sound.uses > 1 ? "s" : ""}`
-                                    : ""}
-                                </Text>
-                              </View>
-                            </Pressable>
-                            <Pressable
-                              onPress={() =>
-                                setFavorites(toggleFavorite(sound))
-                              }
-                              hitSlop={8}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                fav
-                                  ? "Retirer des favoris"
-                                  : "Ajouter aux favoris"
-                              }
-                            >
-                              <Ionicons
-                                name={fav ? "heart" : "heart-outline"}
-                                size={20}
-                                color={fav ? c.primary : c.textMuted}
-                              />
-                            </Pressable>
-                          </View>
-                        );
-                      })}
+                      {tabSounds.map((sound) => soundRow(sound))}
                     </>
                   )}
                 </View>
               ) : null}
+              {storyChrome && soundTab === "Musique" ? null : (
               <View style={styles.searchCard}>
                 <View style={styles.searchHead}>
                   <View style={styles.globe}>
@@ -1350,7 +1593,8 @@ export const MusicStudio = forwardRef<
                       Trouver un son en ligne
                     </Text>
                     <Text style={styles.hint}>
-                      Fais défiler les résultats, écoute, puis utilise le son.
+                      Un bout de titre, d’artiste ou d’album, un style ou une ambiance :
+                      écoute, puis utilise le son.
                     </Text>
                   </View>
                 </View>
@@ -1358,7 +1602,7 @@ export const MusicStudio = forwardRef<
                   <TextInput
                     value={searchQ}
                     onChangeText={setSearchQ}
-                    placeholder="Ex. rumba, jazz, actualités…"
+                    placeholder="Titre, artiste, album, style… (ex. rumba)"
                     placeholderTextColor={c.textMuted}
                     style={styles.searchInput}
                     returnKeyType="search"
@@ -1383,6 +1627,83 @@ export const MusicStudio = forwardRef<
                     </Text>
                   </Pressable>
                 </View>
+                <View style={styles.chips}>
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: instrumentalOnly }}
+                    disabled={searching}
+                    style={[styles.chip, instrumentalOnly && styles.chipOn]}
+                    onPress={() => {
+                      const next = !instrumentalOnly;
+                      setInstrumentalOnly(next);
+                      // Résultats déjà affichés : relancer avec le nouveau filtre.
+                      if (libHits.length || onlineHits.length) void searchOnline(next);
+                    }}
+                  >
+                    <Text style={[styles.chipText, instrumentalOnly && styles.chipTextOn]}>
+                      Instrumental (sans voix)
+                    </Text>
+                  </Pressable>
+                </View>
+                {onlineNote ? <Text style={styles.hint}>{onlineNote}</Text> : null}
+                {libHits.length > 0 ? (
+                  <View style={styles.hitsInner}>
+                    {libHits.map((track) => soundRow(libraryTrackSound(track)))}
+                  </View>
+                ) : null}
+                {onlineHits.length > 0 ? (
+                  <ScrollView
+                    nestedScrollEnabled
+                    keyboardShouldPersistTaps="handled"
+                    style={styles.hits}
+                    contentContainerStyle={styles.hitsInner}
+                    showsVerticalScrollIndicator
+                    persistentScrollbar={Platform.OS === "android"}
+                  >
+                    {onlineHits.map((hit) => {
+                      const key = hit.sourceKey;
+                      const listening = previewKey === key;
+                      return (
+                        <View key={key} style={styles.hit}>
+                          <Pressable
+                            style={styles.hitPlay}
+                            accessibilityRole="button"
+                            accessibilityLabel={listening ? "Arrêter l'écoute" : "Écouter"}
+                            onPress={() =>
+                              setPreviewKey((cur) => (cur === key ? null : key))
+                            }
+                          >
+                            {listening ? (
+                              <HitPreview uri={hit.previewUrl} />
+                            ) : (
+                              <Ionicons name="play" size={16} color={c.primary} />
+                            )}
+                          </Pressable>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.hitTitle} numberOfLines={1}>
+                              {hit.title}
+                            </Text>
+                            <Text style={styles.hitArtist} numberOfLines={1}>
+                              {hit.artist}
+                              {hit.album ? ` · ${hit.album}` : ""} · {hit.license}
+                            </Text>
+                          </View>
+                          <Pressable
+                            disabled={fetchingId === key}
+                            onPress={() => void adoptOnlineSound(hit)}
+                            hitSlop={8}
+                          >
+                            {fetchingId === key ? (
+                              <ActivityIndicator color={c.primary} />
+                            ) : (
+                              <Text style={styles.use}>Utiliser</Text>
+                            )}
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
                 {hits.length > 0 ? (
                   <ScrollView
                     nestedScrollEnabled
@@ -1405,10 +1726,10 @@ export const MusicStudio = forwardRef<
                           >
                             {listening ? (
                               <HitPreview
-                                uri={archivePreviewUrl(
-                                  hit.identifier,
-                                  hit.file,
-                                )}
+                                uri={
+                                  hit.previewUrl ||
+                                  archivePreviewUrl(hit.identifier, hit.file)
+                                }
                               />
                             ) : (
                               <Ionicons
@@ -1443,6 +1764,7 @@ export const MusicStudio = forwardRef<
                   </ScrollView>
                 ) : null}
               </View>
+              )}
 
               <Pressable
                 style={styles.importBtn}
@@ -1485,7 +1807,27 @@ export const MusicStudio = forwardRef<
                 </View>
               ) : null}
 
-              {previewUri && selectedTrack ? (
+              {previewUri && selectedTrack && mixVideoUri && onVideoMix ? (
+                <MusicMixPanel
+                  key={`mix-${selectedTrack.id}`}
+                  videoUri={mixVideoUri}
+                  musicUri={previewUri}
+                  musicTitle={selectedTrack.title}
+                  musicDurationMs={selectedTrack.durationMs}
+                  hookMs={librarySound?.soundtrackId === selectedTrack.id ? librarySound.hookMs : 0}
+                  startMs={startMs}
+                  onStartMs={onStartMs}
+                  settings={videoMix ?? DEFAULT_VIDEO_MIX}
+                  onSettings={onVideoMix}
+                  active={open && !previewKey}
+                  onReplace={() => setSoundTab("Musique")}
+                  onRemove={() => {
+                    setLibrarySound(null);
+                    onSoundtrackId(null);
+                    onStartMs(0);
+                  }}
+                />
+              ) : previewUri && selectedTrack ? (
                 <ClipPreview
                   key={`${selectedTrack.id}-${previewUri}-${playNonce}`}
                   uri={previewUri}
@@ -1615,7 +1957,7 @@ function makeStyles(c: ThemeColors = colors) {
       paddingTop: 8,
     },
     storySheet: {
-      backgroundColor: "#121212",
+      backgroundColor: c.sheet,
       maxHeight: "78%",
     },
     storyTabs: {
@@ -1626,21 +1968,27 @@ function makeStyles(c: ThemeColors = colors) {
       paddingBottom: 6,
       marginBottom: 4,
     },
+    storyTabsScroll: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
     storyTabHit: {
       minHeight: 44,
       justifyContent: "center",
       paddingHorizontal: 6,
     },
     storyTab: {
-      color: "rgba(255,255,255,0.45)",
+      // Sombre : teinte d'origine inchangée.
+      color: c === palettes.dark ? "rgba(255,255,255,0.45)" : c.textMuted,
       fontSize: 14,
       fontWeight: "600",
     },
     storyTabOn: {
-      color: "#FFFFFF",
+      color: c.text,
       fontWeight: "800",
       borderBottomWidth: 2,
-      borderBottomColor: "#FFFFFF",
+      borderBottomColor: c.text,
       paddingBottom: 4,
     },
     head: {
@@ -1740,6 +2088,7 @@ function makeStyles(c: ThemeColors = colors) {
     },
     importText: { color: c.text, fontWeight: "700", fontSize: 13 },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    genreRow: { flexDirection: "row", gap: 8, paddingVertical: 4 },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
@@ -1787,7 +2136,7 @@ function makeStyles(c: ThemeColors = colors) {
       bottom: -2,
       width: 2,
       marginLeft: -1,
-      backgroundColor: "#fff",
+      backgroundColor: c.text,
     },
     cutRow: {
       flexDirection: "row",

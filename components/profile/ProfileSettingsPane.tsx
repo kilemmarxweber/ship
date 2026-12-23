@@ -195,6 +195,7 @@ const PUBLICATION_TABS: [string, string, string, IconName][] = [
 const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/messaging" as Href, "Messagerie & SMS", "chatbubbles"],
   ["/shops/admin/products" as Href, "Modération produits", "shield"],
+  ["/shops/admin/users" as Href, "Tous les utilisateurs", "people"],
   ["/shops/admin/vendors" as Href, "Vendeurs & clients", "people-circle"],
   ["/shops/admin/ledger" as Href, "Paiements", "cash"],
   ["/shops/admin/revenue" as Href, "Bénéfices plateforme", "trending-up"],
@@ -259,7 +260,8 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
       api<{
         kyc?: { status?: string; rejectReason?: string | null } | null;
         isOwner?: boolean;
-      }>("/api/kyc").catch(() => ({ kyc: null, isOwner: false })),
+        isPlatformOwner?: boolean;
+      }>("/api/kyc").catch(() => ({ kyc: null, isOwner: false, isPlatformOwner: false })),
   });
   const growth = useQuery({
     queryKey: ["growth-me", token ?? "guest"],
@@ -285,6 +287,8 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const kycStatus = kyc.data?.kyc?.status ?? "NONE";
   const isPro = kycStatus === "APPROVED";
   const isOwner = Boolean(kyc.data?.isOwner);
+  /** Propriétaire seul (pas admin) : rapport de la demande. */
+  const isPlatformOwner = Boolean(kyc.data?.isPlatformOwner);
   const partnerRole = usePartnerRole();
   const dataSaver = useDataSaver();
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
@@ -900,6 +904,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
         return (
           <>
             <Section title={t("sellerAdmin")}>
+              {isPlatformOwner ? (
+                <Row
+                  icon="analytics"
+                  label="Rapport de la demande"
+                  onPress={go("/shops/admin/demand" as Href)}
+                />
+              ) : null}
               {ADMIN_LINKS.map(([href, label, icon]) => (
                 <Row key={label} icon={icon} label={label} onPress={go(href)} />
               ))}
@@ -1037,6 +1048,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
                   onPress={go("/partner" as Href)}
                 />
               ) : null}
+              {partnerRole.data === "partner" || partnerRole.data === "platform" ? (
+                <Row
+                  icon="key"
+                  label="Accès et utilisateurs"
+                  onPress={go("/partner/access" as Href)}
+                />
+              ) : null}
             </Section>
 
             <Section title={partner ? "Application" : "Contenu et affichage"}>
@@ -1144,7 +1162,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               </View>
             )}
             <Text style={[styles.footer, { color: c.textMuted }]}>
-              ShipShop · Kinshasa
+              ShipShop
             </Text>
           </>
         )}

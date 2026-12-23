@@ -34,7 +34,7 @@ export const MIN_PASSWORD = 8;
 
 /** Bordure des champs, lisible en thème clair comme sombre. */
 export const BOX_BORDER = "rgba(127,127,140,0.30)";
-export const PLACEHOLDER = "rgba(127,127,140,0.8)";
+export const PLACEHOLDER = "rgba(110,110,122,0.92)";
 const WEAK = "#EF4444";
 /** Navigateur : pas de contour bleu par-dessus la bordure verte de focus. */
 export const NO_OUTLINE =

@@ -46,7 +46,19 @@ function probeSize(uri: string): Promise<{ width: number; height: number }> {
   });
 }
 
-async function letterboxOnWeb(uri: string): Promise<string> {
+/** Côté le plus long d'une photo envoyée (net en plein écran, fichier léger). */
+export const PRODUCT_PHOTO_MAX_SIDE = 1920;
+
+/** Taille réduite : côté le plus long à 1920 au plus, proportions gardées. */
+export function photoUploadSize(width: number, height: number, maxSide = PRODUCT_PHOTO_MAX_SIDE) {
+  const scale = Math.min(1, maxSide / Math.max(1, width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+async function downscaleOnWeb(uri: string, width: number, height: number): Promise<string> {
   const photo = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new window.Image();
     img.crossOrigin = "anonymous";
@@ -54,30 +66,12 @@ async function letterboxOnWeb(uri: string): Promise<string> {
     img.onerror = () => reject(new Error("Chargement image impossible"));
     img.src = uri;
   });
-
   const canvas = document.createElement("canvas");
-  canvas.width = PRODUCT_WALL_WIDTH;
-  canvas.height = PRODUCT_WALL_HEIGHT;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas indisponible");
-
-  ctx.fillStyle = PRODUCT_WALL_BG;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const scale = Math.min(
-    canvas.width / photo.width,
-    canvas.height / photo.height,
-  );
-  const drawnW = photo.width * scale;
-  const drawnH = photo.height * scale;
-  ctx.drawImage(
-    photo,
-    (canvas.width - drawnW) / 2,
-    (canvas.height - drawnH) / 2,
-    drawnW,
-    drawnH,
-  );
-
+  ctx.drawImage(photo, 0, 0, width, height);
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (next) => (next ? resolve(next) : reject(new Error("Export JPEG impossible"))),
@@ -89,65 +83,37 @@ async function letterboxOnWeb(uri: string): Promise<string> {
 }
 
 /**
- * Normalise une photo produit pour le mur 9:16 :
- * produit entier centré, bandes #0E0E14 — jamais de coupe G/D.
- * Web : canvas letterbox. Native : resize + capture letterbox si dispo.
+ * Prépare une photo produit avant l'envoi : proportions d'origine gardées
+ * (jamais de bandes ajoutées dans le fichier), réduite si elle dépasse
+ * 1920 px, recompressée en JPEG.
+ *
+ * C'est l'affichage qui cadre, comme avant : photo en hauteur ou carrée en
+ * plein écran (coupée à gauche et à droite si besoin), photo en largeur
+ * entière sur un fond flou (ProductWallImage, vidéo de l'article).
  */
 export async function normalizeProductWallStill(uri: string): Promise<string> {
   try {
     const size = await probeSize(uri);
-    const needsLetterbox = wallNeedsContain(size.width, size.height);
-    const needsDownscale =
-      size.width > PRODUCT_WALL_WIDTH || size.height > PRODUCT_WALL_HEIGHT;
+    const target = photoUploadSize(size.width, size.height);
+    const needsDownscale = target.width < size.width || target.height < size.height;
 
     if (Platform.OS === "web") {
-      if (needsLetterbox || needsDownscale) {
-        return await letterboxOnWeb(uri);
-      }
-      return uri;
+      return needsDownscale ? await downscaleOnWeb(uri, target.width, target.height) : uri;
     }
 
     const ImageManipulator = await import("expo-image-manipulator");
-    const fitted = fitInsideWall(size.width, size.height);
-
-    let workingUri = uri;
-    if (needsDownscale) {
-      const resized = await ImageManipulator.manipulateAsync(
-        uri,
-        [
-          fitted.width / fitted.height >= 1
-            ? { resize: { width: fitted.width } }
-            : { resize: { height: fitted.height } },
-        ],
-        {
-          compress: 0.86,
-          format: ImageManipulator.SaveFormat.JPEG,
-        },
-      );
-      workingUri = resized.uri || uri;
-    }
-
-    if (needsLetterbox) {
-      try {
-        const { captureProductWallLetterbox } = await import(
-          "@/components/media/ProductWallCaptureHost"
-        );
-        return await captureProductWallLetterbox(workingUri);
-      } catch {
-        // Affichage `contain` côté mur couvre le fallback.
-        return workingUri;
-      }
-    }
-
-    if (!needsDownscale) {
-      const light = await ImageManipulator.manipulateAsync(uri, [], {
-        compress: 0.82,
-        format: ImageManipulator.SaveFormat.JPEG,
-      });
-      return light.uri || uri;
-    }
-
-    return workingUri;
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      needsDownscale
+        ? [
+            target.width >= target.height
+              ? { resize: { width: target.width } }
+              : { resize: { height: target.height } },
+          ]
+        : [],
+      { compress: needsDownscale ? 0.86 : 0.82, format: ImageManipulator.SaveFormat.JPEG },
+    );
+    return result.uri || uri;
   } catch {
     return uri;
   }

@@ -7,6 +7,7 @@ import {
     ScrollView,
     StyleSheet,
     Text,
+    TextInput,
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +17,7 @@ import { SheetReduce } from "@/components/ui/SheetReduce";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError, api } from "@/src/api";
 import { escapeHtml, isCancel, shareHtmlAsPdf } from "@/src/export-doc";
+import { friendlyError } from "@/src/errors";
 import { useT, type MsgKey } from "@/src/i18n";
 import { qrSvgMarkup } from "@/src/qr";
 import { usePrefs } from "@/src/prefs";
@@ -35,6 +37,12 @@ type LabelResponse = {
   canPrepare: boolean;
   blocker: string | null;
   hasCourier: boolean;
+  courierWithoutApp?: boolean;
+  pickedUp?: boolean;
+  returned?: boolean;
+  /** Articles qui peuvent partager ce colis (absent : ancien serveur). */
+  items?: { orderId: string; title: string; quantity: number; options: string | null; inParcel: boolean }[];
+  history?: { createdAt: string; note: string }[];
 };
 
 const BLOCKER_TEXT: Record<string, MsgKey> = {
@@ -64,6 +72,7 @@ export function ParcelLabelSheet({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [scan, setScan] = useState("");
   const orderId = order?.id ?? null;
 
   const query = useQuery({
@@ -102,6 +111,41 @@ export function ParcelLabelSheet({
       showToast(t(BLOCKER_TEXT[code] ?? "parcelLabelFailed"), "error");
       void query.refetch();
     } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Livreur sans l'application : la référence lue sur le colis fait foi. */
+  async function handoff(direction: "out" | "back") {
+    if (!orderId || !scan.trim()) return;
+    setBusy(true);
+    try {
+      await api(`/api/orders/${orderId}/parcel-label`, {
+        method: "POST",
+        body: JSON.stringify({ handoff: direction, scan: scan.trim() }),
+      });
+      setScan("");
+      void queryClient.invalidateQueries({ queryKey: ["seller-orders"] });
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : t("parcelLabelFailed"), "error");
+    } finally {
+      void query.refetch();
+      setBusy(false);
+    }
+  }
+
+  /** Ajoute ou retire un article du colis. */
+  async function toggle(target: string) {
+    if (!orderId || busy) return;
+    const current = (query.data?.items ?? []).filter((item) => item.inParcel).map((item) => item.orderId);
+    const group = current.includes(target) ? current.filter((id) => id !== target) : [...current, target];
+    setBusy(true);
+    try {
+      await api(`/api/orders/${orderId}/parcel-label`, { method: "POST", body: JSON.stringify({ group }) });
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : t("parcelLabelFailed"), "error");
+    } finally {
+      await query.refetch();
       setBusy(false);
     }
   }
@@ -173,6 +217,29 @@ export function ParcelLabelSheet({
               </>
             ) : null}
 
+            {data?.items && data.items.length > 1 && !data.pickedUp ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: c.text, fontWeight: "800" }}>Articles emballés dans ce colis</Text>
+                {data.items.map((item) => (
+                  <Pressable
+                    key={item.orderId}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: item.inParcel, disabled: item.orderId === orderId }}
+                    disabled={busy || item.orderId === orderId}
+                    onPress={() => void toggle(item.orderId)}
+                  >
+                    <Text style={{ color: item.inParcel ? c.text : c.textMuted }}>
+                      {item.inParcel ? "☑" : "☐"} {item.quantity} × {item.title}
+                      {item.options ? ` (${item.options})` : ""}
+                    </Text>
+                  </Pressable>
+                ))}
+                <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                  Un seul scan retire tout le colis. Après un changement, marquez-le de nouveau prêt.
+                </Text>
+              </View>
+            ) : null}
+
             {label ? (
               <>
                 <View style={styles.qrBox}>
@@ -208,6 +275,41 @@ export function ParcelLabelSheet({
                 ) : null}
                 {!label.scannedAt ? (
                   <Text style={{ color: c.textMuted, fontSize: 12 }}>{t("parcelLabelPrivate")}</Text>
+                ) : null}
+                {data?.courierWithoutApp && label.readyAt && !data.returned ? (
+                  <>
+                    <Text style={{ color: c.text, lineHeight: 20 }}>
+                      {t(data.pickedUp ? "parcelHandoffBackText" : "parcelHandoffOutText")}
+                    </Text>
+                    <TextInput
+                      value={scan}
+                      onChangeText={setScan}
+                      placeholder="SS-XXXX-XXXX"
+                      placeholderTextColor={c.textMuted}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      accessibilityLabel={t("parcelLabelCodeHint")}
+                      style={[styles.input, { color: c.text, borderColor: c.fieldBorder, backgroundColor: c.fieldBg }]}
+                    />
+                    <ShipButton
+                      label={t(data.pickedUp ? "parcelHandoffBack" : "parcelHandoffOut")}
+                      variant="green"
+                      icon="cube-outline"
+                      busy={busy}
+                      disabled={!scan.trim()}
+                      onPress={() => void handoff(data.pickedUp ? "back" : "out")}
+                    />
+                  </>
+                ) : null}
+                {data?.history?.length ? (
+                  <View style={{ gap: 4 }}>
+                    <Text style={{ color: c.text, fontWeight: "800" }}>Historique du colis</Text>
+                    {data.history.map((event, index) => (
+                      <Text key={index} style={{ color: c.textMuted, fontSize: 12 }}>
+                        {time(event.createdAt)} · {event.note}
+                      </Text>
+                    ))}
+                  </View>
                 ) : null}
                 <ShipButton
                   label={t("parcelLabelPrint")}
@@ -251,4 +353,5 @@ const styles = StyleSheet.create({
   },
   codeHint: { color: "#555", fontSize: 12 },
   state: { fontWeight: "700", textAlign: "center" },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
 });

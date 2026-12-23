@@ -30,6 +30,7 @@ import {
 } from "@/components/seller/ProductToolsSheet";
 import { LongVideoCard } from "@/components/product/LongVideoCard";
 import { ProductLongVideo } from "@/components/product/LongVideoPlayer";
+import { ProductVideo } from "@/components/product/ProductVideo";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -40,7 +41,7 @@ import { friendlyError } from "@/src/errors";
 import { useSheetDwell } from "@/src/feed-dwell";
 import { translate } from "@/src/i18n";
 import { compactCount, formatMoney } from "@/src/format";
-import { coverOf, mediaList } from "@/src/media";
+import { coverOf, mediaList, videoPoster } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
 import { formatMeasures } from "@/src/product-measures";
 import { openReport } from "@/src/report";
@@ -131,10 +132,12 @@ export default function PublishedProductScreen() {
 
   const [now] = useState(() => Date.now());
   const [tools, setTools] = useState<ProductToolsTab | null>(null);
-  const gallery = useMemo(
-    () => (product ? mediaList(product.images) : []),
-    [product],
-  );
+  // La vignette d'une vidéo n'est pas une photo en plus : la vidéo la montre.
+  const gallery = useMemo(() => {
+    const list = product ? mediaList(product.images) : [];
+    const posters = new Set(list.filter((url) => isVideoUrl(url)).map(videoPoster));
+    return list.filter((url) => !posters.has(url));
+  }, [product]);
   const [picked, setPicked] = useState<{ id: string; uri: string } | null>(
     null,
   );
@@ -367,7 +370,13 @@ export default function PublishedProductScreen() {
           >
             {/* Visuel */}
             <View style={ui.hero}>
-              {cover ? (
+              {cover && isVideoUrl(cover) ? (
+                <ProductVideo
+                  key={cover}
+                  uri={mediaUrl(cover) ?? cover}
+                  style={ui.cover}
+                />
+              ) : cover ? (
                 <ProductWallImage
                   uri={mediaUrl(cover) ?? cover}
                   style={ui.cover}
@@ -441,11 +450,16 @@ export default function PublishedProductScreen() {
                       onPress={() => setPicked({ id: product.id, uri })}
                     >
                       <ProductWallImage
-                        uri={uri}
+                        uri={isVideoUrl(uri) ? videoPoster(uri) : uri}
                         style={[ui.galleryThumb, on && ui.galleryThumbOn]}
                         blurBackdrop={false}
                         recyclingKey={`product-thumb-${uri}`}
                       />
+                      {isVideoUrl(uri) ? (
+                        <View style={ui.thumbPlay} pointerEvents="none">
+                          <Ionicons name="play-circle" size={26} color="#FFFFFF" />
+                        </View>
+                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -955,6 +969,11 @@ const ui = StyleSheet.create({
     borderColor: "transparent",
   },
   galleryThumbOn: { borderColor: G.green },
+  thumbPlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   card: {
     backgroundColor: G.white,
     borderRadius: 18,

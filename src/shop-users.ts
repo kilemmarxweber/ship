@@ -101,6 +101,18 @@ export type CustomerDetail = Omit<Customer, "orders"> & {
 
 export type PartnerRef = { id: string; name: string; logoUrl: string | null; status: PartnerStatus };
 
+export type ZoneRef = { id: string; commune: string };
+
+/**
+ * Identifiants d'un compte créé par l'organisation : montrés une seule fois,
+ * à transmettre au livreur, qui changera le mot de passe à sa connexion.
+ */
+export type CourierCredentials = {
+  login: string;
+  temporaryPassword: string;
+  mustChangePassword: true;
+};
+
 export type Courier = {
   id: string;
   name: string;
@@ -112,8 +124,15 @@ export type Courier = {
   available: boolean;
   suspended: boolean;
   hasAccount: boolean;
+  /**
+   * Compte créé par une organisation (mot de passe provisoire) : par son
+   * partenaire, par ShipShop, ou null (compte personnel). Absent : ancien serveur.
+   */
+  accountCreatedBy?: "partner" | "platform" | null;
   zone: string | null;
   zoneId: string | null;
+  /** Toutes ses zones, la principale d'abord (absent : ancien serveur). */
+  zones?: ZoneRef[];
   partner: PartnerRef | null;
   lastSeenAt: string | null;
   joinedAt: string;
@@ -261,8 +280,23 @@ export type CourierInput = {
   phone: string;
   email?: string | null;
   address: string;
-  zoneId?: string | null;
+  /** Une ou plusieurs zones ; la première est la zone principale. */
+  zoneIds: string[];
 };
+
+export type CourierAction =
+  | "remove_from_partner"
+  | "release_shop"
+  | "create_account"
+  | "reset_password"
+  | "suspend"
+  | "reactivate";
+
+/** Zones d'un livreur, y compris depuis un ancien serveur (une seule zone). */
+export function courierZones(courier: Pick<Courier, "zones" | "zone" | "zoneId">): ZoneRef[] {
+  if (courier.zones && courier.zones.length > 0) return courier.zones;
+  return courier.zoneId && courier.zone ? [{ id: courier.zoneId, commune: courier.zone }] : [];
+}
 
 export const partnersApi = {
   list: (filters: ListFilters, page: number) =>
@@ -275,8 +309,10 @@ export const partnersApi = {
   detail: (id: string) =>
     api<{
       partner: PartnerDetail;
-      zones: { id: string; commune: string }[];
+      zones: ZoneRef[];
       role: "platform" | "partner";
+      /** owner | manager ; null pour l'équipe ShipShop (absent : ancien serveur). */
+      memberRole?: "owner" | "manager" | null;
     }>(`/api/partners/${enc(id)}`),
   update: (id: string, input: PartnerInfoInput) =>
     api<{ partner: PartnerDetail }>(`/api/partners/${enc(id)}`, {
@@ -291,10 +327,13 @@ export const partnersApi = {
   couriers: (id: string, filters: ListFilters, page: number) =>
     api<Page<Courier>>(`/api/partners/${enc(id)}/couriers?${listQuery(filters, page)}`),
   addCourier: (id: string, input: CourierInput & { attachExisting?: boolean }) =>
-    api<{ courierId: string; attached: boolean }>(`/api/partners/${enc(id)}/couriers`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
+    api<{ courierId: string; attached: boolean; credentials?: CourierCredentials | null }>(
+      `/api/partners/${enc(id)}/couriers`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    ),
   courier: (id: string, courierId: string) =>
     api<{ courier: CourierDetail; role: "platform" | "partner" }>(
       `/api/partners/${enc(id)}/couriers/${enc(courierId)}`,
@@ -304,15 +343,23 @@ export const partnersApi = {
       method: "PATCH",
       body: JSON.stringify(input),
     }),
-  courierAction: (id: string, courierId: string, action: "remove_from_partner" | "release_shop") =>
-    api<{ ok: true; ongoing: number }>(`/api/partners/${enc(id)}/couriers/${enc(courierId)}`, {
-      method: "POST",
-      body: JSON.stringify({ action }),
-    }),
+  courierAction: (id: string, courierId: string, action: CourierAction, reason?: string | null) =>
+    api<{ ok: true; ongoing?: number; credentials?: CourierCredentials; linked?: boolean }>(
+      `/api/partners/${enc(id)}/couriers/${enc(courierId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify(reason?.trim() ? { action, reason: reason.trim() } : { action }),
+      },
+    ),
   addMember: (id: string, phone: string, role: "owner" | "manager" = "manager") =>
     api<{ member: { id: string } }>(`/api/partners/${enc(id)}/members`, {
       method: "POST",
       body: JSON.stringify({ phone, role }),
+    }),
+  setMemberRole: (id: string, memberId: string, role: "owner" | "manager") =>
+    api<{ member: { id: string; role: string } }>(`/api/partners/${enc(id)}/members/${enc(memberId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
     }),
   removeMember: (id: string, memberId: string) =>
     api<{ ok: true }>(`/api/partners/${enc(id)}/members/${enc(memberId)}`, { method: "DELETE" }),

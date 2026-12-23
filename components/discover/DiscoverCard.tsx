@@ -13,6 +13,7 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { usePressAnimation } from "@/src/animations/usePressAnimation";
 import { isVideoUrl, mediaUrl } from "@/src/api";
+import { allVideosMixed } from "@/src/video-mix";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, productHasAudio, stillOf } from "@/src/media";
 import {
@@ -136,7 +137,7 @@ export function DiscoverCard({
           // Carte du mur : photos à la taille de la case (vidéos inchangées).
           urls={galleryUrls}
           playing
-          muted={muted || Boolean(product.soundtrack?.audioUrl)}
+          muted={muted || (Boolean(product.soundtrack?.audioUrl) && !allVideosMixed(product.images))}
           width={width}
           height={height}
           onTap={onOpen}
@@ -145,7 +146,7 @@ export function DiscoverCard({
           poster={wallCover ?? cover}
         />
       ) : null}
-      {product.soundtrack?.audioUrl && playing ? (
+      {product.soundtrack?.audioUrl && !allVideosMixed(product.images) && playing ? (
         <ReelSoundtrack
           uri={
             mediaUrl(product.soundtrack.audioUrl) ?? product.soundtrack.audioUrl

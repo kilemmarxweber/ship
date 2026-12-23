@@ -34,6 +34,7 @@ type Parcel = {
   shopName: string;
   product: { title: string; image: string | null };
   quantity: number;
+  items?: { title: string; quantity: number }[];
   destination: string | null;
   buyerFirstName: string | null;
 };
@@ -269,6 +270,9 @@ export function ParcelScanScreen() {
                 </Text>
                 <Text style={{ color: c.textMuted }}>
                   {t("parcelScanQuantity")} : {phase.parcel.quantity}
+                  {(phase.parcel.items?.length ?? 0) > 1
+                    ? phase.parcel.items!.map((item) => `\n• ${item.quantity} × ${item.title}`).join("")
+                    : ""}
                 </Text>
               </View>
             </View>

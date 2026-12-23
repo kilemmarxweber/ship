@@ -18,13 +18,6 @@ export type HandoverProof = {
 
 export type HandoverItem = { id: string; title: string; images: string[] };
 
-/** Commande ouverte, pour retrouver un code saisi à la main. */
-export type HandoverOrder = {
-  id: string;
-  pickupReceipt: { code: string; redeemedAt: string | null } | null;
-  handover?: { code: string } | null;
-};
-
 export type HandoverResult =
   /** Le QR couvre plusieurs articles : rien n'est encore remis. */
   | { kind: "pick"; shopName: string | null; items: HandoverItem[] }
@@ -61,7 +54,10 @@ function qrCode(raw: string) {
     const data = JSON.parse(raw) as Record<string, unknown> | null;
     const known =
       (data?.v === 1 && typeof data.o === "string") ||
-      (data?.v === 2 && typeof data.g === "string");
+      (data?.v === 2 && typeof data.g === "string") ||
+      // Un seul QR pour tout le panier : le serveur ne libère que les articles
+      // de celui qui scanne.
+      (data?.v === 3 && typeof data.k === "string");
     return known && typeof data?.c === "string" ? data.c : null;
   } catch {
     return null;
@@ -79,10 +75,11 @@ function plainCode(value: string) {
 /**
  * Lit un QR ou un code saisi. Renvoie une phrase si ce n'est pas un code de
  * remise : mieux vaut expliquer quel QR montrer que « non reconnu ».
+ * La boutique ne connaît pas les codes (seul l'acheteur les voit) : un code
+ * saisi est vérifié par le serveur.
  */
 export function readHandoverProof(
   input: string,
-  orders: HandoverOrder[],
   from: "camera" | "typed",
 ): HandoverProof | { error: string } {
   const raw = input.trim();
@@ -100,20 +97,11 @@ export function readHandoverProof(
         "Ce QR n’est pas un code de remise. Demande au client d’ouvrir sa commande dans ShipShop et de montrer son « Code de remise ».",
     };
   }
-  const typed = plainCode(raw);
-  for (const order of typed ? orders : []) {
-    if (!order.pickupReceipt || order.pickupReceipt.redeemedAt) continue;
-    // Code de l'article : le serveur a besoin de la commande pour le vérifier.
-    if (plainCode(order.pickupReceipt.code) === typed) {
-      return { orderId: order.id, code: order.pickupReceipt.code };
-    }
-    // Code commun aux articles du client : le serveur trouve lesquels restent.
-    if (order.handover && plainCode(order.handover.code) === typed) {
-      return { code: order.handover.code };
-    }
-  }
+  // 6 caractères : code du QR boutique ; 10 : code d'un article.
+  const length = plainCode(raw).length;
+  if (length === 6 || length === 10) return { code: raw.toUpperCase() };
   return {
-    error: "Code introuvable dans les commandes affichées. Vérifie le code, ou scanne le QR du client.",
+    error: "Code incomplet. Vérifie le code affiché chez le client, ou scanne son QR.",
   };
 }
 

@@ -82,7 +82,7 @@ export default function PublishScreen() {
 
   if (sellStudio) {
     return (
-      <View style={[styles.flex, { backgroundColor: "#000000" }]}>
+      <View style={[styles.flex, { backgroundColor: c.background }]}>
         <SellFlow
           shops={shopList}
           initialShopId={initialShopId}

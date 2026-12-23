@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router, type Href } from "expo-router";
+import { router, useIsFocused, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -23,6 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ReelVideo } from "@/components/feed/ReelVideo";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
@@ -36,7 +37,7 @@ import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { useSheetDwell } from "@/src/feed-dwell";
 import { compactCount, formatMoney } from "@/src/format";
-import { mediaList } from "@/src/media";
+import { mediaList, videoPoster, withoutVideoPosters } from "@/src/media";
 import { saveCartLine } from "@/src/offline/writes";
 import { usePrefs } from "@/src/prefs";
 import { toggleProductFavorite } from "@/src/product-like";
@@ -49,18 +50,12 @@ import { friendlyError } from "@/src/errors";
 import { translate } from "@/src/i18n";
 import { usePartnerAccount } from "@/src/work-account";
 
-function productImageGallery(images: string[] | null | undefined) {
-  const all = mediaList(images);
-  const photos = all.filter((url) => !isVideoUrl(url));
-  if (photos.length) return photos;
-  // Produit vidéo seule : affiche la vignette jpg si possible.
-  return all
-    .map((url) =>
-      isVideoUrl(url)
-        ? url.replace(/\.(mp4|webm|mov|m4v|mkv|avi|3gp)(\?|$)/i, ".jpg$2")
-        : url,
-    )
-    .filter((url, index, list) => url && list.indexOf(url) === index);
+/**
+ * Photos et vidéos de l'article, dans l'ordre (la vignette .jpg d'une
+ * vidéo n'est pas une photo de plus : la vidéo elle-même est montrée).
+ */
+function productMediaGallery(images: string[] | null | undefined) {
+  return withoutVideoPosters(mediaList(images));
 }
 
 function mediaPagerLabel(current: number, total: number) {
@@ -98,9 +93,12 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const panelRadius = compact ? 22 : 28;
 
   const gallery = useMemo(
-    () => (product ? productImageGallery(product.images) : []),
+    () => (product ? productMediaGallery(product.images) : []),
     [product],
   );
+  /** Zoom (pince, double-tap) : photos seulement, jamais sur une vidéo. */
+  const photos = useMemo(() => gallery.filter((url) => !isVideoUrl(url)), [gallery]);
+  const focused = useIsFocused();
   const imageTotal = gallery.length;
   const [imageIndex, setImageIndex] = useState(0);
   const imageCurrent =
@@ -382,10 +380,13 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   }
 
   function openZoom(at = imageIndex) {
-    setZoomIndex(at);
+    const uri = gallery[at];
+    if (!uri || isVideoUrl(uri)) return;
+    const photoAt = Math.max(0, photos.indexOf(uri));
+    setZoomIndex(photoAt);
     setZoomOpen(true);
     requestAnimationFrame(() => {
-      zoomListRef.current?.scrollToIndex({ index: at, animated: false });
+      zoomListRef.current?.scrollToIndex({ index: photoAt, animated: false });
     });
   }
 
@@ -403,11 +404,15 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   }
 
   function onZoomScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const next = pageFromOffset(e.nativeEvent.contentOffset.x);
-    if (next !== zoomIndex) {
-      setZoomIndex(next);
-      setImageIndex(next);
-      galleryRef.current?.scrollToIndex({ index: next, animated: false });
+    const x = e.nativeEvent.contentOffset.x;
+    const next = Math.max(0, Math.min(photos.length - 1, Math.round(x / Math.max(1, windowWidth))));
+    if (next === zoomIndex) return;
+    setZoomIndex(next);
+    // Même photo dans la carte, derrière le zoom.
+    const at = gallery.indexOf(photos[next] ?? "");
+    if (at >= 0) {
+      setImageIndex(at);
+      galleryRef.current?.scrollToIndex({ index: at, animated: false });
     }
   }
 
@@ -461,19 +466,28 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                 offset: windowWidth * index,
                 index,
               })}
-              renderItem={({ item, index }) => (
-                <Pressable
-                  onPress={() => openZoom(index)}
-                  accessibilityLabel={`Image ${index + 1} sur ${imageTotal}`}
-                  style={{ width: windowWidth, height: heroH }}
-                >
-                  <ProductWallImage
+              renderItem={({ item, index }) =>
+                isVideoUrl(item) ? (
+                  <BuyVideo
                     uri={item}
-                    style={{ width: windowWidth, height: heroH }}
-                    recyclingKey={`buy-${item}`}
+                    active={focused && !zoomOpen && index === imageIndex}
+                    width={windowWidth}
+                    height={heroH}
                   />
-                </Pressable>
-              )}
+                ) : (
+                  <Pressable
+                    onPress={() => openZoom(index)}
+                    accessibilityLabel={`Image ${index + 1} sur ${imageTotal}`}
+                    style={{ width: windowWidth, height: heroH }}
+                  >
+                    <ProductWallImage
+                      uri={item}
+                      style={{ width: windowWidth, height: heroH }}
+                      recyclingKey={`buy-${item}`}
+                    />
+                  </Pressable>
+                )
+              }
             />
           ) : (
             <View
@@ -502,11 +516,13 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             </Pressable>
 
             <View style={styles.heroActions}>
-              <ChromeIcon
-                icon="expand-outline"
-                label="Zoom"
-                onPress={() => openZoom(imageIndex)}
-              />
+              {gallery[imageIndex] && !isVideoUrl(gallery[imageIndex]) ? (
+                <ChromeIcon
+                  icon="expand-outline"
+                  label="Zoom"
+                  onPress={() => openZoom(imageIndex)}
+                />
+              ) : null}
               <ChromeIcon
                 icon="sync-outline"
                 label="Image suivante"
@@ -756,8 +772,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             </Pressable>
             <Text style={styles.zoomCount}>
               {mediaPagerLabel(
-                imageTotal > 0 ? Math.min(zoomIndex + 1, imageTotal) : 0,
-                imageTotal,
+                photos.length > 0 ? Math.min(zoomIndex + 1, photos.length) : 0,
+                photos.length,
               )}
             </Text>
             <Text style={styles.zoomHint}>Pince ou double-tap</Text>
@@ -765,7 +781,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
 
           <FlatList
             ref={zoomListRef}
-            data={gallery}
+            data={photos}
             keyExtractor={(uri, i) => `zoom-${uri}-${i}`}
             horizontal
             pagingEnabled
@@ -789,6 +805,50 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         </View>
       </Modal>
     </Modal>
+  );
+}
+
+/**
+ * Vidéo de l'article dans la carte : elle la remplit (pas de bandes sur les
+ * côtés ; une vidéo bien plus large que la carte reste entière), sans zoom,
+ * et repart du début à la fin (en boucle). Toucher = pause / reprise.
+ */
+function BuyVideo({
+  uri,
+  active,
+  width,
+  height,
+}: {
+  uri: string;
+  active: boolean;
+  width: number;
+  height: number;
+}) {
+  const [paused, setPaused] = useState(false);
+  const poster = videoPoster(uri);
+  return (
+    <Pressable
+      style={{ width, height }}
+      onPress={() => setPaused((value) => !value)}
+      accessibilityRole="button"
+      accessibilityLabel={paused ? "Lire la vidéo" : "Mettre la vidéo en pause"}
+    >
+      <ProductWallImage
+        uri={poster}
+        style={{ width, height }}
+        contentFit="cover"
+        blurBackdrop={false}
+        recyclingKey={`buy-${poster}`}
+      />
+      <ReelVideo uri={uri} playing={active && !paused} muted={false} loop fitWide backdrop={poster} />
+      {paused ? (
+        <View pointerEvents="none" style={styles.videoPaused}>
+          <View style={styles.videoPlay}>
+            <Ionicons name="play" size={30} color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -893,6 +953,20 @@ function ChromeIcon({
 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden" },
+  videoPaused: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  videoPlay: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    paddingLeft: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
   hero: {
     flex: 1,
     width: "100%",

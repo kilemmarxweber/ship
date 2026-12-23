@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { usePrefs } from "@/src/prefs";
+import { darkColors, lightColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
 type SearchFieldProps = {
@@ -53,19 +54,21 @@ export function SearchField({
   const [hovered, setHovered] = useState(false);
   const active = focused || hovered;
 
-  const fill = dark
-    ? active
-      ? "#2C2C2E"
-      : "#1C1C1E"
-    : active
-      ? "#E5E5EA"
-      : "#F2F2F7";
-  const placeholderColor = dark ? "rgba(255,255,255,0.35)" : "#8E8E93";
-  const iconColor = dark ? "rgba(255,255,255,0.45)" : "#8E8E93";
+  const palette = dark ? darkColors : lightColors;
+  const fill = active ? (dark ? "#2C2C2E" : "#F7F7FA") : palette.fieldBg;
+  const placeholderColor = dark ? "rgba(255,255,255,0.35)" : "#6E6E78";
+  const iconColor = dark ? "rgba(255,255,255,0.45)" : "#6E6E78";
 
   return (
     <View
-      style={[styles.wrap, { backgroundColor: fill }, style]}
+      style={[
+        styles.wrap,
+        {
+          backgroundColor: fill,
+          borderColor: focused ? palette.emerald : palette.fieldBorder,
+        },
+        style,
+      ]}
       {...(Platform.OS === "web"
         ? {
             onMouseEnter: () => setHovered(true),
@@ -115,6 +118,7 @@ export function SearchField({
 const styles = StyleSheet.create({
   wrap: {
     minHeight: 40,
+    borderWidth: 1,
     borderRadius: 17,
     borderCurve: "continuous",
     paddingHorizontal: 12,

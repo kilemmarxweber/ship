@@ -30,6 +30,9 @@ export type ThemeColors = {
   cardElevated: string;
   /** Bordure carte. */
   cardBorder: string;
+  /** Zone de saisie : fond et contour bien visibles dans les deux thèmes. */
+  fieldBg: string;
+  fieldBorder: string;
 };
 
 export const HAIRLINE = "rgba(127,127,140,0.22)";
@@ -62,6 +65,8 @@ export const darkColors: ThemeColors = {
   textMuted: "rgba(160,160,176,1)",
   cardElevated: "#121212",
   cardBorder: "rgba(255,255,255,0.10)",
+  fieldBg: "#1C1C1E",
+  fieldBorder: "rgba(255,255,255,0.18)",
 };
 
 export const lightColors: ThemeColors = {
@@ -83,6 +88,8 @@ export const lightColors: ThemeColors = {
   textMuted: "#4A4A5C",
   cardElevated: "#FFFFFF",
   cardBorder: "rgba(0,0,0,0.08)",
+  fieldBg: "#FFFFFF",
+  fieldBorder: "rgba(20,20,24,0.22)",
 };
 
 export const palettes: Record<UserTheme, ThemeColors> = {

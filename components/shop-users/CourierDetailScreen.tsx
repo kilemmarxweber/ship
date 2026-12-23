@@ -13,7 +13,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { DateFilter } from "@/components/deliveries/DateFilter";
 import { DeliveryList } from "@/components/deliveries/DeliveryList";
 import { Tabs } from "@/components/deliveries/Tabs";
-import { CourierFormSheet } from "@/components/shop-users/PartnerForms";
+import { CredentialsSheet, type ShownCredentials } from "@/components/shop-users/CredentialsSheet";
+import { CourierFormSheet, ReasonSheet } from "@/components/shop-users/PartnerForms";
 import { DetailScroll, Hero } from "@/components/shop-users/DetailScroll";
 import { CourierBadges, FleetBadges } from "@/components/shop-users/rows";
 import {
@@ -31,6 +32,7 @@ import type { DeliveryState } from "@/src/deliveries";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
 import {
+  courierZones,
   formatAgo,
   formatDay,
   INCIDENT_LABEL,
@@ -63,6 +65,8 @@ export function CourierDetailScreen() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [credentials, setCredentials] = useState<ShownCredentials | null>(null);
+  const [suspending, setSuspending] = useState(false);
 
   const query = useQuery({
     queryKey: ["people-courier", token ?? "guest", shopId, partnerId, id],
@@ -72,11 +76,16 @@ export function CourierDetailScreen() {
         ? partnersApi.courier(partnerId, id)
         : { courier: (await shopUsersApi.courier(shopId, id)).courier, role: "shop" as const },
   });
+  // Zones proposées et rôle de celui qui consulte (owner, responsable, ShipShop).
   const zonesQ = useQuery({
     queryKey: ["partner-zones", token ?? "guest", partnerId],
     enabled: Boolean(token && manage),
-    queryFn: async () => (await partnersApi.detail(partnerId)).zones,
+    queryFn: async () => {
+      const detail = await partnersApi.detail(partnerId);
+      return { zones: detail.zones, memberRole: detail.memberRole ?? null, role: detail.role };
+    },
   });
+  const isOwner = zonesQ.data?.role === "platform" || zonesQ.data?.memberRole === "owner";
 
   async function confirmPending() {
     if (!pending) return;
@@ -113,18 +122,69 @@ export function CourierDetailScreen() {
   function askAvailability(courier: CourierDetail) {
     const next = !courier.available;
     setPending({
-      title: next ? "Remettre ce livreur disponible ?" : "Mettre ce livreur en pause ?",
+      title: next ? "Activer ce livreur ?" : "Désactiver ce livreur ?",
       message: next
         ? "Il pourra de nouveau recevoir des courses."
-        : "Il ne recevra plus de nouvelles courses. Ses courses en cours continuent.",
-      label: next ? "Rendre disponible" : "Mettre en pause",
+        : "Il ne recevra plus de nouvelles courses tant qu’il est désactivé. Ses courses en cours continuent, son compte et son historique sont conservés.",
+      label: next ? "Activer" : "Désactiver",
       destructive: !next,
       run: async () => {
         await partnersApi.updateCourier(partnerId, id, { isAvailable: next });
         await query.refetch();
-        return next ? "Livreur disponible" : "Livreur en pause";
+        return next ? "Livreur activé" : "Livreur désactivé";
       },
     });
+  }
+
+  /** Compte ShipShop pour un livreur ajouté avant la création automatique. */
+  function askCreateAccount(courier: CourierDetail) {
+    setPending({
+      title: "Créer le compte de ce livreur ?",
+      message: `Un compte ShipShop est créé avec le numéro ${courier.phone} et un mot de passe provisoire à lui transmettre. S’il a déjà un compte avec ce numéro, il est simplement relié.`,
+      label: "Créer le compte",
+      destructive: false,
+      run: async () => {
+        const result = await partnersApi.courierAction(partnerId, id, "create_account");
+        await query.refetch();
+        if (result.credentials) {
+          setCredentials({ ...result.credentials, name: courier.name, kind: "created" });
+          return "Compte créé";
+        }
+        return "Livreur relié à son compte ShipShop";
+      },
+    });
+  }
+
+  function askResetPassword(courier: CourierDetail) {
+    setPending({
+      title: "Donner un nouveau mot de passe provisoire ?",
+      message:
+        "L’ancien mot de passe ne fonctionnera plus et le livreur sera déconnecté. Vous devrez lui transmettre le nouveau ; il le changera à sa connexion.",
+      label: "Nouveau mot de passe",
+      destructive: true,
+      run: async () => {
+        const result = await partnersApi.courierAction(partnerId, id, "reset_password");
+        if (result.credentials) setCredentials({ ...result.credentials, name: courier.name, kind: "reset" });
+        return "Nouveau mot de passe créé";
+      },
+    });
+  }
+
+  async function suspend(next: "suspend" | "reactivate", reason?: string) {
+    setBusy(true);
+    try {
+      await partnersApi.courierAction(partnerId, id, next, reason);
+      setSuspending(false);
+      setPending(null);
+      await query.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["partner-detail"] });
+      void queryClient.invalidateQueries({ queryKey: ["partner-couriers"] });
+      showToast(next === "suspend" ? "Livreur suspendu" : "Suspension levée", "success");
+    } catch (error) {
+      showToast(friendlyError(error, "Action impossible"), "error");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function askRemove() {
@@ -137,7 +197,7 @@ export function CourierDetailScreen() {
       run: async () => {
         const result = await partnersApi.courierAction(partnerId, id, "remove_from_partner");
         router.back();
-        return result.ongoing > 0
+        return (result.ongoing ?? 0) > 0
           ? `Livreur retiré · ${result.ongoing} course(s) en cours conservée(s)`
           : "Livreur retiré du partenaire";
       },
@@ -180,8 +240,15 @@ export function CourierDetailScreen() {
             <SectionTitle label="Profil" />
             <Card>
               <ContactRows phone={courier.phone} email={courier.email} />
-              <InfoRow icon="map" label="Zone de livraison" value={courier.zone} />
+              <InfoRow
+                icon="map"
+                label={courierZones(courier).length > 1 ? "Zones de livraison" : "Zone de livraison"}
+                value={courierZones(courier).map((zone) => zone.commune).join(", ") || null}
+              />
               {manage ? <InfoRow icon="home" label="Adresse" value={courier.address} /> : null}
+              {role === "partner" ? (
+                <InfoRow icon="key" label="Compte ShipShop" value={accountLabel(courier, role)} />
+              ) : null}
               {role === "partner" ? null : (
                 <>
                   <InfoRow
@@ -193,18 +260,12 @@ export function CourierDetailScreen() {
                   <InfoRow
                     icon="person-circle"
                     label="Compte ShipShop"
-                    value={courier.hasAccount ? "Relié" : "Pas encore relié"}
+                    value={manage ? accountLabel(courier, role) : courier.hasAccount ? "Relié" : "Pas encore relié"}
                   />
                 </>
               )}
             </Card>
-            {role === "partner" ? (
-              courier.hasAccount ? null : (
-                <Text style={local.muted}>
-                  Pas encore de compte ShipShop relié. Ce livreur doit s’inscrire avec ce numéro.
-                </Text>
-              )
-            ) : (
+            {role === "partner" ? null : (
               <>
                 <SectionTitle label={manage ? "Activité" : "Activité pour votre boutique"} />
                 <Card>
@@ -239,12 +300,57 @@ export function CourierDetailScreen() {
                 <SectionTitle label="Actions" />
                 <ActionButton
                   icon={courier.available ? "pause-circle" : "play-circle"}
-                  label={courier.available ? "Mettre en pause (indisponible)" : "Rendre disponible"}
+                  label={courier.available ? "Désactiver le livreur" : "Activer le livreur"}
                   tone={courier.available ? "orange" : "green"}
                   disabled={courier.suspended}
                   onPress={() => askAvailability(courier)}
                 />
-                <ActionButton icon="create" label="Modifier les informations" tone="blue" onPress={() => setEditing(true)} />
+                <ActionButton
+                  icon="create"
+                  label="Modifier les informations et les zones"
+                  tone="blue"
+                  onPress={() => setEditing(true)}
+                />
+                {courier.hasAccount ? null : (
+                  <ActionButton
+                    icon="person-add"
+                    label="Créer son compte ShipShop"
+                    tone="green"
+                    onPress={() => askCreateAccount(courier)}
+                  />
+                )}
+                {courier.hasAccount &&
+                isOwner &&
+                (role === "platform" || courier.accountCreatedBy === "partner") ? (
+                  <ActionButton
+                    icon="key"
+                    label="Nouveau mot de passe provisoire"
+                    tone="violet"
+                    onPress={() => askResetPassword(courier)}
+                  />
+                ) : null}
+                {role === "platform" ? (
+                  <ActionButton
+                    icon={courier.suspended ? "shield-checkmark" : "ban"}
+                    label={courier.suspended ? "Lever la suspension ShipShop" : "Suspendre (ShipShop)"}
+                    tone={courier.suspended ? "green" : "red"}
+                    onPress={() =>
+                      courier.suspended
+                        ? setPending({
+                            title: "Lever la suspension ?",
+                            message: "Le livreur pourra de nouveau recevoir des courses.",
+                            label: "Lever la suspension",
+                            destructive: false,
+                            run: async () => {
+                              await partnersApi.courierAction(partnerId, id, "reactivate");
+                              await query.refetch();
+                              return "Suspension levée";
+                            },
+                          })
+                        : setSuspending(true)
+                    }
+                  />
+                ) : null}
                 {courier.kind === "shop" ? (
                   <ActionButton icon="git-branch" label="Rendre à la plateforme" tone="violet" onPress={askRelease} />
                 ) : null}
@@ -295,7 +401,7 @@ export function CourierDetailScreen() {
                 title="Modifier le livreur"
                 submitLabel="Enregistrer"
                 busy={busy}
-                zones={zonesQ.data ?? []}
+                zones={zonesQ.data?.zones ?? []}
                 initial={{
                   firstName: courier.firstName ?? courier.name.split(" ")[0] ?? "",
                   lastName: courier.lastName ?? courier.name.split(" ").slice(1).join(" "),
@@ -303,7 +409,7 @@ export function CourierDetailScreen() {
                   phone: courier.phone,
                   email: courier.email ?? "",
                   address: courier.address ?? "",
-                  zoneId: courier.zoneId ?? "",
+                  zoneIds: courierZones(courier).map((zone) => zone.id),
                 }}
                 onClose={() => setEditing(false)}
                 onSubmit={(input) => void saveEdit(input)}
@@ -312,6 +418,20 @@ export function CourierDetailScreen() {
           </>
         )}
       </DetailScroll>
+      <CredentialsSheet shown={credentials} onClose={() => setCredentials(null)} />
+      {suspending ? (
+        <ReasonSheet
+          open
+          title="Suspendre ce livreur ?"
+          message="Il ne recevra plus aucune course, même si son partenaire le réactive. Son compte et son historique sont conservés."
+          submitLabel="Suspendre"
+          destructive
+          askReason
+          busy={busy}
+          onClose={() => setSuspending(false)}
+          onSubmit={(reason) => void suspend("suspend", reason)}
+        />
+      ) : null}
       <ConfirmDialog
         open={pending !== null}
         title={pending?.title ?? ""}
@@ -324,6 +444,15 @@ export function CourierDetailScreen() {
       />
     </>
   );
+}
+
+function accountLabel(courier: CourierDetail, role: string) {
+  if (!courier.hasAccount) return "Pas encore de compte";
+  if (courier.accountCreatedBy === "partner") {
+    return role === "partner" ? "Créé par votre organisation" : "Créé par son partenaire";
+  }
+  if (courier.accountCreatedBy === "platform") return "Créé par ShipShop";
+  return "Compte personnel du livreur";
 }
 
 function IncidentText({ title, note, when }: { title: string; note: string | null; when: string }) {

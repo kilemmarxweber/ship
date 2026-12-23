@@ -22,10 +22,13 @@ import { WelcomeHost } from "@/components/auth/WelcomeHost";
 import { ReportSheet } from "@/components/report/ReportSheet";
 import { BirthDateHost } from "@/components/auth/BirthDateHost";
 import { TermsHost } from "@/components/auth/TermsHost";
+import { PasswordChangeHost } from "@/components/auth/PasswordChangeHost";
 import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { NotificationsSetupHost } from "@/components/inbox/NotificationsSetupHost";
+import { CallReturnFrame } from "@/components/calls/CallReturnBar";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
+import { MontageRenderCard } from "@/components/montage/MontageRenderCard";
 import { ToastHost } from "@/components/Toast";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 import { DURATION } from "@/src/animations/motion.tokens";
@@ -41,6 +44,7 @@ import { usePrefs } from "@/src/prefs";
 import { usePushNotifications } from "@/src/push";
 import { useSession } from "@/src/session";
 import { paletteOf } from "@/src/theme";
+import { progressiveScreenLayout, sameRouteId } from "@/src/screen-open";
 import { watchStoreUpdates } from "@/src/updates";
 import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
 
@@ -203,7 +207,12 @@ function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <WorkAccountSync />
         <StatusBar style={theme === "light" ? "dark" : "light"} />
+        {/* Ouverture d'une page : contenu monté à la fin du glissement, page
+            déjà ouverte ramenée telle quelle (voir src/screen-open). */}
+        {/* Appel réduit : bandeau « revenir à l'appel » qui pousse l'app vers le bas. */}
+        <CallReturnFrame enabled={!showLaunch}>
         <Stack
+          screenLayout={progressiveScreenLayout}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: palette.background },
@@ -214,58 +223,86 @@ function RootLayout() {
           }}
         >
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="profile" />
-          <Stack.Screen name="events/[id]" />
+          <Stack.Screen name="profile" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="events/[id]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="tickets" />
-          <Stack.Screen name="profile/ticket-scan" />
-          <Stack.Screen name="profile/shipconnect" />
-          <Stack.Screen name="profile/shipconnect-history" />
-          <Stack.Screen name="profile/shipconnect-import" />
-          <Stack.Screen name="profile/shipconnect-media" />
-          <Stack.Screen name="profile/liked" />
-          <Stack.Screen name="profile/favorites" />
-          <Stack.Screen name="profile/notifications" />
-          <Stack.Screen name="profile/delete-account" />
+          <Stack.Screen name="profile/ticket-scan" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/shipconnect" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/shipconnect-history" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/shipconnect-import" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/shipconnect-media" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/liked" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/favorites" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/notifications" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/delete-account" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="auth/callback" />
-          <Stack.Screen name="community" />
+          <Stack.Screen name="community" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="live" />
-          <Stack.Screen name="kyc" />
-          <Stack.Screen name="wallet" />
+          <Stack.Screen name="kyc" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="wallet" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="orders" />
-          <Stack.Screen name="wanted/[id]" />
-          <Stack.Screen name="ai-chat" />
+          <Stack.Screen name="wanted/[id]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="ai-chat" dangerouslySingular={sameRouteId} />
           {/* Détail produit : montée douce depuis la carte. */}
           <Stack.Screen
             name="product/[id]"
             options={{ animation: motionOn ? "fade_from_bottom" : "none" }}
+            dangerouslySingular={sameRouteId}
           />
-          <Stack.Screen name="courier" />
-          <Stack.Screen name="courier-scan" />
-          <Stack.Screen name="notifications-onboarding" />
-          <Stack.Screen name="seller/products" />
-          <Stack.Screen name="seller/reports" />
-          <Stack.Screen name="shops/index" />
-          <Stack.Screen name="shops/new" />
-          <Stack.Screen name="shops/contacts" />
-          <Stack.Screen name="shops/orders" />
-          <Stack.Screen name="shops/shipments" />
-          <Stack.Screen name="shops/delivery" />
-          <Stack.Screen name="shops/shipdeals" />
-          <Stack.Screen name="shops/kyc" />
-          <Stack.Screen name="shops/messaging" />
-          <Stack.Screen name="shops/admin/[page]" />
-          <Stack.Screen name="creator" />
-          <Stack.Screen name="legal/index" />
-          <Stack.Screen name="legal/cgu" />
-          <Stack.Screen name="legal/aide" />
-          <Stack.Screen name="legal/lexique" />
-          <Stack.Screen name="legal/shiprewards" />
-          <Stack.Screen name="legal/confidentialite" />
-          <Stack.Screen name="legal/utilisation" />
-          <Stack.Screen name="legal/vendeur" />
-          <Stack.Screen name="legal/mentions-legales" />
+          <Stack.Screen name="courier" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="courier-scan" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="notifications-onboarding" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="seller/products" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="seller/reports" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/new" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/contacts" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/orders" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/shipments" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/delivery" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/shipdeals" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/kyc" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/messaging" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/admin/[page]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="creator" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/cgu" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/aide" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/lexique" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/shiprewards" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/confidentialite" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/utilisation" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/vendeur" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="legal/mentions-legales" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="ar/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="deal/[token]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="partner/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="partner/access" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="partner/courier" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="partner/couriers" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="partner/shipment" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="seller/boost/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="seller/boost/[id]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shop/[slug]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/scan" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/index" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/list" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/courier" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/customer" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/partner" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/users/seller" dangerouslySingular={sameRouteId} />
+          {/* Appel audio : monte du bas, glisser vers le bas = réduire. */}
+          <Stack.Screen
+            name="call/[id]"
+            options={{
+              animation: motionOn ? "slide_from_bottom" : "none",
+              gestureDirection: "vertical",
+            }}
+            dangerouslySingular={sameRouteId}
+          />
           <Stack.Screen name="+not-found" />
         </Stack>
+        </CallReturnFrame>
         <AuthSheet />
         {/* Juste après l'inscription : « Compte créé ! » (au lieu d'un toast). */}
         <WelcomeHost />
@@ -275,8 +312,12 @@ function RootLayout() {
         {showLaunch ? null : <BirthDateHost />}
         {/* Puis les CGU (ancien compte ou nouvelle version). */}
         {showLaunch ? null : <TermsHost />}
+        {/* Mot de passe provisoire (compte créé par une organisation) à remplacer. */}
+        {showLaunch ? null : <PasswordChangeHost />}
         {/* Une fois par compte : autoriser les notifications, choisir les alertes. */}
         {showLaunch ? null : <NotificationsSetupHost />}
+        {/* Vidéo MP4 de l'article qui vient d'être publié : avancement, partage. */}
+        {showLaunch ? null : <MontageRenderCard />}
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

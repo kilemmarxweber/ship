@@ -25,6 +25,8 @@ export type LibrarySound = {
   soundtrackId?: string;
   remote?: { identifier: string; file: string };
   uses?: number;
+  /** Crédit à afficher (sons libres CC BY) : « Titre — Artiste · CC BY 3.0 ». */
+  credit?: string | null;
   savedAt: number;
 };
 
@@ -159,30 +161,46 @@ export function suggestSounds(q: string, country: string) {
   return next;
 }
 
-const moodCache = new Map<string, Promise<string | null>>();
+type PhotoRead = { soundQuery: string | null; category: string | null };
+const photoCache = new Map<string, Promise<PhotoRead | null>>();
 
 /**
- * Ambiance sonore lue sur la photo produit (catégorie + style, côté serveur).
- * Réponse lente ou refusée : null, on se rabat sur les sons populaires.
+ * Photo produit lue par le serveur (catégorie, style, ambiance sonore), une
+ * seule requête par photo. Réponse lente ou refusée : null.
  */
-export function soundQueryForImage(url: string) {
-  const cached = moodCache.get(url);
+function readPhoto(url: string) {
+  const cached = photoCache.get(url);
   if (cached) return cached;
-  const read = api<{ soundQuery?: string }>("/api/catalog/classify", {
-    method: "POST",
-    body: JSON.stringify({ url }),
-  })
-    .then((hit) => hit?.soundQuery?.trim() || null)
+  const read = api<{ soundQuery?: string; category?: string; known?: boolean }>(
+    "/api/catalog/classify",
+    { method: "POST", body: JSON.stringify({ url }) },
+  )
+    .then(
+      (hit): PhotoRead => ({
+        soundQuery: hit?.soundQuery?.trim() || null,
+        category: hit?.known === false ? null : hit?.category?.trim() || null,
+      }),
+    )
     .catch(() => null);
   const timeout = new Promise<null>((resolve) =>
     setTimeout(() => resolve(null), CLASSIFY_TIMEOUT_MS),
   );
-  const next = Promise.race([read, timeout]).then((query) => {
-    if (!query) moodCache.delete(url);
-    return query;
+  const next = Promise.race([read, timeout]).then((hit) => {
+    if (!hit) photoCache.delete(url);
+    return hit;
   });
-  moodCache.set(url, next);
+  photoCache.set(url, next);
   return next;
+}
+
+/** Ambiance sonore lue sur la photo (mots-clés), ou null. */
+export function soundQueryForImage(url: string) {
+  return readPhoto(url).then((hit) => hit?.soundQuery ?? null);
+}
+
+/** Catégorie lue sur la photo (Mode, Beauté…), ou null. */
+export function photoCategory(url: string) {
+  return readPhoto(url).then((hit) => hit?.category ?? null);
 }
 
 function readAutoHistory(): string[] {
@@ -195,6 +213,11 @@ function readAutoHistory(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Dernier son posé automatiquement (clé `track:<id>`), ou null. */
+export function lastAutoSoundKey(): string | null {
+  return readAutoHistory()[0] ?? null;
 }
 
 /** Retient le son posé automatiquement pour varier au prochain article. */
@@ -232,6 +255,7 @@ export function refreshPopularSounds(force = false) {
         durationMs: number;
         audioUrl: string;
         uses?: number;
+        credit?: string | null;
       }[];
     }>("/api/soundtracks/popular");
     const tracks = (data.tracks ?? [])
@@ -245,6 +269,7 @@ export function refreshPopularSounds(force = false) {
         hookMs: 0,
         soundtrackId: row.id,
         uses: row.uses ?? 0,
+        credit: row.credit ?? null,
         savedAt: Date.now(),
       }));
     writeList(POPULAR_KEY, tracks);

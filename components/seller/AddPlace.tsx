@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "@/src/api";
 import type { Country } from "@/src/cities";
 import { friendlyError } from "@/src/errors";
-import { colors } from "@/src/theme";
+import { colors, darkColors, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 
@@ -42,6 +42,7 @@ function Sheet({
   onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
+  const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -66,7 +67,7 @@ function Sheet({
             <View style={styles.head}>
               <Text style={styles.title}>{title}</Text>
               <Pressable onPress={close} hitSlop={10} accessibilityLabel="Fermer">
-                <Ionicons name="close" size={22} color="#fff" />
+                <Ionicons name="close" size={22} color={c.text} />
               </Pressable>
             </View>
             <Text style={styles.hint}>{hint}</Text>
@@ -112,6 +113,8 @@ export function AddCity({
   search: string;
   onAdded: (cityId: string) => void;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   const { busy, run, create } = useAdd();
   const [name, setName] = useState("");
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -149,7 +152,7 @@ export function AddCity({
               returnKeyType="search"
               autoCorrect={false}
               placeholder="Nom de la ville"
-              placeholderTextColor="rgba(255,255,255,0.35)"
+              placeholderTextColor={c.textMuted}
               style={[styles.input, { flex: 1 }]}
               accessibilityLabel="Nom de la ville"
             />
@@ -216,6 +219,8 @@ const COUNTRY_FIELDS = [
 
 /** Équipe ShipShop : ajoute un pays absent de la liste. */
 export function AddCountry({ onAdded }: { onAdded: (iso2: string) => void }) {
+  const c = useColors();
+  const styles = useStyles();
   const { busy, create } = useAdd();
   const [form, setForm] = useState<Record<string, string>>({});
   const ready = COUNTRY_FIELDS.every(([key]) => form[key]?.trim());
@@ -233,7 +238,7 @@ export function AddCountry({ onAdded }: { onAdded: (iso2: string) => void }) {
               value={form[key] ?? ""}
               onChangeText={(text) => setForm((prev) => ({ ...prev, [key]: text }))}
               placeholder={label}
-              placeholderTextColor="rgba(255,255,255,0.35)"
+              placeholderTextColor={c.textMuted}
               autoCapitalize={key === "name" ? "words" : "characters"}
               autoCorrect={false}
               style={styles.input}
@@ -261,12 +266,17 @@ export function AddCountry({ onAdded }: { onAdded: (iso2: string) => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles() {
+  return useColors() === lightColors ? SHEETS.light : SHEETS.dark;
+}
+
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
   link: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, alignSelf: "flex-start" },
   linkText: { fontWeight: "800", fontSize: 13 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
   sheet: {
-    backgroundColor: "#141416",
+    backgroundColor: c.sheet,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 16,
@@ -274,15 +284,17 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  title: { color: "#fff", fontSize: 17, fontWeight: "900", flex: 1 },
-  hint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  title: { color: c.text, fontSize: 17, fontWeight: "900", flex: 1 },
+  hint: { color: c.textMuted, fontSize: 12, lineHeight: 17 },
   input: {
     minHeight: 48,
     borderRadius: 12,
     paddingHorizontal: 12,
-    color: "#fff",
+    color: c.text,
     fontSize: 15,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: c.fieldBorder,
+    backgroundColor: c.fieldBg,
   },
   button: {
     minHeight: 48,
@@ -301,7 +313,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: c.fieldBg,
+    borderWidth: 1,
+    borderColor: c.cardBorder,
   },
-  rowName: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  rowName: { color: c.text, fontWeight: "700", fontSize: 15 },
 });
+
+const SHEETS = {
+  light: makeStyles(lightColors),
+  dark: makeStyles(darkColors),
+};

@@ -289,6 +289,7 @@ export function SellerShopsScreen() {
       ? [
           { href: "/shops/messaging", label: "Messages" },
           { href: "/shops/admin/products", label: "Modération" },
+          { href: "/shops/admin/users", label: "Tous les utilisateurs" },
           { href: "/shops/admin/vendors", label: "Vendeurs" },
           { href: "/shops/admin/ledger", label: "Ledger" },
           { href: "/shops/kyc", label: "KYC" },

@@ -301,6 +301,18 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
 
       {handedOver ? <OrderIssueBlock order={order} /> : null}
 
+      {order.checkoutId ? (
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: "/orders/checkout/[id]", params: { id: order.checkoutId! } })
+          }
+          accessibilityRole="button"
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          <Text style={styles.link}>Facture du panier (un seul QR)</Text>
+        </Pressable>
+      ) : null}
+
       {order.handover?.id ? (
         <Pressable
           onPress={() =>

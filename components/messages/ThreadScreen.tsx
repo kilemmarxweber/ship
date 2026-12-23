@@ -19,11 +19,14 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CallBubble, type CallTrace } from "@/components/calls/CallBubble";
+import { CallButton } from "@/components/calls/CallButton";
 import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDealCard";
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
 import type { OfferOptions } from "@/src/shipdeal";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
+import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Face } from "@/components/ui/Face";
 import { IconBackButton } from "@/components/ui/IconBackButton";
@@ -31,6 +34,12 @@ import { useMotionEnabled } from "@/src/animations/motion.config";
 import { motion } from "@/src/animations/motion.presets";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { api } from "@/src/api";
+import {
+  CALLS_PREVIEW,
+  startOrResumeCall,
+  type CallPeer,
+} from "@/src/calls/store";
+import { useT } from "@/src/i18n";
 import { markConversationRead, removeConversationLocal } from "@/src/inbox";
 import { useMe } from "@/src/me";
 import { snapshotGet } from "@/src/offline/db";
@@ -39,72 +48,126 @@ import { persistThread } from "@/src/offline/persist";
 import { openReport } from "@/src/report";
 import { requestOrQueue } from "@/src/offline/writes";
 import { dismissConversationNotifications, setActiveConversation } from "@/src/push";
-import { usePrefs } from "@/src/prefs";
+import { usePrefs, type UserLocale } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
-import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
 
-const SENT = "#0A84FF";
-const INCOMING_DARK = "#3A3A3C";
-const INCOMING_LIGHT = "#E5E5EA";
-const CANVAS_DARK = "#000000";
-const STAMP = "#8E8E93";
+/** Messages d'une même personne à moins de 5 min : un seul bloc. */
+const GROUP_GAP_MS = 5 * 60_000;
 
-const WEEKDAYS = [
-  "DIM.",
-  "LUN.",
-  "MAR.",
-  "MER.",
-  "JEU.",
-  "VEN.",
-  "SAM.",
-] as const;
-const MONTHS = [
-  "JANV.",
-  "FÉVR.",
-  "MARS",
-  "AVR.",
-  "MAI",
-  "JUIN",
-  "JUIL.",
-  "AOÛT",
-  "SEPT.",
-  "OCT.",
-  "NOV.",
-  "DÉC.",
-] as const;
+const LOCALE_TAGS: Record<UserLocale, string> = {
+  fr: "fr-FR",
+  en: "en-GB",
+  pt: "pt-PT",
+};
+
+/** Couleurs de la conversation : vert ShipShop pour mes messages. */
+function chatPalette(dark: boolean) {
+  return dark
+    ? {
+        canvas: "#000000",
+        text: "#FFFFFF",
+        sub: "rgba(255,255,255,0.55)",
+        accent: BRAND.green,
+        line: "rgba(255,255,255,0.08)",
+        incoming: "#1C1C1F",
+        incomingBorder: "transparent",
+        incomingText: "#FFFFFF",
+        meta: "rgba(255,255,255,0.5)",
+        mine: "#0E3D29",
+        mineText: "#FFFFFF",
+        mineMeta: "rgba(255,255,255,0.62)",
+        read: BRAND.green,
+        chip: "rgba(255,255,255,0.08)",
+        chipText: "rgba(255,255,255,0.72)",
+        input: "#141416",
+        inputBorder: "rgba(255,255,255,0.1)",
+        placeholder: "rgba(255,255,255,0.4)",
+        send: BRAND.green,
+        sendIcon: "#04281C",
+        sendOff: "rgba(255,255,255,0.1)",
+        face: "#1F4D38",
+        urgentFlag: "#fcd34d",
+        urgentText: "#FFFFFF",
+      }
+    : {
+        canvas: "#F3F3F7",
+        text: "#0F0F16",
+        sub: "#5A5A6C",
+        accent: BRAND.greenDeep,
+        line: HAIRLINE,
+        incoming: "#FFFFFF",
+        incomingBorder: "rgba(15,15,22,0.06)",
+        incomingText: "#0F0F16",
+        meta: "rgba(15,15,22,0.45)",
+        mine: "#D6F5E3",
+        mineText: "#0F0F16",
+        mineMeta: "rgba(15,15,22,0.5)",
+        read: BRAND.greenDeep,
+        chip: "rgba(15,15,22,0.06)",
+        chipText: "#4A4A5C",
+        input: "#FFFFFF",
+        inputBorder: "rgba(15,15,22,0.1)",
+        placeholder: "#8E8E93",
+        send: BRAND.greenDeep,
+        sendIcon: "#FFFFFF",
+        sendOff: "rgba(15,15,22,0.08)",
+        face: BRAND.greenDeep,
+        urgentFlag: "#B45309",
+        urgentText: "#1C1C1E",
+      };
+}
 
 function clock(date: Date) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-function chatStamp(iso: string, now = new Date()) {
+function timeOf(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const time = clock(date);
-  const start = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const dayGap = Math.round((start(now) - start(date)) / 86_400_000);
-  if (dayGap >= 0 && dayGap < 7) return `${WEEKDAYS[date.getDay()]}, ${time}`;
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}, ${time}`;
+  return Number.isNaN(date.getTime()) ? "" : clock(date);
 }
 
-function showChatStamp(current: string, previous?: string) {
-  if (!previous) return true;
-  const a = new Date(current).getTime();
-  const b = new Date(previous).getTime();
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return true;
-  if (a - b >= 30 * 60 * 1000) return true;
-  const da = new Date(a);
-  const db = new Date(b);
-  return (
-    da.getFullYear() !== db.getFullYear() ||
-    da.getMonth() !== db.getMonth() ||
-    da.getDate() !== db.getDate()
-  );
+function localDay(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+/** « Aujourd'hui », « Hier », « Lundi », puis « Lun. 14 décembre ». */
+function dayLabel(
+  iso: string,
+  locale: UserLocale,
+  words: { today: string; yesterday: string },
+  now = new Date(),
+) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const start = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const gap = Math.round((start(now) - start(date)) / 86_400_000);
+  if (gap === 0) return words.today;
+  if (gap === 1) return words.yesterday;
+  const options: Intl.DateTimeFormatOptions =
+    gap > 1 && gap < 7
+      ? { weekday: "long" }
+      : {
+          weekday: "short",
+          day: "numeric",
+          month: "long",
+          ...(date.getFullYear() !== now.getFullYear()
+            ? { year: "numeric" as const }
+            : null),
+        };
+  let label: string;
+  try {
+    label = date.toLocaleDateString(LOCALE_TAGS[locale] ?? "fr-FR", options);
+  } catch {
+    label = date.toDateString();
+  }
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 const ISSUE_TYPE_LABELS: Record<string, string> = {
@@ -120,12 +183,29 @@ type ChatMessage = {
   body: string;
   createdAt: string;
   senderId: string;
+  /** Lu par l'autre personne (mes messages). */
+  readAt?: string | null;
   isUrgent?: boolean;
   requiresAck?: boolean;
   kind?: string | null;
   shipDeal?: ShipDealSnippet | null;
+  /** Message `kind: "CALL"` : issue et durée de l'appel. */
+  call?: CallTrace | null;
   sender: { id: string; name: string };
 };
+
+/** Bulle de texte simple : se regroupe avec ses voisines. */
+function groupable(row: ChatMessage) {
+  return !row.shipDeal && row.kind !== "SHIPDEAL" && row.kind !== "CALL";
+}
+
+function sameGroup(a?: ChatMessage, b?: ChatMessage) {
+  if (!a || !b) return false;
+  if (a.senderId !== b.senderId || !groupable(a) || !groupable(b)) return false;
+  if (localDay(a.createdAt) !== localDay(b.createdAt)) return false;
+  const gap = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  return Number.isFinite(gap) && Math.abs(gap) < GROUP_GAP_MS;
+}
 
 type OpenIssue = {
   id: string;
@@ -156,11 +236,10 @@ type Conversation = {
 export function ThreadScreen({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarMetrics();
-  const c = useColors();
+  const t = useT();
+  const locale = usePrefs((state) => state.locale);
   const dark = usePrefs((state) => state.theme) !== "light";
-  const canvas = dark ? CANVAS_DARK : "#FFFFFF";
-  const incomingBg = dark ? INCOMING_DARK : INCOMING_LIGHT;
-  const incomingText = dark ? "#FFFFFF" : "#111111";
+  const pal = chatPalette(dark);
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
@@ -177,6 +256,7 @@ export function ThreadScreen({ id }: { id: string }) {
     null,
   );
   const [conversationToDelete, setConversationToDelete] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [localMessages, setLocalMessages] = useState<ChatMessage[] | null>(
     null,
   );
@@ -284,6 +364,12 @@ export function ThreadScreen({ id }: { id: string }) {
 
   const roles = me.data?.roles ?? [];
   const isPlatformAdmin = roles.includes("ADMIN") || roles.includes("OWNER");
+  const isShopOwner = Boolean(
+    myId && conversation?.shop.ownerUserId === myId,
+  );
+  // Appels : le client et le propriétaire de la boutique seulement.
+  const canCall =
+    CALLS_PREVIEW && Boolean(conversation && myId) && (isBuyer || isShopOwner);
 
   function canDeleteMessage(row: ChatMessage) {
     if (row.id.startsWith("temp:")) return false;
@@ -444,34 +530,50 @@ export function ThreadScreen({ id }: { id: string }) {
   const peerImage = isBuyer
     ? conversation?.shop.logoUrl
     : conversation?.buyer.image;
+  const roleLabel = isBuyer ? t("chatRoleShop") : t("chatRoleBuyer");
+  const subtitle = conversation?.wantedRequest
+    ? `Je cherche · ${conversation.wantedRequest.title}`
+    : conversation?.product
+      ? conversation.product.title
+      : conversation
+        ? roleLabel
+        : null;
+  const callPeer: CallPeer = {
+    name: peerName,
+    image: peerImage ?? null,
+    context: roleLabel,
+    conversationId: id,
+  };
+
+  function callBack() {
+    router.push(`/call/${startOrResumeCall(callPeer)}` as Href);
+  }
 
   if (!token) {
     return (
       <View
         style={[
           styles.wrap,
-          { paddingTop: insets.top + 4, backgroundColor: canvas },
+          { paddingTop: insets.top + 4, backgroundColor: pal.canvas },
         ]}
       >
-        <View style={styles.header}>
+        <View style={[styles.header, { borderBottomColor: pal.line }]}>
           <IconBackButton
-            color={SENT}
+            color={pal.accent}
             onPress={() => router.replace("/messages" as Href)}
           />
-          <Text style={[styles.title, { color: c.text }]}>Messages</Text>
+          <Text style={[styles.title, { color: pal.text }]}>Messages</Text>
         </View>
         <View style={styles.guestCenter}>
-          <Ionicons name="chatbubbles-outline" size={40} color={c.textMuted} />
-          <Text style={[styles.guestText, { color: c.textMuted }]}>
+          <Ionicons name="chatbubbles-outline" size={40} color={pal.sub} />
+          <Text style={[styles.guestText, { color: pal.sub }]}>
             Connecte-toi pour écrire.
           </Text>
           <Pressable
-            style={[styles.loginBtn, { backgroundColor: c.emerald }]}
+            style={[styles.loginBtn, { backgroundColor: pal.send }]}
             onPress={openAuth}
           >
-            <Text
-              style={[styles.loginText, { color: dark ? "#04281c" : "#fff" }]}
-            >
+            <Text style={[styles.loginText, { color: pal.sendIcon }]}>
               Se connecter
             </Text>
           </Pressable>
@@ -480,74 +582,69 @@ export function ThreadScreen({ id }: { id: string }) {
     );
   }
 
+  const canSend = Boolean(draft.trim()) && !sending;
+  const empty = !thread.isLoading && messages.length === 0 && conversation;
+
   return (
     <KeyboardAvoidingView
       style={[
         styles.wrap,
-        { paddingTop: insets.top + 4, backgroundColor: canvas },
+        { paddingTop: insets.top + 4, backgroundColor: pal.canvas },
       ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, { borderBottomColor: pal.line }]}>
         <IconBackButton
-          color={SENT}
+          color={pal.accent}
           onPress={() => router.replace("/messages" as Href)}
         />
-        <View style={{ flex: 1 }}>
-          <Text
-            style={[styles.title, { color: dark ? "#fff" : c.text }]}
-            numberOfLines={1}
-          >
-            {title ?? "Conversation"}
-          </Text>
-          {conversation?.wantedRequest ? (
+        <View style={styles.peer}>
+          <Face
+            uri={peerImage}
+            name={peerName}
+            size={38}
+            fallbackColor={pal.face}
+          />
+          <View style={styles.peerText}>
             <Text
-              style={[styles.sub, { color: c.textMuted }]}
+              style={[styles.title, { color: pal.text }]}
               numberOfLines={1}
+              accessibilityRole="header"
             >
-              Je cherche · {conversation.wantedRequest.title}
+              {title ?? "Conversation"}
             </Text>
-          ) : conversation?.product ? (
-            <Text
-              style={[styles.sub, { color: c.textMuted }]}
-              numberOfLines={1}
-            >
-              {conversation.product.title}
-            </Text>
-          ) : null}
+            {subtitle ? (
+              <Text
+                style={[styles.sub, { color: pal.sub }]}
+                numberOfLines={1}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
         {hasUrgent ? (
           <View style={styles.urgentPill}>
-            <Ionicons name="warning" size={12} color="#fcd34d" />
-            <Text style={styles.urgentText}>Urgent</Text>
+            <Ionicons name="warning" size={12} color={pal.urgentFlag} />
+            <Text style={[styles.urgentText, { color: pal.urgentFlag }]}>
+              Urgent
+            </Text>
           </View>
         ) : null}
+        {canCall ? <CallButton peer={callPeer} dark={dark} /> : null}
         {conversation ? (
           <Pressable
-            onPress={() =>
-              openReport({
-                type: "CONVERSATION",
-                id,
-                label: title ? `Conversation avec ${title}` : null,
-              })
-            }
-            hitSlop={8}
-            style={styles.headerAction}
+            onPress={() => setMenuOpen(true)}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.headerAction,
+              pressed && { opacity: 0.6 },
+            ]}
             accessibilityRole="button"
-            accessibilityLabel="Signaler cette conversation"
+            accessibilityLabel={t("chatMore")}
           >
-            <Ionicons name="flag-outline" size={18} color={c.textMuted} />
-          </Pressable>
-        ) : null}
-        {conversation && canDeleteConversation() ? (
-          <Pressable
-            onPress={() => setConversationToDelete(true)}
-            hitSlop={8}
-            style={styles.headerAction}
-            accessibilityLabel="Supprimer la conversation"
-          >
-            <Ionicons name="trash-outline" size={18} color={c.textMuted} />
+            <Ionicons name="ellipsis-vertical" size={20} color={pal.text} />
           </Pressable>
         ) : null}
       </View>
@@ -556,10 +653,10 @@ export function ThreadScreen({ id }: { id: string }) {
         <View style={styles.issues}>
           {issues.map((issue) => (
             <View key={issue.id} style={styles.issue}>
-              <Text style={styles.issueTitle}>
+              <Text style={[styles.issueTitle, { color: pal.urgentFlag }]}>
                 {ISSUE_TYPE_LABELS[issue.type] ?? issue.type}
               </Text>
-              <Text style={[styles.issueBody, { color: c.textMuted }]}>
+              <Text style={[styles.issueBody, { color: pal.sub }]}>
                 {issue.description}
               </Text>
               <View style={styles.issueRow}>
@@ -567,7 +664,7 @@ export function ThreadScreen({ id }: { id: string }) {
                   disabled={acting}
                   onPress={() => void resolveIssue(issue, "confirm_change")}
                 >
-                  <Text style={[styles.issueAct, { color: c.emerald }]}>
+                  <Text style={[styles.issueAct, { color: pal.accent }]}>
                     Confirmer
                   </Text>
                 </Pressable>
@@ -575,7 +672,9 @@ export function ThreadScreen({ id }: { id: string }) {
                   disabled={acting}
                   onPress={() => void resolveIssue(issue, "resolve")}
                 >
-                  <Text style={styles.issueGhost}>Clôturer</Text>
+                  <Text style={[styles.issueGhost, !dark && { color: "#C62828" }]}>
+                    Clôturer
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -589,7 +688,7 @@ export function ThreadScreen({ id }: { id: string }) {
         <ScrollView
           ref={scrollRef}
           style={styles.threadScroll}
-          contentContainerStyle={styles.thread}
+          contentContainerStyle={[styles.thread, empty && styles.threadEmpty]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           contentInsetAdjustmentBehavior="automatic"
@@ -597,63 +696,80 @@ export function ThreadScreen({ id }: { id: string }) {
             scrollRef.current?.scrollToEnd({ animated: false })
           }
         >
+          {empty ? (
+            <View style={styles.empty}>
+              <Face
+                uri={peerImage}
+                name={peerName}
+                size={64}
+                fallbackColor={pal.face}
+              />
+              <Text style={[styles.emptyTitle, { color: pal.text }]}>
+                {t("chatEmptyTitle")}
+              </Text>
+              <Text style={[styles.emptyHint, { color: pal.sub }]}>
+                {t("chatEmptyHint").replace("{name}", peerName)}
+              </Text>
+            </View>
+          ) : null}
           {messages.map((row, index) => {
             const mine = row.senderId === myId;
             const urgent = Boolean(row.isUrgent);
-            const previous = messages[index - 1]?.createdAt;
-            const stamped = showChatStamp(row.createdAt, previous);
+            const previous = messages[index - 1];
+            const following = messages[index + 1];
+            const newDay =
+              !previous || localDay(previous.createdAt) !== localDay(row.createdAt);
+            const joinPrev = !newDay && sameGroup(previous, row);
+            const joinNext = sameGroup(row, following);
             const deletable = canDeleteMessage(row);
+            const time = timeOf(row.createdAt);
             // Le message confirmé remplace le brouillon : pas de 2e animation.
             const fresh =
               motionOn &&
               baseline !== null &&
               !baseline.has(row.id) &&
               (row.id.startsWith("temp:") || !mine);
-            return (
-              <Animated.View
-                key={row.id}
-                entering={fresh ? motion.bubbleIn() : undefined}
-                style={{ marginTop: stamped ? 18 : 6 }}
-              >
-                {stamped ? (
-                  <Text style={styles.stamp} selectable>
-                    {chatStamp(row.createdAt)}
-                  </Text>
-                ) : null}
-                <View style={[styles.line, mine && styles.lineMine]}>
-                  {mine ? null : (
-                    <Face
-                      uri={peerImage}
-                      name={peerName}
-                      size={30}
-                      fallbackColor="#636366"
-                    />
-                  )}
-                  {row.shipDeal || row.kind === "SHIPDEAL" ? (
-                    <View style={{ maxWidth: "82%" }}>
-                      {row.shipDeal ? (
-                        <ShipDealCard deal={row.shipDeal} isBuyer={Boolean(isBuyer)} />
-                      ) : (
-                        <Pressable
-                          disabled={!deletable}
-                          delayLongPress={380}
-                          onLongPress={
-                            deletable ? () => setMessageToDelete(row) : undefined
-                          }
-                          style={[
-                            styles.bubble,
-                            { backgroundColor: incomingBg, maxWidth: "100%" },
-                          ]}
-                        >
-                          <Text
-                            selectable
-                            style={[styles.body, { color: incomingText }]}
-                          >
-                            {row.body}
-                          </Text>
-                        </Pressable>
-                      )}
-                    </View>
+            const pending = row.id.startsWith("temp:");
+            const read = mine && Boolean(row.readAt);
+            const metaColor = urgent ? pal.sub : mine ? pal.mineMeta : pal.meta;
+            const statusLabel = pending
+              ? t("chatStatusSending")
+              : read
+                ? t("chatStatusRead")
+                : t("chatStatusSent");
+            const corners = mine
+              ? {
+                  borderTopRightRadius: joinPrev ? 6 : 18,
+                  borderBottomRightRadius: joinNext ? 6 : 18,
+                }
+              : {
+                  borderTopLeftRadius: joinPrev ? 6 : 18,
+                  borderBottomLeftRadius: joinNext ? 6 : 18,
+                };
+
+            let content;
+            if (row.kind === "CALL" && row.call) {
+              content = (
+                <CallBubble
+                  trace={row.call}
+                  mine={mine}
+                  time={time}
+                  colors={{
+                    bubble: mine ? pal.mine : pal.incoming,
+                    text: mine ? pal.mineText : pal.incomingText,
+                    meta: mine ? pal.mineMeta : pal.meta,
+                    accent: pal.accent,
+                  }}
+                  onCallBack={
+                    canCall && row.call.status !== "ENDED" ? callBack : undefined
+                  }
+                />
+              );
+            } else if (row.shipDeal || row.kind === "SHIPDEAL") {
+              content = (
+                <View style={{ maxWidth: "82%" }}>
+                  {row.shipDeal ? (
+                    <ShipDealCard deal={row.shipDeal} isBuyer={Boolean(isBuyer)} />
                   ) : (
                     <Pressable
                       disabled={!deletable}
@@ -661,46 +777,128 @@ export function ThreadScreen({ id }: { id: string }) {
                       onLongPress={
                         deletable ? () => setMessageToDelete(row) : undefined
                       }
-                      accessibilityHint={
-                        deletable ? "Appui long pour supprimer" : undefined
-                      }
-                      style={({ pressed }) => [
+                      style={[
                         styles.bubble,
-                        {
-                          backgroundColor: urgent
-                            ? "rgba(245,158,11,0.2)"
-                            : mine
-                              ? SENT
-                              : incomingBg,
-                          opacity: pressed && deletable ? 0.82 : 1,
-                        },
-                        urgent && styles.bubbleUrgent,
+                        { backgroundColor: pal.incoming, maxWidth: "100%" },
                       ]}
                     >
-                      {urgent ? (
-                        <Text style={styles.urgentFlag}>
-                          Urgence{row.requiresAck ? " · non lu" : ""}
-                        </Text>
-                      ) : null}
                       <Text
                         selectable
-                        style={[
-                          styles.body,
-                          {
-                            color: urgent
-                              ? dark
-                                ? "#FFFFFF"
-                                : "#1C1C1E"
-                              : mine
-                                ? "#FFFFFF"
-                                : incomingText,
-                          },
-                        ]}
+                        style={[styles.body, { color: pal.incomingText }]}
                       >
                         {row.body}
                       </Text>
                     </Pressable>
                   )}
+                </View>
+              );
+            } else {
+              content = (
+                <Pressable
+                  disabled={!deletable}
+                  delayLongPress={380}
+                  onLongPress={
+                    deletable ? () => setMessageToDelete(row) : undefined
+                  }
+                  accessibilityHint={
+                    deletable ? "Appui long pour supprimer" : undefined
+                  }
+                  style={({ pressed }) => [
+                    styles.bubble,
+                    corners,
+                    {
+                      backgroundColor: urgent
+                        ? "rgba(245,158,11,0.2)"
+                        : mine
+                          ? pal.mine
+                          : pal.incoming,
+                      opacity: pressed && deletable ? 0.82 : 1,
+                    },
+                    !mine && !urgent
+                      ? {
+                          borderWidth: StyleSheet.hairlineWidth,
+                          borderColor: pal.incomingBorder,
+                        }
+                      : null,
+                    urgent && styles.bubbleUrgent,
+                  ]}
+                >
+                  {urgent ? (
+                    <Text style={[styles.urgentFlag, { color: pal.urgentFlag }]}>
+                      Urgence{row.requiresAck ? " · non lu" : ""}
+                    </Text>
+                  ) : null}
+                  <Text
+                    selectable
+                    style={[
+                      styles.body,
+                      {
+                        color: urgent
+                          ? pal.urgentText
+                          : mine
+                            ? pal.mineText
+                            : pal.incomingText,
+                      },
+                    ]}
+                  >
+                    {row.body}
+                  </Text>
+                  <View style={styles.meta}>
+                    <Text style={[styles.time, { color: metaColor }]}>
+                      {time}
+                    </Text>
+                    {mine ? (
+                      <Ionicons
+                        name={
+                          pending
+                            ? "time-outline"
+                            : read
+                              ? "checkmark-done"
+                              : "checkmark"
+                        }
+                        size={pending ? 12 : 15}
+                        color={read ? pal.read : metaColor}
+                        accessibilityLabel={statusLabel}
+                      />
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            }
+
+            return (
+              <Animated.View
+                key={row.id}
+                entering={fresh ? motion.bubbleIn() : undefined}
+                style={{ marginTop: newDay ? 0 : joinPrev ? 2 : 10 }}
+              >
+                {newDay ? (
+                  <View style={styles.dayWrap}>
+                    <Text
+                      style={[
+                        styles.day,
+                        { backgroundColor: pal.chip, color: pal.chipText },
+                      ]}
+                    >
+                      {dayLabel(row.createdAt, locale, {
+                        today: t("chatToday"),
+                        yesterday: t("chatYesterday"),
+                      })}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={[styles.line, mine && styles.lineMine]}>
+                  {mine ? null : joinNext ? (
+                    <View style={styles.faceGap} />
+                  ) : (
+                    <Face
+                      uri={peerImage}
+                      name={peerName}
+                      size={28}
+                      fallbackColor={pal.face}
+                    />
+                  )}
+                  {content}
                 </View>
               </Animated.View>
             );
@@ -713,8 +911,8 @@ export function ThreadScreen({ id }: { id: string }) {
           styles.dock,
           {
             paddingBottom: dockPad,
-            backgroundColor: canvas,
-            borderTopColor: dark ? "rgba(255,255,255,0.08)" : HAIRLINE,
+            backgroundColor: pal.canvas,
+            borderTopColor: pal.line,
           },
         ]}
       >
@@ -730,48 +928,59 @@ export function ThreadScreen({ id }: { id: string }) {
           </Pressable>
         ) : null}
         <View style={styles.composer}>
-          <TextInput
-            ref={inputRef}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={
-              !isBuyer && hasUrgent
-                ? "Répondre pour acquitter l’urgence"
-                : "Message"
-            }
-            placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : "#8E8E93"}
+          <View
             style={[
-              styles.input,
-              {
-                backgroundColor: dark ? "#1C1C1E" : "#F2F2F7",
-                color: dark ? "#fff" : c.text,
-                ...(Platform.OS === "web"
-                  ? ({ outlineStyle: "none", outlineWidth: 0 } as object)
-                  : null),
-              },
+              styles.inputWrap,
+              { backgroundColor: pal.input, borderColor: pal.inputBorder },
             ]}
-            multiline
-            textAlignVertical="center"
-            autoFocus
-            blurOnSubmit={false}
-          />
+          >
+            <TextInput
+              ref={inputRef}
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={
+                !isBuyer && hasUrgent
+                  ? t("chatPlaceholderUrgent")
+                  : t("chatPlaceholder")
+              }
+              placeholderTextColor={pal.placeholder}
+              style={[
+                styles.input,
+                {
+                  color: pal.text,
+                  ...(Platform.OS === "web"
+                    ? ({ outlineStyle: "none", outlineWidth: 0 } as object)
+                    : null),
+                },
+              ]}
+              multiline
+              textAlignVertical="center"
+              autoFocus
+              blurOnSubmit={false}
+            />
+          </View>
           <PressableScale
             onPress={() => void send()}
-            disabled={sending || !draft.trim()}
+            disabled={!canSend}
             haptic="tap"
             scaleTo={SCALE.icon}
             pressedOpacity={1}
             accessibilityRole="button"
-            accessibilityLabel="Envoyer"
+            accessibilityLabel={t("chatSend")}
+            accessibilityState={{ disabled: !canSend }}
             style={[
               styles.sendBtn,
-              { opacity: sending || !draft.trim() ? 0.4 : 1 },
+              { backgroundColor: canSend || sending ? pal.send : pal.sendOff },
             ]}
           >
             {sending ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={pal.sendIcon} />
             ) : (
-              <Ionicons name="send" size={18} color="#fff" />
+              <Ionicons
+                name="send"
+                size={18}
+                color={canSend ? pal.sendIcon : pal.placeholder}
+              />
             )}
           </PressableScale>
         </View>
@@ -792,6 +1001,34 @@ export function ThreadScreen({ id }: { id: string }) {
         />
       ) : null}
 
+      <ActionSheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onSelect={(key) => {
+          if (key === "report") {
+            openReport({
+              type: "CONVERSATION",
+              id,
+              label: title ? `Conversation avec ${title}` : null,
+            });
+          } else {
+            setConversationToDelete(true);
+          }
+        }}
+        options={[
+          { key: "report", label: t("chatReport"), icon: "flag-outline" },
+          ...(canDeleteConversation()
+            ? [
+                {
+                  key: "delete" as const,
+                  label: t("chatDelete"),
+                  icon: "trash-outline" as const,
+                  destructive: true,
+                },
+              ]
+            : []),
+        ]}
+      />
       <ConfirmDialog
         open={Boolean(messageToDelete)}
         title="Supprimer ce message ?"
@@ -815,13 +1052,24 @@ export function ThreadScreen({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, paddingHorizontal: 12 },
+  wrap: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginBottom: 6,
+    gap: 6,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  peer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  peerText: { flex: 1, minWidth: 0 },
   title: { fontSize: 17, fontWeight: "700" },
   sub: { fontWeight: "500", fontSize: 12, marginTop: 1 },
   urgentPill: {
@@ -835,12 +1083,12 @@ const styles = StyleSheet.create({
   },
   urgentText: { color: "#fcd34d", fontSize: 10, fontWeight: "800" },
   headerAction: {
-    width: 44,
+    width: 40,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  issues: { gap: 8, marginBottom: 10 },
+  issues: { gap: 8, marginTop: 10, paddingHorizontal: 12 },
   issue: {
     borderRadius: 16,
     borderCurve: "continuous",
@@ -850,12 +1098,11 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 6,
   },
-  issueTitle: { color: "#fcd34d", fontWeight: "800", fontSize: 12 },
+  issueTitle: { fontWeight: "800", fontSize: 12 },
   issueBody: { fontSize: 12, lineHeight: 18 },
   issueRow: { flexDirection: "row", gap: 12, marginTop: 4 },
   issueAct: { fontWeight: "800" },
   issueGhost: { color: "#ff8a8a", fontWeight: "700" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   skeleton: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
   threadScroll: { flex: 1 },
   guestCenter: {
@@ -872,7 +1119,6 @@ const styles = StyleSheet.create({
   },
   loginBtn: {
     alignSelf: "center",
-    backgroundColor: "#00D68F",
     borderRadius: 14,
     borderCurve: "continuous",
     paddingHorizontal: 16,
@@ -881,42 +1127,68 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   loginText: { fontWeight: "800" },
-  thread: { flexGrow: 1, paddingBottom: 16, paddingTop: 4 },
+  thread: {
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    paddingTop: 4,
+  },
+  threadEmpty: { justifyContent: "center" },
+  empty: {
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 32,
+    paddingVertical: 24,
+  },
+  emptyTitle: { fontSize: 17, fontWeight: "800", marginTop: 6 },
+  emptyHint: { fontSize: 14, lineHeight: 20, textAlign: "center" },
+  dayWrap: { alignItems: "center", marginTop: 16, marginBottom: 10 },
+  day: {
+    fontSize: 12,
+    fontWeight: "600",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
   line: {
     width: "100%",
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-end",
     gap: 6,
   },
   lineMine: { justifyContent: "flex-end" },
+  faceGap: { width: 28 },
   bubble: {
     maxWidth: "78%",
     borderRadius: 18,
     borderCurve: "continuous",
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingTop: 7,
+    paddingBottom: 6,
   },
   bubbleUrgent: {
     borderWidth: 1,
     borderColor: "rgba(245,158,11,0.45)",
   },
   urgentFlag: {
-    color: "#fcd34d",
     fontSize: 10,
     fontWeight: "800",
     marginBottom: 4,
   },
   body: { fontSize: 16, lineHeight: 21, fontWeight: "400" },
-  stamp: {
-    color: STAMP,
-    fontSize: 12,
-    fontWeight: "500",
-    textAlign: "center",
-    marginBottom: 8,
-    letterSpacing: 0.2,
+  meta: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    gap: 3,
+    marginTop: 2,
+    marginLeft: 12,
   },
+  time: { fontSize: 11, fontWeight: "500", fontVariant: ["tabular-nums"] },
   dock: {
     paddingTop: 8,
+    paddingHorizontal: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
@@ -937,22 +1209,25 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 12,
   },
-  composer: { flexDirection: "row", alignItems: "center", gap: 8 },
-  input: {
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  inputWrap: {
     flex: 1,
-    minHeight: 34,
-    maxHeight: 88,
-    borderRadius: 17,
+    minHeight: 44,
+    borderRadius: 22,
     borderCurve: "continuous",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    fontSize: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  input: {
+    maxHeight: 110,
+    paddingVertical: Platform.OS === "ios" ? 11 : 8,
+    fontSize: 15,
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: SENT,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },

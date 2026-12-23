@@ -78,7 +78,7 @@ export function ArticleProcessingSheet({
               accessibilityRole="button"
               accessibilityLabel="Fermer"
             >
-              <Ionicons name="close" size={22} color="#FFFFFF" />
+              <Ionicons name="close" size={22} color={c.text} />
             </Pressable>
           ) : null}
 
@@ -100,7 +100,7 @@ export function ArticleProcessingSheet({
                 cx={SIZE / 2}
                 cy={SIZE / 2}
                 r={R}
-                stroke="rgba(255,255,255,0.12)"
+                stroke="rgba(255,255,255,0.18)"
                 strokeWidth={STROKE}
                 fill="none"
               />
@@ -119,10 +119,10 @@ export function ArticleProcessingSheet({
             <Text style={styles.pct}>{pct}%</Text>
           </View>
 
-          <Text style={styles.title}>{title}</Text>
+          <Text style={[styles.title, { color: c.text }]}>{title}</Text>
           <Text style={[styles.sub, { color: c.textMuted }]}>{subtitle}</Text>
 
-          <View style={styles.splitBar}>
+          <View style={[styles.splitBar, { backgroundColor: c.cardBorder }]}>
             <View
               style={[
                 styles.splitFill,
@@ -188,7 +188,6 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 18,
-    color: "#FFFFFF",
     fontSize: 22,
     fontWeight: "800",
   },
@@ -202,7 +201,6 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     height: 6,
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.12)",
     overflow: "hidden",
     marginTop: 8,
     marginBottom: 8,

@@ -18,8 +18,9 @@ import {
   shopStoriesKey,
   useShopStories,
 } from "@/src/shop-stories";
-import { BRAND } from "@/src/theme";
+import { BRAND, darkColors, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { useColors } from "@/src/use-colors";
 
 /**
  * « Ma story » : voir les stories actives de la boutique et, si le vendeur y
@@ -43,6 +44,8 @@ export function MyStorySheet({
   media: string[];
   mediaBusy: boolean;
 }) {
+  const styles = useStyles();
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const stories = useShopStories(open ? shopId : null);
@@ -137,7 +140,7 @@ export function MyStorySheet({
                 />
               ) : stories.data ? (
                 <View style={styles.locked}>
-                  <Ionicons name="lock-closed" size={16} color="#B8C2BD" />
+                  <Ionicons name="lock-closed" size={16} color={c.textMuted} />
                   <Text style={styles.lockedText}>
                     Seul le vendeur de cette boutique peut publier des stories.
                   </Text>
@@ -176,6 +179,8 @@ function Row({
   busy?: boolean;
   onPress: () => void;
 }) {
+  const c = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -199,15 +204,20 @@ function Row({
           {subtitle}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#7D8A84" />
+      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles() {
+  return useColors() === lightColors ? SHEETS.light : SHEETS.dark;
+}
+
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
   sheet: {
-    backgroundColor: "#111614",
+    backgroundColor: c.sheet,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 18,
@@ -219,18 +229,20 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.25)",
+    backgroundColor: c.fieldBorder,
     marginBottom: 4,
   },
-  title: { color: "#fff", fontSize: 20, fontWeight: "900" },
-  sub: { color: "#9AA6A0", fontSize: 12, marginBottom: 4 },
+  title: { color: c.text, fontSize: 20, fontWeight: "900" },
+  sub: { color: c.textMuted, fontSize: 12, marginBottom: 4 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     padding: 12,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: c.fieldBg,
+    borderWidth: 1,
+    borderColor: c.cardBorder,
   },
   rowIcon: {
     width: 40,
@@ -240,15 +252,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  rowTitle: { color: "#fff", fontSize: 15, fontWeight: "800" },
-  rowSub: { color: "#9AA6A0", fontSize: 12, marginTop: 2 },
+  rowTitle: { color: c.text, fontSize: 15, fontWeight: "800" },
+  rowSub: { color: c.textMuted, fontSize: 12, marginTop: 2 },
   locked: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     padding: 12,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: "rgba(127,127,140,0.12)",
   },
-  lockedText: { flex: 1, color: "#B8C2BD", fontSize: 13 },
+  lockedText: { flex: 1, color: c.textMuted, fontSize: 13 },
 });
+
+const SHEETS = {
+  light: makeStyles(lightColors),
+  dark: makeStyles(darkColors),
+};

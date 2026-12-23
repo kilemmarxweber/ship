@@ -24,6 +24,8 @@ export type Delivery = {
   currency?: string;
   /** Vue partenaire. */
   courier?: { id: string; name: string } | null;
+  /** Vue partenaire : colis pas encore récupéré, le livreur peut changer. */
+  canChangeCourier?: boolean;
 };
 
 type DeliveryPage = { items: Delivery[]; page: number; total: number; hasMore: boolean };

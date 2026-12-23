@@ -197,7 +197,7 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
             value={draft}
             onChangeText={(text) => setDraft(text.slice(0, MAX))}
             placeholder={data.role === "buyer" ? "Écrire au livreur" : "Écrire au client"}
-            placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : "#8E8E93"}
+            placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : "#6E6E78"}
             style={[
               styles.input,
               {

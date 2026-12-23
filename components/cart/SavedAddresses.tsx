@@ -7,7 +7,9 @@ import { api } from "@/src/api";
 import type { CityChoice } from "@/src/cities";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { usePrefs } from "@/src/prefs";
+import { palettes, type ThemeColors } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { showToast } from "@/src/toast";
 
 export type DeliveryAddress = {
@@ -72,6 +74,8 @@ export function SavedAddresses({
   contactPhone: string;
   onPick: (address: SavedAddress) => void;
 }) {
+  const styles = useStyles();
+  const c = useColors();
   const queryClient = useQueryClient();
   const { data: addresses = [], isSuccess } = useSavedAddresses(true);
   const [label, setLabel] = useState("");
@@ -169,7 +173,7 @@ export function SavedAddresses({
               <Ionicons
                 name={a.isDefault ? "star" : "star-outline"}
                 size={18}
-                color={a.isDefault ? colors.emerald : colors.muted}
+                color={a.isDefault ? c.emerald : c.muted}
               />
             </Pressable>
             <Pressable
@@ -178,7 +182,7 @@ export function SavedAddresses({
               style={styles.icon}
               accessibilityLabel="Supprimer l’adresse"
             >
-              <Ionicons name="trash-outline" size={18} color={colors.muted} />
+              <Ionicons name="trash-outline" size={18} color={c.muted} />
             </Pressable>
           </View>
         );
@@ -190,7 +194,7 @@ export function SavedAddresses({
             onChangeText={setLabel}
             maxLength={40}
             placeholder="Nom : Maison, Bureau…"
-            placeholderTextColor="#8d8d98"
+            placeholderTextColor={c.textMuted}
             style={styles.input}
             accessibilityLabel="Nom de l’adresse"
           />
@@ -203,19 +207,20 @@ export function SavedAddresses({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c: ThemeColors, dark: boolean) =>
+  StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
+    borderColor: dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)",
     paddingRight: 4,
   },
-  rowOn: { borderColor: colors.emerald, backgroundColor: "rgba(255,255,255,0.06)" },
+  rowOn: { borderColor: c.emerald, backgroundColor: dark ? "rgba(255,255,255,0.06)" : c.card },
   main: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 6 },
-  label: { color: "#fff", fontWeight: "800", fontSize: 13 },
-  meta: { color: colors.muted, fontSize: 12 },
+  label: { color: c.text, fontWeight: "800", fontSize: 13 },
+  meta: { color: c.muted, fontSize: 12 },
   icon: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
   save: { flexDirection: "row", gap: 8 },
   input: {
@@ -224,8 +229,8 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 12,
     paddingHorizontal: 12,
-    color: "#fff",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    color: c.text,
+    backgroundColor: dark ? "rgba(255,255,255,0.08)" : c.card,
   },
   saveBtn: {
     height: 44,
@@ -234,7 +239,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: colors.emerald,
+    borderColor: c.emerald,
   },
-  saveText: { color: colors.emerald, fontWeight: "800", fontSize: 13 },
+  saveText: { color: c.emerald, fontWeight: "800", fontSize: 13 },
 });
+
+const STYLES = {
+  light: makeStyles(palettes.light, false),
+  dark: makeStyles(palettes.dark, true),
+};
+
+function useStyles() {
+  return STYLES[usePrefs((state) => state.theme)];
+}

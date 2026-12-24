@@ -8,6 +8,7 @@ import { isOnline } from "@/src/offline/network";
 import { enqueueOutbox } from "@/src/offline/outbox";
 import { persistCart, writeCartCache } from "@/src/offline/persist";
 import type { Product } from "@/src/types";
+import { variantKey } from "@/src/variant";
 
 function networkFail(error: unknown) {
   return !(error instanceof ApiError);
@@ -67,17 +68,27 @@ function commitCart(
   useCart.getState().setCount(payload.count);
 }
 
+type CartVariant = { optionColor?: string | null; optionSize?: string | null };
+
+function sameLine(item: CartItem, productId: string, variant: CartVariant) {
+  return (
+    item.productId === productId &&
+    variantKey(item.optionColor, item.optionSize) === variantKey(variant.optionColor, variant.optionSize)
+  );
+}
+
 export function patchCartQuantity(
   queryClient: QueryClient,
   token: string | null | undefined,
   productId: string,
   quantity: number,
   product?: Product | CartItem["product"],
+  variant: CartVariant = {},
 ) {
   const current = cartFromQuery(queryClient, token);
-  let items = current.items.filter((item) => item.productId !== productId);
+  const existing = current.items.find((item) => sameLine(item, productId, variant));
+  let items = current.items.filter((item) => item !== existing);
   if (quantity >= 1) {
-    const existing = current.items.find((item) => item.productId === productId);
     const rowProduct =
       existing?.product ??
       (product
@@ -101,9 +112,11 @@ export function patchCartQuantity(
       items = [
         ...items,
         {
-          id: existing?.id ?? productId,
+          id: existing?.id ?? `${productId}${variantKey(variant.optionColor, variant.optionSize)}`,
           productId,
           quantity,
+          optionColor: variant.optionColor ?? null,
+          optionSize: variant.optionSize ?? null,
           product: rowProduct,
         },
       ];
@@ -124,11 +137,11 @@ export async function saveCartLine(
     quantity: number;
     increment?: boolean;
     product?: Product | CartItem["product"];
-  },
+  } & CartVariant,
 ) {
   const current = cartFromQuery(queryClient, token);
   const already =
-    current.items.find((item) => item.productId === input.productId)
+    current.items.find((item) => sameLine(item, input.productId, input))
       ?.quantity ?? 0;
   const nextQty = input.increment ? already + input.quantity : input.quantity;
   patchCartQuantity(
@@ -137,6 +150,7 @@ export async function saveCartLine(
     input.productId,
     nextQty,
     input.product,
+    input,
   );
   const result = await requestOrQueue<unknown>({
     kind: "cart",
@@ -146,6 +160,8 @@ export async function saveCartLine(
       productId: input.productId,
       quantity: input.increment ? input.quantity : nextQty,
       increment: Boolean(input.increment),
+      optionColor: input.optionColor ?? null,
+      optionSize: input.optionSize ?? null,
     },
   });
   if (!result.queued && result.data) {
@@ -173,11 +189,13 @@ export async function removeCartLine(
   queryClient: QueryClient,
   token: string | null | undefined,
   productId: string,
+  variant: CartVariant = {},
 ) {
-  patchCartQuantity(queryClient, token, productId, 0);
+  patchCartQuantity(queryClient, token, productId, 0, undefined, variant);
+  const key = variantKey(variant.optionColor, variant.optionSize);
   const result = await requestOrQueue<unknown>({
     kind: "cart",
-    path: `/api/cart?productId=${encodeURIComponent(productId)}`,
+    path: `/api/cart?productId=${encodeURIComponent(productId)}&variant=${encodeURIComponent(key)}`,
     method: "DELETE",
   });
   if (!result.queued && result.data) {

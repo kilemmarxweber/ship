@@ -50,6 +50,8 @@ export type DeliveryEvent = {
 };
 
 export type OrderDetail = {
+  optionColor?: string | null;
+  optionSize?: string | null;
   id: string;
   status: string;
   escrowReleasedAt?: string | null;
@@ -106,6 +108,8 @@ export type OrderDetail = {
 };
 
 export type OrderListItem = {
+  optionColor?: string | null;
+  optionSize?: string | null;
   id: string;
   status: string;
   fulfillmentType?: FulfillmentType;

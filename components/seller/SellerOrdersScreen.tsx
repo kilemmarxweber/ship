@@ -1,3 +1,4 @@
+import { variantLabel } from "@/src/variant";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -81,6 +82,8 @@ type VendorOrder = {
   deliveryCommune: string | null;
   deliveryAddress: string | null;
   contactPhone: string | null;
+  optionColor?: string | null;
+  optionSize?: string | null;
   product: { title: string; images: string[] };
   buyer: { name: string; phone: string | null };
   courier: {
@@ -327,6 +330,9 @@ export function SellerOrdersScreen() {
             >
               {o.product.title}
             </Text>
+            {variantLabel(o) ? (
+              <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{variantLabel(o)}</Text>
+            ) : null}
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
               {o.buyer.name} ·{" "}
               {o.contactPhone || o.buyer.phone || "—"}

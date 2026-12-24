@@ -1,3 +1,4 @@
+import { variantLabel as orderVariant } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -180,6 +181,9 @@ export function OrdersListScreen() {
                   <Text style={styles.name} numberOfLines={1}>
                     {item.product?.title ?? t("orders")}
                   </Text>
+                  {orderVariant(item) ? (
+                    <Text style={styles.meta} numberOfLines={1}>{orderVariant(item)}</Text>
+                  ) : null}
                   <Text style={[styles.meta, mine && styles.metaReady]} numberOfLines={1}>
                     {pickup ? "Retrait" : item.handover?.shipment ? "Envoi" : "Livraison"} ·{" "}
                     {orderStepLabel(item)}

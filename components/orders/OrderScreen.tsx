@@ -1,3 +1,4 @@
+import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -255,6 +256,9 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
           <Text style={styles.product} numberOfLines={2}>
             {order.product.title}
           </Text>
+          {variantLabel(order) ? (
+            <Text style={styles.shop} numberOfLines={1}>{variantLabel(order)}</Text>
+          ) : null}
           <Text style={styles.shop}>@{order.shop.name}</Text>
           <Text style={styles.price}>{formatMoney(total)}</Text>
           <Text style={styles.meta}>

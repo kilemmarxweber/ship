@@ -1,3 +1,4 @@
+import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -32,6 +33,8 @@ type Ticket = {
   orders: {
     id: string;
     status: string;
+    optionColor?: string | null;
+    optionSize?: string | null;
     product: { title: string; images: string[] };
     pickupReceipt: {
       scannedAt: string | null;
@@ -161,6 +164,9 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
               <Text style={styles.itemTitle} numberOfLines={1}>
                 {item.product.title}
               </Text>
+              {variantLabel(item) ? (
+                <Text style={styles.itemMeta} numberOfLines={1}>{variantLabel(item)}</Text>
+              ) : null}
               <Text style={styles.itemMeta}>
                 {done
                   ? "Remis"

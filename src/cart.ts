@@ -1,3 +1,4 @@
+import { variantKey } from "@/src/variant";
 import { formatMoney } from "@/src/format";
 
 export type CartProduct = {
@@ -19,6 +20,8 @@ export type CartItem = {
   id: string;
   productId: string;
   quantity: number;
+  optionColor?: string | null;
+  optionSize?: string | null;
   product: CartProduct;
 };
 
@@ -86,7 +89,12 @@ export function parseCart(payload: unknown): CartPayload {
       const quantity = Math.max(1, Number(row.quantity) || 1);
       const productId =
         typeof row.productId === "string" ? row.productId : product.id;
-      const existing = items.find((item) => item.productId === productId);
+      const optionColor = typeof row.optionColor === "string" ? row.optionColor : null;
+      const optionSize = typeof row.optionSize === "string" ? row.optionSize : null;
+      const key = variantKey(optionColor, optionSize);
+      const existing = items.find(
+        (item) => item.productId === productId && variantKey(item.optionColor, item.optionSize) === key,
+      );
       if (existing) {
         existing.quantity += quantity;
         continue;
@@ -95,6 +103,8 @@ export function parseCart(payload: unknown): CartPayload {
         id: typeof row.id === "string" ? row.id : `${productId}-${quantity}`,
         productId,
         quantity,
+        optionColor,
+        optionSize,
         product,
       });
     }

@@ -48,6 +48,11 @@ export type Product = {
     durationMs?: number;
   } | null;
   soundtrackStartMs?: number;
+  /** Vidéo produit faite à partir des photos : recette jouée en direct. */
+  montage?: import("@/src/montage/build").MontageSpec | null;
+  /** MP4 de cette vidéo (partage), quand le serveur l'a fabriqué. */
+  montageVideoUrl?: string | null;
+  montageStatus?: "QUEUED" | "RUNNING" | "READY" | "FAILED" | null;
   /** ShipBoost : carte sponsorisée (étiquette « Sponsorisé ») */
   sponsored?: boolean;
   /** Clé de ligne : un article boosté peut revenir plus loin dans le fil */

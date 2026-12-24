@@ -16,6 +16,15 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import {
+  CollectCard,
+  MissionCard,
+  TransferCard,
+  type CourierCollect,
+  type CourierMission,
+  type CourierTransfer,
+} from "@/components/courier/MissionCards";
+import { QrCode } from "@/components/ui/QrCode";
 import { DateFilter } from "@/components/deliveries/DateFilter";
 import { DeliveryList } from "@/components/deliveries/DeliveryList";
 import { Tabs } from "@/components/deliveries/Tabs";
@@ -97,6 +106,16 @@ type CourierMe = {
     paidToCompany?: boolean;
   };
   jobs?: Job[];
+  /** Tournées à plusieurs colis : un QR de collecte par achat (absent : ancien serveur). */
+  collections?: {
+    reference: string;
+    qrPayload: string;
+    stops: { shopId: string; name: string; parcels: number; collected: number }[];
+  }[];
+  /** Absents : ancien serveur. */
+  missions?: CourierMission[];
+  collects?: CourierCollect[];
+  transfers?: CourierTransfer[];
   wallet?: { currency?: string; courierCents?: number };
 };
 
@@ -115,6 +134,7 @@ const INCIDENTS: { key: string; label: string }[] = [
   { key: "WRONG_ADDRESS", label: "Adresse introuvable" },
   { key: "REFUSED", label: "Colis refusé" },
   { key: "PACKAGE_DAMAGED", label: "Colis endommagé" },
+  { key: "MISSING_PARCEL", label: "Colis manquant" },
   { key: "VEHICLE", label: "Panne de la moto" },
   { key: "SAFETY", label: "Problème de sécurité" },
   { key: "OTHER", label: "Autre" },
@@ -425,6 +445,23 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
           <Text style={styles.scanBtnText}>{t("parcelScanTitle")}</Text>
         </Pressable>
 
+        {me.data?.collections?.map((mission) => (
+          <CollectionCard key={mission.reference} mission={mission} />
+        ))}
+        {me.data?.transfers?.map((transfer) => <TransferCard key={transfer.orderId} transfer={transfer} />)}
+        {me.data?.collects?.map((collect) => (
+          <CollectCard
+            key={collect.id}
+            collect={collect}
+            paidToCompany={Boolean(courier.paidToCompany)}
+            onDone={() => void me.refetch()}
+          />
+        ))}
+        {/* Une course seule et déjà acceptée n'a rien à ajouter à sa carte. */}
+        {me.data?.missions
+          ?.filter((mission) => mission.canAccept || mission.jobIds.length > 1)
+          .map((mission) => <MissionCard key={mission.id} mission={mission} onDone={() => void me.refetch()} />)}
+
         <Tabs
           options={[
             { key: "ongoing", label: jobs.length ? `En cours (${jobs.length})` : "En cours" },
@@ -636,6 +673,32 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
   );
 }
 
+/** QR montré à chaque boutique de la tournée : il prouve qui est le livreur. */
+function CollectionCard({ mission }: { mission: NonNullable<CourierMe["collections"]>[number] }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 }}>
+      <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>Collecte {mission.reference}</Text>
+      {mission.stops.map((stop) => (
+        <Text key={stop.shopId} style={{ color: stop.collected === stop.parcels ? "#16A34A" : c.textMuted }}>
+          {stop.name} · {stop.collected}/{stop.parcels} colis récupéré(s)
+        </Text>
+      ))}
+      <Pressable onPress={() => setOpen((on) => !on)} accessibilityRole="button">
+        <Text style={{ color: c.text, fontWeight: "800" }}>
+          {open ? "Masquer le QR de collecte" : "Afficher mon QR de collecte"}
+        </Text>
+      </Pressable>
+      {open ? (
+        <View style={{ alignSelf: "center", backgroundColor: "#FFFFFF", padding: 10, borderRadius: 10 }}>
+          <QrCode value={mission.qrPayload} size={220} accessibilityLabel="QR de collecte" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function GpsBanner({
   mode,
   needsAlways,
@@ -753,8 +816,11 @@ function DeliverSheet({
     try {
       await api("/api/orders/handover/confirm", {
         method: "POST",
+        // Toujours la course ouverte : le QR d'un autre colis est refusé.
         body: JSON.stringify(
-          raw.startsWith("{") ? { qrPayload: raw } : { orderId: current.id, code: raw },
+          /^(\{|CHIPSHOP)/.test(raw)
+            ? { orderId: current.id, qrPayload: raw }
+            : { orderId: current.id, code: raw },
         ),
       });
     } catch (cause) {

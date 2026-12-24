@@ -61,6 +61,7 @@ import { colors, HAIRLINE } from "@/src/theme";
 import { showToast, useToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { rememberSignInPassword } from "@/src/first-login";
 
 /** Choix de langue en haut de l'écran, avant même de se connecter. */
 const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
@@ -349,6 +350,8 @@ function AuthSheetContent({
       if (!result.token) {
         throw new Error(t("authNoToken"));
       }
+      // Compte avec mot de passe provisoire : l'écran de changement le reprend.
+      rememberSignInPassword(password);
       await setToken(result.token);
       if (linkHint) {
         showToast(t("authLinkedHint"), "success");

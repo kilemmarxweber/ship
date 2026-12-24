@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ParcelLabelSheet, type ParcelLabelOrder } from "@/components/seller/ParcelLabelSheet";
 import { PartnerActions } from "@/components/shipments/PartnerActions";
 import {
   LabeledInput,
@@ -88,6 +89,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
   const [panel, setPanel] = useState<PanelName>(null);
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [labelOrder, setLabelOrder] = useState<ParcelLabelOrder | null>(null);
   const { status, recipient, quote, paidCents } = shipment;
   const can = (action: ShipmentAction) => shipment.actions.includes(action);
   // Peser est l'étape attendue ; sinon, c'est une correction demandée.
@@ -268,6 +270,18 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
             </Text>
           </Pressable>
         ))}
+        {shipment.role !== "BUYER" && isShipmentOpen(status)
+          ? shipment.orders.map((order) => (
+              <ShipButton
+                key={order.id}
+                label={`Étiquette : ${order.title}`}
+                icon="qr-code-outline"
+                variant="ghost"
+                onPress={() => setLabelOrder({ id: order.id, productTitle: order.title })}
+              />
+            ))
+          : null}
+        <ParcelLabelSheet order={labelOrder} onClose={() => setLabelOrder(null)} />
         {recipient ? (
           <Text selectable style={muted}>
             À écrire sur le colis : {[recipient.name, recipient.phone, recipient.address].filter(Boolean).join(" · ")}

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { QrCode } from "@/components/ui/QrCode";
 import { BRAND } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 
 const DELIVERY_STEPS = [
   "Le livreur scanne ce QR",
@@ -39,15 +40,16 @@ export function QrCard({
   hint?: string;
   steps?: string[];
 }) {
+  const c = useColors();
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: c.card }]}>
       <View style={styles.head}>
         <View style={styles.headIcon}>
           <MaterialCommunityIcons name="shield-lock" size={18} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Code de remise</Text>
-          {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+          <Text style={[styles.title, { color: c.text }]}>Code de remise</Text>
+          {hint ? <Text style={[styles.hint, { color: c.textMuted }]}>{hint}</Text> : null}
         </View>
       </View>
 
@@ -66,9 +68,9 @@ export function QrCard({
       </View>
 
       {code ? (
-        <View style={styles.codeBox}>
-          <Text style={styles.codeLabel}>CODE</Text>
-          <Text style={styles.code} selectable={false}>
+        <View style={[styles.codeBox, { backgroundColor: c.fieldBg }]}>
+          <Text style={[styles.codeLabel, { color: c.emerald }]}>CODE</Text>
+          <Text style={[styles.code, { color: c.text }]} selectable={false}>
             {groupCode(code)}
           </Text>
         </View>
@@ -80,14 +82,14 @@ export function QrCard({
             <View style={[styles.num, index === 1 && { backgroundColor: BRAND.orange }]}>
               <Text style={styles.numText}>{index + 1}</Text>
             </View>
-            <Text style={styles.stepText}>{step}</Text>
+            <Text style={[styles.stepText, { color: c.text }]}>{step}</Text>
           </View>
         ))}
       </View>
 
       <View style={styles.warn}>
-        <MaterialCommunityIcons name="alert-circle-outline" size={16} color="#9A5B00" />
-        <Text style={styles.warnText}>
+        <MaterialCommunityIcons name="alert-circle-outline" size={16} color={BRAND.orange} />
+        <Text style={[styles.warnText, { color: c.text }]}>
           Montre ce code seulement en face à face. ShipShop ne te le demandera jamais par
           message ou par appel.
         </Text>
@@ -175,7 +177,7 @@ const styles = StyleSheet.create({
   warn: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "#FFF6E5",
+    backgroundColor: "rgba(255,149,0,0.13)",
     borderRadius: 12,
     padding: 10,
   },

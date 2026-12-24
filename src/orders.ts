@@ -19,6 +19,7 @@ export type CheckoutResult = {
     courierId?: string | null;
   }[];
   tickets?: CheckoutTicket[];
+  checkoutId?: string;
   balanceCents?: number;
   count?: number;
 };
@@ -69,6 +70,8 @@ export type OrderDetail = {
   shop: { id: string; name: string };
   courier?: OrderCourier | null;
   pickupReceipt?: PickupReceipt | null;
+  /** Acheteur seulement : panier payé (facture et QR uniques). */
+  checkoutId?: string | null;
   handover?: {
     id: string;
     code: string;
@@ -189,12 +192,17 @@ export function isAwaitingConfirm(order: OrderDetail) {
 export type CheckoutHref =
   | "/orders"
   | { pathname: "/orders/[id]"; params: { id: string } }
-  | { pathname: "/orders/ticket/[id]"; params: { id: string } };
+  | { pathname: "/orders/ticket/[id]"; params: { id: string } }
+  | { pathname: "/orders/checkout/[id]"; params: { id: string } };
 
 export function checkoutPath(
   result: CheckoutResult,
   fulfillmentType: FulfillmentType,
 ): CheckoutHref {
+  // Plusieurs boutiques : une seule facture, un seul QR.
+  if (result.checkoutId && (result.tickets?.length ?? 0) > 1) {
+    return { pathname: "/orders/checkout/[id]", params: { id: result.checkoutId } };
+  }
   if (fulfillmentType === "DELIVERY" && result.orders?.[0]?.id) {
     return { pathname: "/orders/[id]", params: { id: result.orders[0].id } };
   }

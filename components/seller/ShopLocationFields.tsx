@@ -159,7 +159,7 @@ export function ShopLocationFields({
         placeholder={example}
         placeholderTextColor={c.textMuted}
         maxLength={max}
-        style={[styles.input, { color: c.text }]}
+        style={[styles.input, { color: c.text, backgroundColor: c.fieldBg, borderColor: c.fieldBorder }]}
         accessibilityLabel={title}
       />
     </View>
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     fontSize: 15,
-    backgroundColor: "rgba(127,127,140,0.12)",
+    borderWidth: 1,
   },
   error: { color: "#FF453A", fontSize: 12 },
   closed: {

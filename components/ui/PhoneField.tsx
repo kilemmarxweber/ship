@@ -22,7 +22,7 @@ import {
   parsePhoneInput,
   splitPhone,
 } from "@/src/phone";
-import { colors, type ThemeColors } from "@/src/theme";
+import { colors, darkColors, type ThemeColors } from "@/src/theme";
 
 function normalize(text: string) {
   return text
@@ -53,6 +53,9 @@ export function PhoneField({
   palette?: ThemeColors;
 }) {
   const insets = useSafeAreaInsets();
+  // La liste des pays suit le même thème que le champ.
+  const p = palette ?? darkColors;
+  const box = { backgroundColor: p.fieldBg, borderColor: p.fieldBorder };
   const { country: here, locating: locatingHere } = useDeviceCountry();
   const [pickedIso, setPickedIso] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -119,14 +122,18 @@ export function PhoneField({
       <View style={styles.row}>
         <Pressable
           onPress={() => setOpen(true)}
-          style={[styles.dialBtn, palette && themed.box]}
+          style={[styles.dialBtn, palette && [styles.boxed, box]]}
           accessibilityRole="button"
           accessibilityLabel={`Indicatif ${country.name} +${country.dial}, changer de pays`}
         >
           {locating ? (
             <>
               <ActivityIndicator size="small" color={accentColor} />
-              <Text style={styles.locating}>Position…</Text>
+              <Text
+                style={[styles.locating, palette && { color: palette.textMuted }]}
+              >
+                Position…
+              </Text>
             </>
           ) : (
             <>
@@ -134,7 +141,11 @@ export function PhoneField({
               <Text style={[styles.dial, palette && { color: palette.text }]}>
                 +{country.dial}
               </Text>
-              <Ionicons name="chevron-down" size={14} color={colors.muted} />
+              <Ionicons
+                name="chevron-down"
+                size={14}
+                color={palette ? palette.textMuted : colors.muted}
+              />
             </>
           )}
         </Pressable>
@@ -152,7 +163,7 @@ export function PhoneField({
           }
           style={[
             styles.input,
-            palette && [themed.box, { color: palette.text }],
+            palette && [box, { color: palette.text }],
             count > 0 && { borderColor: ok ? `${accentColor}88` : "#FF453A88" },
           ]}
           accessibilityLabel={placeholder ?? "Numéro de téléphone"}
@@ -177,26 +188,26 @@ export function PhoneField({
         onRequestClose={() => setOpen(false)}
       >
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.grabber} />
+        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }]}>
+          <View style={[styles.grabber, { backgroundColor: p.fieldBorder }]} />
           <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>Indicatif du pays</Text>
+            <Text style={[styles.sheetTitle, { color: p.text }]}>Indicatif du pays</Text>
             <Pressable
               onPress={() => setOpen(false)}
               hitSlop={10}
               accessibilityLabel="Fermer"
             >
-              <Ionicons name="close" size={22} color="#fff" />
+              <Ionicons name="close" size={22} color={p.text} />
             </Pressable>
           </View>
-          <View style={styles.search}>
-            <Ionicons name="search" size={18} color="#8d8d98" />
+          <View style={[styles.search, styles.boxed, box]}>
+            <Ionicons name="search" size={18} color={p.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder="Pays ou indicatif (ex. 243)"
-              placeholderTextColor="rgba(255,255,255,0.35)"
-              style={styles.searchInput}
+              placeholderTextColor={p.textMuted}
+              style={[styles.searchInput, { color: p.text }]}
               autoCorrect={false}
             />
           </View>
@@ -215,14 +226,14 @@ export function PhoneField({
                 >
                   <Flag country={item} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.countryName} numberOfLines={1}>
+                    <Text style={[styles.countryName, { color: p.text }]} numberOfLines={1}>
                       {item.name}
                     </Text>
                     {item.iso === here.iso ? (
-                      <Text style={styles.here}>Ta position</Text>
+                      <Text style={[styles.here, { color: p.emerald }]}>Ta position</Text>
                     ) : null}
                   </View>
-                  <Text style={styles.countryDial}>+{item.dial}</Text>
+                  <Text style={[styles.countryDial, { color: p.textMuted }]}>+{item.dial}</Text>
                   {on ? (
                     <Ionicons name="checkmark" size={18} color={accentColor} />
                   ) : null}
@@ -230,7 +241,7 @@ export function PhoneField({
               );
             }}
             ListEmptyComponent={
-              <Text style={styles.empty}>Aucun pays trouvé</Text>
+              <Text style={[styles.empty, { color: p.textMuted }]}>Aucun pays trouvé</Text>
             }
           />
         </View>
@@ -239,12 +250,9 @@ export function PhoneField({
   );
 }
 
-const themed = StyleSheet.create({
-  box: { backgroundColor: "rgba(127,127,140,0.12)" },
-});
-
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8 },
+  boxed: { borderWidth: 1 },
   dialBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -314,7 +322,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
   },
-  countryOn: { backgroundColor: "rgba(255,255,255,0.06)" },
+  countryOn: { backgroundColor: "rgba(127,127,140,0.14)" },
   countryName: { color: "#fff", fontWeight: "700", fontSize: 15 },
   here: { color: colors.emerald, fontSize: 11, fontWeight: "700" },
   countryDial: { color: colors.muted, fontWeight: "800" },

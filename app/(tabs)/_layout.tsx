@@ -27,9 +27,12 @@ import { compactCount } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { prefetchPublicEvents } from "@/src/public-events";
 import { syncAppBadge } from "@/src/push";
+import { progressiveScreenLayout } from "@/src/screen-open";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
-import { BRAND, colors } from "@/src/theme";
+import { usePrefs } from "@/src/prefs";
+import { BRAND } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { usePartnerAccount } from "@/src/work-account";
 
 const LOGO_ORANGE = BRAND.orange;
@@ -118,6 +121,8 @@ function PublishFab() {
 /** `plain` : barre pleine, sans le creux du bouton « Publier ». */
 function TabBarShape({ plain }: { plain?: boolean }) {
   const { holeR, cy, radius } = useTabBarMetrics();
+  // Fond de la barre selon le thème choisi (blanc en clair, noir en sombre).
+  const c = useColors();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const diskR =
     box.w > 0
@@ -149,12 +154,12 @@ function TabBarShape({ plain }: { plain?: boolean }) {
             height: diskR * 2,
             borderRadius: diskR,
             borderWidth: diskR - holeR,
-            borderColor: colors.tabBar,
+            borderColor: c.tabBar,
             backgroundColor: "transparent",
           }}
         />
       ) : (
-        <View style={styles.barFill} />
+        <View style={[styles.barFill, { backgroundColor: c.tabBar }]} />
       )}
     </View>
   );
@@ -192,6 +197,8 @@ export default function TabLayout() {
   }, [queryClient]);
   const barHeight = metrics.barBody + insets.bottom;
   const motionOn = useMotionEnabled();
+  const theme = usePrefs((state) => state.theme);
+  const c = useColors();
 
   const tabBarStyle = useMemo(
     () =>
@@ -225,13 +232,16 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      // 1er passage sur un onglet : contenu monté après le fondu (src/screen-open).
+      screenLayout={progressiveScreenLayout}
       screenListeners={{ tabPress: () => haptic("select") }}
       screenOptions={{
         headerShown: false,
         // Changement d'onglet : fondu court (aucun si animations réduites).
         animation: motionOn ? "fade" : "none",
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: "rgba(255,255,255,0.48)",
+        tabBarActiveTintColor: c.primary,
+        tabBarInactiveTintColor:
+          theme === "dark" ? "rgba(255,255,255,0.48)" : "rgba(15,15,22,0.5)",
         tabBarShowLabel: true,
         tabBarBackground: hideTabBar ? undefined : () => <TabBarShape plain={partner} />,
         tabBarStyle,
@@ -336,7 +346,7 @@ export default function TabLayout() {
           tabBarBadge:
             messageBadge > 0 ? compactCount(messageBadge) : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: colors.buyStart,
+            backgroundColor: c.buyStart,
             color: "#fff",
             fontSize: metrics.badge,
             fontWeight: "800",
@@ -360,7 +370,7 @@ export default function TabLayout() {
           href: partner ? null : undefined,
           tabBarBadge: cartCount > 0 ? compactCount(cartCount) : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: colors.buyStart,
+            backgroundColor: c.buyStart,
             color: "#fff",
             fontSize: metrics.badge,
             fontWeight: "800",
@@ -386,7 +396,7 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: "hidden",
   },
-  barFill: { flex: 1, backgroundColor: colors.tabBar },
+  barFill: { flex: 1 },
   fabHit: {
     width: "100%",
     overflow: "visible",

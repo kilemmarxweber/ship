@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Redirect, router } from "expo-router";
 import { safeBack } from "@/src/nav";
+import { useMemo } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -14,8 +15,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { QrCard } from "@/components/orders/QrCard";
+import { HomeButton } from "@/components/ui/HomeButton";
 import { api, mediaUrl } from "@/src/api";
 import { useSession } from "@/src/session";
+import type { ThemeColors } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 
 type Ticket = {
   id: string;
@@ -39,6 +43,8 @@ type Ticket = {
 export function TicketScreen({ ticketId }: { ticketId: string }) {
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const ticketQuery = useQuery({
     queryKey: ["handover", ticketId, token ?? "guest"],
@@ -51,7 +57,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
   if (ticketQuery.isLoading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#00D68F" />
+        <ActivityIndicator color={colors.emerald} />
       </View>
     );
   }
@@ -67,7 +73,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
           hitSlop={8}
           style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
         >
-          <Ionicons name="chevron-back" size={22} color="#fff" />
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
       </View>
     );
@@ -89,10 +95,12 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         gap: 14,
       }}
     >
-      <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
-        <Ionicons name="chevron-back" size={22} color="#fff" />
-        
-      </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <HomeButton color={colors.text} />
+      </View>
       <Text style={styles.title}>QR boutique</Text>
       <Text style={styles.sub}>
         @{ticket.shop.name} — valable jusqu’au dernier article
@@ -101,6 +109,10 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
       {ticket.completedAt ? (
         <Text style={styles.done}>
           Boutique terminée — plus d’article à remettre
+        </Text>
+      ) : !ticket.qrPayload ? (
+        <Text style={styles.sub}>
+          Le code s’affiche uniquement sur le téléphone de l’acheteur.
         </Text>
       ) : (
         <QrCard
@@ -151,9 +163,9 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
               </Text>
             </View>
             {!done && payload ? (
-              <Ionicons name="qr-code" size={18} color="#00D68F" />
+              <Ionicons name="qr-code" size={18} color={colors.emerald} />
             ) : (
-              <Ionicons name="checkmark-circle" size={18} color="#00D68F" />
+              <Ionicons name="checkmark-circle" size={18} color={colors.emerald} />
             )}
           </Pressable>
         );
@@ -162,11 +174,12 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0A0A0F" },
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
   center: {
     flex: 1,
-    backgroundColor: "#0A0A0F",
+    backgroundColor: colors.background,
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
@@ -181,18 +194,19 @@ const styles = StyleSheet.create({
     minHeight: 44,
 
   },
-  title: { color: "#fff", fontSize: 26, fontWeight: "800" },
-  sub: { color: "rgba(255,255,255,0.72)", marginTop: -8 },
-  done: { color: "#00D68F", fontWeight: "700" },
+  title: { color: colors.text, fontSize: 26, fontWeight: "800" },
+  sub: { color: colors.muted, marginTop: -8 },
+  done: { color: colors.emerald, fontWeight: "700" },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 10,
   },
-  thumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "#222" },
-  itemTitle: { color: "#fff", fontWeight: "700" },
-  itemMeta: { color: "rgba(255,255,255,0.72)", fontSize: 12, marginTop: 2 },
-});
+  thumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "rgba(127,127,140,0.2)" },
+  itemTitle: { color: colors.text, fontWeight: "700" },
+  itemMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  });
+}

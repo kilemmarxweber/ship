@@ -54,7 +54,14 @@ import {
 import { useSession } from "@/src/session";
 import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
 import { useWallPrefetch } from "@/src/use-wall-prefetch";
-import { categories, categoryLooks, colors } from "@/src/theme";
+import { usePrefs } from "@/src/prefs";
+import {
+  categories,
+  categoryLooks,
+  palettes,
+  type ThemeColors,
+} from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { openShopPage } from "@/src/shop-nav";
 import type { PublicEvent } from "@/src/tickets";
 import { showToast } from "@/src/toast";
@@ -96,6 +103,7 @@ function DiscoverChallengeBanner({
   challenge: GrowthChallenge;
   onJoin: () => void;
 }) {
+  const styles = useStyles();
   const [coverIndex, setCoverIndex] = useState(0);
   const covers = useMemo(() => challengeCoverUris(challenge), [challenge]);
   const partner = usePartnerAccount();
@@ -188,6 +196,8 @@ function CategoryChip({
   onPress: () => void;
 }) {
   const look = categoryLooks[name];
+  const styles = useStyles();
+  const c = useColors();
   return (
     <Pressable onPress={onPress} style={styles.catWrap}>
       <View style={styles.catInner}>
@@ -207,7 +217,7 @@ function CategoryChip({
           style={[
             styles.catLabel,
             selected && styles.catLabelOn,
-            { color: selected ? colors.white : colors.muted },
+            { color: selected ? c.text : c.muted },
           ]}
         >
           {name}
@@ -218,6 +228,8 @@ function CategoryChip({
 }
 
 export function DiscoverScreen() {
+  const styles = useStyles();
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const focused = useIsFocused();
@@ -741,7 +753,7 @@ export function DiscoverScreen() {
                     />
                   ) : (
                     <LinearGradient
-                      colors={[colors.emerald, "#0B3D2A"]}
+                      colors={[c.emerald, "#0B3D2A"]}
                       style={StyleSheet.absoluteFill}
                     />
                   )}
@@ -856,7 +868,7 @@ export function DiscoverScreen() {
                     />
                   ) : (
                     <LinearGradient
-                      colors={[colors.emerald, "#0B3D2A"]}
+                      colors={[c.emerald, "#0B3D2A"]}
                       style={StyleSheet.absoluteFill}
                     />
                   )}
@@ -916,7 +928,7 @@ export function DiscoverScreen() {
           </View>
 
           <View style={styles.trendHead}>
-            <Ionicons name="location" size={16} color={colors.emerald} />
+            <Ionicons name="location" size={16} color={c.emerald} />
             <Text style={[styles.heading, { paddingHorizontal: 0 }]}>
               Tendances à Kinshasa
             </Text>
@@ -1082,10 +1094,11 @@ export function DiscoverScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.background },
   hero: {
-    color: "#fff",
+    color: c.text,
     fontSize: 28,
     fontWeight: "800",
     paddingHorizontal: 16,
@@ -1188,24 +1201,24 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderRadius: 22,
     overflow: "hidden",
-    backgroundColor: "#16161F",
+    backgroundColor: c.card,
     flexDirection: "row",
     gap: 12,
     padding: 10,
   },
   challengeCover: { width: 86, height: 86, borderRadius: 16 },
   challengeKicker: {
-    color: colors.emerald,
+    color: c.emerald,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
-  challengeTitle: { color: "#fff", fontWeight: "800", fontSize: 15 },
-  challengeBody: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
+  challengeTitle: { color: c.text, fontWeight: "800", fontSize: 15 },
+  challengeBody: { color: c.textMuted, fontSize: 12 },
   challengeCta: {
     alignSelf: "flex-start",
-    backgroundColor: colors.emeraldDeep,
+    backgroundColor: c.emeraldDeep,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1213,16 +1226,16 @@ const styles = StyleSheet.create({
   },
   challengeCtaText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   section: { marginBottom: 18 },
-  heading: { color: "#fff", fontSize: 17, fontWeight: "800" },
+  heading: { color: c.text, fontSize: 17, fontWeight: "800" },
   sectionHead: {
-    color: "#fff",
+    color: c.text,
     fontSize: 17,
     fontWeight: "800",
     paddingHorizontal: 16,
     marginBottom: 10,
   },
   kicker: {
-    color: "rgba(255,255,255,0.5)",
+    color: c.textMuted,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1.4,
@@ -1304,7 +1317,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  highlightTagHot: { backgroundColor: colors.buyStart },
+  highlightTagHot: { backgroundColor: c.buyStart },
   highlightTagText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   highlightSound: {
     width: 22,
@@ -1329,7 +1342,7 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
   },
   highlightAvatarEmpty: {
-    backgroundColor: colors.emerald,
+    backgroundColor: c.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1359,7 +1372,7 @@ const styles = StyleSheet.create({
     padding: 2.5,
     borderRadius: 21,
     borderWidth: 2.5,
-    borderColor: colors.emerald,
+    borderColor: c.emerald,
   },
   story: {
     width: 124,
@@ -1383,7 +1396,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: colors.emerald,
+    backgroundColor: c.emerald,
     borderWidth: 1.5,
     borderColor: "#fff",
     alignItems: "center",
@@ -1420,14 +1433,14 @@ const styles = StyleSheet.create({
   },
   catOrbOn: {
     borderWidth: 2,
-    borderColor: "#fff",
+    borderColor: c.text,
   },
   catLabel: {
-    color: "rgba(255,255,255,0.55)",
+    color: c.muted,
     fontSize: 11,
     fontWeight: "600",
   },
-  catLabelOn: { color: "#fff" },
+  catLabelOn: { color: c.text },
   trendHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -1458,17 +1471,26 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 48,
   },
-  emptyTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
+  emptyTitle: { color: c.text, fontSize: 18, fontWeight: "800" },
   emptyText: {
-    color: colors.muted,
+    color: c.muted,
     textAlign: "center",
     paddingVertical: 40,
   },
   retry: {
-    backgroundColor: colors.emeraldDeep,
+    backgroundColor: c.emeraldDeep,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   retryText: { color: "#fff", fontWeight: "700" },
 });
+
+const STYLES = {
+  light: makeStyles(palettes.light),
+  dark: makeStyles(palettes.dark),
+};
+
+function useStyles() {
+  return STYLES[usePrefs((state) => state.theme)];
+}

@@ -59,6 +59,7 @@ import {
   WallLikeButton,
 } from "@/components/feed/LikeHearts";
 import { ReelGallery } from "@/components/feed/ReelGallery";
+import { MontagePlayer, playableMontage } from "@/components/montage/MontagePlayer";
 import { useFeedDwell } from "@/src/feed-dwell";
 import { trackBoost, useBoostImpression } from "@/src/boost-track";
 import { toggleProductFavorite } from "@/src/product-like";
@@ -90,7 +91,9 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
-import { api, ApiError, apiOrigin, mediaUrl } from "@/src/api";
+import { api, ApiError, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { allVideosMixed } from "@/src/video-mix";
+import { SoundCreditText } from "@/components/feed/SoundCreditText";
 import { haptic } from "@/src/animations/haptics";
 import {
   REVEAL_VIEWABILITY,
@@ -127,10 +130,11 @@ import { useStoryShops } from "@/src/shop-stories";
 import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
 import { useWheelPaging } from "@/src/use-wheel-paging";
 import { stockAlertColor, stockFraction } from "@/src/stock";
-import { colors } from "@/src/theme";
+import { colors, lightColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { FeedPage, GrowthSurface, LiveTeaser, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
+import { usePrefs } from "@/src/prefs";
 import {
   fetchWantedFeed,
   useWantedOfferSync,
@@ -295,8 +299,16 @@ function AiChatRailButton({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** Couleurs de stock assez foncées pour la fiche blanche. */
+const LIGHT_STOCK: Record<string, string> = {
+  "#00D68F": lightColors.emerald,
+  "#FF7A00": "#B84D00",
+  "#ff8a8a": "#C62828",
+};
+
 export function FeedScreen() {
   const c = useColors();
+  const darkTheme = usePrefs((state) => state.theme) !== "light";
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   // Petits téléphones : en-tête et carte produit plus compacts.
@@ -1321,6 +1333,18 @@ export function FeedScreen() {
   );
 
   const wantedHeaderPad = insets.top + 58;
+  // En-tête posé sur une vidéo : texte blanc. Sinon (connexion, chargement,
+  // erreur, liste vide, « Je cherche ») il suit le thème choisi.
+  const reelsShown =
+    tab !== "search" &&
+    !(tab === "following" && !token) &&
+    !((feed.isLoading || !sessionReady) && products.length === 0) &&
+    !(feed.isError && products.length === 0) &&
+    feedRows.length > 0;
+  const headTint = reelsShown ? "#fff" : c.text;
+  const plainTab = reelsShown
+    ? null
+    : { color: c.textMuted, textShadowColor: "transparent" };
 
   return (
     <View style={[styles.root, { backgroundColor: c.background }]}>
@@ -1334,8 +1358,8 @@ export function FeedScreen() {
         />
       ) : tab === "following" && !token ? (
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Abonnements</Text>
-          <Text style={styles.emptyText}>
+          <Text style={[styles.emptyTitle, { color: c.text }]}>Abonnements</Text>
+          <Text style={[styles.emptyText, { color: c.textMuted }]}>
             Connecte-toi pour voir le fil des boutiques que tu suis, comme Pour
             toi.
           </Text>
@@ -1345,12 +1369,14 @@ export function FeedScreen() {
         </View>
       ) : (feed.isLoading || !sessionReady) && products.length === 0 ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.emerald} />
+          <ActivityIndicator color={c.emerald} />
         </View>
       ) : feed.isError && products.length === 0 ? (
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Fil indisponible</Text>
-          <Text style={styles.emptyText}>
+          <Text style={[styles.emptyTitle, { color: c.text }]}>
+            Fil indisponible
+          </Text>
+          <Text style={[styles.emptyText, { color: c.textMuted }]}>
             {feed.error instanceof Error ? feed.error.message : "Erreur réseau"}
           </Text>
           <Pressable style={styles.retry} onPress={() => void feed.refetch()}>
@@ -1473,6 +1499,8 @@ export function FeedScreen() {
                   : (item.shop.followersCount ?? item.viewsCount ?? 0);
                 const slides = mediaList(item.images);
                 const still = stillOf(item.images);
+                // Vidéo produit faite à partir des photos : jouée en direct.
+                const montage = playableMontage(item.montage, slides, isVideoUrl);
                 const promo =
                   item.promoPercent && item.promoPercent > 0
                     ? item.promoPercent
@@ -1518,11 +1546,34 @@ export function FeedScreen() {
                         <ReelCover uri={still} />
                       </View>
                     ) : null}
-                    {mountMedia && slides.length > 0 ? (
+                    {mountMedia && montage ? (
+                      <Pressable
+                        style={StyleSheet.absoluteFill}
+                        onPress={(event) =>
+                          onWallTap(item, event, toggleMediaPlay)
+                        }
+                        accessibilityLabel={`Vidéo de ${item.title}`}
+                      >
+                        <MontagePlayer
+                          spec={montage}
+                          images={slides.map((url) => mediaUrl(url) ?? url)}
+                          playing={mediaPlaying}
+                          showTexts={false}
+                          framing="reel"
+                          logoUri={
+                            item.shop.logoUrl
+                              ? (mediaUrl(item.shop.logoUrl) ?? item.shop.logoUrl)
+                              : null
+                          }
+                          style={StyleSheet.absoluteFill}
+                        />
+                      </Pressable>
+                    ) : mountMedia && slides.length > 0 ? (
                       <ReelGallery
                         urls={slides}
                         playing={mediaPlaying}
-                        muted={muted || Boolean(item.soundtrack?.audioUrl)}
+                        // Vidéo mixée : la musique est dans le fichier, le son reste actif.
+                        muted={muted || (Boolean(item.soundtrack?.audioUrl) && !allVideosMixed(item.images))}
                         width={width}
                         height={height}
                         onTap={(event) =>
@@ -1540,7 +1591,7 @@ export function FeedScreen() {
                         }
                       />
                     )}
-                    {item.soundtrack?.audioUrl && mountMedia ? (
+                    {item.soundtrack?.audioUrl && !allVideosMixed(item.images) && mountMedia ? (
                       <ReelSoundtrack
                         uri={
                           mediaUrl(item.soundtrack.audioUrl) ??
@@ -1861,11 +1912,12 @@ export function FeedScreen() {
                             )
                           }
                         >
-                          <Text style={styles.sound} numberOfLines={1}>
-                            ♪{" "}
-                            {item.soundtrack?.title ??
-                              `Son original - ${item.shop.name}`}
-                          </Text>
+                          <SoundCreditText
+                            style={styles.sound}
+                            soundtrackId={item.soundtrack?.id}
+                            title={item.soundtrack?.title}
+                            fallback={`Son original - ${item.shop.name}`}
+                          />
                         </Pressable>
                       </Pressable>
                     </ScrollReveal>
@@ -1873,35 +1925,69 @@ export function FeedScreen() {
                       scope={reveal}
                       id={row.key}
                       visible={isCurrent}
-                      style={[styles.card, { bottom: bottom + 8 }]}
+                      style={[
+                        styles.card,
+                        !darkTheme && styles.cardLight,
+                        { bottom: bottom + 8 },
+                      ]}
                     >
-                      {coverOf(item.images) ? (
-                        <ProductWallImage
-                          uri={coverOf(item.images)!}
-                          style={styles.thumb}
-                          blurBackdrop={false}
-                          recyclingKey={`feed-thumb-${item.id}`}
-                        />
-                      ) : (
-                        <View style={[styles.thumb, styles.thumbEmpty]}>
-                          <Ionicons
-                            name="bag-handle-outline"
-                            size={22}
-                            color="rgba(255,255,255,0.5)"
+                      {/* Photo : fiche de l'article, comme dans la boutique. */}
+                      <Pressable
+                        onPress={() => {
+                          trackBoost(item.boost, "click");
+                          router.push({
+                            pathname: "/product/[id]",
+                            params: { id: item.id },
+                          });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Voir l’article ${item.title}`}
+                        style={({ pressed }) => pressed && styles.buyPressed}
+                      >
+                        {coverOf(item.images) ? (
+                          <ProductWallImage
+                            uri={coverOf(item.images)!}
+                            style={[styles.thumb, !darkTheme && styles.thumbLight]}
+                            blurBackdrop={false}
+                            recyclingKey={`feed-thumb-${item.id}`}
                           />
-                        </View>
-                      )}
+                        ) : (
+                          <View
+                            style={[
+                              styles.thumb,
+                              styles.thumbEmpty,
+                              !darkTheme && styles.thumbLight,
+                            ]}
+                          >
+                            <Ionicons
+                              name="bag-handle-outline"
+                              size={22}
+                              color={darkTheme ? "rgba(255,255,255,0.5)" : c.textMuted}
+                            />
+                          </View>
+                        )}
+                      </Pressable>
                       <View style={styles.cardBody}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>
+                        <Text
+                          style={[styles.cardTitle, !darkTheme && styles.cardTitleLight]}
+                          numberOfLines={1}
+                        >
                           {item.title}
                         </Text>
-                        <Text style={styles.reviews} numberOfLines={1}>
+                        <Text
+                          style={[styles.reviews, !darkTheme && { color: c.textMuted }]}
+                          numberOfLines={1}
+                        >
                           {compactCount(item.commentsCount)} avis
                           {"  ·  "}
                           <Text
                             style={[
                               styles.cardStock,
-                              { color: stockAlertColor(item) },
+                              {
+                                color: darkTheme
+                                  ? stockAlertColor(item)
+                                  : LIGHT_STOCK[stockAlertColor(item)],
+                              },
                             ]}
                           >
                             Stock {stockFraction(item)}
@@ -1909,7 +1995,11 @@ export function FeedScreen() {
                         </Text>
                         <View style={styles.priceRow}>
                           <Text
-                            style={[styles.price, tiny && { fontSize: 14 }]}
+                            style={[
+                              styles.price,
+                              !darkTheme && styles.priceLight,
+                              tiny && { fontSize: 14 },
+                            ]}
                             numberOfLines={1}
                           >
                             {formatMoney(item.priceCents, item.currency)}
@@ -1917,7 +2007,10 @@ export function FeedScreen() {
                           {!compact &&
                           item.compareAtCents &&
                           item.compareAtCents > item.priceCents ? (
-                            <Text style={styles.compare} numberOfLines={1}>
+                            <Text
+                              style={[styles.compare, !darkTheme && { color: c.textMuted }]}
+                              numberOfLines={1}
+                            >
                               {formatMoney(item.compareAtCents, item.currency)}
                             </Text>
                           ) : null}
@@ -1981,7 +2074,8 @@ export function FeedScreen() {
           styles.header,
           {
             paddingTop: insets.top + 6,
-            backgroundColor: tab === "search" ? "#05080D" : "transparent",
+            backgroundColor:
+              tab === "search" ? (darkTheme ? "#05080D" : c.background) : "transparent",
           },
         ]}
         pointerEvents="box-none"
@@ -1996,7 +2090,11 @@ export function FeedScreen() {
                 hitSlop={8}
                 style={styles.backHit}
               >
-                <Ionicons name="chevron-back" size={22} color="#F5F7FA" />
+                <Ionicons
+                  name="chevron-back"
+                  size={22}
+                  color={darkTheme ? "#F5F7FA" : c.text}
+                />
               </Pressable>
             ) : (
               <>
@@ -2011,7 +2109,14 @@ export function FeedScreen() {
           </View>
           <View style={[styles.headerTabs, compact && { gap: tiny ? 6 : 9 }]}>
             {tab === "search" ? (
-              <Text style={styles.wantedHeaderTitle}>Je cherche</Text>
+              <Text
+                style={[
+                  styles.wantedHeaderTitle,
+                  !darkTheme && { color: c.text },
+                ]}
+              >
+                Je cherche
+              </Text>
             ) : (
               <>
                 <Pressable
@@ -2028,6 +2133,7 @@ export function FeedScreen() {
                     style={[
                       styles.tab,
                       tabSize,
+                      plainTab,
                       tab === "following" && styles.tabOn,
                     ]}
                     numberOfLines={1}
@@ -2044,6 +2150,7 @@ export function FeedScreen() {
                       styles.tab,
                       styles.tabCenter,
                       tabCenterSize,
+                      plainTab,
                       tab === "foryou" && styles.tabOn,
                     ]}
                     numberOfLines={1}
@@ -2055,7 +2162,10 @@ export function FeedScreen() {
                   style={styles.tabSlot}
                   onPress={() => selectTab("search")}
                 >
-                  <Text style={[styles.tab, tabSize]} numberOfLines={1}>
+                  <Text
+                    style={[styles.tab, tabSize, plainTab]}
+                    numberOfLines={1}
+                  >
                     Je cherche
                   </Text>
                 </Pressable>
@@ -2076,10 +2186,17 @@ export function FeedScreen() {
                     params: { mode: "wanted" },
                   });
                 }}
-                style={styles.wantedPlus}
+                style={[
+                  styles.wantedPlus,
+                  !darkTheme && { backgroundColor: c.card },
+                ]}
                 accessibilityLabel="Créer une demande"
               >
-                <Ionicons name="add" size={22} color="#fff" />
+                <Ionicons
+                  name="add"
+                  size={22}
+                  color={darkTheme ? "#fff" : "#FF5A1F"}
+                />
               </Pressable>
             ) : (
               <>
@@ -2091,7 +2208,7 @@ export function FeedScreen() {
                   <Ionicons
                     name="notifications-outline"
                     size={22}
-                    color="#fff"
+                    color={headTint}
                     style={styles.shadowIcon}
                   />
                   {token && inboxBadge > 0 ? (
@@ -2127,7 +2244,7 @@ export function FeedScreen() {
                     <Ionicons
                       name="person-circle-outline"
                       size={24}
-                      color="#fff"
+                      color={headTint}
                       style={styles.shadowIcon}
                     />
                   )}
@@ -2697,8 +2814,28 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  // Thème clair : fiche blanche posée sur la vidéo, texte foncé.
+  cardLight: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "rgba(20,20,24,0.10)",
+    borderRadius: 22,
+    padding: 9,
+    gap: 11,
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+  },
+  thumbLight: {
+    width: 64,
+    height: 64,
+    borderRadius: 15,
+    backgroundColor: "#EDEDF2",
+  },
   cardBody: { flex: 1, minWidth: 0 },
   cardTitle: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  cardTitleLight: { color: lightColors.text, fontSize: 15 },
   cardStock: { fontWeight: "800" },
   reviews: { color: "rgba(255,255,255,0.75)", fontSize: 11, marginTop: 2 },
   priceRow: {
@@ -2713,6 +2850,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     flexShrink: 0,
   },
+  priceLight: { color: lightColors.text, fontSize: 17 },
   compare: {
     color: "rgba(255,255,255,0.55)",
     textDecorationLine: "line-through",

@@ -1,9 +1,15 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -27,21 +33,21 @@ import {
   useKeepState,
 } from "@/src/offline/media-cache";
 import { lastOnline } from "@/src/offline/network";
-import { BRAND } from "@/src/theme";
 import { usePlayableVideoUri } from "@/src/video-sources";
 
 /**
  * Web : expo-video appelle `video.play()` sans gérer sa promesse. Si la vidéo
  * est retirée pendant le démarrage (glissement rapide, rechargement), le
- * navigateur rejette avec une AbortError « play() request was interrupted ».
- * Sans gravité : on ignore exactement ce cas, rien d'autre.
+ * navigateur rejette avec une AbortError : « play() request was interrupted »
+ * (Chrome) ou « The fetching process for the media resource was aborted »
+ * (Firefox, chargement abandonné). Sans gravité : on ignore exactement ces cas.
  */
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("unhandledrejection", (event) => {
     const reason = event.reason as { name?: string; message?: string } | null;
     if (
       reason?.name === "AbortError" &&
-      /play\(\) request was interrupted/i.test(reason.message ?? "")
+      /play\(\) request was interrupted|fetching process for the media resource was aborted/i.test(reason.message ?? "")
     ) {
       event.preventDefault();
     }
@@ -84,8 +90,6 @@ const GIVE_UP_AFTER = 3;
 const STUCK_NUDGE_S = 3;
 const STUCK_RESET_S = 8;
 const STEADY_S = 5;
-/** « Gardée sur ton téléphone » : affiché ce temps-là, puis retiré. */
-const KEPT_NOTICE_MS = 2500;
 /**
  * Encart en haut à gauche, sous l'en-tête du fil et sa puce « Tendance »
  * (et sous la barre de la boutique) : en bas, il passait sous le texte.
@@ -340,7 +344,42 @@ type ReelVideoProps = {
   keep?: boolean;
   /** Encart « Téléchargement 42 % » (vidéo plein écran seulement). */
   badge?: boolean;
+  /** Vidéo trop large pour l'écran : entière, au lieu d'être coupée. */
+  fitWide?: boolean;
+  /** Photo floutée autour d'une vidéo entière (sinon : noir). */
+  backdrop?: string | null;
 };
+
+/**
+ * Format (largeur / hauteur) de la vidéo en cours : piste vidéo sur le
+ * téléphone, balise <video> sur le web (expo-video n'y donne pas la piste).
+ */
+function useVideoRatio(player: ReturnType<typeof useReelPlayer>["player"]) {
+  const [ratio, setRatio] = useState<number | null>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const read = (size?: { width: number; height: number } | null) => {
+    if (size && size.width > 0 && size.height > 0) {
+      setRatio(size.width / size.height);
+    }
+  };
+  useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
+    read(availableVideoTracks?.[0]?.size);
+  });
+  useEventListener(player, "videoTrackChange", ({ videoTrack }) => {
+    read(videoTrack?.size);
+  });
+  /** À la 1re image : les dimensions sont alors connues partout. */
+  const measure = () => {
+    if (Platform.OS !== "web") {
+      quiet(() => read(player.videoTrack?.size));
+      return;
+    }
+    const node = box.current as unknown as HTMLElement | null;
+    const video = node?.querySelector("video");
+    if (video) read({ width: video.videoWidth, height: video.videoHeight });
+  };
+  return { ratio, box, measure };
+}
 
 /**
  * Vidéo du mur. Transparente tant que sa 1re image n'est pas prête : la photo
@@ -366,6 +405,8 @@ function ReelVideoLayer({
   onEnded,
   keep = false,
   badge = false,
+  fitWide = false,
+  backdrop,
   life,
 }: ReelVideoProps & { life: Life }) {
   const [frameReady, setFrameReady] = useState(false);
@@ -389,16 +430,59 @@ function ReelVideoLayer({
       : undefined,
   });
 
+  const { ratio, box, measure } = useVideoRatio(player);
+  const window = useWindowDimensions();
+  const safe = useContext(ReelSafeArea);
+  const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
+  const frameW = frame?.w ?? window.width;
+  const frameH = frame?.h ?? window.height;
+  // Même règle que les photos du mur : plein écran si le format s'y prête,
+  // sinon entière dans la zone libre (sous l'en-tête, au-dessus de la carte).
+  const wide = fitWide && reelNeedsContain(ratio, frameW / Math.max(frameH, 1));
+  const freeH = frameH - safe.top - safe.bottom;
+  const zone =
+    wide && freeH >= frameH * 0.45 ? { top: safe.top, height: freeH } : null;
+
   return (
-    <View style={styles.videoLayer} pointerEvents="none">
+    <View
+      ref={box}
+      style={styles.videoLayer}
+      pointerEvents="none"
+      onLayout={(event) => {
+        const { width: w, height: h } = event.nativeEvent.layout;
+        if (w > 0 && h > 0 && (frame?.w !== w || frame?.h !== h)) {
+          setFrame({ w, h });
+        }
+      }}
+    >
+      {wide ? (
+        <View style={[styles.mediaPhoto, styles.wideBack]}>
+          {backdrop ? (
+            <Image
+              source={{ uri: backdrop }}
+              style={styles.mediaPhoto}
+              contentFit="cover"
+              blurRadius={36}
+              cachePolicy="memory-disk"
+            />
+          ) : null}
+        </View>
+      ) : null}
       <VideoView
         player={player}
         nativeControls={false}
-        contentFit="cover"
+        contentFit={wide ? "contain" : "cover"}
         surfaceType="textureView"
         allowsPictureInPicture={false}
-        onFirstFrameRender={() => setFrameReady(true)}
-        style={[styles.mediaPhoto, frameReady ? null : styles.hiddenUntilFrame]}
+        onFirstFrameRender={() => {
+          measure();
+          setFrameReady(true);
+        }}
+        style={[
+          styles.mediaPhoto,
+          zone,
+          frameReady ? null : styles.hiddenUntilFrame,
+        ]}
       />
       {badge ? (
         <LoadBadge
@@ -413,11 +497,10 @@ function ReelVideoLayer({
 }
 
 /**
- * Encart en haut à gauche de la vidéo affichée :
- * - lue depuis le réseau : « Téléchargement 42 % » jusqu'à la vidéo complète ;
- * - lue jusqu'au bout : « Enregistrement 60 % », puis « Gardée sur ton
- *   téléphone » quelques secondes ;
- * - déjà sur le téléphone : « Gardée sur ton téléphone », puis rien.
+ * Encart en haut à gauche de la vidéo affichée : seulement « Téléchargement
+ * 42 % » tant qu'un téléchargement est en cours (lecture depuis le réseau, ou
+ * copie sur le téléphone après une lecture complète). Rien ne dit que la vidéo
+ * est gardée : une fois le téléchargement fini, ou déjà sur le téléphone, rien.
  */
 function LoadBadge({
   uri,
@@ -433,50 +516,17 @@ function LoadBadge({
   const t = useT();
   const insets = useSafeAreaInsets();
   const keep = useKeepState(uri);
-  const keptAt = keep && "keptAt" in keep ? keep.keptAt : null;
-  // Fichier du téléphone : annoncé au début de la lecture, puis retiré.
-  const [localNotice, setLocalNotice] = useState(local);
-  const [seenKeptAt, setSeenKeptAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!localNotice || !playing) return;
-    const timer = setTimeout(() => setLocalNotice(false), KEPT_NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [localNotice, playing]);
-
-  useEffect(() => {
-    if (keptAt == null) return;
-    const left = KEPT_NOTICE_MS - (Date.now() - keptAt);
-    const timer = setTimeout(() => setSeenKeptAt(keptAt), Math.max(0, left));
-    return () => clearTimeout(timer);
-  }, [keptAt]);
 
   if (!playing) return null;
-  // Une fois gardée, plus d'encart de téléchargement pour cette lecture.
-  const state:
-    | { kind: "download" | "save"; share: number | null }
-    | { kind: "kept" }
-    | null =
+  const share =
     keep && "saving" in keep
-      ? { kind: "save", share: keep.saving }
-      : keptAt != null
-        ? seenKeptAt === keptAt
-          ? null
-          : { kind: "kept" }
-        : localNotice
-          ? { kind: "kept" }
-          : !local && (buffered == null || buffered < 0.99)
-            ? { kind: "download", share: buffered }
-            : null;
-  if (!state) return null;
+      ? keep.saving
+      : keep || local || (buffered != null && buffered >= 0.99)
+        ? undefined
+        : buffered;
+  if (share === undefined) return null;
 
-  const share = state.kind === "kept" ? 1 : state.share;
-  const label =
-    state.kind === "kept"
-      ? t("videoKept")
-      : state.kind === "save"
-        ? t("videoSaving")
-        : t("videoDownloading");
+  const label = t("videoDownloading");
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
@@ -488,32 +538,18 @@ function LoadBadge({
         share == null ? undefined : { min: 0, max: 100, now: Math.round(share * 100) }
       }
     >
-      {state.kind === "kept" ? (
-        <Ionicons name="checkmark-circle" size={16} color={BRAND.green} />
-      ) : state.kind === "save" ? (
-        <Ionicons name="arrow-down-circle-outline" size={16} color="#fff" />
-      ) : (
-        <ActivityIndicator size="small" color="#fff" style={styles.badgeSpin} />
-      )}
+      <ActivityIndicator size="small" color="#fff" style={styles.badgeSpin} />
       {/* Texte étiré, pourcentage à largeur fixe : rien n'est coupé. */}
       <Text style={styles.badgeText} numberOfLines={1}>
         {label}
       </Text>
-      {state.kind === "kept" ? null : (
-        <Text style={styles.badgePct} numberOfLines={1}>
-          {share == null ? "" : `${Math.round(share * 100)} %`}
-        </Text>
-      )}
-      {state.kind === "kept" || share == null ? null : (
+      <Text style={styles.badgePct} numberOfLines={1}>
+        {share == null ? "" : `${Math.round(share * 100)} %`}
+      </Text>
+      {share == null ? null : (
         <View style={styles.badgeTrack}>
           <View
-            style={[
-              styles.badgeFill,
-              {
-                width: `${Math.round(share * 100)}%`,
-                backgroundColor: state.kind === "save" ? BRAND.green : "#fff",
-              },
-            ]}
+            style={[styles.badgeFill, { width: `${Math.round(share * 100)}%` }]}
           />
         </View>
       )}
@@ -590,7 +626,14 @@ function QuickPreview({ uri }: { uri: string }) {
  * avec le bon cadrage (pas de saut cover → contain). Format en cache :
  * affichage immédiat.
  */
-export function ReelCover({ uri }: { uri: string }) {
+export function ReelCover({
+  uri,
+  onRatio,
+}: {
+  uri: string;
+  /** Proportions de la photo, une fois lue (lecteur de la vidéo produit). */
+  onRatio?: (ratio: number) => void;
+}) {
   const [measured, setMeasured] = useState<{
     uri: string;
     ratio: number;
@@ -653,6 +696,7 @@ export function ReelCover({ uri }: { uri: string }) {
           const next = nextW > 0 && nextH > 0 ? nextW / nextH : 0.5625;
           cacheRatio(uri, next);
           if (!known) setMeasured({ uri, ratio: next });
+          onRatio?.(next);
         }}
         onError={() => {
           // Format inconnu : on montre quand même (plein écran par défaut).
@@ -718,6 +762,7 @@ const styles = StyleSheet.create({
   hiddenUntilFrame: {
     opacity: 0,
   },
+  wideBack: { backgroundColor: "#000" },
   mediaPhoto: {
     position: "absolute",
     top: 0,
@@ -765,5 +810,5 @@ const styles = StyleSheet.create({
     height: 2,
     backgroundColor: "rgba(255,255,255,0.18)",
   },
-  badgeFill: { height: 2 },
+  badgeFill: { height: 2, backgroundColor: "#fff" },
 });

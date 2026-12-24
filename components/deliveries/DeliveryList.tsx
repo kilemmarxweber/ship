@@ -4,8 +4,10 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { ChangeCourierSheet } from "@/components/deliveries/ChangeCourierSheet";
 import { Badge, Card, EmptyState, ErrorState, Loading } from "@/components/shop-users/ui";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { mediaUrl } from "@/src/api";
@@ -37,6 +39,7 @@ export function DeliveryList({
   const c = useColors();
   const list = useDeliveries(scope, state, filter);
   const when = dayFilterText(filter);
+  const [changing, setChanging] = useState<Delivery | null>(null);
 
   if (list.isLoading) return <Loading />;
   if (list.isError && !list.data) {
@@ -64,8 +67,18 @@ export function DeliveryList({
         {when ? ` ${when}` : ""}
       </Text>
       {items.map((item) => (
-        <DeliveryRow key={item.id} item={item} state={state} showCourier={!scope.courierId} />
+        <DeliveryRow
+          key={item.id}
+          item={item}
+          state={state}
+          showCourier={!scope.courierId}
+          onChangeCourier={() => setChanging(item)}
+        />
       ))}
+      {/* Montée seulement quand on change de livreur : rien à rendre sinon. */}
+      {changing ? (
+        <ChangeCourierSheet orderId={changing.id} title={changing.title} onClose={() => setChanging(null)} />
+      ) : null}
       {list.isFetchingNextPage ? (
         <Loading />
       ) : (
@@ -83,10 +96,12 @@ function DeliveryRow({
   item,
   state,
   showCourier,
+  onChangeCourier,
 }: {
   item: Delivery;
   state: DeliveryState;
   showCourier: boolean;
+  onChangeCourier: () => void;
 }) {
   const c = useColors();
   const image = thumbUrl(mediaUrl(item.image), THUMB);
@@ -113,6 +128,17 @@ function DeliveryRow({
         </Text>
         {showCourier && item.courier ? (
           <Text style={[styles.courier, { color: c.text }]}>Livreur : {item.courier.name}</Text>
+        ) : null}
+        {showCourier && state === "ongoing" && item.canChangeCourier ? (
+          <Pressable
+            onPress={onChangeCourier}
+            style={[styles.change, { borderColor: c.primary }]}
+            accessibilityRole="button"
+            hitSlop={4}
+          >
+            <Ionicons name="swap-horizontal" size={15} color={c.primary} />
+            <Text style={[styles.changeText, { color: c.primary }]}>Changer de livreur</Text>
+          </Pressable>
         ) : null}
         <Text style={[styles.meta, { color: c.textMuted }]}>{date}</Text>
         <View style={styles.foot}>
@@ -143,4 +169,16 @@ const styles = StyleSheet.create({
   courier: { fontSize: 13, lineHeight: 18, fontWeight: "700" },
   foot: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 3 },
   gain: { fontSize: 15, fontWeight: "800" },
+  change: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 34,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    marginVertical: 2,
+  },
+  changeText: { fontSize: 13, fontWeight: "800" },
 });

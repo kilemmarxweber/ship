@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import type { ImagePickerAsset } from "expo-image-picker";
+import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -29,13 +30,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ShopPicker } from "@/components/profile/ShopPicker";
+import { ProductWallImage } from "@/components/media/ProductWallImage";
+import { MontagePlayer } from "@/components/montage/MontagePlayer";
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleTemplatePanel } from "@/components/publish/ArticleTemplateSheet";
 import {
   MusicStudio,
   type MusicStudioHandle,
 } from "@/components/publish/MusicStudio";
+import { MixPreview } from "@/components/publish/MusicMixPanel";
 import { ImageCropSheet } from "@/components/publish/ImageCropSheet";
 import {
   canFilterPhoto,
@@ -54,15 +57,20 @@ import {
 } from "@/components/publish/PublishCameraScreen";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
-import { VIDEO_STYLE_MODELS, type VideoStyleModel } from "@/src/image-style";
+import { DEFAULT_VIDEO_MIX, isVideoOnlyMedia, type VideoMixSettings } from "@/src/video-mix";
+import { useVideoFill } from "@/components/media/useVideoFill";
+import { buildMontage } from "@/src/montage/build";
+import type { VideoChoice, VideoPlan } from "@/src/montage/choice";
+import { defaultDurationMs } from "@/src/montage/templates";
 import { pickFromCamera, pickMediaLibrary } from "@/src/pick-media";
 import type { ProductFilterSelection } from "@/src/product-filters";
+import { libraryTrackById } from "@/src/sound-library";
 import {
-  encodeSlideMotion,
   LOCAL_SOUNDTRACK_ID,
   type LocalSoundtrackClip,
 } from "@/src/soundtrack";
-import { BRAND, HAIRLINE } from "@/src/theme";
+import { BRAND, HAIRLINE, lightColors } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { friendlyError } from "@/src/errors";
@@ -161,6 +169,10 @@ function EmptyCaptureChip({
   busy: boolean;
   onPress: () => void;
 }) {
+  const c = useColors();
+  const light = c === lightColors;
+  const idleBg = light ? "#FFFFFF" : CHIP_IDLE_BG;
+  const idleBorder = light ? c.fieldBorder : CHIP_IDLE_BORDER;
   // Choisi (au centre) : grand + orange. Sinon : petit, verre sombre.
   const disk = useAnimatedStyle(() => {
     const t = chipDistance(scrollX.get(), index);
@@ -181,12 +193,12 @@ function EmptyCaptureChip({
       backgroundColor: interpolateColor(
         t,
         [0, 1],
-        [BRAND.orange, CHIP_IDLE_BG],
+        [BRAND.orange, idleBg],
       ),
       borderColor: interpolateColor(
         t,
         [0, 1],
-        [BRAND.orangeHot, CHIP_IDLE_BORDER],
+        [BRAND.orangeHot, idleBorder],
       ),
       shadowOpacity: interpolate(t, [0, 1], [0.55, 0]),
       opacity: interpolate(
@@ -238,11 +250,14 @@ function EmptyCaptureChip({
             <ChipContent item={item} busy={busy} color="#000000" />
           </Animated.View>
           <Animated.View style={[styles.chipInk, idleInk]}>
-            <ChipContent item={item} busy={busy} color="#FFFFFF" />
+            <ChipContent item={item} busy={busy} color={light ? c.text : "#FFFFFF"} />
           </Animated.View>
         </Animated.View>
       </View>
-      <Animated.Text style={[styles.chipCaption, caption]} numberOfLines={1}>
+      <Animated.Text
+        style={[styles.chipCaption, light && { color: c.text }, caption]}
+        numberOfLines={1}
+      >
         {CHIP_CAPTION[item.id]}
       </Animated.Text>
     </Pressable>
@@ -381,9 +396,6 @@ function EmptyCaptureStrip({
         )}
       />
       <View style={styles.stripDot} pointerEvents="none" />
-      <Text style={styles.stripHint}>
-        Glisse pour choisir · touche pour lancer
-      </Text>
     </View>
   );
 }
@@ -412,21 +424,72 @@ async function uploadAsset(asset: {
   return uploaded.posterUrl ? [uploaded.posterUrl, url] : [url];
 }
 
-function StudioVideo({ uri }: { uri: string }) {
+/** Le lecteur expose `muted` comme propriété : modifié hors composant (compilateur React). */
+function setPlayerMuted(player: { muted: boolean }, muted: boolean) {
+  player.muted = muted;
+}
+
+/**
+ * Aperçu d'une vidéo importée, avec son son, en boucle : elle remplit le
+ * cadre comme sur le mur (pas de bandes sur les côtés, pas de zoom) ; une
+ * vidéo bien plus large que le cadre reste entière.
+ */
+function StudioVideo({ uri, playing }: { uri: string; playing: boolean }) {
+  const [muted, setMuted] = useState(false);
   const player = useVideoPlayer(uri, (next) => {
     next.loop = true;
-    next.muted = true;
-    next.volume = 0;
-    next.audioMixingMode = "mixWithOthers";
-    void next.play();
+    next.muted = false;
+    next.volume = 1;
   });
+  const { contentFit, onLayout } = useVideoFill(player);
+  // Lancée dès qu'elle est chargée (avant, `play()` est sans effet sur le web),
+  // et mise en pause quand un autre panneau couvre le studio.
+  useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const start = () => {
+      player.play();
+      if (Platform.OS !== "web") return;
+      // Navigateur qui refuse le son sans geste : la vidéo part en muet.
+      retry = setTimeout(() => {
+        if (player.playing) return;
+        player.muted = true;
+        setMuted(true);
+        player.play();
+      }, 600);
+    };
+    if (!playing) player.pause();
+    else if (player.status === "readyToPlay") start();
+    const subscription = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay" && playing) start();
+    });
+    return () => {
+      subscription.remove();
+      if (retry) clearTimeout(retry);
+    };
+  }, [player, playing]);
+
   return (
-    <VideoView
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="contain"
-      nativeControls={false}
-    />
+    <View style={styles.videoStage} onLayout={onLayout}>
+      <VideoView
+        player={player}
+        style={styles.videoFill}
+        contentFit={contentFit}
+        nativeControls={false}
+      />
+      <Pressable
+        onPress={() => {
+          setPlayerMuted(player, !muted);
+          setMuted(!muted);
+          if (playing) player.play();
+        }}
+        hitSlop={8}
+        style={styles.soundBtn}
+        accessibilityRole="button"
+        accessibilityLabel={muted ? "Activer le son" : "Couper le son"}
+      >
+        <Ionicons name={muted ? "volume-mute" : "volume-high"} size={20} color="#FFFFFF" />
+      </Pressable>
+    </View>
   );
 }
 
@@ -460,6 +523,11 @@ export function ArticleStudio({
   onLocalClip,
   imageMotions,
   onImageMotions,
+  videoMix = null,
+  onVideoMix,
+  video,
+  videoChoice,
+  onVideoChoice,
   mediaBusy,
   setMediaBusy,
   shopLogoUrl,
@@ -480,6 +548,14 @@ export function ArticleStudio({
   onLocalClip: (clip: LocalSoundtrackClip | null) => void;
   imageMotions: string[];
   onImageMotions: (next: string[]) => void;
+  /** Musique mixée dans la vidéo (articles « vidéo seulement »). */
+  videoMix?: VideoMixSettings | null;
+  onVideoMix?: (next: VideoMixSettings) => void;
+  /** Vidéo à partir des photos (modèle résolu), ou null. */
+  video: VideoPlan | null;
+  /** Choix de la personne (champs null = automatique ; null = sans modèle). */
+  videoChoice: VideoChoice | null;
+  onVideoChoice: (next: VideoChoice | null) => void;
   mediaBusy: boolean;
   setMediaBusy: (v: boolean) => void;
   shopLogoUrl?: string | null;
@@ -488,6 +564,11 @@ export function ArticleStudio({
   onStory: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const c = useColors();
+  const focused = useIsFocused();
+  // Clair : fond clair, boutons blancs et encre foncée (lisibles sur une photo).
+  const light = c === lightColors;
+  const ink = light ? c.text : "#FFFFFF";
   const musicRef = useRef<MusicStudioHandle>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
@@ -513,10 +594,24 @@ export function ArticleStudio({
   /** URL dont l'image est chargée : prêt = c'est l'image affichée. */
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const urlsRef = useRef(images);
+  /** Dernier média retiré : « Annuler » possible quelques secondes. */
+  const [removed, setRemoved] = useState<{
+    url: string;
+    index: number;
+    motion: string | null;
+  } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     urlsRef.current = images;
   }, [images]);
+
+  useEffect(
+    () => () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    },
+    [],
+  );
 
   const safeIndex =
     images.length === 0
@@ -528,18 +623,36 @@ export function ArticleStudio({
   /** Autoplay son uniquement s’il n’y a que des images (pas de vidéo). */
   const stillsOnly =
     images.length > 0 && images.every((url) => !isVideoUrl(url));
+  /** Vidéo seulement : la musique choisie sera mixée dans la vidéo. */
+  // (la vignette .jpg d'une vidéo envoyée n'est pas une photo)
+  const videosOnly = isVideoOnlyMedia(images);
+  const firstVideo = images.find((url) => isVideoUrl(url)) ?? null;
+  const mixVideoUri = videosOnly && onVideoMix && firstVideo ? (mediaUrl(firstVideo) ?? firstVideo) : null;
+  const [selectedMusic, setSelectedMusic] = useState<{ uri: string; durationMs: number } | null>(null);
 
-  const imageReady = loadedUrl !== null && loadedUrl === activeUrl;
+  /** Aperçu vidéo en pause (toucher le canevas). */
+  const [paused, setPaused] = useState(false);
+  const shopName = shops.find((shop) => shop.id === shopId)?.name ?? null;
+  // Tempo et crédit du son de la bibliothèque (coupes sur les temps).
+  const libraryTrack = useMemo(
+    () => (soundtrackId && soundtrackId !== LOCAL_SOUNDTRACK_ID ? libraryTrackById(soundtrackId) : null),
+    [soundtrackId],
+  );
+  const imageUris = useMemo(() => images.map((url) => mediaUrl(url) ?? url), [images]);
+  /** Extrait joué en direct dans le studio : la même recette que le MP4. */
+  const previewSpec = useMemo(() => {
+    if (!video || !stillsOnly) return null;
+    return buildMontage({
+      templateId: video.templateId,
+      imageCount: images.length,
+      durationMs: video.durationMs,
+      bpm: libraryTrack?.bpm ?? null,
+      trackMs: libraryTrack ? libraryTrack.durationMs - soundtrackStartMs : null,
+      shopName,
+    });
+  }, [images.length, libraryTrack, shopName, soundtrackStartMs, stillsOnly, video]);
 
-  const selectedModelId = useMemo(() => {
-    if (!imageMotions.length) return null;
-    const joined = imageMotions.join("|");
-    for (const model of VIDEO_STYLE_MODELS) {
-      const encoded = model.motions.map((m) => encodeSlideMotion(m)).join("|");
-      if (joined.startsWith(encoded) || joined === encoded) return model.id;
-    }
-    return null;
-  }, [imageMotions]);
+  const imageReady = previewSpec !== null || (loadedUrl !== null && loadedUrl === activeUrl);
 
   const montageMedias: MontageMedia[] = useMemo(
     () =>
@@ -687,6 +800,48 @@ export function ArticleStudio({
     ]);
   }
 
+  /** Retire un média importé (le suivant prend sa place à l'écran). */
+  function removeMedia(index: number) {
+    const current = urlsRef.current;
+    const url = current[index];
+    if (!url || mediaBusy) return;
+    const next = current.filter((_, i) => i !== index);
+    urlsRef.current = next;
+    onImages(next);
+    const motion = index < imageMotions.length ? imageMotions[index]! : null;
+    if (motion !== null) {
+      onImageMotions(imageMotions.filter((_, i) => i !== index));
+    }
+    setActiveIndex(
+      index < safeIndex
+        ? safeIndex - 1
+        : Math.min(safeIndex, Math.max(0, next.length - 1)),
+    );
+    setRemoved({ url, index, motion });
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setRemoved(null), 5000);
+  }
+
+  function undoRemove() {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    const last = removed;
+    setRemoved(null);
+    const current = urlsRef.current;
+    if (!last || current.length >= 12 || current.includes(last.url)) return;
+    const at = Math.min(last.index, current.length);
+    const next = [...current.slice(0, at), last.url, ...current.slice(at)];
+    urlsRef.current = next;
+    onImages(next);
+    if (last.motion !== null && at <= imageMotions.length) {
+      onImageMotions([
+        ...imageMotions.slice(0, at),
+        last.motion,
+        ...imageMotions.slice(at),
+      ]);
+    }
+    setActiveIndex(at);
+  }
+
   function clearSound() {
     onLocalClip(null);
     onSoundtrackId(null);
@@ -694,12 +849,26 @@ export function ArticleStudio({
     setTrackTitle(null);
   }
 
-  function applyTemplate(model: VideoStyleModel) {
-    const motions = model.motions.map((m) => encodeSlideMotion(m));
-    const next = images.map((_, i) => motions[i % motions.length]!);
-    onImageMotions(next);
+  /** Le canevas joue tout de suite le modèle choisi (panneau laissé ouvert). */
+  function pickTemplate(id: NonNullable<VideoChoice["templateId"]>) {
+    if (!stillsOnly) {
+      showToast("Les modèles vidéo se font avec des photos", "info");
+      return;
+    }
+    onVideoChoice({ templateId: id, durationMs: videoChoice?.durationMs ?? null });
+    setPaused(false);
+  }
+
+  function pickDuration(ms: number) {
+    if (!videoChoice) return;
+    onVideoChoice({ ...videoChoice, durationMs: ms });
+    setPaused(false);
+  }
+
+  function noTemplate() {
+    onVideoChoice(null);
     setTemplatesOpen(false);
-    showToast(`Modèle « ${model.label} » appliqué`, "success");
+    showToast("Sans modèle : photos fixes", "info");
   }
 
   /** Outil dont le panneau est ouvert (bouton en surbrillance). */
@@ -890,23 +1059,66 @@ export function ArticleStudio({
         : "Ajouter un son");
 
   return (
-    <View style={styles.root}>
-      <View style={styles.canvas}>
+    <View style={[styles.root, light && { backgroundColor: c.background }]}>
+      <View style={[styles.canvas, light && { backgroundColor: c.background }]}>
         {activeUri ? (
-          activeIsVideo ? (
-            <StudioVideo uri={activeUri} />
-          ) : (
-            <Image
-              source={{ uri: activeUri }}
+          previewSpec ? (
+            <Pressable
               style={StyleSheet.absoluteFill}
-              contentFit="contain"
+              onPress={() => setPaused((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={paused ? "Lire l’aperçu vidéo" : "Mettre l’aperçu en pause"}
+            >
+              <MontagePlayer
+                spec={previewSpec}
+                images={imageUris}
+                playing={!paused && !musicOpen && !editing}
+                logoUri={shopLogoUrl ? (mediaUrl(shopLogoUrl) ?? shopLogoUrl) : null}
+                credit={libraryTrack?.credit ?? null}
+                seekImage={safeIndex}
+                style={StyleSheet.absoluteFill}
+              />
+              {paused ? (
+                <View pointerEvents="none" style={styles.pausedBadge}>
+                  <Ionicons name="play" size={34} color="#FFFFFF" />
+                </View>
+              ) : null}
+            </Pressable>
+          ) : activeIsVideo && mixVideoUri && soundtrackId && selectedMusic ? (
+            // Aperçu du résultat : son d'origine et musique aux volumes choisis.
+            <MixPreview
+              key={`mix-${activeUri}`}
+              videoUri={activeUri}
+              musicUri={selectedMusic.uri}
+              startMs={soundtrackStartMs}
+              settings={videoMix ?? DEFAULT_VIDEO_MIX}
+              playing={
+                focused && !musicOpen && !editing && !cameraOpen && !cropOpen &&
+                !enhanceOpen && !beautyOpen && !filtersOpen
+              }
+            />
+          ) : activeIsVideo ? (
+            <StudioVideo
+              key={activeUri}
+              uri={activeUri}
+              playing={
+                focused && !musicOpen && !editing && !cameraOpen && !cropOpen &&
+                !enhanceOpen && !beautyOpen && !filtersOpen
+              }
+            />
+          ) : (
+            // En hauteur ou carrée = plein écran, en largeur = entière sur fond
+            // flou. L'aperçu animé (MontagePlayer) garde ce même cadrage.
+            <ProductWallImage
+              uri={activeUri}
+              style={StyleSheet.absoluteFill}
               onLoad={() => setLoadedUrl(activeUrl)}
               onError={() => setLoadedUrl(null)}
             />
           )
         ) : (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>Ajoute des photos ou vidéos</Text>
+            <Text style={[styles.emptyTitle, light && { color: c.text }]}>Ajoute des photos ou vidéos</Text>
             <EmptyCaptureStrip
               busy={mediaBusy}
               onSelect={(mode) => void captureMedia(mode)}
@@ -923,19 +1135,19 @@ export function ArticleStudio({
           <Pressable
             onPress={onBack}
             hitSlop={10}
-            style={styles.iconHit}
+            style={[styles.iconHit, light && lightChrome.round]}
             accessibilityLabel="Retour"
           >
-            <Ionicons name="chevron-back" size={28} color="#FFFFFF" />
+            <Ionicons name="chevron-back" size={28} color={ink} />
           </Pressable>
 
           <Pressable
-            style={styles.musicPill}
+            style={[styles.musicPill, light && lightChrome.surface]}
             onPress={() => setMusicOpen(true)}
             accessibilityLabel="Choisir un son"
           >
-            <Ionicons name="musical-notes" size={14} color="#FFFFFF" />
-            <Text style={styles.musicText} numberOfLines={1}>
+            <Ionicons name="musical-notes" size={14} color={ink} />
+            <Text style={[styles.musicText, light && { color: c.text }]} numberOfLines={1}>
               {musicLabel}
             </Text>
             {soundtrackId ? (
@@ -944,7 +1156,7 @@ export function ArticleStudio({
                 hitSlop={8}
                 accessibilityLabel="Retirer le son"
               >
-                <Ionicons name="close" size={14} color="#FFFFFF" />
+                <Ionicons name="close" size={14} color={ink} />
               </Pressable>
             ) : null}
           </Pressable>
@@ -952,24 +1164,13 @@ export function ArticleStudio({
           <Pressable
             onPress={() => setShopOpen((v) => !v)}
             hitSlop={10}
-            style={styles.iconHit}
+            style={[styles.iconHit, light && lightChrome.round]}
             accessibilityLabel="Boutique"
+            accessibilityState={{ expanded: shopOpen }}
           >
-            <Ionicons name="settings-outline" size={22} color="#FFFFFF" />
+            <Ionicons name="settings-outline" size={22} color={ink} />
           </Pressable>
         </View>
-
-        {shopOpen ? (
-          <View style={styles.shopCard}>
-            <Text style={styles.shopLabel}>Boutique</Text>
-            <ShopPicker
-              shops={shops}
-              value={shopId}
-              placeholder="Choisir une boutique"
-              onChange={onShopId}
-            />
-          </View>
-        ) : null}
 
         <View style={styles.rightRail}>
           {TOOLS.map((tool) => {
@@ -982,6 +1183,7 @@ export function ArticleStudio({
                 onPress={() => onTool(tool.id)}
                 style={({ pressed }) => [
                   styles.toolBtn,
+                  light && lightChrome.surface,
                   on && styles.toolBtnOn,
                   pressed && styles.toolBtnPressed,
                 ]}
@@ -990,7 +1192,7 @@ export function ArticleStudio({
                 accessibilityState={{ selected: on }}
                 hitSlop={4}
               >
-                <Ionicons name={tool.icon} size={20} color="#FFFFFF" />
+                <Ionicons name={tool.icon} size={20} color={on ? "#FFFFFF" : ink} />
               </Pressable>
             );
           })}
@@ -1000,20 +1202,38 @@ export function ArticleStudio({
           {templatesOpen ? (
             <ArticleTemplatePanel
               visible
-              selectedId={selectedModelId}
+              selectedId={video?.templateId ?? null}
+              durationMs={video?.durationMs ?? defaultDurationMs(images.length)}
+              imageCount={images.length}
               previewUrl={activeUrl}
-              onSelect={applyTemplate}
+              onSelect={pickTemplate}
+              onDuration={pickDuration}
+              onNone={noTemplate}
               onClose={() => setTemplatesOpen(false)}
             />
           ) : (
             <>
+              {removed ? (
+                <View style={[styles.undoPill, light && lightChrome.surface]}>
+                  <Text style={[styles.undoText, light && { color: c.text }]}>Média retiré</Text>
+                  <Pressable
+                    onPress={undoRemove}
+                    style={styles.undoBtn}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Annuler le retrait"
+                  >
+                    <Text style={styles.undoBtnText}>Annuler</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <Pressable
                 onPress={() => setTemplatesOpen(true)}
                 style={styles.chevronDown}
                 hitSlop={8}
                 accessibilityLabel="Modèles"
               >
-                <Ionicons name="chevron-down" size={18} color="#FFFFFF" />
+                <Ionicons name="chevron-down" size={18} color={ink} />
               </Pressable>
 
               <ScrollView
@@ -1023,13 +1243,13 @@ export function ArticleStudio({
               >
                 <Pressable
                   onPress={() => setTemplatesOpen(true)}
-                  style={styles.thumbSlot}
+                  style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
                   accessibilityLabel="Grille modèles"
                 >
                   <Ionicons
                     name="grid-outline"
                     size={22}
-                    color="rgba(255,255,255,0.55)"
+                    color={light ? c.textMuted : "rgba(255,255,255,0.55)"}
                   />
                 </Pressable>
 
@@ -1040,7 +1260,7 @@ export function ArticleStudio({
                     <Pressable
                       key={`${url}-${index}`}
                       onPress={() => setActiveIndex(index)}
-                      style={[styles.thumb, on && styles.thumbOn]}
+                      style={[styles.thumb, on && styles.thumbOn, on && light && { borderColor: c.text }]}
                     >
                       <Image
                         source={{ uri }}
@@ -1052,6 +1272,17 @@ export function ArticleStudio({
                           <Ionicons name="play" size={10} color="#fff" />
                         </View>
                       ) : null}
+                      {!mediaBusy ? (
+                        <Pressable
+                          onPress={() => removeMedia(index)}
+                          hitSlop={6}
+                          style={styles.thumbRemove}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Retirer le média ${index + 1}`}
+                        >
+                          <Ionicons name="close" size={12} color="#FFFFFF" />
+                        </Pressable>
+                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -1059,7 +1290,7 @@ export function ArticleStudio({
                 {images.length < 12 ? (
                   <Pressable
                     onPress={() => void captureMedia("upload")}
-                    style={styles.thumbSlot}
+                    style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
                     accessibilityLabel="Ajouter un média"
                   >
                     {mediaBusy ? (
@@ -1073,13 +1304,18 @@ export function ArticleStudio({
             </>
           )}
 
+          {images.length > 0 || mediaBusy ? (
           <View style={styles.actions}>
             <ShipButton
               label="Ma story"
               variant="ghost"
               disabled={!shopId}
               onPress={onStory}
-              style={[styles.storyBtn, styles.storyBtnSurface]}
+              style={[
+                styles.storyBtn,
+                styles.storyBtnSurface,
+                light && lightChrome.surface,
+              ]}
               accessibilityLabel="Ma story"
             >
               {shopLogoUrl ? (
@@ -1096,11 +1332,11 @@ export function ArticleStudio({
                     { borderColor: BRAND.orange },
                   ]}
                 >
-                  <Ionicons name="person" size={12} color="#FFFFFF" />
+                  <Ionicons name="person" size={12} color={ink} />
                 </View>
               )}
               <Text
-                style={styles.storyText}
+                style={[styles.storyText, light && { color: c.text }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
@@ -1120,8 +1356,93 @@ export function ArticleStudio({
               accessibilityLabel="Suivant"
             />
           </View>
+          ) : null}
         </View>
       </View>
+
+      {shopOpen ? (
+        <>
+          <Pressable
+            style={styles.shopBackdrop}
+            onPress={() => setShopOpen(false)}
+            accessibilityLabel="Fermer le choix de boutique"
+          />
+          <View
+            style={[
+              styles.shopMenu,
+              {
+                top: insets.top + 52,
+                backgroundColor: c.sheet,
+                borderColor: c.cardBorder,
+              },
+            ]}
+          >
+            <View style={styles.shopMenuHead}>
+              <Text style={[styles.shopLabel, { color: c.textMuted }]}>
+                Publier dans
+              </Text>
+              <Pressable
+                onPress={() => setShopOpen(false)}
+                hitSlop={10}
+                accessibilityLabel="Fermer"
+              >
+                <Ionicons name="close" size={18} color={c.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView style={styles.shopList} bounces={false}>
+              {shops.map((shop) => {
+                const on = shop.id === shopId;
+                return (
+                  <Pressable
+                    key={shop.id}
+                    onPress={() => {
+                      onShopId(shop.id);
+                      setShopOpen(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.shopRow,
+                      on && { backgroundColor: `${BRAND.orange}1F` },
+                      pressed && { opacity: 0.75 },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    {shop.logoUrl ? (
+                      <Image
+                        source={{ uri: mediaUrl(shop.logoUrl) ?? shop.logoUrl }}
+                        style={styles.shopLogo}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.shopLogo,
+                          { backgroundColor: "rgba(127,127,140,0.16)" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="storefront-outline"
+                          size={14}
+                          color={c.textMuted}
+                        />
+                      </View>
+                    )}
+                    <Text
+                      style={[styles.shopName, { color: c.text }]}
+                      numberOfLines={1}
+                    >
+                      {shop.name}
+                    </Text>
+                    {on ? (
+                      <Ionicons name="checkmark" size={18} color={BRAND.orange} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </>
+      ) : null}
 
       <MusicStudio
         ref={musicRef}
@@ -1146,6 +1467,10 @@ export function ArticleStudio({
         onImageMotions={onImageMotions}
         storyChrome
         onTrackLabel={setTrackTitle}
+        mixVideoUri={mixVideoUri}
+        videoMix={videoMix}
+        onVideoMix={onVideoMix}
+        onSelectedMusic={setSelectedMusic}
         bedAutoPlay={stillsOnly && imageReady && !musicOpen}
       />
 
@@ -1254,9 +1579,42 @@ export function ArticleStudio({
   );
 }
 
+const lightChrome = StyleSheet.create({
+  surface: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: lightColors.fieldBorder,
+  },
+  round: { backgroundColor: "#FFFFFF", borderRadius: 22 },
+});
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000000" },
+  videoStage: { ...StyleSheet.absoluteFill },
+  videoFill: { width: "100%", height: "100%" },
+  soundBtn: {
+    position: "absolute",
+    left: 12,
+    top: 110,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
   canvas: { ...StyleSheet.absoluteFill, backgroundColor: "#000000" },
+  pausedBadge: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "45%",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
   filtersOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 40,
@@ -1295,19 +1653,54 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
-  shopCard: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    padding: 12,
+  shopBackdrop: { ...StyleSheet.absoluteFill, zIndex: 30 },
+  shopMenu: {
+    position: "absolute",
+    right: 10,
+    width: 260,
+    maxWidth: "86%",
     borderRadius: 16,
-    backgroundColor: "rgba(28,28,30,0.96)",
-    gap: 8,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+    zIndex: 31,
+    shadowColor: "#000000",
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
+  },
+  shopMenuHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   shopLabel: {
-    color: "rgba(255,255,255,0.55)",
     fontWeight: "700",
     fontSize: 12,
   },
+  shopList: { maxHeight: 264 },
+  shopRow: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+  },
+  shopLogo: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shopName: { flex: 1, fontSize: 14, fontWeight: "700" },
   rightRail: {
     position: "absolute",
     right: 6,
@@ -1367,6 +1760,41 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   thumbOn: { borderColor: "#FFFFFF" },
+  thumbRemove: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.7)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.55)",
+  },
+  undoPill: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    height: 38,
+    paddingLeft: 14,
+    paddingRight: 5,
+    borderRadius: 19,
+    backgroundColor: "rgba(28,28,30,0.96)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HAIRLINE,
+  },
+  undoText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+  undoBtn: {
+    height: 28,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    justifyContent: "center",
+    backgroundColor: BRAND.orange,
+  },
+  undoBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   vidBadge: {
     position: "absolute",
     right: 4,
@@ -1429,6 +1857,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
     paddingHorizontal: 16,
+    paddingTop: 120,
   },
   stripWrap: { width: "100%", alignItems: "center" },
   modeScroll: { flexGrow: 0, width: "100%", height: 124 },
@@ -1498,12 +1927,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: BRAND.orange,
     marginTop: 2,
-  },
-  stripHint: {
-    marginTop: 10,
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 12,
-    fontWeight: "600",
   },
   emptyTitle: {
     color: "#FFFFFF",

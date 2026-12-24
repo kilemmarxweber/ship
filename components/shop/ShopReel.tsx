@@ -17,6 +17,7 @@ import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ReelPager } from "@/components/reel/ReelPager";
 import { useScrollReveal } from "@/src/animations/useScrollReveal";
 import { apiOrigin, mediaUrl } from "@/src/api";
+import { allVideosMixed } from "@/src/video-mix";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, stillOf } from "@/src/media";
 import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
@@ -160,7 +161,7 @@ export function ShopReel({
                 <ReelGallery
                   urls={slides}
                   playing={playing}
-                  muted={muted || Boolean(item.soundtrack?.audioUrl)}
+                  muted={muted || (Boolean(item.soundtrack?.audioUrl) && !allVideosMixed(item.images))}
                   width={width}
                   height={height}
                   onTap={() => setPaused((value) => !value)}
@@ -174,7 +175,7 @@ export function ShopReel({
                   onPress={() => setPaused((value) => !value)}
                 />
               )}
-              {item.soundtrack?.audioUrl && isActive ? (
+              {item.soundtrack?.audioUrl && !allVideosMixed(item.images) && isActive ? (
                 <ReelSoundtrack
                   uri={
                     mediaUrl(item.soundtrack.audioUrl) ??

@@ -35,8 +35,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
+import { isCancel } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
 import { coverOf } from "@/src/media";
+import { shareMontageVideo } from "@/src/montage/render";
 import {
   APP_CURRENCIES,
   priceToCents,
@@ -119,6 +121,22 @@ export function SellerProductsScreen() {
   const [soundLabel, setSoundLabel] = useState<string | null>(null);
   // Outils Réduction / ShipBoost / ShipCreator du produit choisi.
   const [toolsId, setToolsId] = useState<string | null>(null);
+  /** Vidéo MP4 en cours de téléchargement pour le partage. */
+  const [sharingId, setSharingId] = useState<string | null>(null);
+
+  async function shareVideo(item: SellerProduct) {
+    if (!item.montageVideoUrl || sharingId) return;
+    setSharingId(item.id);
+    try {
+      await shareMontageVideo(item.montageVideoUrl, item.title);
+    } catch (cause) {
+      if (!isCancel(cause)) {
+        showToast(cause instanceof Error ? friendlyError(cause) : "Partage impossible", "error");
+      }
+    } finally {
+      setSharingId(null);
+    }
+  }
 
   const shopsQ = useQuery({
     queryKey: ["seller-shops", token ?? "guest"],
@@ -566,6 +584,42 @@ export function SellerProductsScreen() {
                           Modifier
                         </Text>
                       </Pressable>
+
+                      {item.montageStatus === "READY" && item.montageVideoUrl ? (
+                        <Pressable
+                          disabled={busy || sharingId !== null}
+                          onPress={() => void shareVideo(item)}
+                          style={[
+                            styles.chip,
+                            { backgroundColor: "rgba(255,102,0,0.16)" },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Partager la vidéo de ${item.title}`}
+                        >
+                          {sharingId === item.id ? (
+                            <ActivityIndicator size="small" color={c.text} />
+                          ) : (
+                            <Ionicons name="film-outline" size={13} color={c.text} />
+                          )}
+                          <Text style={[styles.chipText, { color: c.text }]}>
+                            Partager la vidéo
+                          </Text>
+                        </Pressable>
+                      ) : item.montageStatus === "QUEUED" ||
+                        item.montageStatus === "RUNNING" ? (
+                        <View
+                          style={[
+                            styles.chip,
+                            { borderColor: HAIRLINE, borderWidth: 1 },
+                          ]}
+                          accessibilityLabel="Vidéo en préparation"
+                        >
+                          <Ionicons name="hourglass-outline" size={13} color={c.textMuted} />
+                          <Text style={[styles.chipText, { color: c.textMuted }]}>
+                            Vidéo en préparation…
+                          </Text>
+                        </View>
+                      ) : null}
 
                       {item.status === "ACTIVE" ? (
                         <Pressable

@@ -10,8 +10,10 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { CredentialsSheet, type ShownCredentials } from "@/components/shop-users/CredentialsSheet";
 import { CourierFormSheet, PartnerInfoSheet, PhoneSheet, ReasonSheet } from "@/components/shop-users/PartnerForms";
 import { DetailScroll, Hero } from "@/components/shop-users/DetailScroll";
+import { PartnerRates } from "@/components/shop-users/PartnerRates";
 import { PartnerWorkspace } from "@/components/shop-users/PartnerWorkspace";
 import { CourierRow, partnerTone } from "@/components/shop-users/rows";
 import {
@@ -92,6 +94,7 @@ export function PartnerDetailScreen({
   const [addingManager, setAddingManager] = useState(false);
   const [attach, setAttach] = useState<{ input: CourierInput; name: string } | null>(null);
   const [removeMember, setRemoveMember] = useState<{ id: string; name: string } | null>(null);
+  const [credentials, setCredentials] = useState<ShownCredentials | null>(null);
 
   const query = useQuery({
     queryKey: ["partner-detail", token ?? "guest", id, shopId ?? ""],
@@ -134,7 +137,19 @@ export function PartnerDetailScreen({
       setAdding(false);
       setAttach(null);
       refresh();
-      showToast(result.attached ? "Livreur rattaché à votre flotte" : "Livreur ajouté", "success");
+      if (result.credentials) {
+        // Compte créé : identifiants montrés une seule fois, à transmettre.
+        setCredentials({
+          ...result.credentials,
+          name: [input.firstName, input.lastName].join(" "),
+          kind: "created",
+        });
+      } else {
+        showToast(
+          result.attached ? "Livreur rattaché à votre flotte" : "Livreur ajouté · relié à son compte ShipShop",
+          "success",
+        );
+      }
     } catch (error) {
       if (error instanceof ApiError && error.body.code === "COURIER_EXISTS") {
         const courier = error.body.courier as { name?: string } | undefined;
@@ -291,6 +306,13 @@ export function PartnerDetailScreen({
                 </Card>
 
                 {manage ? (
+                  <>
+                    <SectionTitle label="Tarifs de livraison" />
+                    <PartnerRates partnerId={partner.id} />
+                  </>
+                ) : null}
+
+                {manage ? (
                   <ManageSection
                     partner={partner}
                     platform={role === "platform"}
@@ -326,6 +348,7 @@ export function PartnerDetailScreen({
                 open
                 title="Ajouter un livreur"
                 submitLabel="Ajouter"
+                creating
                 zones={zones}
                 busy={busy}
                 onClose={() => setAdding(false)}
@@ -368,6 +391,7 @@ export function PartnerDetailScreen({
           </>
         )}
       </DetailScroll>
+      <CredentialsSheet shown={credentials} onClose={() => setCredentials(null)} />
       <ConfirmDialog
         open={attach !== null}
         title="Rattacher ce livreur ?"

@@ -28,7 +28,9 @@ import {
 } from "@/src/inbox";
 import { useMe } from "@/src/me";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { usePrefs } from "@/src/prefs";
+import { palettes, type ThemeColors } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
@@ -49,6 +51,7 @@ function isUnread(row: InboxConversation) {
 }
 
 function Avatar({ uri, name }: { uri: string | null; name: string }) {
+  const styles = useStyles();
   if (uri) {
     return (
       <Image
@@ -66,6 +69,8 @@ function Avatar({ uri, name }: { uri: string | null; name: string }) {
 }
 
 export function InboxScreen() {
+  const styles = useStyles();
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
@@ -146,7 +151,7 @@ export function InboxScreen() {
           onPress={() => (token ? router.push("/ai-chat" as Href) : openAuth())}
           style={styles.aiBtn}
         >
-          <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+          <Ionicons name="sparkles-outline" size={18} color={c.primary} />
           <Text style={styles.aiBtnText}>IA Chat</Text>
         </Pressable>
       </View>
@@ -191,7 +196,7 @@ export function InboxScreen() {
       ) : null}
       {!token ? (
         <View style={styles.guestCenter}>
-          <Ionicons name="chatbubbles-outline" size={40} color={colors.muted} />
+          <Ionicons name="chatbubbles-outline" size={40} color={c.muted} />
           <Text style={styles.guestText}>
             Connecte-toi pour voir tes messages.
           </Text>
@@ -206,7 +211,7 @@ export function InboxScreen() {
           <DeliveryThreads threads={threads} fill />
         ) : (
           <View style={styles.center}>
-            <Ionicons name="chatbubbles-outline" size={36} color={colors.muted} />
+            <Ionicons name="chatbubbles-outline" size={36} color={c.muted} />
             <Text style={styles.empty}>Aucune conversation pour l’instant.</Text>
           </View>
         )
@@ -217,7 +222,7 @@ export function InboxScreen() {
               filter === "unread" ? "mail-open-outline" : "chatbubbles-outline"
             }
             size={36}
-            color={colors.muted}
+            color={c.muted}
           />
           <Text style={styles.empty}>
             {filter === "unread"
@@ -274,6 +279,8 @@ function ThreadRow({
   onDelete: (item: InboxConversation) => void;
   onOpen: (item: InboxConversation) => void;
 }) {
+  const styles = useStyles();
+  const c = useColors();
   const title = conversationTitle(item, myId);
   const last = item.messages[0];
   const unreadCount = item.unreadCount ?? 0;
@@ -351,7 +358,7 @@ function ThreadRow({
           <Ionicons
             name="trash-outline"
             size={16}
-            color="rgba(255,255,255,0.45)"
+            color={c.textMuted}
           />
         </Pressable>
       ) : null}
@@ -364,6 +371,7 @@ function ThreadRow({
  * société) ; sinon les 3 plus récentes au-dessus des boutiques.
  */
 function DeliveryThreads({ threads, fill = false }: { threads: DeliveryChatThread[]; fill?: boolean }) {
+  const styles = useStyles();
   const [all, setAll] = useState(false);
   const shown = fill || all ? threads : threads.slice(0, 3);
   const body = (
@@ -396,6 +404,7 @@ function DeliveryThreads({ threads, fill = false }: { threads: DeliveryChatThrea
 }
 
 function DeliveryRow({ row }: { row: DeliveryChatThread }) {
+  const styles = useStyles();
   const unread = row.unread > 0;
   const badgeLabel = row.unread > 99 ? "99+" : compactCount(row.unread);
   const from =
@@ -441,9 +450,10 @@ function DeliveryRow({ row }: { row: DeliveryChatThread }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c: ThemeColors, dark: boolean) =>
+  StyleSheet.create({
   sectionTitle: {
-    color: colors.muted,
+    color: c.muted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.4,
@@ -451,7 +461,7 @@ const styles = StyleSheet.create({
   },
   deliveryBlock: { gap: 8, marginBottom: 14 },
   moreBtn: { minHeight: 36, justifyContent: "center", alignSelf: "flex-start" },
-  moreText: { color: colors.emerald, fontWeight: "800", fontSize: 13 },
+  moreText: { color: c.emerald, fontWeight: "800", fontSize: 13 },
   deliveryMark: {
     position: "absolute",
     right: -3,
@@ -459,11 +469,11 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: colors.emerald,
+    backgroundColor: c.emerald,
     alignItems: "center",
     justifyContent: "center",
   },
-  wrap: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 18 },
+  wrap: { flex: 1, backgroundColor: c.background, paddingHorizontal: 18 },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -483,19 +493,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  aiBtnText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
-  title: { color: "#fff", fontSize: 28, fontWeight: "800" },
+  aiBtnText: { color: c.primary, fontWeight: "700", fontSize: 12 },
+  title: { color: c.text, fontSize: 28, fontWeight: "800" },
   countPill: {
     minWidth: 24,
     height: 24,
     paddingHorizontal: 8,
     borderRadius: 12,
-    backgroundColor: colors.buyStart,
+    backgroundColor: c.buyStart,
     alignItems: "center",
     justifyContent: "center",
   },
   countText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  lead: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 12 },
+  lead: { color: c.muted, fontSize: 13, lineHeight: 20, marginBottom: 12 },
   filterRow: {
     flexDirection: "row",
     gap: 8,
@@ -507,7 +517,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(127,127,140,0.22)",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: dark ? "rgba(255,255,255,0.04)" : c.card,
     paddingHorizontal: 10,
     paddingVertical: 8,
     alignItems: "center",
@@ -519,17 +529,17 @@ const styles = StyleSheet.create({
     borderColor: "rgba(16,185,129,0.45)",
   },
   filterText: {
-    color: "rgba(255,255,255,0.72)",
+    color: c.muted,
     fontWeight: "700",
     fontSize: 13,
   },
-  filterTextOn: { color: "#fff" },
+  filterTextOn: { color: c.text },
   filterCount: {
-    color: colors.muted,
+    color: c.muted,
     fontWeight: "700",
     fontSize: 11,
   },
-  filterCountOn: { color: colors.emerald },
+  filterCountOn: { color: c.emerald },
   center: { gap: 12, marginTop: 24 },
   guestCenter: {
     flex: 1,
@@ -539,15 +549,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   guestText: {
-    color: "rgba(255,255,255,0.72)",
+    color: c.muted,
     lineHeight: 22,
     textAlign: "center",
     fontSize: 15,
   },
-  empty: { color: "rgba(255,255,255,0.72)", lineHeight: 22 },
+  empty: { color: c.muted, lineHeight: 22 },
   cta: {
     alignSelf: "center",
-    backgroundColor: colors.emerald,
+    backgroundColor: c.emerald,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -557,7 +567,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     gap: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: dark ? "rgba(255,255,255,0.06)" : c.card,
     borderRadius: 14,
     padding: 10,
     alignItems: "flex-start",
@@ -583,13 +593,13 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "#222",
+    backgroundColor: dark ? "#222" : "#E5E5EA",
   },
   avatarFallback: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: colors.buyStart,
+    backgroundColor: c.buyStart,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -604,7 +614,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     backgroundColor: "#FF2D55",
     borderWidth: 2.5,
-    borderColor: "#0B0B0F",
+    borderColor: c.background,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 2,
@@ -646,12 +656,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { flex: 1, color: "#fff", fontWeight: "700" },
+  name: { flex: 1, color: c.text, fontWeight: "700" },
   nameUnread: { fontWeight: "800" },
   meta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  time: { color: colors.muted, fontSize: 11 },
-  ctx: { color: colors.emerald, fontWeight: "700", fontSize: 12, marginTop: 2 },
-  preview: { color: colors.muted, fontSize: 13, marginTop: 4, lineHeight: 18 },
-  previewUrgent: { color: "#fcd34d", fontWeight: "700" },
-  previewUnread: { color: "#fff", fontWeight: "600" },
+  time: { color: c.muted, fontSize: 11 },
+  ctx: { color: c.emerald, fontWeight: "700", fontSize: 12, marginTop: 2 },
+  preview: { color: c.muted, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  previewUrgent: { color: dark ? "#fcd34d" : "#B45309", fontWeight: "700" },
+  previewUnread: { color: c.text, fontWeight: "600" },
 });
+
+const STYLES = {
+  light: makeStyles(palettes.light, false),
+  dark: makeStyles(palettes.dark, true),
+};
+
+function useStyles() {
+  return STYLES[usePrefs((state) => state.theme)];
+}

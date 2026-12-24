@@ -28,6 +28,7 @@ import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { safeBack } from "@/src/nav";
 import { kvGet, kvSet } from "@/src/offline/db";
+import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
 import { friendlyError } from "@/src/errors";
 
@@ -109,6 +110,11 @@ const PRODUCT_TOPICS = [
   "Puis-je négocier le prix ?",
 ];
 
+/** Espace insécable avant ? ! : ; — la ponctuation ne passe jamais seule à la ligne. */
+function keepPunct(text: string) {
+  return text.replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
+}
+
 function loadHistory(): ChatMessage[] {
   try {
     if (leftTooLong()) {
@@ -125,6 +131,7 @@ function loadHistory(): ChatMessage[] {
 
 /** Trois points qui rebondissent pendant que l'assistant « écrit ». */
 function TypingDots() {
+  const { styles } = useAiTheme();
   const [dots] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
   useEffect(() => {
     const loops = dots.map((v, i) =>
@@ -197,12 +204,57 @@ const SUGGESTIONS = [
   },
 ];
 
-const BG = "#05080D";
-const SURFACE = "#12161F";
 const ORANGE = "#FF5A1F";
-const TEXT = "#F5F7FA";
-const MUTED = "#9AA3B5";
-const BORDER = "rgba(255,255,255,0.08)";
+
+/** Couleurs de l'assistant selon le thème (sombre = maquette d'origine). */
+type AiTokens = {
+  bg: string;
+  surface: string;
+  text: string;
+  muted: string;
+  border: string;
+  bubbleBot: string;
+  bubbleBotBorder: string;
+  tile: string;
+  tileBorder: string;
+  tileMedia: string;
+  chip: string;
+  suggestion: readonly [string, string, string];
+  emptyMedia: readonly [string, string];
+};
+
+const AI_TOKENS: Record<"dark" | "light", AiTokens> = {
+  dark: {
+    bg: "#05080D",
+    surface: "#12161F",
+    text: "#F5F7FA",
+    muted: "#9AA3B5",
+    border: "rgba(255,255,255,0.08)",
+    bubbleBot: "rgba(17,23,34,0.92)",
+    bubbleBotBorder: "rgba(255,255,255,0.06)",
+    tile: "#10151F",
+    tileBorder: "rgba(255,255,255,0.07)",
+    tileMedia: "#0B0F16",
+    chip: "#121821",
+    suggestion: ["rgba(255,255,255,0.07)", "rgba(18,22,31,0.95)", "rgba(12,15,22,0.98)"],
+    emptyMedia: ["#1A2230", "#111722"],
+  },
+  light: {
+    bg: "#F3F3F7",
+    surface: "#FFFFFF",
+    text: "#0F0F16",
+    muted: "#5B6475",
+    border: "rgba(0,0,0,0.08)",
+    bubbleBot: "#FFFFFF",
+    bubbleBotBorder: "rgba(0,0,0,0.06)",
+    tile: "#FFFFFF",
+    tileBorder: "rgba(0,0,0,0.07)",
+    tileMedia: "#E9E9EF",
+    chip: "#FFFFFF",
+    suggestion: ["#FFFFFF", "#FFFFFF", "#F7F7FA"],
+    emptyMedia: ["#ECECF2", "#E1E1E8"],
+  },
+};
 
 function linkIcon(kind: AssistLink["kind"]): keyof typeof Ionicons.glyphMap {
   switch (kind) {
@@ -226,6 +278,7 @@ function linkIcon(kind: AssistLink["kind"]): keyof typeof Ionicons.glyphMap {
 }
 
 export function AiChatScreen() {
+  const { styles, t } = useAiTheme();
   const insets = useSafeAreaInsets();
   const token = useSession((s) => s.token);
   const openAuth = useSession((s) => s.openAuth);
@@ -348,7 +401,7 @@ export function AiChatScreen() {
           style={styles.iconHit}
           accessibilityLabel="Retour"
         >
-          <Ionicons name="chevron-back" size={24} color={TEXT} />
+          <Ionicons name="chevron-back" size={24} color={t.text} />
         </Pressable>
         <View style={styles.headerId}>
           <View style={styles.headerAvatar}>
@@ -369,7 +422,7 @@ export function AiChatScreen() {
           disabled={empty}
           accessibilityLabel="Nouvelle conversation"
         >
-          <Ionicons name="create-outline" size={22} color={TEXT} />
+          <Ionicons name="create-outline" size={22} color={t.text} />
         </Pressable>
       </View>
 
@@ -419,7 +472,7 @@ export function AiChatScreen() {
                     style={({ pressed }) => [styles.topicChip, pressed && { opacity: 0.8 }]}
                     accessibilityRole="button"
                   >
-                    <Text style={styles.topicText}>{topic}</Text>
+                    <Text style={styles.topicText}>{keepPunct(topic)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -439,11 +492,7 @@ export function AiChatScreen() {
                     ]}
                   >
                     <LinearGradient
-                      colors={[
-                        "rgba(255,255,255,0.07)",
-                        "rgba(18,22,31,0.95)",
-                        "rgba(12,15,22,0.98)",
-                      ]}
+                      colors={t.suggestion}
                       start={{ x: 0.5, y: 0 }}
                       end={{ x: 0.5, y: 1 }}
                       style={[styles.suggestion, { shadowColor: s.glow }]}
@@ -490,10 +539,10 @@ export function AiChatScreen() {
                 <Text
                   style={[
                     styles.bubbleText,
-                    { color: item.role === "user" ? "#fff" : TEXT },
+                    { color: item.role === "user" ? "#fff" : t.text },
                   ]}
                 >
-                  {item.text}
+                  {keepPunct(item.text)}
                 </Text>
               </View>
 
@@ -537,7 +586,7 @@ export function AiChatScreen() {
                             />
                           ) : (
                             <LinearGradient
-                              colors={["#1A2230", "#111722"]}
+                              colors={t.emptyMedia}
                               style={[
                                 styles.productImg,
                                 styles.productImgEmpty,
@@ -546,7 +595,7 @@ export function AiChatScreen() {
                               <Ionicons
                                 name="bag-handle-outline"
                                 size={28}
-                                color={MUTED}
+                                color={t.muted}
                               />
                             </LinearGradient>
                           )}
@@ -586,7 +635,7 @@ export function AiChatScreen() {
                       style={({ pressed }) => [styles.followChip, pressed && { opacity: 0.8 }]}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.followText}>{q}</Text>
+                      <Text style={styles.followText}>{keepPunct(q)}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -648,7 +697,7 @@ export function AiChatScreen() {
             value={input}
             onChangeText={setInput}
             placeholder="Pose ta question ou cherche un produit…"
-            placeholderTextColor={MUTED}
+            placeholderTextColor={t.muted}
             style={styles.input}
             editable={!busy}
             onSubmitEditing={() => void send(input)}
@@ -685,8 +734,9 @@ export function AiChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
+const makeStyles = (t: AiTokens) =>
+  StyleSheet.create({
+  root: { flex: 1, backgroundColor: t.bg },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -700,7 +750,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { color: TEXT, fontSize: 20, fontWeight: "800", letterSpacing: 0.2 },
+  title: { color: t.text, fontSize: 20, fontWeight: "800", letterSpacing: 0.2 },
   list: { paddingHorizontal: 16, paddingBottom: 12, flexGrow: 1 },
   listEmpty: { justifyContent: "flex-start" },
   emptyHero: {
@@ -725,7 +775,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   welcomeHi: {
-    color: TEXT,
+    color: t.text,
     fontSize: 24,
     fontWeight: "800",
     textAlign: "center",
@@ -733,21 +783,21 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   welcomeLead: {
-    color: TEXT,
+    color: t.text,
     fontSize: 15,
     fontWeight: "500",
     textAlign: "center",
     lineHeight: 20,
   },
   welcomeBrand: {
-    color: TEXT,
+    color: t.text,
     fontSize: 16,
     fontWeight: "700",
     textAlign: "center",
     marginBottom: 5,
   },
   welcomeSub: {
-    color: MUTED,
+    color: t.muted,
     fontSize: 12.5,
     fontWeight: "400",
     textAlign: "center",
@@ -768,7 +818,7 @@ const styles = StyleSheet.create({
     gap: 14,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: t.border,
     paddingLeft: 8,
     paddingRight: 16,
     paddingVertical: 6,
@@ -797,7 +847,7 @@ const styles = StyleSheet.create({
   },
   suggestionText: {
     flex: 1,
-    color: TEXT,
+    color: t.text,
     fontSize: 13.5,
     fontWeight: "600",
     lineHeight: 18,
@@ -819,9 +869,9 @@ const styles = StyleSheet.create({
   },
   bubbleBot: {
     alignSelf: "flex-start",
-    backgroundColor: "rgba(17,23,34,0.92)",
+    backgroundColor: t.bubbleBot,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    borderColor: t.bubbleBotBorder,
     borderBottomLeftRadius: 6,
   },
   bubbleText: { fontSize: 14.5, lineHeight: 21, fontWeight: "500" },
@@ -833,13 +883,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   catalogLabel: {
-    color: TEXT,
+    color: t.text,
     fontSize: 13,
     fontWeight: "800",
     letterSpacing: 0.3,
     textTransform: "uppercase",
   },
-  catalogCount: { color: MUTED, fontSize: 12, fontWeight: "600" },
+  catalogCount: { color: t.muted, fontSize: 12, fontWeight: "600" },
   catalogRail: {
     gap: 12,
     paddingRight: 8,
@@ -848,16 +898,16 @@ const styles = StyleSheet.create({
   productTile: {
     width: 156,
     borderRadius: 20,
-    backgroundColor: "#10151F",
+    backgroundColor: t.tile,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderColor: t.tileBorder,
     overflow: "hidden",
     paddingBottom: 10,
   },
   productMedia: {
     width: "100%",
     height: 148,
-    backgroundColor: "#0B0F16",
+    backgroundColor: t.tileMedia,
   },
   productImg: { width: "100%", height: "100%" },
   productImgEmpty: {
@@ -888,7 +938,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   productTitle: {
-    color: TEXT,
+    color: t.text,
     fontSize: 13,
     fontWeight: "700",
     lineHeight: 17,
@@ -916,13 +966,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#121821",
+    backgroundColor: t.chip,
     borderRadius: 999,
     paddingVertical: 8,
     paddingLeft: 8,
     paddingRight: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderColor: t.tileBorder,
     maxWidth: 200,
   },
   linkIconWrap: {
@@ -937,7 +987,7 @@ const styles = StyleSheet.create({
   linkAvatar: { width: 28, height: 28 },
   linkChipText: {
     flexShrink: 1,
-    color: TEXT,
+    color: t.text,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -946,7 +996,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: SURFACE,
+    backgroundColor: t.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -960,7 +1010,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: "#00D6A5",
     borderWidth: 2,
-    borderColor: BG,
+    borderColor: t.bg,
   },
   status: { color: "#00D6A5", fontSize: 11, fontWeight: "700", marginTop: 1 },
   contextCard: {
@@ -975,33 +1025,49 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,90,31,0.3)",
   },
-  contextText: { flex: 1, color: TEXT, fontSize: 13, fontWeight: "600" },
+  contextText: { flex: 1, color: t.text, fontSize: 13, fontWeight: "600" },
+  // Questions proposées : toujours 2 par ligne, même largeur. La largeur ne
+  // dépend plus de la mesure du texte (police constructeur, Android ≤ 11) :
+  // une question longue passe sur 2 lignes dans sa case au lieu de pousser
+  // les autres à la ligne.
   topicWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "center",
     gap: 8,
     marginTop: 14,
     marginBottom: 6,
+    alignSelf: "stretch",
   },
   topicChip: {
-    borderRadius: 999,
+    flexBasis: "40%",
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: "center",
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: SURFACE,
-    paddingHorizontal: 14,
+    borderColor: t.border,
+    backgroundColor: t.surface,
+    paddingHorizontal: 12,
     paddingVertical: 9,
   },
-  topicText: { color: TEXT, fontSize: 13, fontWeight: "700" },
-  followWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  topicText: { color: t.text, fontSize: 13, lineHeight: 17, fontWeight: "700", textAlign: "center" },
+  followWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignSelf: "stretch" },
   followChip: {
-    borderRadius: 999,
+    flexBasis: "40%",
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    minHeight: 40,
+    justifyContent: "center",
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "rgba(255,90,31,0.45)",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  followText: { color: ORANGE, fontSize: 13, fontWeight: "700" },
+  followText: { color: ORANGE, fontSize: 13, lineHeight: 17, fontWeight: "700", textAlign: "center" },
   typingBubble: {
     flexDirection: "row",
     gap: 5,
@@ -1010,7 +1076,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     marginBottom: 12,
   },
-  typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: MUTED },
+  typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: t.muted },
   typing: {
     flexDirection: "row",
     alignItems: "center",
@@ -1018,21 +1084,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 6,
   },
-  typingText: { color: MUTED, fontSize: 12 },
+  typingText: { color: t.muted, fontSize: 12 },
   composer: {
     paddingHorizontal: 14,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: BORDER,
-    backgroundColor: BG,
+    borderTopColor: t.border,
+    backgroundColor: t.bg,
   },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: SURFACE,
+    backgroundColor: t.surface,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: t.border,
     paddingLeft: 18,
     paddingRight: 5,
     paddingVertical: 5,
@@ -1042,7 +1108,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingVertical: Platform.OS === "ios" ? 11 : 9,
-    color: TEXT,
+    color: t.text,
     fontSize: 15,
     fontWeight: "500",
   },
@@ -1072,3 +1138,13 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "-12deg" }],
   },
 });
+
+const STYLES = {
+  light: makeStyles(AI_TOKENS.light),
+  dark: makeStyles(AI_TOKENS.dark),
+};
+
+function useAiTheme() {
+  const theme = usePrefs((state) => state.theme);
+  return { styles: STYLES[theme], t: AI_TOKENS[theme] };
+}

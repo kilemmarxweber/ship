@@ -143,7 +143,12 @@ export function usePlayableVideoUri(uri: string, started: boolean) {
       if (!alive) return;
       const at = startedAt.current;
       const locked = at !== null && Date.now() - at > SWITCH_GRACE_MS;
-      setState((prev) => (prev.uri === uri && locked ? prev : { uri, chosen: choose(uri, set) }));
+      setState((prev) => {
+        if (!locked) return { uri, chosen: choose(uri, set) };
+        // Adresse changée sur un lecteur déjà monté : on garde l'original qui
+        // joue, au lieu de passer à une autre version en pleine lecture.
+        return prev.uri === uri ? prev : { uri, chosen: uri };
+      });
     });
     return () => {
       alive = false;

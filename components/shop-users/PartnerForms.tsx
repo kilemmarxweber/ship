@@ -1,5 +1,7 @@
 /** Formulaires de l'espace partenaire (feuilles modales). */
-import { useState, type ReactNode } from "react";
+import { VEHICLE_LABEL, VEHICLE_TYPES, type VehicleType } from "@/src/vehicle";
+import { Ionicons } from "@expo/vector-icons";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -14,8 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Chips } from "@/components/shop-users/ui";
-import type { CourierInput, PartnerDetail, PartnerInfoInput } from "@/src/shop-users";
+import type { CourierInput, PartnerDetail, PartnerInfoInput, ZoneRef } from "@/src/shop-users";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
@@ -24,6 +25,7 @@ export function FormSheet({
   title,
   message,
   submitLabel,
+  cancelLabel = "Annuler",
   destructive,
   busy,
   canSubmit = true,
@@ -35,6 +37,7 @@ export function FormSheet({
   title: string;
   message?: string;
   submitLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
   canSubmit?: boolean;
@@ -60,7 +63,7 @@ export function FormSheet({
               onPress={onClose}
               style={[local.btn, { backgroundColor: c.background, borderColor: HAIRLINE }]}
             >
-              <Text style={[local.btnText, { color: c.text }]}>Annuler</Text>
+              <Text style={[local.btnText, { color: c.text }]}>{cancelLabel}</Text>
             </Pressable>
             <Pressable
               disabled={busy || !canSubmit}
@@ -132,8 +135,12 @@ type CourierDraft = {
   phone: string;
   email: string;
   address: string;
-  zoneId: string;
+  zoneIds: string[];
+  vehicleType: VehicleType | null;
+  maxWeightKg: string;
 };
+
+type TextKey = Exclude<keyof CourierDraft, "zoneIds" | "vehicleType">;
 
 export function CourierFormSheet({
   open,
@@ -141,6 +148,7 @@ export function CourierFormSheet({
   submitLabel,
   initial,
   zones,
+  creating,
   busy,
   onClose,
   onSubmit,
@@ -149,7 +157,9 @@ export function CourierFormSheet({
   title: string;
   submitLabel: string;
   initial?: Partial<CourierDraft>;
-  zones: { id: string; commune: string }[];
+  zones: ZoneRef[];
+  /** Ajout : un compte ShipShop sera créé pour le livreur. */
+  creating?: boolean;
   busy: boolean;
   onClose: () => void;
   onSubmit: (input: CourierInput) => void;
@@ -161,19 +171,32 @@ export function CourierFormSheet({
     phone: initial?.phone ?? "",
     email: initial?.email ?? "",
     address: initial?.address ?? "",
-    zoneId: initial?.zoneId ?? "",
+    zoneIds: initial?.zoneIds ?? [],
+    vehicleType: initial?.vehicleType ?? null,
+    maxWeightKg: initial?.maxWeightKg ?? "",
   }));
-  const set = (key: keyof CourierDraft) => (value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
+  const c = useColors();
+  const maxWeightGrams = Math.round(Number(draft.maxWeightKg.replace(",", ".")) * 1000) || null;
+  const weightOk = !draft.maxWeightKg || (maxWeightGrams !== null && maxWeightGrams >= 100 && maxWeightGrams <= 40_000_000);
+  const set = (key: TextKey) => (value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
+  // Une zone au moins, dès que des zones existent.
+  const zonesOk = zones.length === 0 || draft.zoneIds.length > 0;
   const valid =
     draft.firstName.trim().length > 0 &&
     draft.lastName.trim().length > 0 &&
     draft.phone.trim().length >= 6 &&
-    draft.address.trim().length >= 3;
+    draft.address.trim().length >= 3 &&
+    zonesOk &&
+    weightOk;
   return (
     <FormSheet
       open={open}
       title={title}
-      message="Le numéro sert aussi à relier le compte ShipShop du livreur s’il en a un."
+      message={
+        creating
+          ? "Un compte ShipShop est créé pour ce livreur, avec un mot de passe provisoire que vous lui transmettrez. S’il a déjà un compte avec ce numéro, il est simplement relié."
+          : "Le numéro est aussi l’identifiant de connexion du livreur."
+      }
       submitLabel={submitLabel}
       busy={busy}
       canSubmit={valid}
@@ -186,7 +209,9 @@ export function CourierFormSheet({
           phone: draft.phone.trim(),
           email: draft.email.trim() || null,
           address: draft.address.trim(),
-          zoneId: draft.zoneId || null,
+          zoneIds: draft.zoneIds,
+          vehicleType: draft.vehicleType,
+          maxWeightGrams,
         })
       }
     >
@@ -208,23 +233,118 @@ export function CourierFormSheet({
         autoCapitalize="none"
       />
       <Field label="Adresse *" value={draft.address} onChangeText={set("address")} placeholder="Quartier, avenue" />
+      <Text style={{ color: c.textMuted, fontSize: 13 }}>Véhicule</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {VEHICLE_TYPES.map((type) => {
+          const on = draft.vehicleType === type;
+          return (
+            <Pressable
+              key={type}
+              onPress={() => setDraft((prev) => ({ ...prev, vehicleType: on ? null : type }))}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={{
+                borderRadius: 999,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                backgroundColor: on ? c.primary : "rgba(127,127,140,0.14)",
+              }}
+            >
+              <Text style={{ color: on ? c.primaryForeground : c.textMuted, fontSize: 13, fontWeight: "700" }}>
+                {VEHICLE_LABEL[type]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Field
+        label="Charge maximale (kg)"
+        value={draft.maxWeightKg}
+        onChangeText={set("maxWeightKg")}
+        keyboardType="decimal-pad"
+      />
       {zones.length > 0 ? (
-        <View style={local.field}>
-          <ZoneLabel />
-          <Chips
-            options={[{ key: "", label: "Aucune" }, ...zones.map((zone) => ({ key: zone.id, label: zone.commune }))]}
-            value={draft.zoneId}
-            onChange={set("zoneId")}
-          />
-        </View>
+        <ZonePicker
+          zones={zones}
+          value={draft.zoneIds}
+          onChange={(zoneIds) => setDraft((prev) => ({ ...prev, zoneIds }))}
+        />
       ) : null}
     </FormSheet>
   );
 }
 
-function ZoneLabel() {
+/**
+ * Zones du livreur : une ou plusieurs. La première choisie est sa zone
+ * principale (point de départ des propositions de course).
+ */
+export function ZonePicker({
+  zones,
+  value,
+  onChange,
+}: {
+  zones: ZoneRef[];
+  value: string[];
+  onChange: (zoneIds: string[]) => void;
+}) {
   const c = useColors();
-  return <Text style={[local.label, { color: c.textMuted }]}>Zone de livraison</Text>;
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? zones.filter((zone) => zone.commune.toLowerCase().includes(q)) : zones;
+  }, [query, zones]);
+  const toggle = (id: string) =>
+    onChange(value.includes(id) ? value.filter((zoneId) => zoneId !== id) : [...value, id]);
+  const primary = zones.find((zone) => zone.id === value[0]);
+  return (
+    <View style={local.field}>
+      <Text style={[local.label, { color: c.textMuted }]}>
+        Zones de livraison * ({value.length === 0 ? "aucune" : value.length})
+      </Text>
+      <Text style={[local.hint, { color: c.textMuted }]}>
+        {primary
+          ? `Zone principale : ${primary.commune}. Touchez d’autres zones pour les ajouter.`
+          : "Choisissez une ou plusieurs zones. La première sera sa zone principale."}
+      </Text>
+      {zones.length > 12 ? (
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Rechercher une commune"
+          placeholderTextColor={c.textMuted}
+          autoCapitalize="none"
+          style={[local.input, { color: c.text, borderColor: HAIRLINE, backgroundColor: c.background }]}
+        />
+      ) : null}
+      <View style={local.zoneWrap}>
+        {shown.map((zone) => {
+          const index = value.indexOf(zone.id);
+          const on = index >= 0;
+          return (
+            <Pressable
+              key={zone.id}
+              onPress={() => toggle(zone.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={index === 0 ? `${zone.commune}, zone principale` : zone.commune}
+              style={[
+                local.zoneChip,
+                on ? { backgroundColor: c.primary } : { backgroundColor: "rgba(127,127,140,0.14)" },
+              ]}
+            >
+              {on ? (
+                <Ionicons name={index === 0 ? "star" : "checkmark"} size={13} color={c.primaryForeground} />
+              ) : null}
+              <Text style={[local.zoneText, { color: on ? c.primaryForeground : c.textMuted }]}>{zone.commune}</Text>
+            </Pressable>
+          );
+        })}
+        {shown.length === 0 ? (
+          <Text style={[local.hint, { color: c.textMuted }]}>Aucune commune ne correspond.</Text>
+        ) : null}
+      </View>
+    </View>
+  );
 }
 
 // ─── Partenaire ─────────────────────────────────────────────────────────────
@@ -428,6 +548,17 @@ const local = StyleSheet.create({
   btnText: { fontSize: 14, fontWeight: "800", textAlign: "center" },
   field: { gap: 6 },
   label: { fontSize: 12, fontWeight: "700" },
+  hint: { fontSize: 12, lineHeight: 17, fontWeight: "500" },
+  zoneWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  zoneChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+  },
+  zoneText: { fontSize: 13, fontWeight: "700" },
   input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 },
   multiline: { minHeight: 70, paddingVertical: 10, textAlignVertical: "top" },
 });

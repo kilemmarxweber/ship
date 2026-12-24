@@ -31,6 +31,11 @@ import { CatalogToolbar } from "@/components/profile/CatalogToolbar";
 import { ProfileLiveButton } from "@/components/profile/ProfileLiveButton";
 import { ProfileSettingsPane } from "@/components/profile/ProfileSettingsPane";
 import {
+  openOrderCount,
+  ShopOrdersPanel,
+  useShopOrders,
+} from "@/components/profile/ShopOrdersPanel";
+import {
   ShopPicker,
   type ShopPickerShop,
 } from "@/components/profile/ShopPicker";
@@ -155,6 +160,8 @@ function CatalogProfile() {
   const [filter, setFilter] = useState<CatalogFilter>("all");
   const [sort, setSort] = useState<CatalogSort>("recent");
   const [refreshing, setRefreshing] = useState(false);
+  /** Vendeur : le catalogue d'abord, les commandes à un toucher. */
+  const [pane, setPane] = useState<"catalogue" | "orders">("catalogue");
 
   const gap = 2;
   const cols = 3;
@@ -211,6 +218,11 @@ function CatalogProfile() {
     () => shops.find((shop) => shop.id === shopId) ?? null,
     [shops, shopId],
   );
+  const seller = shops.length > 0;
+  const showOrders = seller && pane === "orders";
+  // Même cache que « Commandes boutique » : le compteur de l'onglet est à jour.
+  const shopOrders = useShopOrders(shopId, seller);
+  const openOrders = openOrderCount(shopOrders.data?.orders);
 
   // Tout le catalogue, page par page (avant : 24 articles max, le reste
   // n'apparaissait jamais).
@@ -347,7 +359,7 @@ function CatalogProfile() {
   async function pullRefresh() {
     setRefreshing(true);
     try {
-      await catalogQ.refetch();
+      await (showOrders ? shopOrders.refetch() : catalogQ.refetch());
     } finally {
       setRefreshing(false);
     }
@@ -492,7 +504,7 @@ function CatalogProfile() {
         <FlatList
           // numColumns ne peut pas changer à la volée : une liste par vue.
           key={view}
-          data={visible}
+          data={showOrders ? [] : visible}
           keyExtractor={(item) => item.id}
           numColumns={view === "grid" ? cols : 1}
           onViewableItemsChanged={onViewableItems}
@@ -500,7 +512,7 @@ function CatalogProfile() {
           columnWrapperStyle={view === "grid" ? { gap } : undefined}
           onEndReachedThreshold={1.5}
           onEndReached={() => {
-            if (catalogQ.hasNextPage && !catalogQ.isFetchingNextPage) {
+            if (!showOrders && catalogQ.hasNextPage && !catalogQ.isFetchingNextPage) {
               void catalogQ.fetchNextPage();
             }
           }}
@@ -567,35 +579,6 @@ function CatalogProfile() {
                 </Text>
               ) : null}
 
-              {shops.length > 0 ? (
-                <View style={styles.shopRow}>
-                  <View style={{ flex: 1 }}>
-                    <ShopPicker
-                      shops={shops}
-                      value={shopId}
-                      onChange={onShopChange}
-                      placeholder="Boutique connectée"
-                      allLabel={isOwner ? "Toutes les boutiques" : undefined}
-                    />
-                  </View>
-                  <Pressable
-                    onPress={() =>
-                      router.push("/shops/new" as Href)
-                    }
-                    style={[styles.shopAdd, { backgroundColor: c.primary }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Ajouter une boutique"
-                    hitSlop={6}
-                  >
-                    <Ionicons
-                      name="add"
-                      size={22}
-                      color={c.primaryForeground}
-                    />
-                  </Pressable>
-                </View>
-              ) : null}
-
               <Pressable
                 onPress={() => router.push("/wallet" as Href)}
                 style={[
@@ -617,6 +600,74 @@ function CatalogProfile() {
                 <Ionicons name="wallet-outline" size={22} color={c.emerald} />
               </Pressable>
 
+              {seller ? (
+                <View style={styles.shopBlock}>
+                  <ShopPicker
+                    shops={shops}
+                    value={shopId}
+                    onChange={onShopChange}
+                    placeholder="Boutique connectée"
+                    allLabel={isOwner ? "Toutes les boutiques" : undefined}
+                  />
+                  <Pressable
+                    onPress={() => router.push("/shops/new" as Href)}
+                    style={styles.shopAdd}
+                    accessibilityRole="button"
+                    hitSlop={6}
+                  >
+                    <Ionicons name="add-circle" size={18} color={c.primary} />
+                    <Text style={[styles.shopAddText, { color: c.primary }]}>
+                      Ajouter une autre boutique
+                    </Text>
+                  </Pressable>
+                  <View
+                    style={[styles.paneTabs, { backgroundColor: c.card, borderColor: HAIRLINE }]}
+                    accessibilityRole="tablist"
+                  >
+                    {(
+                      [
+                        { key: "catalogue", label: "Catalogue", icon: "grid-outline" },
+                        {
+                          key: "orders",
+                          label: openOrders ? `Commandes · ${openOrders}` : "Commandes",
+                          icon: "receipt-outline",
+                        },
+                      ] as const
+                    ).map((tab) => {
+                      const on = pane === tab.key;
+                      return (
+                        <Pressable
+                          key={tab.key}
+                          onPress={() => {
+                            setPane(tab.key);
+                            exitSelect();
+                          }}
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: on }}
+                          style={[styles.paneTab, on && { backgroundColor: c.primary }]}
+                        >
+                          <Ionicons
+                            name={tab.icon}
+                            size={16}
+                            color={on ? c.primaryForeground : c.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.paneTabText,
+                              { color: on ? c.primaryForeground : c.textMuted },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {tab.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {showOrders ? null : (
               <CatalogToolbar
                 c={c}
                 total={
@@ -635,10 +686,13 @@ function CatalogProfile() {
                 onView={changeView}
                 onOpenShop={openShop}
               />
+              )}
             </View>
           }
           ListEmptyComponent={
-            catalogQ.isLoading ? (
+            showOrders ? (
+              <ShopOrdersPanel shopId={shopId} multiShop={!shopId && shops.length > 1} />
+            ) : catalogQ.isLoading ? (
               <ProductGridSkeleton
                 columns={3}
                 rows={2}
@@ -882,7 +936,7 @@ function CatalogProfile() {
             </Pressable>
           </View>
         </View>
-      ) : products.length > 0 ? (
+      ) : products.length > 0 && !showOrders ? (
         <Pressable
           style={[
             styles.fabSelect,
@@ -961,14 +1015,32 @@ const styles = StyleSheet.create({
   avatarSmall: { width: 72, height: 72, borderRadius: 36 },
   letter: { color: "#fff", fontSize: 32, fontWeight: "800" },
   bio: { fontSize: 14, lineHeight: 20 },
-  shopRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  shopBlock: { gap: 10 },
   shopAdd: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    minHeight: 32,
+  },
+  shopAddText: { fontSize: 14, fontWeight: "800" },
+  paneTabs: {
+    flexDirection: "row",
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 3,
+    gap: 3,
+  },
+  paneTab: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 11,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
   },
+  paneTabText: { fontSize: 14, fontWeight: "800" },
   budget: {
     flexDirection: "row",
     alignItems: "center",

@@ -21,6 +21,16 @@ export function mediaList(images: string[] | null | undefined) {
 }
 
 /**
+ * Médias sans les vignettes des vidéos : à l'envoi, une vidéo arrive avec
+ * sa vignette (même nom en .jpg), qui n'est pas une photo de plus.
+ */
+export function withoutVideoPosters(urls: string[] | null | undefined) {
+  const list = urls ?? [];
+  const posters = new Set(list.filter((url) => isVideoUrl(url)).map(videoPoster));
+  return list.filter((url) => !posters.has(url));
+}
+
+/**
  * Image fixe d'un produit : photo, sinon la vignette .jpg de la vidéo.
  * Jamais la vidéo elle-même : un composant image la téléchargerait en entier.
  */

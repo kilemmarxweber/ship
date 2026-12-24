@@ -58,6 +58,8 @@ function SlideMedia({
           onEnded={onEnded}
           keep={full}
           badge={full}
+          fitWide={full}
+          backdrop={poster && !isVideoUrl(poster) ? poster : null}
         />
       ) : null}
     </View>

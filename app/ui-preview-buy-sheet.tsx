@@ -1,5 +1,5 @@
-import { Redirect } from "expo-router";
-import { useState } from "react";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BuySheet } from "@/components/feed/BuySheet";
@@ -41,10 +41,16 @@ const PREVIEW_PRODUCT: Product = {
 /**
  * Preview plein écran du BuySheet (clic Acheter) — __DEV__ only.
  * Ouvre /ui-preview-buy-sheet pour validation visuelle vs référence UX.
+ * `?images=url1,url2` : autres médias (photos, vidéo et sa vignette).
  */
 export default function UiPreviewBuySheet() {
   const c = useColors();
   const [open, setOpen] = useState(true);
+  const params = useLocalSearchParams<{ images?: string }>();
+  const product = useMemo(() => {
+    const images = (params.images ?? "").split(",").map((url) => url.trim()).filter(Boolean);
+    return images.length ? { ...PREVIEW_PRODUCT, images } : PREVIEW_PRODUCT;
+  }, [params.images]);
 
   if (!__DEV__) return <Redirect href="/" />;
 
@@ -57,7 +63,7 @@ export default function UiPreviewBuySheet() {
         <Text style={styles.openText}>Ouvrir Acheter</Text>
       </Pressable>
       <BuySheet
-        product={open ? PREVIEW_PRODUCT : null}
+        product={open ? product : null}
         onClose={() => setOpen(false)}
         onAdded={() => undefined}
       />

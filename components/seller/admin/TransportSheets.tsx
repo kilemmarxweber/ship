@@ -217,7 +217,7 @@ export function RouteSheet({ defaults, ...sheet }: SheetProps & { defaults: Mode
     >
       <View style={{ gap: 6 }}>
         <Text style={[styles.label, { color: c.textMuted }]}>Ville de départ</Text>
-        <CityPicker value={from} onChange={setFrom} />
+        <CityPicker palette={c} value={from} onChange={setFrom} />
       </View>
       <Check label={`Vers toutes les autres villes de ${countryName}`} value={toAll} onChange={setToAll} />
       {toAll ? (
@@ -230,7 +230,7 @@ export function RouteSheet({ defaults, ...sheet }: SheetProps & { defaults: Mode
         <>
           <View style={{ gap: 6 }}>
             <Text style={[styles.label, { color: c.textMuted }]}>Ville d’arrivée</Text>
-            <CityPicker value={to} onChange={setTo} />
+            <CityPicker palette={c} value={to} onChange={setTo} />
           </View>
           {international ? (
             <Note>Internationale : les deux villes sont dans des pays différents.</Note>
@@ -558,7 +558,7 @@ export function PartnerSheet({
           )}
           <View style={{ gap: 6 }}>
             <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
-            <CityPicker value={city} onChange={setCity} />
+            <CityPicker palette={c} value={city} onChange={setCity} />
           </View>
         </>
       )}

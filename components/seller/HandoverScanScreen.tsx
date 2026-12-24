@@ -1,7 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
@@ -17,13 +16,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { COLLECT_PREFIX, CourierCheck } from "@/components/seller/CourierCheck";
 import { HandoverSteps, useHandover } from "@/components/seller/HandoverSteps";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api } from "@/src/api";
-import type { HandoverOrder } from "@/src/handover";
 import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
+import { isParcelLabel, receiveParcel } from "@/src/parcel-arrival";
 import { useColors } from "@/src/use-colors";
 
 const ORDERS = "/shops/orders" as Href;
@@ -37,25 +36,14 @@ const SAME_QR_MS = 5000;
 export function HandoverScanScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { token, allowed } = useRequireSession();
-  const params = useLocalSearchParams<{ shop?: string }>();
-  /** Boutiques affichées : un id, plusieurs séparés par des virgules, ou `all`. */
-  const scope = typeof params.shop === "string" ? params.shop : "";
+  const { allowed } = useRequireSession();
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [manual, setManual] = useState("");
   const seen = useRef({ raw: "", until: 0 });
+  const [courierQr, setCourierQr] = useState("");
 
-  // Même clé que « Commandes boutique » : la liste est déjà en mémoire.
-  const ordersQ = useQuery({
-    queryKey: ["seller-orders", token ?? "guest", scope],
-    enabled: Boolean(token && scope),
-    queryFn: () =>
-      api<{ orders?: HandoverOrder[] }>(
-        `/api/orders?shopId=${encodeURIComponent(scope)}&status=all`,
-      ),
-  });
-  const handover = useHandover(ordersQ.data?.orders ?? []);
+  const handover = useHandover();
   const { phase, reset } = handover;
   const scanning = phase.kind === "idle";
 
@@ -72,7 +60,21 @@ export function HandoverScanScreen() {
   function onScan(raw: string) {
     if (raw === seen.current.raw && Date.now() < seen.current.until) return;
     seen.current.raw = raw;
+    if (raw.startsWith(COLLECT_PREFIX)) {
+      setCourierQr(raw);
+      return;
+    }
+    if (isParcelLabel(raw)) {
+      seen.current.until = Date.now() + SAME_QR_MS;
+      void receiveParcel(raw);
+      return;
+    }
     handover.submit(raw, "camera");
+  }
+
+  function sendTyped() {
+    if (!isParcelLabel(manual)) return handover.submit(manual, "typed");
+    void receiveParcel(manual).then((done) => done && setManual(""));
   }
 
   function again() {
@@ -83,6 +85,18 @@ export function HandoverScanScreen() {
 
   if (!allowed) {
     return <View style={[styles.root, { backgroundColor: c.background }]} />;
+  }
+
+  if (courierQr) {
+    return (
+      <CourierCheck
+        qr={courierQr}
+        onClose={() => {
+          seen.current.until = Date.now() + SAME_QR_MS;
+          setCourierQr("");
+        }}
+      />
+    );
   }
 
   if (!scanning) {
@@ -110,7 +124,7 @@ export function HandoverScanScreen() {
       <View style={styles.header}>
         <IconBackButton color={c.text} fallback={ORDERS} />
         <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
-          Scanner le QR du client
+          Scanner un QR (client ou livreur)
         </Text>
       </View>
       <ScrollView
@@ -122,8 +136,8 @@ export function HandoverScanScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.hint, { color: c.textMuted }]}>
-          Le client ouvre sa commande et montre son « Code de remise ». Place-le
-          dans le cadre.
+          Client : son « Code de remise ». Livreur : son « QR de collecte ».
+          Place-le dans le cadre.
         </Text>
 
         <View
@@ -196,7 +210,7 @@ export function HandoverScanScreen() {
           autoCapitalize="characters"
           autoCorrect={false}
           returnKeyType="go"
-          onSubmitEditing={() => handover.submit(manual, "typed")}
+          onSubmitEditing={sendTyped}
           accessibilityLabel="Code de remise"
           style={[
             styles.input,
@@ -210,8 +224,8 @@ export function HandoverScanScreen() {
         <ShipButton
           label="Valider le code"
           variant="green"
-          disabled={!manual.trim() || ordersQ.isLoading}
-          onPress={() => handover.submit(manual, "typed")}
+          disabled={!manual.trim()}
+          onPress={sendTyped}
         />
         <Text style={[styles.note, { color: c.textMuted }]}>
           Après confirmation, le client ne peut plus demander de remboursement.

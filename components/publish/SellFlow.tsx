@@ -23,8 +23,25 @@ import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresField
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api } from "@/src/api";
+import { api, isVideoUrl } from "@/src/api";
+import {
+  cancelDraftMix,
+  DEFAULT_VIDEO_MIX,
+  draftMixKey,
+  isVideoOnlyMedia,
+  startDraftMix,
+  type VideoMixSettings,
+} from "@/src/video-mix";
 import { formatMoney } from "@/src/format";
+import { buildMontage, legacyMotions } from "@/src/montage/build";
+import { resolveVideo, type VideoChoice } from "@/src/montage/choice";
+import {
+  cancelRender,
+  newDraftKey,
+  renderKey,
+  startRender,
+  type MediaJobView,
+} from "@/src/montage/render";
 import { kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
 import {
@@ -69,6 +86,9 @@ export type SellShop = {
   logoUrl?: string | null;
 };
 
+/** Pause de frappe avant de poser d'avance le titre et le prix sur la vidéo. */
+const TEXT_RENDER_DELAY_MS = 1_200;
+
 export function SellFlow({
   shops,
   initialShopId,
@@ -112,9 +132,215 @@ export function SellFlow({
   const [publishProgress, setPublishProgress] = useState(0);
   const [soundtrackId, setSoundtrackId] = useState<string | null>(null);
   const [soundtrackStartMs, setSoundtrackStartMs] = useState(0);
+  /** Musique mixée dans la vidéo (articles « vidéo seulement »). */
+  const [videoMix, setVideoMix] = useState<VideoMixSettings | null>(null);
   const [localClip, setLocalClip] = useState<LocalSoundtrackClip | null>(null);
   const [imageMotions, setImageMotions] = useState<string[]>([]);
   const [storyOpen, setStoryOpen] = useState(false);
+  /** Vidéo à partir des photos : aucune tant qu’un modèle n’est pas choisi. */
+  const [videoChoice, setVideoChoice] = useState<VideoChoice | null>(null);
+  /** Brouillon auquel le rendu MP4 est rattaché avant la publication. */
+  const draftKeyRef = useRef<string | null>(null);
+  /** Rendu MP4 lancé au « Suivant » (clé locale : modèle, photos, son). */
+  const renderRef = useRef<{
+    key: string;
+    job: MediaJobView;
+    sound: { id: string | null; startMs: number };
+  } | null>(null);
+  /** Rendu de base lancé (sa clé) : la passe des textes peut partir d'avance. */
+  const [startedRender, setStartedRender] = useState<string | null>(null);
+  /** Dernière passe des textes demandée d'avance (titre, prix, devise). */
+  const textKeyRef = useRef<string | null>(null);
+  /** Mixage musique + vidéo lancé d'avance au « Suivant » (clé locale). */
+  const mixRef = useRef<string | null>(null);
+  /** Dernière clé de mixage connue (lue après les appels réseau). */
+  const liveMixKeyRef = useRef<string | null>(null);
+  /** Son importé déjà envoyé (pas de double envoi au « Suivant » puis à la publication). */
+  const clipUploadRef = useRef<{ key: string; id: string } | null>(null);
+  /** Dernière clé de rendu connue (lue après les appels réseau). */
+  const liveKeyRef = useRef<string | null>(null);
+
+  const video = useMemo(() => resolveVideo(videoChoice, images), [images, videoChoice]);
+
+  /** Clé du rendu tel qu'il serait fait maintenant (son importé : fichier local). */
+  const soundKey =
+    soundtrackId === LOCAL_SOUNDTRACK_ID
+      ? localClip
+        ? `local:${localClip.uri}`
+        : null
+      : soundtrackId;
+  const liveRenderKey = video
+    ? renderKey({
+        templateId: video.templateId,
+        durationMs: video.durationMs,
+        images,
+        soundtrackId: soundKey,
+        soundStartMs: soundKey ? soundtrackStartMs : 0,
+      })
+    : null;
+
+  // Modèle, photos ou son changés : l'ancien rendu est annulé tout de suite
+  // (le serveur arrête ffmpeg) ; le prochain « Suivant » en relance un.
+  useEffect(() => {
+    liveKeyRef.current = liveRenderKey;
+    const pending = renderRef.current;
+    if (pending && pending.key !== liveRenderKey) {
+      cancelRender(pending.job.id);
+      renderRef.current = null;
+    }
+  }, [liveRenderKey]);
+
+  /** Mixage tel qu'il serait fait maintenant (vidéo seulement + musique). */
+  const liveMixKey =
+    soundKey && isVideoOnlyMedia(images)
+      ? draftMixKey({
+          videos: images.filter((url) => isVideoUrl(url)),
+          soundtrackId: soundKey,
+          soundStartMs: soundtrackStartMs,
+          settings: videoMix ?? DEFAULT_VIDEO_MIX,
+        })
+      : null;
+
+  // Vidéo, son ou réglages changés : le mixage d'avance est annulé ; le
+  // prochain « Suivant » en relance un.
+  useEffect(() => {
+    liveMixKeyRef.current = liveMixKey;
+    if (mixRef.current && mixRef.current !== liveMixKey) {
+      if (draftKeyRef.current) cancelDraftMix(draftKeyRef.current);
+      mixRef.current = null;
+    }
+  }, [liveMixKey]);
+
+  // Publication abandonnée : rendu et mixage annulés (le serveur purge aussi
+  // après 24 h).
+  useEffect(
+    () => () => {
+      const pending = renderRef.current;
+      if (pending) cancelRender(pending.job.id);
+      if (mixRef.current && draftKeyRef.current) cancelDraftMix(draftKeyRef.current);
+    },
+    [],
+  );
+
+  // Titre et prix saisis : les textes sont posés d'avance sur la vidéo (après
+  // une courte pause de frappe). La publication reprend cette passe si rien
+  // n'a changé : la vidéo est alors prête tout de suite ou presque.
+  const titleNow = title.trim();
+  const priceCentsNow = priceToCents(price);
+  useEffect(() => {
+    if (step < 2 || !video || !shopId || !startedRender) return;
+    if (titleNow.length < 2 || priceCentsNow < 100) return;
+    const timer = setTimeout(() => {
+      const pending = renderRef.current;
+      const draftKey = draftKeyRef.current;
+      if (!pending || !draftKey || pending.key !== liveKeyRef.current) return;
+      const key = JSON.stringify([pending.key, titleNow, priceCentsNow, currency]);
+      if (textKeyRef.current === key) return;
+      textKeyRef.current = key;
+      startRender({
+        draftKey,
+        shopId,
+        templateId: video.templateId,
+        durationMs: video.durationMs,
+        images,
+        soundtrackId: pending.sound.id,
+        soundStartMs: pending.sound.startMs,
+        texts: { title: titleNow, priceCents: priceCentsNow, currency },
+      }).catch(() => {
+        // Pas de textes d'avance : la publication les posera.
+        if (textKeyRef.current === key) textKeyRef.current = null;
+      });
+    }, TEXT_RENDER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [currency, images, priceCentsNow, shopId, startedRender, step, titleNow, video]);
+
+  async function uploadClipOnce(clip: LocalSoundtrackClip, startMs: number) {
+    const key = `${clip.uri}:${startMs}`;
+    const done = clipUploadRef.current;
+    if (done?.key === key) return done.id;
+    const id = await uploadLocalSoundtrack(clip, startMs);
+    clipUploadRef.current = { key, id };
+    return id;
+  }
+
+  /**
+   * Premier « Suivant » : la vidéo de base part en fabrication pendant que
+   * la personne remplit le prix (même rendu gardé si rien n'a changé).
+   */
+  async function startBackgroundRender() {
+    if (!video || !shopId || !liveRenderKey) return;
+    const key = liveRenderKey;
+    const pending = renderRef.current;
+    if (pending?.key === key) return;
+    try {
+      let sound: { id: string | null; startMs: number } = {
+        id: soundtrackId,
+        startMs: soundtrackId ? soundtrackStartMs : 0,
+      };
+      if (soundtrackId === LOCAL_SOUNDTRACK_ID) {
+        if (!localClip) return;
+        sound = { id: await uploadClipOnce(localClip, soundtrackStartMs), startMs: 0 };
+      }
+      draftKeyRef.current ??= newDraftKey();
+      const job = await startRender({
+        draftKey: draftKeyRef.current,
+        shopId,
+        templateId: video.templateId,
+        durationMs: video.durationMs,
+        images,
+        soundtrackId: sound.id,
+        soundStartMs: sound.startMs,
+      });
+      // Changement pendant l'envoi : ce rendu ne sert plus.
+      if (liveKeyRef.current !== key) {
+        cancelRender(job.id);
+        return;
+      }
+      renderRef.current = { key, job, sound };
+      setStartedRender(key);
+    } catch {
+      // Pas de rendu d'avance : la publication le fera en entier.
+    }
+  }
+
+  /**
+   * « Suivant » avec seulement des vidéos et une musique : le serveur mixe
+   * pendant la saisie du prix (même mixage gardé si rien n'a changé).
+   */
+  async function startBackgroundMix() {
+    const key = liveMixKey;
+    if (!key || !soundtrackId || mixRef.current === key) return;
+    try {
+      let sound = { id: soundtrackId, startMs: soundtrackStartMs };
+      if (soundtrackId === LOCAL_SOUNDTRACK_ID) {
+        if (!localClip) return;
+        sound = { id: await uploadClipOnce(localClip, soundtrackStartMs), startMs: 0 };
+      }
+      draftKeyRef.current ??= newDraftKey();
+      const draftKey = draftKeyRef.current;
+      await startDraftMix({
+        draftKey,
+        videos: images.filter((url) => isVideoUrl(url)),
+        soundtrackId: sound.id,
+        soundStartMs: sound.startMs,
+        settings: videoMix ?? DEFAULT_VIDEO_MIX,
+      });
+      // Changement pendant l'envoi : ce mixage ne sert plus.
+      if (liveMixKeyRef.current !== key) {
+        cancelDraftMix(draftKey);
+        return;
+      }
+      mixRef.current = key;
+    } catch {
+      // Pas de mixage d'avance : la publication le lancera.
+    }
+  }
+
+  function goToDetails() {
+    setStep(2);
+    void startBackgroundRender();
+    void startBackgroundMix();
+  }
 
   const categoryOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -206,14 +432,31 @@ export function SellFlow({
           return;
         }
         setPublishProgress(28);
-        publishedSoundtrackId = await uploadLocalSoundtrack(
-          localClip,
-          soundtrackStartMs,
-        );
+        publishedSoundtrackId = await uploadClipOnce(localClip, soundtrackStartMs);
         publishedStartMs = 0;
       }
       setPublishProgress(55);
-      const posted = await api<{ product?: Product }>("/api/products", {
+      // Vidéo : le serveur reprend le rendu du brouillon et ajoute les textes.
+      const montage = video
+        ? {
+            templateId: video.templateId,
+            durationMs: video.durationMs,
+            draftKey: draftKeyRef.current,
+          }
+        : undefined;
+      const motions = video
+        ? legacyMotions(
+            buildMontage({
+              templateId: video.templateId,
+              imageCount: images.length,
+              durationMs: video.durationMs,
+            }),
+          )
+        : normalizeMotions(images.length, imageMotions);
+      const posted = await api<{
+        product?: Product;
+        montageJob?: MediaJobView | null;
+      }>("/api/products", {
         method: "POST",
         body: JSON.stringify({
           shopId,
@@ -229,10 +472,32 @@ export function SellFlow({
           ...pickMeasures(measures),
           soundtrackId: publishedSoundtrackId,
           soundtrackStartMs: publishedStartMs,
-          imageMotions: normalizeMotions(images.length, imageMotions),
+          imageMotions: motions,
+          montage,
+          // Vidéo seulement + musique : le serveur mixe en arrière-plan, ou
+          // reprend le mixage lancé d'avance au « Suivant » (brouillon).
+          ...(publishedSoundtrackId && isVideoOnlyMedia(images)
+            ? {
+                videoMix: {
+                  ...(videoMix ?? DEFAULT_VIDEO_MIX),
+                  ...(mixRef.current && draftKeyRef.current
+                    ? { draftKey: draftKeyRef.current }
+                    : {}),
+                },
+              }
+            : {}),
           status,
         }),
       });
+      // Le rendu appartient maintenant à l'article : il ne doit plus être annulé.
+      renderRef.current = null;
+      draftKeyRef.current = null;
+      clipUploadRef.current = null;
+      mixRef.current = null;
+      textKeyRef.current = null;
+      setStartedRender(null);
+      // Publication directe : pas de carte « Partager / Enregistrer » ici, la
+      // vidéo se finit en arrière-plan (partage depuis « Mes articles »).
       setPublishProgress(100);
       await queryClient.invalidateQueries({ queryKey: ["seller-products"] });
       const productId = posted.product?.id;
@@ -276,8 +541,10 @@ export function SellFlow({
       setOptionsOpen(false);
       setSoundtrackId(null);
       setSoundtrackStartMs(0);
+      setVideoMix(null);
       setLocalClip(null);
       setImageMotions([]);
+      setVideoChoice(null);
       if (status === "DRAFT") {
         showToast("Brouillon enregistré", "success");
         onBack();
@@ -330,11 +597,16 @@ export function SellFlow({
           onLocalClip={setLocalClip}
           imageMotions={imageMotions}
           onImageMotions={setImageMotions}
+          videoMix={videoMix}
+          onVideoMix={setVideoMix}
+          video={video}
+          videoChoice={videoChoice}
+          onVideoChoice={setVideoChoice}
           mediaBusy={mediaBusy}
           setMediaBusy={setMediaBusy}
           shopLogoUrl={shop?.logoUrl}
           onBack={onBack}
-          onNext={() => setStep(2)}
+          onNext={goToDetails}
           onStory={() => {
             if (!shopId) {
               onNeedShop();

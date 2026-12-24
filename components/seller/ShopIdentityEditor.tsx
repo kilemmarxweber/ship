@@ -87,7 +87,7 @@ export function ShopIdentityEditor({
 
   const input = (bad: boolean) => [
     styles.input,
-    { color: c.text },
+    { color: c.text, backgroundColor: c.fieldBg, borderColor: c.fieldBorder },
     sent && bad && styles.inputError,
   ];
   const label = (text: string, required = false) => (
@@ -164,8 +164,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: "rgba(127,127,140,0.12)",
   },
   inputError: { borderColor: "#FF453A" },
   error: { color: "#FF453A", fontSize: 12 },

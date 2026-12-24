@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { searchKey } from "@/src/cities";
-import { colors, type ThemeColors } from "@/src/theme";
+import { colors, darkColors, type ThemeColors } from "@/src/theme";
 
 export type PickerOption = { id: string; label: string; hint?: string };
 
@@ -58,6 +58,9 @@ export function SearchPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const muted = palette?.textMuted ?? colors.muted;
+  // La liste suit le même thème que le champ.
+  const p = palette ?? darkColors;
+  const box = { backgroundColor: p.fieldBg, borderColor: p.fieldBorder };
 
   const list = useMemo(() => {
     const q = searchKey(query);
@@ -77,7 +80,7 @@ export function SearchPicker({
         disabled={disabled}
         style={[
           styles.field,
-          palette && styles.themed,
+          palette && box,
           invalid && styles.invalid,
           disabled && { opacity: 0.5 },
         ]}
@@ -97,15 +100,15 @@ export function SearchPicker({
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Fermer" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.head}>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={[styles.title, { color: p.text }]}>{title}</Text>
             <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityLabel="Fermer">
-              <Ionicons name="close" size={22} color="#fff" />
+              <Ionicons name="close" size={22} color={p.text} />
             </Pressable>
           </View>
-          <View style={styles.search}>
-            <Ionicons name="search" size={18} color="#8d8d98" />
+          <View style={[styles.search, box]}>
+            <Ionicons name="search" size={18} color={p.textMuted} />
             <TextInput
               value={query}
               onChangeText={(text) => {
@@ -113,8 +116,8 @@ export function SearchPicker({
                 onSearch?.(text);
               }}
               placeholder={searchPlaceholder}
-              placeholderTextColor="rgba(255,255,255,0.35)"
-              style={styles.searchInput}
+              placeholderTextColor={p.textMuted}
+              style={[styles.searchInput, { color: p.text }]}
               autoCorrect={false}
             />
           </View>
@@ -136,16 +139,16 @@ export function SearchPicker({
                   accessibilityState={{ selected: on }}
                 >
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.name} numberOfLines={1}>
+                    <Text style={[styles.name, { color: p.text }]} numberOfLines={1}>
                       {item.label}
                     </Text>
                     {item.hint ? (
-                      <Text style={styles.meta} numberOfLines={1}>
+                      <Text style={[styles.meta, { color: p.textMuted }]} numberOfLines={1}>
                         {item.hint}
                       </Text>
                     ) : null}
                   </View>
-                  {on ? <Ionicons name="checkmark" size={18} color={colors.emerald} /> : null}
+                  {on ? <Ionicons name="checkmark" size={18} color={p.emerald} /> : null}
                 </Pressable>
               );
             }}
@@ -154,10 +157,10 @@ export function SearchPicker({
                 <ActivityIndicator color={colors.emerald} style={{ padding: 20 }} />
               ) : onRetry ? (
                 <Pressable onPress={onRetry}>
-                  <Text style={styles.empty}>Liste indisponible. Toucher pour réessayer.</Text>
+                  <Text style={[styles.empty, { color: p.textMuted }]}>Liste indisponible. Toucher pour réessayer.</Text>
                 </Pressable>
               ) : (
-                <Text style={styles.empty}>{empty}</Text>
+                <Text style={[styles.empty, { color: p.textMuted }]}>{empty}</Text>
               )
             }
           />
@@ -179,7 +182,6 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     backgroundColor: "rgba(255,255,255,0.08)",
   },
-  themed: { backgroundColor: "rgba(127,127,140,0.12)" },
   invalid: { borderColor: "#FF453A" },
   value: { flex: 1, minWidth: 0, color: "#fff", fontSize: 15, fontWeight: "600" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
@@ -213,7 +215,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
   },
-  rowOn: { backgroundColor: "rgba(255,255,255,0.06)" },
+  rowOn: { backgroundColor: "rgba(127,127,140,0.14)" },
   name: { color: "#fff", fontWeight: "700", fontSize: 15 },
   meta: { color: colors.muted, fontSize: 12 },
   empty: { color: colors.muted, textAlign: "center", padding: 20 },

@@ -289,6 +289,12 @@ export function playbackSource(uri: string) {
   return { uri, useCaching: true };
 }
 
+/** Fichier déjà sur le téléphone (sons préchargés…), sinon null. */
+export function cachedFileFor(uri: string) {
+  if (Platform.OS === "web") return null;
+  return local.get(uri)?.localUri ?? keptRow(uri)?.localUri ?? null;
+}
+
 /**
  * Fichier local illisible : on le jette, la relance repasse par le réseau.
  * `localUri` : seul ce fichier-là (vidéo gardée ou téléchargée d'avance).

@@ -24,6 +24,7 @@ import {
   type ParcelLabelOrder,
 } from "@/components/seller/ParcelLabelSheet";
 import { ShopMultiPicker } from "@/components/seller/ShopMultiPicker";
+import { SettlementLines } from "@/components/seller/SettlementLines";
 import { ShopOrdersBlock } from "@/components/seller/ShopOrdersBlock";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -35,11 +36,11 @@ import {
     CANCEL_REASON_CODES,
     CANCEL_REASONS,
     isOrderCancellable,
-    resolveSaleFeeCents,
     type CancelReasonCode,
 } from "@/src/order-cancel";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
+import type { Settlement } from "@/src/settlement";
 import { isShipmentOpen, SHIPMENT_STATUS_LABEL, type ShipmentRef } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -71,6 +72,7 @@ type VendorOrder = {
   productCents?: number;
   saleFeeCents?: number;
   saleFeeBps?: number;
+  settlement?: Settlement | null;
   fulfillmentType: string;
   courierPickedUpAt?: string | null;
   returnedAt?: string | null;
@@ -295,14 +297,6 @@ export function SellerOrdersScreen() {
     const shipment = o.handover?.shipment;
     const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
     const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment;
-    const fee =
-      o.productCents != null
-        ? resolveSaleFeeCents(
-            o.productCents,
-            o.saleFeeCents,
-            o.saleFeeBps,
-          )
-        : 0;
     return (
       <View
         key={o.id}
@@ -338,12 +332,10 @@ export function SellerOrdersScreen() {
               {o.contactPhone || o.buyer.phone || "—"}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
-              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType} ·{" "}
+              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait boutique"} ·{" "}
               {formatMoney(o.totalCents || o.amountCents)}
-              {o.productCents != null
-                ? ` · net ${formatMoney(Math.max(0, o.productCents - fee))}`
-                : ""}
             </Text>
+            {o.settlement ? <SettlementLines settlement={o.settlement} /> : null}
             {shipment && shipping ? (
               <Text style={{ color: c.primary, fontSize: 11, fontWeight: "700" }}>
                 {SHIPMENT_STATUS_LABEL[shipment.status]}

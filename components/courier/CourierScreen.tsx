@@ -65,6 +65,7 @@ type Job = {
   stageLabel: string;
   gpsActive: boolean;
   courierAtStoreAt?: string | null;
+  returnDeclaredAt?: string | null;
   createdAt?: string;
   quantity?: number;
   /** Ce que touche le livreur (serveur à jour). */
@@ -184,7 +185,10 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
     case "ARRIVED":
       return [{ action: "deliver", label: "Confirmer la livraison", icon: "qrcode-scan" }];
     case "DELIVERY_FAILED":
-      return [{ action: "return", label: `Colis rendu ${place}`, icon: "keyboard-return" }];
+      // Annoncé : la suite appartient à la boutique.
+      return job.returnDeclaredAt
+        ? []
+        : [{ action: "return", label: `Je rapporte le colis ${place}`, icon: "keyboard-return" }];
     default:
       return [];
   }
@@ -584,6 +588,12 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
                   />
                 ) : null}
               </View>
+
+              {job.stage === "DELIVERY_FAILED" && job.returnDeclaredAt ? (
+                <Text style={{ color: "#f59e0b", fontWeight: "800", fontSize: 12 }}>
+                  Retour annoncé : en attente de la confirmation de la boutique
+                </Text>
+              ) : null}
 
               {actions.map((item) => {
                 const key = `${job.id}:${item.action}`;

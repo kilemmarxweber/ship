@@ -8,6 +8,7 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Modal,
     Pressable,
     ScrollView,
@@ -78,6 +79,8 @@ type VendorOrder = {
   fulfillmentType: string;
   courierPickedUpAt?: string | null;
   returnedAt?: string | null;
+  returnDeclaredAt?: string | null;
+  deliveryStage?: string | null;
   /** Collecte entre boutiques : un livreur porte ce colis à la boutique qui expédie. */
   collectMissionId?: string | null;
   deliveryCommune: string | null;
@@ -225,6 +228,26 @@ export function SellerOrdersScreen() {
     }
   }
 
+  /** La boutique atteste qu'elle a repris le colis : le livreur ne peut pas le faire seul. */
+  function confirmReturn(orderId: string) {
+    Alert.alert("Retour du colis", "Vous avez bien le colis en main ?", [
+      { text: "Non", style: "cancel" },
+      {
+        text: "Oui, je l'ai",
+        onPress: () => {
+          void api(`/api/orders/${orderId}/confirm-return`, { method: "POST" })
+            .then(() => {
+              showToast("Retour confirmé", "success");
+              return refresh();
+            })
+            .catch((cause) =>
+              showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error"),
+            );
+        },
+      },
+    ]);
+  }
+
   async function assignCourier(orderId: string) {
     try {
       const data = await api<{
@@ -353,6 +376,11 @@ export function SellerOrdersScreen() {
                 Attente confirmation client
               </Text>
             ) : null}
+            {withCourier && o.returnDeclaredAt ? (
+              <Text style={{ color: "#f59e0b", fontSize: 11, fontWeight: "700" }}>
+                Le livreur rapporte le colis : confirmez quand vous l’avez
+              </Text>
+            ) : null}
             {redeemed ? (
               <Text style={{ color: c.emerald, fontSize: 11 }}>
                 Livré SUCCESS
@@ -382,6 +410,15 @@ export function SellerOrdersScreen() {
           </View>
         </View>
         <View style={styles.actions}>
+          {withCourier && o.deliveryStage === "DELIVERY_FAILED" ? (
+            <Pressable
+              onPress={() => confirmReturn(o.id)}
+              style={[styles.chip, { backgroundColor: c.primary }]}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>J’ai reçu le retour</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push(`/orders/${o.id}` as Href)}
             style={[styles.chip, { borderColor: HAIRLINE }]}

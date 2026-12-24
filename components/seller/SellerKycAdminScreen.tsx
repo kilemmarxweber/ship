@@ -141,7 +141,7 @@ export function SellerKycAdminScreen() {
         <ActivityIndicator color={c.primary} />
       ) : denied ? (
         <Text style={{ color: c.textMuted, textAlign: "center", paddingVertical: 24 }}>
-          Réservé à l’owner ou à un admin Chip Shop.
+          Réservé à l’owner ou à un admin ShipShop.
         </Text>
       ) : dossiers.length === 0 ? (
         <Text style={{ color: c.textMuted, textAlign: "center", paddingVertical: 24 }}>

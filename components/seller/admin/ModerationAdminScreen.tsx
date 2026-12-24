@@ -139,7 +139,7 @@ export function ModerationAdminScreen() {
             paddingVertical: 24,
           }}
         >
-          Réservé à l’owner ou à un admin Chip Shop.
+          Réservé à l’owner ou à un admin ShipShop.
         </Text>
       ) : (
         <>

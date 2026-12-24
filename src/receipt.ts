@@ -1,6 +1,8 @@
 import { escapeHtml, imageDataUri, A4 } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
 import type { OrderDetail } from "@/src/orders";
+import { coverOf } from "@/src/media";
+import { variantLabel } from "@/src/variant";
 import { BRAND } from "@/src/theme";
 
 export type ReceiptData = {
@@ -30,8 +32,8 @@ export function receiptFromOrder(order: OrderDetail): ReceiptData {
   return {
     ref: orderRef(order.id),
     shopName: order.shop.name,
-    productTitle: order.product.title,
-    productImage: order.product.images[0] ?? null,
+    productTitle: [order.product.title, variantLabel(order)].filter(Boolean).join(" · "),
+    productImage: coverOf(order.product.images),
     mode: order.fulfillmentType === "PICKUP" ? "PICKUP" : "DELIVERY",
     productCents: product,
     shippingCents: shipping,

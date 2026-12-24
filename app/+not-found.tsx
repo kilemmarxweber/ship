@@ -1,40 +1,28 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { Stack, useRouter } from "expo-router";
+import { Pressable, Text, View } from "react-native";
 
-import { Text, View } from '@/components/Themed';
+import { errorScreenText, errorText } from "@/src/errors";
+import { useColors } from "@/src/use-colors";
 
+/** Lien vers un écran qui n'existe pas : message dans la langue de l'app. */
 export default function NotFoundScreen() {
+  const c = useColors();
+  const router = useRouter();
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
-        </Link>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 24, backgroundColor: c.background }}
+      >
+        <Text style={{ color: c.textMuted, fontSize: 36, fontWeight: "900" }}>404</Text>
+        <Text style={{ color: c.text, textAlign: "center", fontSize: 15 }}>{errorText("notFound")}</Text>
+        <Pressable
+          onPress={() => router.replace("/")}
+          style={{ backgroundColor: c.primary, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 13 }}
+        >
+          <Text style={{ color: "#fff", fontWeight: "800" }}>{errorScreenText().home}</Text>
+        </Pressable>
       </View>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
-});

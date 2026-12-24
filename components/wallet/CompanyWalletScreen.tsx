@@ -358,6 +358,7 @@ const ENTRY_ICON: Record<
   DELIVERY_REVERSAL: { icon: "return-down-back", tone: "red" },
   WITHDRAWAL: { icon: "arrow-up", tone: "orange" },
   WITHDRAWAL_REVERSAL: { icon: "refresh", tone: "blue" },
+  LOSS_CHARGE: { icon: "alert-circle", tone: "red" },
 };
 
 function EntryIcon({ item }: { item: CompanyEntry }) {
@@ -379,6 +380,8 @@ function entryTitle(item: CompanyEntry) {
       return `Retrait ${providerLabel(item.withdrawal?.provider ?? "")}`.trim();
     case "WITHDRAWAL_REVERSAL":
       return "Retrait refusé, argent remis";
+    case "LOSS_CHARGE":
+      return "Colis perdu ou abîmé";
   }
 }
 

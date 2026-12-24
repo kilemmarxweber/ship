@@ -175,9 +175,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
       );
-      const already =
-        cached.items.find((item) => item.productId === product.id)?.quantity ??
-        0;
+      const already = cached.items
+        .filter((item) => item.productId === product.id)
+        .reduce((sum, item) => sum + item.quantity, 0);
       const room = Math.max(0, stock - already);
       const addQty = Math.min(qty, room);
       if (addQty < 1) {
@@ -194,6 +194,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         quantity: addQty,
         increment: true,
         product,
+        optionColor: color,
+        optionSize: size,
       });
       onAdded();
       return true;

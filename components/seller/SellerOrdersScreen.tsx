@@ -1,3 +1,5 @@
+import { coverOf } from "@/src/media";
+import { variantLabel } from "@/src/variant";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +8,7 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Modal,
     Pressable,
     ScrollView,
@@ -24,6 +27,7 @@ import {
   type ParcelLabelOrder,
 } from "@/components/seller/ParcelLabelSheet";
 import { ShopMultiPicker } from "@/components/seller/ShopMultiPicker";
+import { SettlementLines } from "@/components/seller/SettlementLines";
 import { ShopOrdersBlock } from "@/components/seller/ShopOrdersBlock";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -35,11 +39,11 @@ import {
     CANCEL_REASON_CODES,
     CANCEL_REASONS,
     isOrderCancellable,
-    resolveSaleFeeCents,
     type CancelReasonCode,
 } from "@/src/order-cancel";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
+import type { Settlement } from "@/src/settlement";
 import { isShipmentOpen, SHIPMENT_STATUS_LABEL, type ShipmentRef } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -71,14 +75,19 @@ type VendorOrder = {
   productCents?: number;
   saleFeeCents?: number;
   saleFeeBps?: number;
+  settlement?: Settlement | null;
   fulfillmentType: string;
   courierPickedUpAt?: string | null;
   returnedAt?: string | null;
+  returnDeclaredAt?: string | null;
+  deliveryStage?: string | null;
   /** Collecte entre boutiques : un livreur porte ce colis à la boutique qui expédie. */
   collectMissionId?: string | null;
   deliveryCommune: string | null;
   deliveryAddress: string | null;
   contactPhone: string | null;
+  optionColor?: string | null;
+  optionSize?: string | null;
   product: { title: string; images: string[] };
   buyer: { name: string; phone: string | null };
   courier: {
@@ -219,6 +228,26 @@ export function SellerOrdersScreen() {
     }
   }
 
+  /** La boutique atteste qu'elle a repris le colis : le livreur ne peut pas le faire seul. */
+  function confirmReturn(orderId: string) {
+    Alert.alert("Retour du colis", "Vous avez bien le colis en main ?", [
+      { text: "Non", style: "cancel" },
+      {
+        text: "Oui, je l'ai",
+        onPress: () => {
+          void api(`/api/orders/${orderId}/confirm-return`, { method: "POST" })
+            .then(() => {
+              showToast("Retour confirmé", "success");
+              return refresh();
+            })
+            .catch((cause) =>
+              showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error"),
+            );
+        },
+      },
+    ]);
+  }
+
   async function assignCourier(orderId: string) {
     try {
       const data = await api<{
@@ -291,18 +320,10 @@ export function SellerOrdersScreen() {
       o.pickupReceipt?.redeemedAt,
       o.pickupReceipt?.scannedAt,
     );
-    const cover = mediaUrl(o.product.images[0]);
+    const cover = coverOf(o.product.images);
     const shipment = o.handover?.shipment;
     const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
     const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment;
-    const fee =
-      o.productCents != null
-        ? resolveSaleFeeCents(
-            o.productCents,
-            o.saleFeeCents,
-            o.saleFeeBps,
-          )
-        : 0;
     return (
       <View
         key={o.id}
@@ -333,17 +354,18 @@ export function SellerOrdersScreen() {
             >
               {o.product.title}
             </Text>
+            {variantLabel(o) ? (
+              <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{variantLabel(o)}</Text>
+            ) : null}
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
               {o.buyer.name} ·{" "}
               {o.contactPhone || o.buyer.phone || "—"}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
-              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType} ·{" "}
+              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait boutique"} ·{" "}
               {formatMoney(o.totalCents || o.amountCents)}
-              {o.productCents != null
-                ? ` · net ${formatMoney(Math.max(0, o.productCents - fee))}`
-                : ""}
             </Text>
+            {o.settlement ? <SettlementLines settlement={o.settlement} /> : null}
             {shipment && shipping ? (
               <Text style={{ color: c.primary, fontSize: 11, fontWeight: "700" }}>
                 {SHIPMENT_STATUS_LABEL[shipment.status]}
@@ -352,6 +374,11 @@ export function SellerOrdersScreen() {
             {awaitingClient ? (
               <Text style={{ color: "#FBBF24", fontSize: 11 }}>
                 Attente confirmation client
+              </Text>
+            ) : null}
+            {withCourier && o.returnDeclaredAt ? (
+              <Text style={{ color: "#f59e0b", fontSize: 11, fontWeight: "700" }}>
+                Le livreur rapporte le colis : confirmez quand vous l’avez
               </Text>
             ) : null}
             {redeemed ? (
@@ -383,6 +410,15 @@ export function SellerOrdersScreen() {
           </View>
         </View>
         <View style={styles.actions}>
+          {withCourier && o.deliveryStage === "DELIVERY_FAILED" ? (
+            <Pressable
+              onPress={() => confirmReturn(o.id)}
+              style={[styles.chip, { backgroundColor: c.primary }]}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>J’ai reçu le retour</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push(`/orders/${o.id}` as Href)}
             style={[styles.chip, { borderColor: HAIRLINE }]}

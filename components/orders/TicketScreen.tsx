@@ -1,3 +1,5 @@
+import { coverOf } from "@/src/media";
+import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -15,8 +17,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { QrCard } from "@/components/orders/QrCard";
+import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
 import { HomeButton } from "@/components/ui/HomeButton";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { useSession } from "@/src/session";
 import type { ThemeColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -31,6 +34,8 @@ type Ticket = {
   orders: {
     id: string;
     status: string;
+    optionColor?: string | null;
+    optionSize?: string | null;
     product: { title: string; images: string[] };
     pickupReceipt: {
       scannedAt: string | null;
@@ -50,6 +55,8 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
     queryKey: ["handover", ticketId, token ?? "guest"],
     enabled: Boolean(token && ticketId),
     queryFn: () => api<{ handover: Ticket }>(`/api/handovers/${ticketId}`),
+    // Chaque scan de la boutique se voit sans recharger l'écran.
+    refetchInterval: (query) => orderRefreshMs(query.state.data?.handover.orders ?? []),
   });
 
   const ticket = ticketQuery.data?.handover;
@@ -110,6 +117,10 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         <Text style={styles.done}>
           Boutique terminée — plus d’article à remettre
         </Text>
+      ) : !qrStillNeeded(ticket.orders) ? (
+        <Text style={styles.sub}>
+          QR scanné : confirme la réception sur l’article.
+        </Text>
       ) : !ticket.qrPayload ? (
         <Text style={styles.sub}>
           Le code s’affiche uniquement sur le téléphone de l’acheteur.
@@ -129,7 +140,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
             item.status,
           );
         const payload = item.pickupReceipt?.qrPayload ?? ticket.qrPayload;
-        const cover = mediaUrl(item.product.images[0]);
+        const cover = coverOf(item.product.images);
         return (
           <Pressable
             key={item.id}
@@ -154,15 +165,20 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
               <Text style={styles.itemTitle} numberOfLines={1}>
                 {item.product.title}
               </Text>
+              {variantLabel(item) ? (
+                <Text style={styles.itemMeta} numberOfLines={1}>{variantLabel(item)}</Text>
+              ) : null}
               <Text style={styles.itemMeta}>
                 {done
                   ? "Remis"
                   : item.pickupReceipt?.scannedAt
-                    ? "Scanné"
+                    ? "À confirmer"
                     : "À remettre"}
               </Text>
             </View>
-            {!done && payload ? (
+            {!done && item.pickupReceipt?.scannedAt ? (
+              <Ionicons name="time" size={18} color={colors.emerald} />
+            ) : !done && payload ? (
               <Ionicons name="qr-code" size={18} color={colors.emerald} />
             ) : (
               <Ionicons name="checkmark-circle" size={18} color={colors.emerald} />

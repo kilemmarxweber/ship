@@ -1,3 +1,4 @@
+import { variantKey } from "@/src/variant";
 import { remoteMediaUrl } from "@/src/api";
 import type { CartItem, CartPayload } from "@/src/cart";
 import type {
@@ -42,6 +43,8 @@ export type CompactProduct = {
 };
 
 export type CompactCartLine = {
+  color?: string | null;
+  size?: string | null;
   productId: string;
   qty: number;
   title: string;
@@ -190,6 +193,8 @@ export function compactCart(payload: CartPayload): CompactCartLine[] {
   return payload.items.slice(0, 40).map((item) => ({
     productId: item.productId,
     qty: item.quantity,
+    color: item.optionColor ?? null,
+    size: item.optionSize ?? null,
     title: item.product.title,
     priceCents: item.product.priceCents,
     currency: item.product.currency ?? "USD",
@@ -201,8 +206,10 @@ export function compactCart(payload: CartPayload): CompactCartLine[] {
 
 export function expandCart(lines: CompactCartLine[] | null): CartPayload {
   const items: CartItem[] = (lines ?? []).map((line) => ({
-    id: line.productId,
+    id: `${line.productId}${variantKey(line.color, line.size)}`,
     productId: line.productId,
+    optionColor: line.color ?? null,
+    optionSize: line.size ?? null,
     quantity: Math.max(1, line.qty),
     product: {
       id: line.productId,

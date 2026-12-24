@@ -1,3 +1,5 @@
+import { coverOf } from "@/src/media";
+import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -28,7 +30,7 @@ import { TransportChoice } from "@/components/shipments/TransportChoice";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { api, ApiError, apiPayment } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
 import type { CartPlan } from "@/src/cart-plan";
 import { cartQueryKey, useCart } from "@/src/cart-store";
@@ -343,14 +345,19 @@ export default function CartScreen() {
     }, [token, queryClient]),
   );
 
-  async function setQuantity(productId: string, quantity: number) {
+  async function setQuantity(item: CartItem, quantity: number) {
     if (quantity < 1) {
-      await removeItem(productId);
+      await removeItem(item);
       return;
     }
     setBusy(true);
     try {
-      await saveCartLine(queryClient, token, { productId, quantity });
+      await saveCartLine(queryClient, token, {
+        productId: item.productId,
+        optionColor: item.optionColor,
+        optionSize: item.optionSize,
+        quantity,
+      });
       setCount(
         parseCart(queryClient.getQueryData(cartQueryKey(token)) ?? {}).count,
       );
@@ -364,10 +371,10 @@ export default function CartScreen() {
     }
   }
 
-  async function removeItem(productId: string) {
+  async function removeItem(item: CartItem) {
     setBusy(true);
     try {
-      await removeCartLine(queryClient, token, productId);
+      await removeCartLine(queryClient, token, item.productId, item);
       showToast("Retiré du panier", "success");
     } catch (cause) {
       showToast(
@@ -709,12 +716,12 @@ export default function CartScreen() {
                     item={item}
                     disabled={busy}
                     onMinus={() =>
-                      void setQuantity(item.productId, item.quantity - 1)
+                      void setQuantity(item, item.quantity - 1)
                     }
                     onPlus={() =>
-                      void setQuantity(item.productId, item.quantity + 1)
+                      void setQuantity(item, item.quantity + 1)
                     }
-                    onRemove={() => void removeItem(item.productId)}
+                    onRemove={() => void removeItem(item)}
                   />
                 ))}
               </View>
@@ -979,7 +986,7 @@ function CartRow({
 }) {
   const styles = useStyles();
   const c = useColors();
-  const image = mediaUrl(item.product.images[0]);
+  const image = coverOf(item.product.images);
   const remaining = stockRemaining(item.product);
   const inStock = productInStock(item.product);
   return (
@@ -997,6 +1004,9 @@ function CartRow({
         <Text style={styles.lineTitle} numberOfLines={2}>
           {item.product.title}
         </Text>
+        {variantLabel(item) ? (
+          <Text style={styles.meta}>{variantLabel(item)}</Text>
+        ) : null}
         <Text
           style={[styles.meta, !inStock && styles.stockGone]}
           numberOfLines={1}

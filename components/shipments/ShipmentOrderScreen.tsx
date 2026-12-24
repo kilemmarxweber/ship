@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { Image } from "expo-image";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +8,6 @@ import { Panel } from "@/components/shipments/parts";
 import { ShipmentCard } from "@/components/shipments/ShipmentCard";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { statusLabel, type OrderDetail } from "@/src/orders";
 import type { OrderShipment } from "@/src/shipments";
@@ -35,7 +35,7 @@ export function ShipmentOrderScreen({
   const insets = useSafeAreaInsets();
   const c = useColors();
   const light = usePrefs((state) => state.theme) === "light";
-  const cover = mediaUrl(order.product.images[0]);
+  const cover = coverOf(order.product.images);
   const received = Boolean(order.pickupReceipt?.redeemedAt);
   return (
       <ScrollView

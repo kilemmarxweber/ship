@@ -1,9 +1,16 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { QrCode } from "@/components/ui/QrCode";
-import { BRAND } from "@/src/theme";
+import { BRAND, palettes } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+
+/** Taille du QR quand la place le permet (et jamais plus grand). */
+const QR_MAX = 212;
+const QR_MIN = 150;
+/** Cadre autour du QR : padding 10 + bordure 3, de chaque côté. */
+const FRAME = 26;
 
 const DELIVERY_STEPS = [
   "Le livreur scanne ce QR",
@@ -28,21 +35,34 @@ function groupCode(code: string) {
 /**
  * Code de remise. Volontairement sans export ni partage : ce code libère
  * le paiement, il ne doit être montré qu'en personne.
+ *
+ * Le QR rétrécit sur un écran étroit (ou en grand affichage) au lieu de
+ * déborder de la carte. `light` : posé sur un fond clair fixe (suivi de
+ * livraison), la carte reste claire même en thème sombre.
  */
 export function QrCard({
   payload,
   code,
   hint,
   steps = DELIVERY_STEPS,
+  light = false,
 }: {
   payload: string;
   code?: string | null;
   hint?: string;
   steps?: string[];
+  light?: boolean;
 }) {
-  const c = useColors();
+  const themed = useColors();
+  const c = light ? palettes.light : themed;
+  const isLight = c === palettes.light;
+  const [inner, setInner] = useState(0);
+  const qrSize = inner > 0 ? Math.max(QR_MIN, Math.min(QR_MAX, Math.floor(inner - FRAME))) : QR_MAX;
   return (
-    <View style={[styles.card, { backgroundColor: c.card }]}>
+    <View
+      style={[styles.card, { backgroundColor: c.card }]}
+      onLayout={(event) => setInner(event.nativeEvent.layout.width - 2 * (16 + 1))}
+    >
       <View style={styles.head}>
         <View style={styles.headIcon}>
           <MaterialCommunityIcons name="shield-lock" size={18} color="#fff" />
@@ -56,7 +76,7 @@ export function QrCard({
       <View style={styles.qrFrame}>
         <QrCode
           value={payload}
-          size={212}
+          size={qrSize}
           margin={1}
           accessibilityLabel="QR de remise du colis"
           center={
@@ -68,9 +88,15 @@ export function QrCard({
       </View>
 
       {code ? (
-        <View style={[styles.codeBox, { backgroundColor: c.fieldBg }]}>
+        <View style={[styles.codeBox, { backgroundColor: isLight ? "#F2FBF6" : c.fieldBg }]}>
           <Text style={[styles.codeLabel, { color: c.emerald }]}>CODE</Text>
-          <Text style={[styles.code, { color: c.text }]} selectable={false}>
+          <Text
+            style={[styles.code, { color: c.text }]}
+            selectable={false}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
             {groupCode(code)}
           </Text>
         </View>
@@ -148,6 +174,7 @@ const styles = StyleSheet.create({
   },
   codeBox: {
     alignSelf: "center",
+    maxWidth: "100%",
     alignItems: "center",
     backgroundColor: "#F2FBF6",
     borderRadius: 14,
@@ -173,7 +200,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   numText: { color: "#fff", fontWeight: "900", fontSize: 12 },
-  stepText: { color: "#1F2D27", fontSize: 13, fontWeight: "600" },
+  // flex : 1 → une étape longue passe à la ligne au lieu de sortir de la carte.
+  stepText: { flex: 1, color: "#1F2D27", fontSize: 13, fontWeight: "600" },
   warn: {
     flexDirection: "row",
     gap: 8,

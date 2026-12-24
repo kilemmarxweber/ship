@@ -44,7 +44,7 @@ export type CompanyPerformance = {
 
 export type CompanyEntry = {
   id: string;
-  kind: "DELIVERY" | "DELIVERY_REVERSAL" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL";
+  kind: "DELIVERY" | "DELIVERY_REVERSAL" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL" | "LOSS_CHARGE";
   amountCents: number;
   currency: string;
   createdAt: string;

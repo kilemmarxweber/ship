@@ -9,6 +9,7 @@ import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -63,8 +64,12 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
   // Nouveaux messages et « Lu » dès qu'ils arrivent, sans relecture régulière.
   useDeliveryChatLive(orderId, chat.data?.version);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // Vrai tant que l'utilisateur est en bas de la discussion : on ne le fait
+  // pas redescendre pendant qu'il relit d'anciens messages.
+  const atBottom = useRef(true);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const data = chat.data;
   const count = data?.messages.length ?? 0;
@@ -73,6 +78,25 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
     const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(timer);
   }, [count]);
+
+  // Clavier ouvert : le dernier message reste visible au-dessus du champ.
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => {
+        setKeyboardOpen(true);
+        requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+      },
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardOpen(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   // Les messages lus ici font baisser le compteur de l'onglet Messages.
   useEffect(() => {
@@ -176,6 +200,15 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
+          scrollEventThrottle={100}
+          onScroll={(event) => {
+            const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+            atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80;
+          }}
+          // 1er affichage, « Lu », champ qui grandit : rester sur le dernier message.
+          onContentSizeChange={() => {
+            if (atBottom.current) scrollRef.current?.scrollToEnd({ animated: false });
+          }}
         >
           <Text style={[styles.notice, { color: c.textMuted }]}>
             {noticeText(data)}
@@ -190,7 +223,8 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
         <View
           style={[
             styles.dock,
-            { paddingBottom: Math.max(insets.bottom, 10), borderTopColor: HAIRLINE },
+            // Clavier ouvert : pas de marge de barre de navigation sous le champ.
+            { paddingBottom: keyboardOpen ? 8 : Math.max(insets.bottom, 10), borderTopColor: HAIRLINE },
           ]}
         >
           <TextInput

@@ -1,3 +1,5 @@
+import { coverOf } from "@/src/media";
+import { variantLabel as orderVariant } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -14,7 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { useT } from "@/src/i18n";
 import { needsBuyer, orderStepLabel, type OrderListItem } from "@/src/orders";
@@ -34,6 +36,8 @@ export function OrdersListScreen() {
     enabled: Boolean(token) && tab !== "preorders",
     queryFn: () =>
       api<{ orders: OrderListItem[] }>(`/api/orders?status=${tab}`),
+    // Commandes en cours : les statuts changent pendant que la liste est ouverte.
+    refetchInterval: tab === "active" ? 8000 : false,
   });
   // Précommandes ShipDeal payées : suivies à part (pas encore de commande).
   const preorders = useQuery({
@@ -107,7 +111,7 @@ export function OrdersListScreen() {
             contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 10 }}
             ListEmptyComponent={<Text style={styles.empty}>{t("noPreorders")}</Text>}
             renderItem={({ item }) => {
-              const cover = mediaUrl(item.product?.images?.[0]);
+              const cover = coverOf(item.product?.images);
               const stage = item.stage ? BUYER_STAGE[item.stage] : null;
               const eta = etaLabel(item.estimatedReadyAt);
               const variant = variantLabel(item);
@@ -152,7 +156,7 @@ export function OrdersListScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 10 }}
           ListEmptyComponent={<Text style={styles.empty}>{t("noOrders")}</Text>}
           renderItem={({ item }) => {
-            const cover = mediaUrl(item.product?.images?.[0]);
+            const cover = coverOf(item.product?.images);
             const pickup = item.fulfillmentType === "PICKUP";
             const mine = needsBuyer(item);
             return (
@@ -178,6 +182,9 @@ export function OrdersListScreen() {
                   <Text style={styles.name} numberOfLines={1}>
                     {item.product?.title ?? t("orders")}
                   </Text>
+                  {orderVariant(item) ? (
+                    <Text style={styles.meta} numberOfLines={1}>{orderVariant(item)}</Text>
+                  ) : null}
                   <Text style={[styles.meta, mine && styles.metaReady]} numberOfLines={1}>
                     {pickup ? "Retrait" : item.handover?.shipment ? "Envoi" : "Livraison"} ·{" "}
                     {orderStepLabel(item)}

@@ -22,6 +22,8 @@ import {
   TransferCard,
   type CourierCollect,
   type CourierMission,
+  OfferCard,
+  type CourierOffer,
   type CourierTransfer,
 } from "@/components/courier/MissionCards";
 import { QrCode } from "@/components/ui/QrCode";
@@ -115,6 +117,7 @@ type CourierMe = {
   }[];
   /** Absents : ancien serveur. */
   missions?: CourierMission[];
+  offers?: CourierOffer[];
   collects?: CourierCollect[];
   transfers?: CourierTransfer[];
   wallet?: { currency?: string; courierCents?: number };
@@ -461,9 +464,12 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
             onDone={() => void me.refetch()}
           />
         ))}
+        {me.data?.offers?.map((offer) => (
+          <OfferCard key={offer.id} offer={offer} paidToCompany={Boolean(courier.paidToCompany)} onDone={() => void me.refetch()} />
+        ))}
         {/* Une course seule et déjà acceptée n'a rien à ajouter à sa carte. */}
         {me.data?.missions
-          ?.filter((mission) => mission.canAccept || mission.jobIds.length > 1)
+          ?.filter((mission) => mission.canAccept || mission.canCede || mission.offered || mission.jobIds.length > 1)
           .map((mission) => <MissionCard key={mission.id} mission={mission} onDone={() => void me.refetch()} />)}
 
         <Tabs

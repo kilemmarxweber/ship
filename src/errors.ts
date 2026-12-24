@@ -125,10 +125,10 @@ const MESSAGES: Record<UserLocale, Record<ErrorKind, string>> = {
   },
 };
 
-const SCREEN: Record<UserLocale, { title: string; retry: string }> = {
-  fr: { title: "Oups, quelque chose s’est mal passé", retry: "Réessayer" },
-  en: { title: "Oops, something went wrong", retry: "Try again" },
-  pt: { title: "Ups, algo correu mal", retry: "Tentar novamente" },
+const SCREEN: Record<UserLocale, { title: string; retry: string; home: string }> = {
+  fr: { title: "Oups, quelque chose s’est mal passé", retry: "Réessayer", home: "Accueil" },
+  en: { title: "Oops, something went wrong", retry: "Try again", home: "Home" },
+  pt: { title: "Ups, algo correu mal", retry: "Tentar novamente", home: "Início" },
 };
 
 function currentLocale(): UserLocale {

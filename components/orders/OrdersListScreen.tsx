@@ -34,6 +34,8 @@ export function OrdersListScreen() {
     enabled: Boolean(token) && tab !== "preorders",
     queryFn: () =>
       api<{ orders: OrderListItem[] }>(`/api/orders?status=${tab}`),
+    // Commandes en cours : les statuts changent pendant que la liste est ouverte.
+    refetchInterval: tab === "active" ? 8000 : false,
   });
   // Précommandes ShipDeal payées : suivies à part (pas encore de commande).
   const preorders = useQuery({

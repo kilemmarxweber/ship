@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { QrCard } from "@/components/orders/QrCard";
+import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
 import { HomeButton } from "@/components/ui/HomeButton";
 import { api, mediaUrl } from "@/src/api";
 import { useSession } from "@/src/session";
@@ -50,6 +51,8 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
     queryKey: ["handover", ticketId, token ?? "guest"],
     enabled: Boolean(token && ticketId),
     queryFn: () => api<{ handover: Ticket }>(`/api/handovers/${ticketId}`),
+    // Chaque scan de la boutique se voit sans recharger l'écran.
+    refetchInterval: (query) => orderRefreshMs(query.state.data?.handover.orders ?? []),
   });
 
   const ticket = ticketQuery.data?.handover;
@@ -110,6 +113,10 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         <Text style={styles.done}>
           Boutique terminée — plus d’article à remettre
         </Text>
+      ) : !qrStillNeeded(ticket.orders) ? (
+        <Text style={styles.sub}>
+          QR scanné : confirme la réception sur l’article.
+        </Text>
       ) : !ticket.qrPayload ? (
         <Text style={styles.sub}>
           Le code s’affiche uniquement sur le téléphone de l’acheteur.
@@ -158,11 +165,13 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
                 {done
                   ? "Remis"
                   : item.pickupReceipt?.scannedAt
-                    ? "Scanné"
+                    ? "À confirmer"
                     : "À remettre"}
               </Text>
             </View>
-            {!done && payload ? (
+            {!done && item.pickupReceipt?.scannedAt ? (
+              <Ionicons name="time" size={18} color={colors.emerald} />
+            ) : !done && payload ? (
               <Ionicons name="qr-code" size={18} color={colors.emerald} />
             ) : (
               <Ionicons name="checkmark-circle" size={18} color={colors.emerald} />

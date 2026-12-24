@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
+import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
 import { ShipmentOrderScreen } from "@/components/shipments/ShipmentOrderScreen";
 import { api, mediaUrl } from "@/src/api";
@@ -36,6 +37,11 @@ import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
 /** `track` : carte du livreur, pour un colis d'une autre ville en livraison à domicile. */
+/** Articles remis avec le même QR. */
+function parcelOf(order: OrderDetail) {
+  return order.handover?.orders?.length ? order.handover.orders : [order];
+}
+
 export function OrderScreen({ orderId, track = false }: { orderId: string; track?: boolean }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -62,13 +68,15 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         if (order.shipment) return 10_000;
         return isAwaitingConfirm(order) || isLiveTracking(order) ? 10_000 : 30_000;
       }
-      return isAwaitingConfirm(order) ? 4000 : false;
+      // Retrait : la boutique scanne sur son téléphone, l'écran relit seul.
+      return orderRefreshMs(parcelOf(order));
     },
   });
 
   const order = orderQuery.data?.order;
   const awaiting = order ? isAwaitingConfirm(order) : false;
   const handedOver = Boolean(order?.pickupReceipt?.redeemedAt);
+  const needsQr = order ? qrStillNeeded(parcelOf(order)) : false;
 
   async function confirmReceipt() {
     if (!order) return;
@@ -215,7 +223,9 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
       <Text style={styles.sub}>
         {handedOver
           ? "Vendeur payé"
-          : isTransitStepActive(order)
+          : awaiting
+            ? "À confirmer"
+            : isTransitStepActive(order)
             ? pickup
               ? "Prêt au retrait"
               : "En route"
@@ -226,7 +236,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         <Step on label="Bloqué" />
         <Step
           on={isTransitStepActive(order)}
-          label={pickup ? "Retrait" : "Course"}
+          label={awaiting && !handedOver ? "À confirmer" : pickup ? "Retrait" : "Course"}
         />
         <Step on={handedOver} label="Payé vendeur" />
       </View>
@@ -283,7 +293,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         </View>
       ) : null}
 
-      {qrPayload && !handedOver ? (
+      {qrPayload && !handedOver && needsQr ? (
         <QrCard
           payload={qrPayload}
           code={order.handover?.code ?? order.pickupReceipt?.code}

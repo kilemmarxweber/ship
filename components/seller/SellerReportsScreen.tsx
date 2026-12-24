@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -1133,7 +1134,7 @@ function AttentionList({
   return (
     <AttentionBlock title={title} empty={empty} count={count}>
       {rows.map((order) => {
-        const cover = mediaUrl(order.product.images[0]);
+        const cover = coverOf(order.product.images);
         return (
           <Pressable
             key={order.id}

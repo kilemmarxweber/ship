@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
@@ -296,7 +297,7 @@ export function SellerOrdersScreen() {
       o.pickupReceipt?.redeemedAt,
       o.pickupReceipt?.scannedAt,
     );
-    const cover = mediaUrl(o.product.images[0]);
+    const cover = coverOf(o.product.images);
     const shipment = o.handover?.shipment;
     const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
     const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment;

@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
 import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
 import { ShipmentOrderScreen } from "@/components/shipments/ShipmentOrderScreen";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import {
     isAwaitingConfirm,
@@ -202,7 +203,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
   const pickup = order.fulfillmentType === "PICKUP";
   const qrPayload =
     order.handover?.qrPayload ?? order.pickupReceipt?.qrPayload ?? "";
-  const cover = mediaUrl(order.product.images[0]);
+  const cover = coverOf(order.product.images);
 
   return (
     <ScrollView

@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QrCard } from "@/components/orders/QrCard";
 import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
 import { HomeButton } from "@/components/ui/HomeButton";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { useSession } from "@/src/session";
 import type { ThemeColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -139,7 +140,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
             item.status,
           );
         const payload = item.pickupReceipt?.qrPayload ?? ticket.qrPayload;
-        const cover = mediaUrl(item.product.images[0]);
+        const cover = coverOf(item.product.images);
         return (
           <Pressable
             key={item.id}

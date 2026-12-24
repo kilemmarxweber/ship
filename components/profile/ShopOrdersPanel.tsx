@@ -4,6 +4,7 @@
  * à préparer, ouvrir une commande ; la gestion complète reste dans
  * « Commandes boutique » (/shops/orders), avec le même cache.
  */
+import { coverOf } from "@/src/media";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -11,7 +12,7 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
@@ -181,7 +182,7 @@ export function ShopOrdersPanel({
         </View>
       ) : (
         rows.map((order) => {
-          const cover = mediaUrl(order.product.images[0]);
+          const cover = coverOf(order.product.images);
           const t = tone(order.status, c);
           const place =
             order.fulfillmentType === "PICKUP"

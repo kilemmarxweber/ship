@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,7 @@ import { TransportChoice } from "@/components/shipments/TransportChoice";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { api, ApiError, apiPayment } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
 import type { CartPlan } from "@/src/cart-plan";
 import { cartQueryKey, useCart } from "@/src/cart-store";
@@ -985,7 +986,7 @@ function CartRow({
 }) {
   const styles = useStyles();
   const c = useColors();
-  const image = mediaUrl(item.product.images[0]);
+  const image = coverOf(item.product.images);
   const remaining = stockRemaining(item.product);
   const inStock = productInStock(item.product);
   return (

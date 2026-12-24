@@ -1,3 +1,4 @@
+import { coverOf } from "@/src/media";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -15,7 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Reveal, SuccessBurst } from "@/components/motion/SuccessBurst";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
-import { mediaUrl } from "@/src/api";
 import {
   handoverErrorText,
   pickedProof,
@@ -175,7 +175,7 @@ export function HandoverSteps({
           contentContainerStyle={{ gap: 10, paddingVertical: 14 }}
         >
           {phase.items.map((item) => {
-            const cover = mediaUrl(item.images[0]);
+            const cover = coverOf(item.images);
             return (
               <Pressable
                 key={item.id}

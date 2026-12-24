@@ -22,6 +22,7 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
+import { isParcelLabel, receiveParcel } from "@/src/parcel-arrival";
 import { useColors } from "@/src/use-colors";
 
 const ORDERS = "/shops/orders" as Href;
@@ -63,7 +64,17 @@ export function HandoverScanScreen() {
       setCourierQr(raw);
       return;
     }
+    if (isParcelLabel(raw)) {
+      seen.current.until = Date.now() + SAME_QR_MS;
+      void receiveParcel(raw);
+      return;
+    }
     handover.submit(raw, "camera");
+  }
+
+  function sendTyped() {
+    if (!isParcelLabel(manual)) return handover.submit(manual, "typed");
+    void receiveParcel(manual).then((done) => done && setManual(""));
   }
 
   function again() {
@@ -199,7 +210,7 @@ export function HandoverScanScreen() {
           autoCapitalize="characters"
           autoCorrect={false}
           returnKeyType="go"
-          onSubmitEditing={() => handover.submit(manual, "typed")}
+          onSubmitEditing={sendTyped}
           accessibilityLabel="Code de remise"
           style={[
             styles.input,
@@ -214,7 +225,7 @@ export function HandoverScanScreen() {
           label="Valider le code"
           variant="green"
           disabled={!manual.trim()}
-          onPress={() => handover.submit(manual, "typed")}
+          onPress={sendTyped}
         />
         <Text style={[styles.note, { color: c.textMuted }]}>
           Après confirmation, le client ne peut plus demander de remboursement.

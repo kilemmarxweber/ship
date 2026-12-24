@@ -74,6 +74,8 @@ type VendorOrder = {
   fulfillmentType: string;
   courierPickedUpAt?: string | null;
   returnedAt?: string | null;
+  /** Collecte entre boutiques : un livreur porte ce colis à la boutique qui expédie. */
+  collectMissionId?: string | null;
   deliveryCommune: string | null;
   deliveryAddress: string | null;
   contactPhone: string | null;
@@ -403,6 +405,22 @@ export function SellerOrdersScreen() {
             >
               <Text style={{ color: shipping ? c.primaryForeground : c.text, fontWeight: "700", fontSize: 11 }}>
                 Expédition
+              </Text>
+            </Pressable>
+          ) : null}
+          {shipment && shipping && o.collectMissionId ? (
+            <Pressable
+              onPress={() =>
+                setLabelOrder({
+                  id: o.id,
+                  productTitle: o.product.title,
+                  shopName: shops.find((x) => x.id === o.shopId)?.name,
+                })
+              }
+              style={[styles.chip, { backgroundColor: "#00C853" }]}
+            >
+              <Text style={{ color: "#04281c", fontWeight: "700", fontSize: 11 }}>
+                {t("parcelLabelAction")} (collecte)
               </Text>
             </Pressable>
           ) : null}

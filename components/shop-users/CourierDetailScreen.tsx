@@ -410,6 +410,8 @@ export function CourierDetailScreen() {
                   email: courier.email ?? "",
                   address: courier.address ?? "",
                   zoneIds: courierZones(courier).map((zone) => zone.id),
+                  vehicleType: courier.vehicleType ?? null,
+                  maxWeightKg: courier.maxWeightGrams ? String(courier.maxWeightGrams / 1000) : "",
                 }}
                 onClose={() => setEditing(false)}
                 onSubmit={(input) => void saveEdit(input)}

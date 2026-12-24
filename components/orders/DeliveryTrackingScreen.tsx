@@ -22,6 +22,7 @@ import { TrackingMap } from "@/components/orders/TrackingMap";
 import { motion } from "@/src/animations/motion.presets";
 import { mediaUrl } from "@/src/api";
 import { openWhatsApp } from "@/src/delivery-chat";
+import { HomeButton } from "@/components/ui/HomeButton";
 import { safeBack } from "@/src/nav";
 import type { OrderDetail } from "@/src/orders";
 import { formatEstimate } from "@/src/product-measures";
@@ -109,6 +110,7 @@ export function DeliveryTrackingScreen({
             Commande #{view?.order.ref ?? order.id.slice(-6).toUpperCase()}
           </Text>
         </View>
+        <HomeButton color="#fff" iconOnly />
         <Pressable
           onPress={() => void share()}
           style={styles.headerBtn}

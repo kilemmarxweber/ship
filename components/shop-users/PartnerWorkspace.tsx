@@ -13,6 +13,7 @@ import { DeliveryList } from "@/components/deliveries/DeliveryList";
 import { Tabs } from "@/components/deliveries/Tabs";
 import { PartnerParcels } from "@/components/shipments/PartnerParcels";
 import { Hero } from "@/components/shop-users/DetailScroll";
+import { PartnerMissions } from "@/components/shop-users/PartnerMissions";
 import { PartnerRates } from "@/components/shop-users/PartnerRates";
 import { FleetRow, partnerTone } from "@/components/shop-users/rows";
 import {
@@ -55,6 +56,7 @@ export function PartnerWorkspace({
   const c = useColors();
   const [tab, setTab] = useState<Tab>("ongoing");
   const [day, setDay] = useState<DayFilter>(ALL_DAYS);
+  const [missions, setMissions] = useState(false);
   const active = partner.status === "active";
 
   return (
@@ -78,6 +80,18 @@ export function PartnerWorkspace({
       )}
 
       <Tabs options={TABS} value={tab} onChange={setTab} />
+
+      {tab === "ongoing" ? (
+        <>
+          <ActionButton
+            icon="git-network"
+            tone="blue"
+            label={missions ? "Fermer les missions" : "Affecter les missions"}
+            onPress={() => setMissions((on) => !on)}
+          />
+          {missions ? <PartnerMissions companyId={partner.id} /> : null}
+        </>
+      ) : null}
 
       {tab === "ongoing" || tab === "delivered" ? (
         <>

@@ -75,11 +75,10 @@ export function DeliveryList({
           onChangeCourier={() => setChanging(item)}
         />
       ))}
-      <ChangeCourierSheet
-        orderId={changing?.id ?? null}
-        title={changing?.title}
-        onClose={() => setChanging(null)}
-      />
+      {/* Montée seulement quand on change de livreur : rien à rendre sinon. */}
+      {changing ? (
+        <ChangeCourierSheet orderId={changing.id} title={changing.title} onClose={() => setChanging(null)} />
+      ) : null}
       {list.isFetchingNextPage ? (
         <Loading />
       ) : (

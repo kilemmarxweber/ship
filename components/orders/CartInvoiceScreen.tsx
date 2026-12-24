@@ -5,12 +5,14 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CheckoutTracking, when, type TrackedMission, type TrackedShipment } from "@/components/orders/CheckoutTracking";
 import { QrCard } from "@/components/orders/QrCard";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
 import { escapeHtml, isCancel, shareHtmlAsPdf } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
+import { HomeButton } from "@/components/ui/HomeButton";
 import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
@@ -30,6 +32,8 @@ type Line = {
   shipment: boolean;
   parcel?: number | null;
   collected?: boolean;
+  stage?: string | null;
+  etaAt?: string | null;
 };
 type Invoice = {
   id: string;
@@ -39,6 +43,8 @@ type Invoice = {
   createdAt: string;
   qrPayload: string;
   shops: { id: string; name: string; city: string | null; code: string; orders: Line[] }[];
+  missions?: TrackedMission[];
+  shipments?: TrackedShipment[];
 };
 
 const STEPS = [
@@ -51,17 +57,36 @@ function lineState(line: Line) {
   if (line.received) return "Reçu";
   if (line.status === "CANCELLED" || line.status === "REFUNDED") return "Remboursé";
   if (line.scanned) return "Scanné : à confirmer";
-  return line.shipment ? "Envoi vers une autre ville" : "À remettre";
+  if (line.shipment) return "Envoi vers une autre ville";
+  return line.stage ?? "À remettre";
 }
 
+type Amount = { cents: number; currency: string };
+
 /** « 12 $ + 5 000 FC » : les devises ne s'additionnent pas. */
-function totals(lines: Line[]) {
+function money(amounts: Amount[]) {
   const sums = new Map<string, number>();
-  for (const line of lines) {
-    if (line.status === "CANCELLED" || line.status === "REFUNDED") continue;
-    sums.set(line.currency, (sums.get(line.currency) ?? 0) + line.totalCents);
-  }
+  for (const { cents, currency } of amounts) sums.set(currency, (sums.get(currency) ?? 0) + cents);
   return [...sums].map(([currency, cents]) => formatMoney(cents, currency)).join(" + ") || "—";
+}
+
+/** Ce qui a été payé : articles et livraison, collecte entre boutiques, transport entre villes. */
+function paid(invoice: Invoice) {
+  const lines = invoice.shops
+    .flatMap((shop) => shop.orders)
+    .filter((line) => line.status !== "CANCELLED" && line.status !== "REFUNDED");
+  const collects = (invoice.missions ?? [])
+    .filter((mission) => mission.kind === "COLLECT" && !mission.refunded)
+    .map((mission) => ({ cents: mission.feeCents, currency: mission.currency }));
+  const transport = (invoice.shipments ?? []).flatMap((row) =>
+    row.transportCents && row.currency ? [{ cents: row.transportCents, currency: row.currency }] : [],
+  );
+  return {
+    delivery: money(lines.map((line) => ({ cents: line.shippingCents, currency: line.currency }))),
+    collects: collects.length ? money(collects) : null,
+    transport: transport.length ? money(transport) : null,
+    total: money([...lines.map((line) => ({ cents: line.totalCents, currency: line.currency })), ...collects, ...transport]),
+  };
 }
 
 /** Facture à partager : sans le QR, qui ne se montre qu'en personne. */
@@ -83,7 +108,9 @@ function invoiceHtml(invoice: Invoice) {
   </style></head><body><h2>SHIPSHOP · Facture</h2>
   <div>${escapeHtml([invoice.reference, new Date(invoice.createdAt).toLocaleString("fr-FR")].filter(Boolean).join(" · "))}</div>
   ${shops}
-  <h3 style="text-align:right">Total : ${escapeHtml(totals(invoice.shops.flatMap((s) => s.orders)))}</h3>
+  ${paid(invoice).collects ? `<div style="text-align:right">Collecte entre boutiques : ${escapeHtml(paid(invoice).collects!)}</div>` : ""}
+  ${paid(invoice).transport ? `<div style="text-align:right">Transport entre villes : ${escapeHtml(paid(invoice).transport!)}</div>` : ""}
+  <h3 style="text-align:right">Total : ${escapeHtml(paid(invoice).total)}</h3>
   </body></html>`;
 }
 
@@ -100,6 +127,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
     refetchInterval: 8000,
   });
   const invoice = query.data?.checkout;
+  const amounts = invoice ? paid(invoice) : null;
   const muted = { color: c.textMuted, fontSize: 13 };
 
   async function share() {
@@ -120,8 +148,11 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}
     >
       <View style={styles.head}>
-        <IconBackButton onPress={() => safeBack("/orders" as Href)} />
-        <Text style={[styles.title, { color: c.text }]}>Facture du panier</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <IconBackButton onPress={() => safeBack("/orders" as Href)} />
+          <HomeButton />
+        </View>
+        <Text style={[styles.title, { color: c.text }]}>Suivi et facture</Text>
       </View>
 
       {!invoice ? (
@@ -138,11 +169,28 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
               {invoice.progress ? ` · ${invoice.progress.received}/${invoice.progress.total} article(s) reçu(s)` : ""}
             </Text>
           ) : null}
+          {invoice.progress?.total ? (
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: invoice.progress.total, now: invoice.progress.received }}
+              style={styles.bar}
+            >
+              <View
+                style={{
+                  width: `${Math.round((invoice.progress.received / invoice.progress.total) * 100)}%`,
+                  height: "100%",
+                  backgroundColor: c.primary,
+                }}
+              />
+            </View>
+          ) : null}
           {invoice.qrPayload ? (
             <QrCard payload={invoice.qrPayload} hint="Un seul QR pour tous les articles de ce panier." steps={STEPS} />
           ) : (
             <Text style={[muted, { textAlign: "center" }]}>Tous les articles sont remis ou annulés.</Text>
           )}
+
+          <CheckoutTracking missions={invoice.missions ?? []} shipments={invoice.shipments ?? []} />
 
           {invoice.shops.map((shop) => (
             <View key={shop.id} style={[styles.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
@@ -170,6 +218,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
                     <Text style={muted}>
                       {line.parcel ? `Colis ${line.parcel}${line.collected ? " · chez le livreur" : ""} · ` : ""}
                       {lineState(line)}
+                      {line.etaAt ? ` · vers ${when(line.etaAt)}` : ""}
                     </Text>
                   </View>
                   <Text style={{ color: c.text, fontWeight: "700" }}>{formatMoney(line.totalCents, line.currency)}</Text>
@@ -180,13 +229,23 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
 
           <View style={styles.total}>
             <Text style={muted}>Dont livraison</Text>
-            <Text style={muted}>
-              {totals(invoice.shops.flatMap((s) => s.orders).map((o) => ({ ...o, totalCents: o.shippingCents })))}
-            </Text>
+            <Text style={muted}>{amounts!.delivery}</Text>
           </View>
+          {amounts!.collects ? (
+            <View style={styles.total}>
+              <Text style={muted}>Collecte entre boutiques</Text>
+              <Text style={muted}>{amounts!.collects}</Text>
+            </View>
+          ) : null}
+          {amounts!.transport ? (
+            <View style={styles.total}>
+              <Text style={muted}>Transport entre villes</Text>
+              <Text style={muted}>{amounts!.transport}</Text>
+            </View>
+          ) : null}
           <View style={styles.total}>
             <Text style={[styles.shop, { color: c.text }]}>Total payé</Text>
-            <Text style={[styles.shop, { color: c.text }]}>{totals(invoice.shops.flatMap((s) => s.orders))}</Text>
+            <Text style={[styles.shop, { color: c.text }]}>{amounts!.total}</Text>
           </View>
           <ShipButton label="Partager la facture" variant="ghost" icon="print-outline" busy={printing} onPress={() => void share()} />
         </>
@@ -202,6 +261,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 10 },
   shop: { fontSize: 15, fontWeight: "800" },
   line: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
+  bar: { height: 8, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(127,127,140,0.2)" },
   thumb: { width: 44, height: 44, borderRadius: 10 },
   total: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
 });

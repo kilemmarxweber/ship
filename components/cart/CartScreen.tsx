@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DeliveryPlanSummary } from "@/components/cart/DeliveryPlanSummary";
 import {
     SavedAddresses,
     toDeliveryAddress,
@@ -29,6 +30,7 @@ import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
+import type { CartPlan } from "@/src/cart-plan";
 import { cartQueryKey, useCart } from "@/src/cart-store";
 import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
@@ -128,8 +130,6 @@ export default function CartScreen() {
     key: string;
     shippingCents: number;
     distanceKm: number | null;
-    /** Plusieurs boutiques, un seul livreur et un seul frais. */
-    round?: boolean;
     trips: Trip[];
     /** Livraison refusée (ville non desservie…) : pas de paiement. */
     error: string | null;
@@ -203,7 +203,6 @@ export default function CartScreen() {
       : null;
   const currentQuote =
     quoteKey && shippingQuote?.key === quoteKey ? shippingQuote : null;
-  const shippingCents = currentQuote?.shippingCents ?? 0;
   const distanceKm = currentQuote?.distanceKm ?? null;
   const quoteError = currentQuote?.error ?? null;
   const trips = currentQuote?.trips ?? NO_TRIPS;
@@ -215,7 +214,32 @@ export default function CartScreen() {
       : wantedMode && tripModes(trips).includes(wantedMode)
         ? wantedMode
         : (trips[0].options[0]?.mode ?? null);
-  const quoting = quoteKey !== null && quotingKey === quoteKey;
+  // Les courses réelles (regroupements compris), calculées par le serveur sur le panier enregistré.
+  const planKey = currentQuote && !currentQuote.error ? quoteKey : null;
+  const plan = useQuery({
+    queryKey: ["cart-plan", planKey, transportMode],
+    enabled: planKey !== null,
+    staleTime: 30_000,
+    retry: 1,
+    queryFn: () => {
+      const { to } = JSON.parse(planKey!) as QuoteRequest;
+      return api<CartPlan>("/api/cart/plan", {
+        method: "POST",
+        body: JSON.stringify({
+          deliveryCityId: to.cityId,
+          deliveryCity: to.city,
+          deliveryCommune: to.commune,
+          deliveryLat: to.lat,
+          deliveryLng: to.lng,
+          transportOnQuote: to.onQuote,
+          transportMode,
+        }),
+      });
+    },
+  });
+  const shippingCents = plan.data?.shippingCents ?? currentQuote?.shippingCents ?? 0;
+  const courierCount = plan.data?.missions.length ?? 0;
+  const quoting = (quoteKey !== null && quotingKey === quoteKey) || (planKey !== null && plan.isLoading);
   const payable =
     payload.totalCents + (fulfillmentType === "DELIVERY" ? shippingCents : 0);
   const filledCart = Boolean(token) && payload.items.length > 0;
@@ -245,29 +269,14 @@ export default function CartScreen() {
           }),
         ),
       )
-        .then(async (answers) => {
+        .then((answers) => {
           const complete = answers.every((answer) => answer.quote || answer.transport);
-          const local = parcels.flatMap((parcel, index) => {
-            const quote = answers[index].quote;
-            return quote ? [{ shopId: parcel.shopId, cents: quote.shippingCents }] : [];
-          });
-          // Plusieurs boutiques de la ville : le serveur donne un frais unique.
-          // Sans réponse, on affiche la somme : jamais moins que le montant débité.
-          const round =
-            local.length > 1
-              ? await api<{ round: { shopIds: string[]; totalCents: number; distanceKm: number } | null }>(
-                  "/api/shipping/round",
-                  { method: "POST", body: JSON.stringify({ ...to, shopIds: local.map((row) => row.shopId) }) },
-                ).then((data) => data.round, () => null)
-              : null;
+          const local = answers.flatMap(({ quote }) => (quote ? [quote.shippingCents] : []));
+          // Somme des courses séparées, en attendant le plan : jamais moins que le montant débité.
           setShippingQuote({
             key,
-            shippingCents: local.reduce(
-              (sum, row) => sum + (round?.shopIds.includes(row.shopId) ? 0 : row.cents),
-              round?.totalCents ?? 0,
-            ),
-            distanceKm: round?.distanceKm ?? (answers.length === 1 ? (answers[0].quote?.distanceKm ?? null) : null),
-            round: Boolean(round),
+            shippingCents: local.reduce((sum, row) => sum + row, 0),
+            distanceKm: answers.length === 1 ? (answers[0].quote?.distanceKm ?? null) : null,
             trips: answers.flatMap(({ transport }) => transport ?? []),
             error: complete ? null : "Frais de transport indisponibles",
           });
@@ -585,6 +594,8 @@ export default function CartScreen() {
           contactPhone,
           idempotencyKey,
           transportOnQuote: onQuoteCity === city.name.trim(),
+          // Collecte entre boutiques : seulement si son prix a été affiché.
+          groupTransport: Boolean(plan.data),
           expectedShippingCents: fulfillmentType === "DELIVERY" ? shippingCents : null,
         }),
       });
@@ -787,9 +798,9 @@ export default function CartScreen() {
                   style={styles.gpsBtn}
                 >
                   {locating ? (
-                    <ActivityIndicator color="#04281c" />
+                    <ActivityIndicator color={styles.gpsText.color} />
                   ) : (
-                    <Ionicons name="locate" size={18} color="#04281c" />
+                    <Ionicons name="locate" size={18} color={styles.gpsText.color} />
                   )}
                   <Text style={styles.gpsText} numberOfLines={1}>
                     {locating ? "GPS…" : "Ma position"}
@@ -876,6 +887,7 @@ export default function CartScreen() {
                   value={parcelle}
                   onChange={setParcelle}
                 />
+                {plan.data && !quoting ? <DeliveryPlanSummary plan={plan.data} /> : null}
               </View>
             )}
 
@@ -907,7 +919,7 @@ export default function CartScreen() {
                     : `${formatMoney(
                         fulfillmentType === "DELIVERY" ? shippingCents : 0,
                         currency,
-                      )}${distanceKm != null ? ` · ${distanceKm} km` : ""}${currentQuote?.round ? " · un seul livreur" : ""}${trips.length > 0 ? " + envoi après la pesée" : ""}`
+                      )}${distanceKm != null ? ` · ${distanceKm} km` : ""}${courierCount > 1 ? ` · ${courierCount} livreurs` : ""}${trips.length > 0 ? " + envoi après la pesée" : ""}`
                 }
               />
               <SummaryRow
@@ -1218,7 +1230,7 @@ const makeStyles = (c: ThemeColors, dark: boolean) =>
     paddingHorizontal: 16,
   },
   gpsText: {
-    color: "#04281c",
+    color: dark ? "#04281c" : "#fff",
     fontWeight: "800",
     fontSize: 15,
     flexShrink: 0,

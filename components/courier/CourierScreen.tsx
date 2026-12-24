@@ -16,6 +16,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import {
+  CollectCard,
+  MissionCard,
+  TransferCard,
+  type CourierCollect,
+  type CourierMission,
+  type CourierTransfer,
+} from "@/components/courier/MissionCards";
 import { QrCode } from "@/components/ui/QrCode";
 import { DateFilter } from "@/components/deliveries/DateFilter";
 import { DeliveryList } from "@/components/deliveries/DeliveryList";
@@ -104,6 +112,10 @@ type CourierMe = {
     qrPayload: string;
     stops: { shopId: string; name: string; parcels: number; collected: number }[];
   }[];
+  /** Absents : ancien serveur. */
+  missions?: CourierMission[];
+  collects?: CourierCollect[];
+  transfers?: CourierTransfer[];
   wallet?: { currency?: string; courierCents?: number };
 };
 
@@ -122,6 +134,7 @@ const INCIDENTS: { key: string; label: string }[] = [
   { key: "WRONG_ADDRESS", label: "Adresse introuvable" },
   { key: "REFUSED", label: "Colis refusé" },
   { key: "PACKAGE_DAMAGED", label: "Colis endommagé" },
+  { key: "MISSING_PARCEL", label: "Colis manquant" },
   { key: "VEHICLE", label: "Panne de la moto" },
   { key: "SAFETY", label: "Problème de sécurité" },
   { key: "OTHER", label: "Autre" },
@@ -435,6 +448,19 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
         {me.data?.collections?.map((mission) => (
           <CollectionCard key={mission.reference} mission={mission} />
         ))}
+        {me.data?.transfers?.map((transfer) => <TransferCard key={transfer.orderId} transfer={transfer} />)}
+        {me.data?.collects?.map((collect) => (
+          <CollectCard
+            key={collect.id}
+            collect={collect}
+            paidToCompany={Boolean(courier.paidToCompany)}
+            onDone={() => void me.refetch()}
+          />
+        ))}
+        {/* Une course seule et déjà acceptée n'a rien à ajouter à sa carte. */}
+        {me.data?.missions
+          ?.filter((mission) => mission.canAccept || mission.jobIds.length > 1)
+          .map((mission) => <MissionCard key={mission.id} mission={mission} onDone={() => void me.refetch()} />)}
 
         <Tabs
           options={[

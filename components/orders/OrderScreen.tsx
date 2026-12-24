@@ -2,8 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { HomeButton } from "@/components/ui/HomeButton";
 import { safeBack } from "@/src/nav";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -29,12 +30,15 @@ import {
     type OrderDetail,
 } from "@/src/orders";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { lightColors, type ThemeColors } from "@/src/theme";
+import { useColors } from "@/src/use-colors";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
 /** `track` : carte du livreur, pour un colis d'une autre ville en livraison à domicile. */
 export function OrderScreen({ orderId, track = false }: { orderId: string; track?: boolean }) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
@@ -119,7 +123,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
           hitSlop={8}
           style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
         >
-          <Ionicons name="chevron-back" size={22} color="#fff" />
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
       </View>
     );
@@ -201,10 +205,12 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         gap: 14,
       }}
     >
-      <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
-        <Ionicons name="chevron-back" size={22} color="#fff" />
-        
-      </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <HomeButton color={colors.text} />
+      </View>
       <Text style={styles.title}>Suivi commande</Text>
       <Text style={styles.sub}>
         {handedOver
@@ -299,7 +305,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         </View>
       ) : null}
 
-      {handedOver ? <OrderIssueBlock order={order} /> : null}
+      {handedOver ? <OrderIssueBlock order={order} light={colors === lightColors} /> : null}
 
       {order.checkoutId ? (
         <Pressable
@@ -309,7 +315,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
           accessibilityRole="button"
           style={{ minHeight: 44, justifyContent: "center" }}
         >
-          <Text style={styles.link}>Facture du panier (un seul QR)</Text>
+          <Text style={styles.link}>Suivi complet et facture (un seul QR)</Text>
         </Pressable>
       ) : null}
 
@@ -343,6 +349,8 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
 }
 
 function Step({ on, label }: { on: boolean; label: string }) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[styles.step, on && styles.stepOn]}>
       <Text style={[styles.stepText, on && styles.stepTextOn]}>{label}</Text>
@@ -350,7 +358,9 @@ function Step({ on, label }: { on: boolean; label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  const light = colors === lightColors;
+  return StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   center: {
     flex: 1,
@@ -370,14 +380,14 @@ const styles = StyleSheet.create({
     minHeight: 44,
 
   },
-  title: { color: "#fff", fontSize: 26, fontWeight: "800" },
+  title: { color: colors.text, fontSize: 26, fontWeight: "800" },
   sub: { color: colors.muted, marginTop: -8 },
   steps: { flexDirection: "row", gap: 6 },
   step: {
     flex: 1,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: colors.cardBorder,
     paddingVertical: 8,
     alignItems: "center",
   },
@@ -390,7 +400,7 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     gap: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: colors.card,
     borderRadius: 18,
     padding: 12,
   },
@@ -398,21 +408,21 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 14,
-    backgroundColor: "#222",
+    backgroundColor: "rgba(127,127,140,0.2)",
   },
-  product: { color: "#fff", fontWeight: "800" },
+  product: { color: colors.text, fontWeight: "800" },
   shop: { color: colors.muted, fontSize: 12, marginTop: 2 },
   price: { color: colors.emerald, fontWeight: "800", marginTop: 4 },
   meta: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  address: { color: "rgba(255,255,255,0.78)", fontSize: 13 },
+  address: { color: colors.muted, fontSize: 13 },
   liveHead: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  liveTitle: { color: "#fff", fontWeight: "800" },
+  liveTitle: { color: colors.text, fontWeight: "800" },
   pulse: { color: colors.emerald, fontSize: 11, fontWeight: "800" },
-  warn: { color: "#fbbf24", fontWeight: "700", fontSize: 12 },
+  warn: { color: light ? "#92400E" : "#fbbf24", fontWeight: "700", fontSize: 12 },
   scanBox: {
     borderRadius: 18,
     borderWidth: 1,
@@ -421,7 +431,7 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 8,
   },
-  scanTitle: { color: "#fcd34d", fontWeight: "800" },
+  scanTitle: { color: light ? "#92400E" : "#fcd34d", fontWeight: "800" },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   cta: {
     backgroundColor: colors.emerald,
@@ -439,5 +449,6 @@ const styles = StyleSheet.create({
   doneText: { color: colors.emerald, fontWeight: "800" },
   link: { color: colors.emerald, fontWeight: "700" },
   events: { gap: 6 },
-  event: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
-});
+  event: { color: colors.muted, fontSize: 12 },
+  });
+}

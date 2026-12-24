@@ -3,6 +3,7 @@
  * partenaires) et espace partenaire. Les droits sont vérifiés par le
  * serveur ; l'app n'affiche que ce qu'il renvoie.
  */
+import type { VehicleType } from "@/src/vehicle";
 import { useQuery } from "@tanstack/react-query";
 import type { Href } from "expo-router";
 
@@ -166,6 +167,9 @@ export type CourierDetail = Courier & {
   firstName: string | null;
   lastName: string | null;
   postnom: string | null;
+  /** Absents : ancien serveur. */
+  vehicleType?: VehicleType | null;
+  maxWeightGrams?: number | null;
   suspendedReason: string | null;
   ongoing: DeliveryRow[];
   history: DeliveryRow[];
@@ -282,6 +286,8 @@ export type CourierInput = {
   address: string;
   /** Une ou plusieurs zones ; la première est la zone principale. */
   zoneIds: string[];
+  vehicleType?: VehicleType | null;
+  maxWeightGrams?: number | null;
 };
 
 export type CourierAction =

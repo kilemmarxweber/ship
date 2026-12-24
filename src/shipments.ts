@@ -257,7 +257,15 @@ export type FinalDeliveryView = {
 };
 
 /** Livraison à domicile proposée au client ; montant exact. */
-export type DeliveryOfferView = { cents: number; currency: string; commune: string };
+export type DeliveryOfferView = {
+  cents: number;
+  currency: string;
+  commune: string;
+  /** Autres boutiques dont le colis, déjà sur place, est livré pour ce prix. */
+  covers?: string[];
+  /** Colis encore en route vers le même point de retrait. */
+  later?: string[];
+};
 
 /** Livreur du partenaire, le plus adapté d'abord. */
 export type CourierOption = {
@@ -309,6 +317,12 @@ export type ShipmentView = {
   }[];
   /** Actions permises à ce compte, à cette étape. */
   actions: ShipmentAction[];
+  /** Envoi groupé avec d'autres boutiques. Null : seul. */
+  group?: {
+    leadId: string | null;
+    leadShop: string | null;
+    members: { shop: string; received: boolean }[];
+  } | null;
 };
 
 /** Sur l'écran d'une commande : avec le prix de la livraison à domicile, si elle est possible. */

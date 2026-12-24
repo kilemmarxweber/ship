@@ -1,0 +1,186 @@
+/** Missions, collectes entre boutiques et colis à reprendre : au-dessus des courses. */
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { QrCode } from "@/components/ui/QrCode";
+import { api } from "@/src/api";
+import { friendlyError } from "@/src/errors";
+import { formatMoney } from "@/src/format";
+import { showToast } from "@/src/toast";
+import { useColors } from "@/src/use-colors";
+
+export type CourierMission = {
+  id: string;
+  reference: string;
+  statusLabel: string;
+  jobIds: string[];
+  shops: string[];
+  canAccept: boolean;
+  canRefuse: boolean;
+};
+
+export type CourierCollect = {
+  id: string;
+  reference: string;
+  statusLabel: string;
+  gainCents: number;
+  currency: string;
+  qrPayload: string | null;
+  stops: { shopId: string; name: string; lat: number; lng: number; deposit: boolean; parcels: number; ready: number; collected: number }[];
+  canAccept: boolean;
+  canRefuse: boolean;
+};
+
+export type CourierTransfer = {
+  orderId: string;
+  title: string;
+  shop: string;
+  from: string;
+  phone: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+const openMap = (lat: number, lng: number) =>
+  void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`);
+
+function Card({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return <View style={[styles.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>{children}</View>;
+}
+
+function Button({ label, onPress, tone = "plain", disabled }: { label: string; onPress: () => void; tone?: "go" | "plain"; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={[
+        styles.button,
+        tone === "go" ? styles.go : { borderColor: c.cardBorder, borderWidth: 1 },
+        disabled && { opacity: 0.6 },
+      ]}
+    >
+      <Text style={[styles.buttonText, { color: tone === "go" ? "#04281c" : c.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Accepter ou refuser, pour toute la mission. */
+function Decision({ id, canAccept, canRefuse, onDone }: { id: string; canAccept: boolean; canRefuse: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  async function send(action: "accept" | "refuse") {
+    setBusy(true);
+    try {
+      await api(`/api/courier/missions/${id}`, { method: "POST", body: JSON.stringify({ action }) });
+      showToast(action === "accept" ? "Mission acceptée" : "Mission refusée", "success");
+      onDone();
+    } catch (cause) {
+      showToast(friendlyError(cause, "Action impossible"), "error");
+    } finally {
+      setBusy(false);
+      setSure(false);
+    }
+  }
+  if (!canAccept && !canRefuse) return null;
+  return (
+    <View style={styles.row}>
+      {canAccept ? <Button label="Accepter" tone="go" disabled={busy} onPress={() => void send("accept")} /> : null}
+      {canRefuse ? (
+        <Button
+          label={sure ? "Confirmer le refus" : "Refuser"}
+          disabled={busy}
+          onPress={() => (sure ? void send("refuse") : setSure(true))}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function MissionCard({ mission, onDone }: { mission: CourierMission; onDone: () => void }) {
+  const c = useColors();
+  return (
+    <Card>
+      <Text style={[styles.title, { color: c.text }]}>Mission {mission.reference}</Text>
+      <Text style={{ color: c.textMuted }}>
+        {mission.statusLabel} · {mission.shops.join(" → ")} → client
+      </Text>
+      <Decision id={mission.id} canAccept={mission.canAccept} canRefuse={mission.canRefuse} onDone={onDone} />
+    </Card>
+  );
+}
+
+export function CollectCard({ collect, paidToCompany, onDone }: { collect: CourierCollect; paidToCompany: boolean; onDone: () => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const next = collect.stops.find((stop) => !stop.deposit && stop.collected < stop.parcels) ?? collect.stops.find((stop) => stop.deposit);
+  return (
+    <Card>
+      <Text style={[styles.title, { color: c.text }]}>Collecte {collect.reference}</Text>
+      <Text style={{ color: c.textMuted }}>
+        {collect.statusLabel}
+        {paidToCompany ? "" : ` · Gain ${formatMoney(collect.gainCents, collect.currency)}`}
+      </Text>
+      {collect.stops.map((stop) => (
+        <Text
+          key={stop.shopId}
+          style={{ color: !stop.deposit && stop.collected === stop.parcels ? c.emerald : c.textMuted }}
+        >
+          {stop.deposit
+            ? `Puis tout déposer chez ${stop.name}`
+            : `${stop.name} · ${stop.collected}/${stop.parcels} colis pris${stop.ready < stop.parcels ? " · pas encore prêt" : ""}`}
+        </Text>
+      ))}
+      <Decision id={collect.id} canAccept={collect.canAccept} canRefuse={collect.canRefuse} onDone={onDone} />
+      <View style={styles.row}>
+        <Button label="Scanner un colis" tone="go" onPress={() => router.push("/courier-scan")} />
+        {next ? <Button label="Itinéraire" onPress={() => openMap(next.lat, next.lng)} /> : null}
+      </View>
+      {collect.qrPayload ? (
+        <Button label={open ? "Masquer mon QR" : "Mon QR (pour la boutique)"} onPress={() => setOpen((on) => !on)} />
+      ) : null}
+      {open && collect.qrPayload ? (
+        <View style={styles.qr}>
+          <QrCode value={collect.qrPayload} size={220} accessibilityLabel="QR de collecte" />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+export function TransferCard({ transfer }: { transfer: CourierTransfer }) {
+  const c = useColors();
+  return (
+    <Card>
+      <View style={styles.row}>
+        <MaterialCommunityIcons name="swap-horizontal" size={20} color={c.primary} />
+        <Text style={[styles.title, { color: c.text, flex: 1 }]}>Colis à reprendre</Text>
+      </View>
+      <Text style={{ color: c.textMuted }}>
+        {transfer.title} ({transfer.shop}) est chez {transfer.from}. Retrouvez-le et scannez l’étiquette : le colis passe
+        alors sous votre responsabilité.
+      </Text>
+      <View style={styles.row}>
+        <Button label="Scanner" tone="go" onPress={() => router.push("/courier-scan")} />
+        {transfer.phone ? <Button label="Appeler" onPress={() => void Linking.openURL(`tel:${transfer.phone}`)} /> : null}
+        {transfer.lat != null && transfer.lng != null ? (
+          <Button label="Itinéraire" onPress={() => openMap(transfer.lat!, transfer.lng!)} />
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
+  title: { fontSize: 15, fontWeight: "800" },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  button: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  go: { backgroundColor: "#34D399" },
+  buttonText: { fontSize: 14, fontWeight: "800", textAlign: "center" },
+  qr: { alignSelf: "center", backgroundColor: "#FFFFFF", padding: 10, borderRadius: 10 },
+});

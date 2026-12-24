@@ -14,6 +14,7 @@ import {
   ShipmentHistory,
   ShipmentSteps,
 } from "@/components/shipments/parts";
+import { ParcelArrival } from "@/components/shipments/ParcelArrival";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { formatMoney } from "@/src/format";
 import {
@@ -77,6 +78,17 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
 
       <ShipmentSteps status={status} />
       <RefundNotice shipment={shipment} />
+
+      {shipment.group ? (
+        <Text style={muted}>
+          {shipment.group.leadShop
+            ? `Envoi groupé : ce colis voyage avec celui de ${shipment.group.leadShop}, qui gère le transport.${buyer ? "" : " Préparez son étiquette : le livreur la scanne en venant le chercher."}`
+            : `Envoi groupé avec ${shipment.group.members
+                .map((member) => (member.received ? member.shop : `${member.shop} (colis attendu)`))
+                .join(", ")}.`}
+        </Text>
+      ) : null}
+      {!buyer && shipment.group?.members.some((member) => !member.received) ? <ParcelArrival /> : null}
 
       {status === "TO_WEIGH" && buyer ? (
         <Text style={muted}>
@@ -231,6 +243,10 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
           </Text>
           <Text style={small}>
             Tarif {offer.commune}. La somme est gardée par ShipShop et versée au livreur quand vous avez le colis.
+            {offer.covers?.length ? ` Ce prix couvre aussi le colis de ${offer.covers.join(", ")}.` : ""}
+            {offer.later?.length
+              ? ` Le colis de ${offer.later.join(", ")} arrive encore : attendez-le pour ne payer qu'une livraison.`
+              : ""}
           </Text>
           <ShipButton
             label={`Payer ${formatMoney(offer.cents, offer.currency)}`}

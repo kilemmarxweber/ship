@@ -1,4 +1,5 @@
 /** Formulaires de l'espace partenaire (feuilles modales). */
+import { VEHICLE_LABEL, VEHICLE_TYPES, type VehicleType } from "@/src/vehicle";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState, type ReactNode } from "react";
 import {
@@ -135,9 +136,11 @@ type CourierDraft = {
   email: string;
   address: string;
   zoneIds: string[];
+  vehicleType: VehicleType | null;
+  maxWeightKg: string;
 };
 
-type TextKey = Exclude<keyof CourierDraft, "zoneIds">;
+type TextKey = Exclude<keyof CourierDraft, "zoneIds" | "vehicleType">;
 
 export function CourierFormSheet({
   open,
@@ -169,7 +172,12 @@ export function CourierFormSheet({
     email: initial?.email ?? "",
     address: initial?.address ?? "",
     zoneIds: initial?.zoneIds ?? [],
+    vehicleType: initial?.vehicleType ?? null,
+    maxWeightKg: initial?.maxWeightKg ?? "",
   }));
+  const c = useColors();
+  const maxWeightGrams = Math.round(Number(draft.maxWeightKg.replace(",", ".")) * 1000) || null;
+  const weightOk = !draft.maxWeightKg || (maxWeightGrams !== null && maxWeightGrams >= 100 && maxWeightGrams <= 40_000_000);
   const set = (key: TextKey) => (value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
   // Une zone au moins, dès que des zones existent.
   const zonesOk = zones.length === 0 || draft.zoneIds.length > 0;
@@ -178,7 +186,8 @@ export function CourierFormSheet({
     draft.lastName.trim().length > 0 &&
     draft.phone.trim().length >= 6 &&
     draft.address.trim().length >= 3 &&
-    zonesOk;
+    zonesOk &&
+    weightOk;
   return (
     <FormSheet
       open={open}
@@ -201,6 +210,8 @@ export function CourierFormSheet({
           email: draft.email.trim() || null,
           address: draft.address.trim(),
           zoneIds: draft.zoneIds,
+          vehicleType: draft.vehicleType,
+          maxWeightGrams,
         })
       }
     >
@@ -222,6 +233,36 @@ export function CourierFormSheet({
         autoCapitalize="none"
       />
       <Field label="Adresse *" value={draft.address} onChangeText={set("address")} placeholder="Quartier, avenue" />
+      <Text style={{ color: c.textMuted, fontSize: 13 }}>Véhicule</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {VEHICLE_TYPES.map((type) => {
+          const on = draft.vehicleType === type;
+          return (
+            <Pressable
+              key={type}
+              onPress={() => setDraft((prev) => ({ ...prev, vehicleType: on ? null : type }))}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={{
+                borderRadius: 999,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                backgroundColor: on ? c.primary : "rgba(127,127,140,0.14)",
+              }}
+            >
+              <Text style={{ color: on ? c.primaryForeground : c.textMuted, fontSize: 13, fontWeight: "700" }}>
+                {VEHICLE_LABEL[type]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Field
+        label="Charge maximale (kg)"
+        value={draft.maxWeightKg}
+        onChangeText={set("maxWeightKg")}
+        keyboardType="decimal-pad"
+      />
       {zones.length > 0 ? (
         <ZonePicker
           zones={zones}

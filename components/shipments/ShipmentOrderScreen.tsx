@@ -13,6 +13,7 @@ import { statusLabel, type OrderDetail } from "@/src/orders";
 import type { OrderShipment } from "@/src/shipments";
 import { usePrefs } from "@/src/prefs";
 import { useColors } from "@/src/use-colors";
+import { HomeButton } from "@/components/ui/HomeButton";
 
 /** Commande envoyée vers une autre ville : pas de livreur ni de QR, le colis voyage avec un transporteur. */
 export function ShipmentOrderScreen({
@@ -44,7 +45,10 @@ export function ShipmentOrderScreen({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 32 }]}
       >
-        <IconBackButton color={c.text} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <IconBackButton color={c.text} />
+          <HomeButton color={c.text} />
+        </View>
         <View>
           <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
             Suivi commande

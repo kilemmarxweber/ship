@@ -13,6 +13,7 @@ import { DeliveryList } from "@/components/deliveries/DeliveryList";
 import { Tabs } from "@/components/deliveries/Tabs";
 import { PartnerParcels } from "@/components/shipments/PartnerParcels";
 import { Hero } from "@/components/shop-users/DetailScroll";
+import { PartnerLosses } from "@/components/shop-users/PartnerLosses";
 import { PartnerMissions } from "@/components/shop-users/PartnerMissions";
 import { PartnerRates } from "@/components/shop-users/PartnerRates";
 import { FleetRow, partnerTone } from "@/components/shop-users/rows";
@@ -57,6 +58,7 @@ export function PartnerWorkspace({
   const [tab, setTab] = useState<Tab>("ongoing");
   const [day, setDay] = useState<DayFilter>(ALL_DAYS);
   const [missions, setMissions] = useState(false);
+  const [losses, setLosses] = useState(false);
   const active = partner.status === "active";
 
   return (
@@ -90,6 +92,12 @@ export function PartnerWorkspace({
             onPress={() => setMissions((on) => !on)}
           />
           {missions ? <PartnerMissions companyId={partner.id} /> : null}
+          <ActionButton
+            icon="alert-circle"
+            label={losses ? "Fermer les colis perdus" : "Colis perdus ou abîmés"}
+            onPress={() => setLosses((on) => !on)}
+          />
+          {losses ? <PartnerLosses companyId={partner.id} /> : null}
         </>
       ) : null}
 

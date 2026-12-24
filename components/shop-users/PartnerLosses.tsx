@@ -31,6 +31,7 @@ type Claim = {
 
 type Listing = {
   claims: Claim[];
+  debts: { currency: string; principalCents: number; penaltyCents: number; totalCents: number }[];
   orders: { id: string; title: string; courier: string | null; commune: string | null }[];
   canDeclare: boolean;
   companies: { id: string; legalName: string }[];
@@ -98,10 +99,21 @@ export function PartnerLosses({ companyId }: { companyId: string }) {
       <ActivityIndicator color={c.primary} />
     );
   }
-  const { claims, orders, canDeclare, companies } = query.data;
+  const { claims, debts, orders, canDeclare, companies } = query.data;
   const muted = { color: c.textMuted, fontSize: 12, lineHeight: 17 };
   return (
     <>
+      {debts.map((debt) => (
+        <Card key={debt.currency} style={{ gap: 4 }}>
+          <Text style={[styles.title, { color: c.text }]}>
+            Société suspendue : {formatMoney(debt.totalCents, debt.currency)} à payer à ShipShop pour reprendre
+          </Text>
+          <Text style={muted}>
+            {formatMoney(debt.principalCents, debt.currency)} avancés par ShipShop + amende de{" "}
+            {formatMoney(debt.penaltyCents, debt.currency)} (50 %).
+          </Text>
+        </Card>
+      ))}
       {canDeclare && orders.length > 0 ? (
         <DeclareForm orders={orders} onSend={(body) => send(url, body, "Perte déclarée")} />
       ) : null}

@@ -1,7 +1,7 @@
 /** Missions de la société : affecter, transférer ou séparer, comme sur le web. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
 import { api } from "@/src/api";
@@ -23,7 +23,7 @@ type Mission = {
   currency: string;
   shops: { id: string; name: string }[];
   parcels: { id: string; title: string; pickedUp: boolean }[];
-  history: { courier: string; end: string | null }[];
+  history: { courier: string; end: string | null; reason?: string | null }[];
 };
 type Listing = { missions: Mission[]; couriers: { id: string; name: string; team: string }[] };
 
@@ -98,6 +98,7 @@ function MissionItem({
   const [courierId, setCourierId] = useState("");
   /** Vide : toute la mission. */
   const [shopId, setShopId] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const muted = { color: c.textMuted, fontSize: 12, lineHeight: 17 };
   const moving = mission.parcels.some((parcel) => parcel.pickedUp);
@@ -108,7 +109,7 @@ function MissionItem({
     setBusy(true);
     await onRun(
       mission.id,
-      shopId ? { action: "split", shopId, courierId } : { action: "assign", courierId },
+      shopId ? { action: "split", shopId, courierId, reason } : { action: "assign", courierId, reason },
       shopId
         ? "Boutique confiée à un autre livreur"
         : moving
@@ -119,6 +120,7 @@ function MissionItem({
     setOpen(false);
     setCourierId("");
     setShopId("");
+    setReason("");
   }
 
   return (
@@ -146,7 +148,10 @@ function MissionItem({
         <Text style={muted}>
           Historique :{" "}
           {mission.history
-            .map((turn) => `${turn.courier}${turn.end ? ` (${END_LABEL[turn.end] ?? turn.end})` : ""}`)
+            .map(
+              (turn) =>
+                `${turn.courier}${turn.reason ? ` — ${turn.reason}` : ""}${turn.end ? ` (${END_LABEL[turn.end] ?? turn.end})` : ""}`,
+            )
             .join(" → ")}
         </Text>
       ) : null}
@@ -169,7 +174,16 @@ function MissionItem({
                 <Chip key={courier.id} label={courier.name} on={courierId === courier.id} onPress={() => setCourierId(courier.id)} />
               ))}
           </View>
-          <ActionButton icon="checkmark" label={verb} disabled={busy || !courierId} onPress={() => void confirm()} />
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            placeholder="Motif (obligatoire)"
+            placeholderTextColor={c.textMuted}
+            maxLength={300}
+            accessibilityLabel="Motif du changement"
+            style={{ color: c.text, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 12, minHeight: 44, paddingHorizontal: 12 }}
+          />
+          <ActionButton icon="checkmark" label={verb} disabled={busy || !courierId || reason.trim().length < 3} onPress={() => void confirm()} />
         </View>
       ) : null}
       <Pressable onPress={() => setOpen((on) => !on)} accessibilityRole="button" style={styles.toggle}>

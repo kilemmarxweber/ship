@@ -1,7 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -12,12 +12,14 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type ScrollViewInstance,
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { QrCard } from "@/components/orders/QrCard";
+import { qrStillNeeded } from "@/src/order-live";
 import { TrackingMap } from "@/components/orders/TrackingMap";
 import { motion } from "@/src/animations/motion.presets";
 import { mediaUrl } from "@/src/api";
@@ -63,9 +65,16 @@ export function DeliveryTrackingScreen({
   const tracking = useDeliveryTracking(orderId);
   const [sheetHeight, setSheetHeight] = useState(240);
   const [details, setDetails] = useState(false);
+  const sheetScroll = useRef<ScrollViewInstance>(null);
+  // Ouvert par « QR de remise et historique » : défiler jusqu'au QR une fois posé.
+  const revealQr = useRef(false);
   const view = tracking.data;
+  // La feuille ne passe jamais sous l'en-tête (marge haute + bouton de 44 +
+  // 18 de marges) et laisse ~120 de carte : au-delà, son contenu défile.
+  const sheetMax = Math.max(280, height - (insets.top + 62) - 120);
 
   const qrPayload = order.handover?.qrPayload ?? order.pickupReceipt?.qrPayload ?? "";
+  const needsQr = qrStillNeeded(order.handover?.orders?.length ? order.handover.orders : [order]);
   const estimatedWeight = formatEstimate(order.estimatedWeight);
   const stage = view?.stage ?? "PENDING";
   const headline = riderHeadline(stage);
@@ -158,112 +167,153 @@ export function DeliveryTrackingScreen({
 
       {/* Feuille du bas */}
       <View
-        style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
+        style={[styles.sheet, { maxHeight: sheetMax }]}
         onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
       >
-        <Stepper view={view} />
-        <View style={styles.divider} />
-        <View style={styles.riderRow}>
-          <Avatar url={view?.courier?.photoUrl ?? null} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.riderTitle}>{headline.title}</Text>
-            <Text style={styles.riderSub} numberOfLines={1}>
-              {view?.courier?.name ? `${view.courier.name} · ` : ""}
-              {headline.sub}
-            </Text>
-          </View>
-          {view?.courier?.phone ? (
-            <Pressable
-              style={styles.callBtn}
-              onPress={() => void Linking.openURL(`tel:${view.courier?.phone}`)}
-              accessibilityRole="button"
-              accessibilityLabel={`Appeler ${view.courier.name}`}
-            >
-              <Ionicons name="call" size={22} color={BRAND.greenDeep} />
-            </Pressable>
-          ) : null}
-        </View>
-        {/* Pendant la course : écrire au livreur dans l'app ou sur WhatsApp. */}
-        {view?.courier?.phone && view.viewer === "buyer" ? (
-          <View style={styles.contactRow}>
-            {view.courier.inApp ? (
+        <ScrollView
+          ref={sheetScroll}
+          style={styles.sheetScroll}
+          contentContainerStyle={[styles.sheetBody, { paddingBottom: insets.bottom + 12 }]}
+          bounces={false}
+          persistentScrollbar
+          keyboardShouldPersistTaps="handled"
+        >
+          <Stepper view={view} />
+          <View style={styles.divider} />
+          <View style={styles.riderRow}>
+            <Avatar url={view?.courier?.photoUrl ?? null} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.riderTitle}>{headline.title}</Text>
+              <Text style={styles.riderSub} numberOfLines={1}>
+                {view?.courier?.name ? `${view.courier.name} · ` : ""}
+                {headline.sub}
+              </Text>
+            </View>
+            {view?.courier?.phone ? (
               <Pressable
-                style={styles.contactBtn}
-                onPress={() => router.push(`/orders/${order.id}/chat` as Href)}
+                style={styles.callBtn}
+                onPress={() => void Linking.openURL(`tel:${view.courier?.phone}`)}
                 accessibilityRole="button"
-                accessibilityLabel={`Écrire à ${view.courier.name} dans ShipShop`}
+                accessibilityLabel={`Appeler ${view.courier.name}`}
               >
-                <Ionicons name="chatbubble-ellipses" size={18} color={BRAND.greenDeep} />
-                <Text style={styles.contactText}>Écrire</Text>
+                <Ionicons name="call" size={22} color={BRAND.greenDeep} />
               </Pressable>
             ) : null}
-            <Pressable
-              style={styles.contactBtn}
-              onPress={() => {
-                const phone = view.courier?.phone;
-                if (phone) {
-                  void openWhatsApp(
-                    phone,
-                    `Bonjour, je vous écris au sujet de ma commande ShipShop « ${order.product.title} ».`,
-                  );
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Écrire ou appeler ${view.courier.name} sur WhatsApp`}
-            >
-              <Ionicons name="logo-whatsapp" size={18} color="#128C7E" />
-              <Text style={styles.contactText}>WhatsApp</Text>
+          </View>
+          {/* Pendant la course : écrire au livreur dans l'app ou sur WhatsApp. */}
+          {view?.courier?.phone && view.viewer === "buyer" ? (
+            <View style={styles.contactRow}>
+              {view.courier.inApp ? (
+                <Pressable
+                  style={styles.contactBtn}
+                  onPress={() => router.push(`/orders/${order.id}/chat` as Href)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Écrire à ${view.courier.name} dans ShipShop`}
+                >
+                  <Ionicons name="chatbubble-ellipses" size={18} color={BRAND.greenDeep} />
+                  <Text style={styles.contactText}>Écrire</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                style={styles.contactBtn}
+                onPress={() => {
+                  const phone = view.courier?.phone;
+                  if (phone) {
+                    void openWhatsApp(
+                      phone,
+                      `Bonjour, je vous écris au sujet de ma commande ShipShop « ${order.product.title} ».`,
+                    );
+                  }
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Écrire ou appeler ${view.courier.name} sur WhatsApp`}
+              >
+                <Ionicons name="logo-whatsapp" size={18} color="#128C7E" />
+                <Text style={styles.contactText}>WhatsApp</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {awaitingConfirm && !handedOver ? (
+            <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
+              <MaterialCommunityIcons name="package-variant-closed-check" size={20} color="#fff" />
+              <Text style={styles.confirmText}>J’ai bien reçu mon colis</Text>
             </Pressable>
-          </View>
-        ) : null}
+          ) : null}
+          {handedOver ? (
+            <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
+              <MaterialCommunityIcons name="receipt" size={20} color="#fff" />
+              <Text style={styles.confirmText}>Voir le reçu (PDF / image)</Text>
+            </Pressable>
+          ) : null}
+          {handedOver ? <OrderIssueBlock order={order} light /> : null}
 
-        {awaitingConfirm && !handedOver ? (
-          <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
-            <MaterialCommunityIcons name="package-variant-closed-check" size={20} color="#fff" />
-            <Text style={styles.confirmText}>J’ai bien reçu mon colis</Text>
-          </Pressable>
-        ) : null}
-        {handedOver ? (
-          <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
-            <MaterialCommunityIcons name="receipt" size={20} color="#fff" />
-            <Text style={styles.confirmText}>Voir le reçu (PDF / image)</Text>
-          </Pressable>
-        ) : null}
-        {handedOver ? <OrderIssueBlock order={order} light /> : null}
+          {(showQrFirst || details) && qrPayload && !handedOver && needsQr ? (
+            <View
+              style={{ marginTop: 12 }}
+              onLayout={(e) => {
+                if (!revealQr.current) return;
+                revealQr.current = false;
+                const y = e.nativeEvent.layout.y;
+                requestAnimationFrame(() =>
+                  sheetScroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }),
+                );
+              }}
+            >
+              {/* Feuille toujours blanche : la carte du QR reste claire. */}
+              <QrCard
+                payload={qrPayload}
+                code={order.handover?.code ?? order.pickupReceipt?.code}
+                hint="Montrez ce QR au livreur : il le scanne pour confirmer la remise."
+                light
+              />
+            </View>
+          ) : null}
 
-        {(showQrFirst || details) && qrPayload && !handedOver ? (
-          <View style={{ marginTop: 12 }}>
-            <QrCard
-              payload={qrPayload}
-              code={order.handover?.code ?? order.pickupReceipt?.code}
-              hint="Montrez ce QR au livreur : il le scanne pour confirmer la remise."
-            />
-          </View>
-        ) : null}
-
-        {details ? (
-          <ScrollView style={{ maxHeight: height * 0.32, marginTop: 12 }}>
-            {estimatedWeight ? (
-              <Text style={[styles.historyNote, { marginBottom: 10 }]}>
-                Poids estimé du colis : {estimatedWeight}
+          {details ? (
+            // L'historique défile avec le reste de la feuille (plus de liste
+            // imbriquée qui bloquait le défilement).
+            <View style={{ marginTop: 12 }}>
+              {estimatedWeight ? (
+                <Text style={[styles.historyNote, { marginBottom: 10 }]}>
+                  Poids estimé du colis : {estimatedWeight}
+                </Text>
+              ) : null}
+              <History view={view} />
+              <Pressable
+                onPress={() => {
+                  revealQr.current = false;
+                  setDetails(false);
+                  sheetScroll.current?.scrollTo({ y: 0, animated: true });
+                }}
+                style={styles.moreLink}
+                accessibilityRole="button"
+              >
+                <Text style={styles.moreText}>
+                  Réduire{"  "}
+                  <Ionicons name="chevron-down" size={16} color={BRAND.greenDeep} />
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => {
+                // QR déjà affiché (livreur arrivé) : il est déjà en vue, rien à faire défiler.
+                revealQr.current = !showQrFirst && Boolean(qrPayload) && !handedOver && needsQr;
+                setDetails(true);
+              }}
+              style={styles.moreLink}
+              accessibilityRole="button"
+            >
+              {/* Icône dans le texte, texte pleine largeur (voir EtaCard). */}
+              <Text style={styles.moreText}>
+                {qrPayload && !handedOver && needsQr ? "QR de remise et historique" : "Voir l’historique"}
+                {"  "}
+                <Ionicons name="chevron-up" size={16} color={BRAND.greenDeep} />
               </Text>
-            ) : null}
-            <History view={view} />
-          </ScrollView>
-        ) : (
-          <Pressable
-            onPress={() => setDetails(true)}
-            style={styles.moreLink}
-            accessibilityRole="button"
-          >
-            {/* Icône dans le texte, texte pleine largeur (voir EtaCard). */}
-            <Text style={styles.moreText}>
-              {qrPayload && !handedOver ? "QR de remise et historique" : "Voir l’historique"}
-              {"  "}
-              <Ionicons name="chevron-up" size={16} color={BRAND.greenDeep} />
-            </Text>
-          </Pressable>
-        )}
+            </Pressable>
+          )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -500,14 +550,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 18,
-    paddingTop: 18,
     shadowColor: "#000",
     shadowOpacity: 0.12,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: -4 },
     elevation: 12,
   },
+  // Rétrécit jusqu'à la hauteur max de la feuille, puis défile.
+  sheetScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  sheetBody: { paddingHorizontal: 18, paddingTop: 18 },
   stepRow: { flexDirection: "row" },
   stepCell: { flex: 1, alignItems: "center" },
   stepTrack: { flexDirection: "row", alignItems: "center", height: 48, alignSelf: "stretch" },

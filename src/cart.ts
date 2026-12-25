@@ -29,6 +29,8 @@ export type CartPayload = {
   items: CartItem[];
   totalCents: number;
   count: number;
+  /** Le serveur sait payer une partie du panier. */
+  paySingle?: boolean;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -117,7 +119,7 @@ export function parseCart(payload: unknown): CartPayload {
           0,
         );
   const count = items.length;
-  return { items, totalCents, count };
+  return { items, totalCents, count, paySingle: root?.paySingle === true };
 }
 
 export function lineTotal(item: CartItem) {

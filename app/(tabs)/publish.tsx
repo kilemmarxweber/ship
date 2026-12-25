@@ -40,7 +40,7 @@ export default function PublishScreen() {
   const shops = useQuery({
     queryKey: ["my-shops", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: SellShop[] }>("/api/shops?mine=1"),
+    queryFn: () => api<{ shops?: SellShop[]; mainShopId?: string | null }>("/api/shops?mine=1"),
   });
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;
@@ -85,7 +85,7 @@ export default function PublishScreen() {
       <View style={[styles.flex, { backgroundColor: c.background }]}>
         <SellFlow
           shops={shopList}
-          initialShopId={initialShopId}
+          initialShopId={initialShopId ?? shops.data?.mainShopId ?? undefined}
           onBack={goChooser}
           onNeedShop={() => router.setParams({ mode: "sell" })}
         />

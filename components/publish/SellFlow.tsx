@@ -115,7 +115,7 @@ export function SellFlow({
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState<AppCurrency>(
-    (shops[0]?.currency as AppCurrency) || "USD",
+    ((shops.find((shop) => shop.id === initialShopId) ?? shops[0])?.currency as AppCurrency) || "USD",
   );
   const [quantity, setQuantity] = useState("1");
   const [category, setCategory] = useState("");

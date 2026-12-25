@@ -93,6 +93,8 @@ function composeAddress(parts: {
 type QuoteRequest = {
   /** Change pour redemander le prix après un refus « prix modifié ». */
   tick: number;
+  /** Lignes payées quand ce n'est pas tout le panier. */
+  only?: string[];
   parcels: { shopId: string; items: { productId: string; quantity: number }[] }[];
   to: {
     cityId: CityChoice["id"];
@@ -183,13 +185,22 @@ export default function CartScreen() {
       .catch(() => undefined);
   }, [token]);
 
+  // Article payé seul ; absent ou retiré entre-temps : tout le panier.
+  const [onlyId, setOnlyId] = useState<string | null>(null);
+  const single = payload.paySingle ? (payload.items.find((item) => item.id === onlyId) ?? null) : null;
+  const paying = single ? [single] : payload.items;
+  const payingCents = single ? single.product.priceCents * single.quantity : payload.totalCents;
+  const cartItemIds = single ? [single.id] : undefined;
+  const canPayOne = Boolean(payload.paySingle) && payload.items.length > 1;
   const groups = groupByShop(payload.items);
+  const payingGroups = groupByShop(paying);
   const currency = payload.items[0]?.product.currency ?? "USD";
   const quoteKey =
-    fulfillmentType === "DELIVERY" && groups.length > 0 && city.name.trim()
+    fulfillmentType === "DELIVERY" && payingGroups.length > 0 && city.name.trim()
       ? JSON.stringify({
           tick: quoteTick,
-          parcels: groups.map(([shopId, items]) => ({
+          only: cartItemIds,
+          parcels: payingGroups.map(([shopId, items]) => ({
             shopId,
             items: items.map(({ productId, quantity }) => ({ productId, quantity })),
           })),
@@ -209,7 +220,7 @@ export default function CartScreen() {
   const quoteError = currentQuote?.error ?? null;
   const trips = currentQuote?.trips ?? NO_TRIPS;
   // Toutes les boutiques sont dans une autre ville : pas de transport à payer maintenant.
-  const allLater = trips.length > 0 && trips.length === groups.length;
+  const allLater = trips.length > 0 && trips.length === payingGroups.length;
   const transportMode =
     trips.length === 0
       ? null
@@ -224,7 +235,7 @@ export default function CartScreen() {
     staleTime: 30_000,
     retry: 1,
     queryFn: () => {
-      const { to } = JSON.parse(planKey!) as QuoteRequest;
+      const { to, only } = JSON.parse(planKey!) as QuoteRequest;
       return api<CartPlan>("/api/cart/plan", {
         method: "POST",
         body: JSON.stringify({
@@ -235,6 +246,7 @@ export default function CartScreen() {
           deliveryLng: to.lng,
           transportOnQuote: to.onQuote,
           transportMode,
+          cartItemIds: only,
         }),
       });
     },
@@ -243,9 +255,9 @@ export default function CartScreen() {
   const courierCount = plan.data?.missions.length ?? 0;
   const quoting = (quoteKey !== null && quotingKey === quoteKey) || (planKey !== null && plan.isLoading);
   const payable =
-    payload.totalCents + (fulfillmentType === "DELIVERY" ? shippingCents : 0);
+    payingCents + (fulfillmentType === "DELIVERY" ? shippingCents : 0);
   const filledCart = Boolean(token) && payload.items.length > 0;
-  const blockedStock = payload.items.some(
+  const blockedStock = paying.some(
     (item) => !productInStock(item.product),
   );
 
@@ -556,14 +568,14 @@ export default function CartScreen() {
       showToast(quoteError, "error");
       return;
     }
-    if (payload.items.some((item) => !productInStock(item.product))) {
+    if (paying.some((item) => !productInStock(item.product))) {
       showToast("Retire les produits en rupture avant de payer", "error");
       return;
     }
     const intent = "checkout";
     const idempotencyKey = await paymentIdempotencyKey(intent);
     const hadItems = payload.items.length > 0;
-    const soldLines = payload.items.map((item) => ({
+    const soldLines = paying.map((item) => ({
       id: item.productId,
       quantity: item.quantity,
     }));
@@ -576,6 +588,7 @@ export default function CartScreen() {
         body: JSON.stringify({
           fulfillmentType,
           transportMode,
+          cartItemIds,
           deliveryCityId: city.id,
           deliveryCity: city.name.trim() || null,
           deliveryAddress:
@@ -607,7 +620,8 @@ export default function CartScreen() {
         }),
       });
       await clearPaymentIdempotencyKey(intent);
-      setCount(0);
+      setCount(payload.items.length - paying.length);
+      setOnlyId(null);
       await cart.refetch();
       void refreshSoldProducts(queryClient, soldLines);
       await openPaid(paid);
@@ -722,6 +736,8 @@ export default function CartScreen() {
                       void setQuantity(item, item.quantity + 1)
                     }
                     onRemove={() => void removeItem(item)}
+                    paidAlone={single?.id === item.id}
+                    onPayOnly={canPayOne ? () => setOnlyId(single?.id === item.id ? null : item.id) : undefined}
                   />
                 ))}
               </View>
@@ -909,8 +925,8 @@ export default function CartScreen() {
           <View style={[styles.dock, { paddingBottom: dockPad }]}>
             <View style={styles.totals}>
               <SummaryRow
-                label="Articles"
-                value={`${payload.count} · ${formatMoney(payload.totalCents, currency)}`}
+                label={single ? "Cet article seul" : "Articles"}
+                value={`${paying.length} · ${formatMoney(payingCents, currency)}`}
               />
               <SummaryRow
                 label="Transport"
@@ -977,12 +993,16 @@ function CartRow({
   onMinus,
   onPlus,
   onRemove,
+  paidAlone,
+  onPayOnly,
 }: {
   item: CartItem;
   disabled: boolean;
   onMinus: () => void;
   onPlus: () => void;
   onRemove: () => void;
+  paidAlone: boolean;
+  onPayOnly?: () => void;
 }) {
   const styles = useStyles();
   const c = useColors();
@@ -1014,6 +1034,13 @@ function CartRow({
           {formatMoney(item.product.priceCents, item.product.currency)}
           {inStock ? "" : " · rupture"}
         </Text>
+        {onPayOnly ? (
+          <Pressable disabled={disabled} onPress={onPayOnly} hitSlop={6}>
+            <Text style={[styles.meta, { color: c.emerald, fontWeight: "800" }]}>
+              {paidAlone ? "Payer tout le panier" : "Payer seulement cet article"}
+            </Text>
+          </Pressable>
+        ) : null}
         <View style={styles.qtyRow}>
           <Pressable
             disabled={disabled || !inStock}

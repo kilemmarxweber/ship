@@ -77,6 +77,7 @@ export function providerLabel(id: string) {
   if (id === "MPESA") return "M-Pesa";
   if (id === "ORANGE") return "Orange";
   if (id === "AIRTEL") return "Airtel";
+  if (id === "CARD") return "Visa / Mastercard";
   if (id === "INTERNAL") return "Solde ShipShop";
   return id;
 }

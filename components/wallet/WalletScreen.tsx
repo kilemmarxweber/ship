@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PhoneField } from "@/components/ui/PhoneField";
+import { QrCode } from "@/components/ui/QrCode";
 import { RefundDueBanner } from "@/components/wallet/RefundDueBanner";
 import { api, apiPayment } from "@/src/api";
 import { formatMoney } from "@/src/format";
@@ -140,6 +141,15 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
   );
   const [provider, setProvider] = useState<RailProvider>("MPESA");
   const [amount, setAmount] = useState("50");
+  // La carte ne sert qu'à recharger ; le retrait reste sur Mobile Money.
+  const [byCard, setByCard] = useState(false);
+  const [cardPhoneInput, setCardPhoneInput] = useState<string | null>(null);
+  // CinetPay exige un numéro même pour une carte : celui du compte par défaut.
+  const cardPhone =
+    cardPhoneInput ??
+    (walletQuery.data?.accountPhone ||
+      Object.values(phones).find((value) => value.trim()) ||
+      "");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [currency, setCurrency] = useState<AppCurrency>("USD");
   const [bucket, setBucket] = useState<WalletBucket>("BUYER");
@@ -153,11 +163,13 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
   const [busy, setBusy] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [ussdHint, setUssdHint] = useState<string | null>(null);
+  // Page CinetPay du paiement en cours : à rouvrir, ou à faire scanner.
+  const [payUrl, setPayUrl] = useState<string | null>(null);
 
   const payIntent = useMemo(
     () =>
-      `deposit:${amount}:${currency}:${payFromBalance ? "balance" : provider}:${topUpFor === "someone" ? (picked?.id ?? "") : "me"}`,
-    [amount, currency, payFromBalance, picked?.id, provider, topUpFor],
+      `deposit:${amount}:${currency}:${payFromBalance ? "balance" : byCard ? "CARD" : provider}:${topUpFor === "someone" ? (picked?.id ?? "") : "me"}`,
+    [amount, byCard, currency, payFromBalance, picked?.id, provider, topUpFor],
   );
 
   useEffect(() => {
@@ -219,6 +231,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
     if (json.status === "EXPIRED" || json.status === "REJECTED") {
       showToast("Paiement expiré ou refusé", "error");
       setPendingId(null);
+      setPayUrl(null);
       setUssdHint(null);
       await clearPaymentIdempotencyKey(payIntent);
       await refresh();
@@ -226,6 +239,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
     }
     if (mode === "initiate" && json.paymentUrl) {
       setPendingId(json.transactionId ?? null);
+      setPayUrl(json.paymentUrl);
       const result = await WebBrowser.openBrowserAsync(json.paymentUrl);
       if (result.type === "dismiss" || result.type === "cancel") {
         await confirmDeposit(json.transactionId ?? pendingId);
@@ -253,11 +267,36 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
         "success",
       );
       setPendingId(null);
+      setPayUrl(null);
       setUssdHint(null);
       await clearPaymentIdempotencyKey(payIntent);
       await refresh();
     }
   }
+
+  // Payé depuis un autre téléphone : l'écran se met à jour tout seul.
+  useEffect(() => {
+    if (!payUrl || !pendingId) return;
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const json = await apiPayment<PayResult>("/api/wallet/deposit", {
+            method: "POST",
+            idempotencyKey: await paymentIdempotencyKey(payIntent),
+            body: JSON.stringify({ action: "confirm", transactionId: pendingId }),
+          });
+          if (["POSTED", "REJECTED", "EXPIRED"].includes(json.status ?? "")) {
+            await applyResult(json, "done");
+          }
+        } catch {
+          // Réseau coupé : nouvel essai au tour suivant.
+        }
+      })();
+    }, 5000);
+    return () => clearInterval(timer);
+    // applyResult est recréée à chaque rendu : l'ajouter relancerait le minuteur sans fin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payUrl, pendingId, payIntent]);
 
   async function confirmDeposit(transactionId: string | null) {
     const txnId = transactionId ?? pendingId;
@@ -318,10 +357,13 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
       }
       return;
     }
-    const parts = splitPhone(phones[provider]);
+    const parts = splitPhone(byCard ? cardPhone : phones[provider]);
     const e164 = composePhone(parts.country.dial, parts.national);
     if (!isValidContactPhone(e164)) {
-      showToast("Enregistre un numéro Mobile Money", "error");
+      showToast(
+        byCard ? "Indique ton numéro de téléphone" : "Enregistre un numéro Mobile Money",
+        "error",
+      );
       return;
     }
     setBusy(true);
@@ -332,7 +374,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
         idempotencyKey: key,
         body: JSON.stringify({
           action: "initiate",
-          provider,
+          provider: byCard ? "CARD" : provider,
           phone: e164,
           amountCents: cents,
           currency,
@@ -684,7 +726,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
                 <View style={styles.choiceRow}>
                   <Choice
                     on={!payFromBalance}
-                    label="Mobile Money"
+                    label="Mobile Money / Carte"
                     icon="phone-portrait"
                     onPress={() => setPayFromBalance(false)}
                   />
@@ -699,13 +741,19 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
               {!sendToBalance ? (
                 <ProviderPicker
                   provider={provider}
-                  onProvider={setProvider}
-                  phone={phones[provider]}
+                  onProvider={(next) => {
+                    setByCard(false);
+                    setProvider(next);
+                  }}
+                  card={{ on: byCard, onPress: () => setByCard(true) }}
+                  phone={byCard ? cardPhone : phones[provider]}
                   onPhone={(value) =>
-                    setPhoneOverride({ ...phones, [provider]: value })
+                    byCard
+                      ? setCardPhoneInput(value)
+                      : setPhoneOverride({ ...phones, [provider]: value })
                   }
-                  onSave={() => void saveContacts()}
-                  placeholder="Numéro à débiter"
+                  onSave={byCard ? undefined : () => void saveContacts()}
+                  placeholder={byCard ? "Ton numéro de téléphone" : "Numéro à débiter"}
                 />
               ) : null}
 
@@ -766,6 +814,17 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
                   </>
                 )}
               </Pressable>
+              {pendingId && payUrl ? (
+                <View style={styles.qrBox}>
+                  <QrCode value={payUrl} size={200} accessibilityLabel="Code QR du paiement" />
+                  <Text style={styles.qrHint}>
+                    Fais scanner ce code par un autre téléphone pour payer.
+                  </Text>
+                  <Pressable onPress={() => void WebBrowser.openBrowserAsync(payUrl)} hitSlop={8}>
+                    <Text style={styles.link}>Rouvrir la page de paiement</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {pendingId ? (
                 <Pressable
                   onPress={() => void confirmDeposit(pendingId)}
@@ -1126,6 +1185,7 @@ function ProviderPicker({
   onPhone,
   onSave,
   placeholder,
+  card,
 }: {
   provider: RailProvider;
   onProvider: (next: RailProvider) => void;
@@ -1133,6 +1193,8 @@ function ProviderPicker({
   onPhone: (value: string) => void;
   onSave?: () => void;
   placeholder: string;
+  /** Visa / Mastercard, proposé à la recharge seulement. */
+  card?: { on: boolean; onPress: () => void };
 }) {
   return (
     <View style={{ gap: 8 }}>
@@ -1141,12 +1203,22 @@ function ProviderPicker({
           <Pressable
             key={id}
             onPress={() => onProvider(id)}
-            style={[styles.segBtn, { flex: 1 }, provider === id && styles.segOn]}
+            style={[styles.segBtn, { flex: 1 }, !card?.on && provider === id && styles.segOn]}
           >
             <Text style={styles.segText}>{providerLabel(id)}</Text>
           </Pressable>
         ))}
       </View>
+      {card ? (
+        <View style={styles.segment}>
+          <Pressable
+            onPress={card.onPress}
+            style={[styles.segBtn, { flex: 1 }, card.on && styles.segOn]}
+          >
+            <Text style={styles.segText}>Carte Visa / Mastercard (prépayée aussi)</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <PhoneField value={phone} onChange={onPhone} placeholder={placeholder} />
       {onSave ? (
         <Pressable onPress={onSave} hitSlop={6}>
@@ -1189,6 +1261,8 @@ function Summary({
 }
 
 const styles = StyleSheet.create({
+  qrBox: { alignItems: "center", gap: 10, paddingVertical: 8 },
+  qrHint: { color: "rgba(255,255,255,0.7)", fontSize: 13, textAlign: "center" },
   wrap: { flex: 1, backgroundColor: colors.background },
   topBar: { flexDirection: "row", alignItems: "center" },
   back: {

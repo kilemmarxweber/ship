@@ -28,10 +28,11 @@ export type EmailClaimResult =
   | { status: "updated"; email: string }
   | { status: "merged"; email: string; token: string };
 
-export function requestEmailClaim(email: string) {
+/** `proof` : mot de passe ou code, quand le serveur l'a demandé (useContactProof). */
+export function requestEmailClaim(email: string, proof: object = {}) {
   return api<{ sent: boolean; expiresInMinutes?: number }>(
     "/api/account/email-claim/request",
-    { method: "POST", body: JSON.stringify({ email }) },
+    { method: "POST", body: JSON.stringify({ email, ...proof }) },
   );
 }
 

@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ContactProofField } from "@/components/auth/ContactProofField";
 import { EmailClaimSheet } from "@/components/auth/EmailClaimSheet";
 import { AppearanceSettings } from "@/components/profile/AppearanceSettings";
 import { CisConsentSettings } from "@/components/profile/CisConsentSettings";
@@ -39,6 +40,7 @@ import {
   birthDateLabel,
   formatBirthDateInput,
 } from "@/src/birth-date";
+import { useContactProof } from "@/src/contact-proof";
 import { formatMoney } from "@/src/format";
 import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
 import { useT } from "@/src/i18n";
@@ -232,6 +234,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const [saving, setSaving] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const proof = useContactProof();
+  const resetProof = proof.reset;
+
+  // Le mot de passe ne reste pas en mémoire hors du formulaire.
+  useEffect(() => {
+    if (page !== "edit") resetProof();
+  }, [page, resetProof]);
 
   const profile = useQuery({
     queryKey: ["profile", token ?? "guest"],
@@ -396,6 +405,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
           ...(email.trim() ? { email: email.trim().toLowerCase() } : {}),
           phone: phone.trim() || null,
           ...(avatar[0] ? { image: avatar[0] } : {}),
+          ...proof.body,
         }),
       });
       if (!data.user) throw new Error("Échec enregistrement");
@@ -417,10 +427,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
       setPage("account");
       showToast("Profil mis à jour", "success");
     } catch (cause) {
-      showToast(
-        cause instanceof Error ? friendlyError(cause) : "Échec enregistrement",
-        "error",
-      );
+      // Numéro ou e-mail modifié : le champ de preuve s'affiche et l'explique.
+      if (!proof.refused(cause)) {
+        showToast(
+          cause instanceof Error ? friendlyError(cause) : "Échec enregistrement",
+          "error",
+        );
+      }
       if (birthSaved) {
         await queryClient.invalidateQueries({
           queryKey: ["profile", token ?? "guest"],
@@ -564,6 +577,11 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
                 ) : null}
               </View>
             )}
+            <ContactProofField
+              proof={proof}
+              reason="changer ton numéro ou ton e-mail"
+              onSubmit={() => void save()}
+            />
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}

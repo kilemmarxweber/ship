@@ -13,7 +13,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ContactProofField } from "@/components/auth/ContactProofField";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { useContactProof } from "@/src/contact-proof";
 import {
   claimErrorText,
   claimProviderLabel,
@@ -58,6 +60,13 @@ export function EmailClaimSheet({
   // Erreur affichée dans la fiche : un toast resterait caché sous la Modal.
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
+  const proof = useContactProof();
+  const resetProof = proof.reset;
+
+  // Le mot de passe ne reste pas en mémoire une fois la fiche fermée.
+  useEffect(() => {
+    if (!open) resetProof();
+  }, [open, resetProof]);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -81,13 +90,16 @@ export function EmailClaimSheet({
     setBusy(true);
     setError(null);
     try {
-      await requestEmailClaim(value);
+      await requestEmailClaim(value, proof.body);
+      proof.accepted();
       setEmail(value);
       setCode("");
       setStep("code");
       setWait(RESEND_S);
     } catch (cause) {
-      setError(claimErrorText(cause, "Envoi impossible, réessaie."));
+      // Preuve demandée (ou à refaire pour un renvoi) : le champ est à la 1re étape.
+      if (proof.refused(cause)) setStep("email");
+      else setError(claimErrorText(cause, "Envoi impossible, réessaie."));
     } finally {
       setBusy(false);
     }
@@ -208,6 +220,14 @@ export function EmailClaimSheet({
               onSubmitEditing={() => void confirm()}
             />
           )}
+
+          {step === "email" ? (
+            <ContactProofField
+              proof={proof}
+              reason="ajouter un e-mail"
+              onSubmit={() => void send()}
+            />
+          ) : null}
 
           {error ? (
             <View style={styles.errorRow} accessibilityLiveRegion="polite">

@@ -195,6 +195,7 @@ const PUBLICATION_TABS: [string, string, string, IconName][] = [
 ];
 
 const ADMIN_LINKS: [Href, string, IconName][] = [
+  ["/shops/admin/security" as Href, "Security Center", "key"],
   ["/shops/messaging" as Href, "Messagerie & SMS", "chatbubbles"],
   ["/shops/admin/products" as Href, "Modération produits", "shield"],
   ["/shops/admin/users" as Href, "Tous les utilisateurs", "people"],
@@ -223,6 +224,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const { token, allowed } = useRequireSession();
   const openAuth = useSession((state) => state.openAuth);
   const logout = useSession((state) => state.logout);
+  const openPasswordChange = useSession((state) => state.openPasswordChange);
   const applyRemote = usePrefs((state) => state.applyRemote);
   const me = useMe();
   const [page, setPage] = useState<SubPage | null>(null);
@@ -250,12 +252,15 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
         user?: ProfileUser;
         needsEmail?: boolean;
         claimProvider?: string | null;
+        /** Nouvelles coordonnées qui attendent la validation d'un admin. */
+        contactReview?: { email?: string; phone?: string | null } | null;
         work?: WorkAccount;
       }>("/api/profile"),
   });
   const [claimOpen, setClaimOpen] = useState(false);
   /** Compte TikTok : l'e-mail passe par la vérification par code. */
   const needsEmail = profile.data?.needsEmail === true;
+  const contactReview = profile.data?.contactReview;
   const wallet = useQuery({
     queryKey: ["wallet", token ?? "guest"],
     enabled: Boolean(token),
@@ -398,6 +403,8 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
         user?: ProfileUser;
         needsEmail?: boolean;
         claimProvider?: string | null;
+        /** Présent si le changement de coordonnées doit être validé par un admin. */
+        review?: string;
       }>("/api/profile", {
         method: "PATCH",
         body: JSON.stringify({
@@ -424,8 +431,9 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               }
             : old,
       );
+      if (data.review) void profile.refetch();
       setPage("account");
-      showToast("Profil mis à jour", "success");
+      showToast(data.review ?? "Profil mis à jour", "success");
     } catch (cause) {
       // Numéro ou e-mail modifié : le champ de preuve s'affiche et l'explique.
       if (!proof.refused(cause)) {
@@ -529,6 +537,15 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               <Text style={[styles.lead, { color: c.textMuted }]}>
                 Numéro provisoire : {temporaryPhone}. Il ne permet ni de te
                 connecter ni de te joindre. Entre le tien avec l’indicatif.
+              </Text>
+            ) : null}
+            {contactReview ? (
+              <Text style={[styles.lead, { color: c.textMuted }]}>
+                En attente de validation par ShipShop :{" "}
+                {[contactReview.email, contactReview.phone === null ? "numéro retiré" : contactReview.phone]
+                  .filter(Boolean)
+                  .join(", ")}
+                .
               </Text>
             ) : null}
             {birthLocked && user?.birthDate ? (
@@ -673,6 +690,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
             ) : null}
             <Section title="Informations">
               <Row icon="create" label="Modifier le profil" onPress={startEdit} />
+              <Row
+                icon="lock-closed"
+                label="Changer mon mot de passe"
+                onPress={() =>
+                  openPasswordChange({ email: needsEmail ? "" : displayEmail, phone: user?.phone ?? "" })
+                }
+              />
               {workOnly ? null : (
                 <Row
                   icon="shield-checkmark"
@@ -958,7 +982,9 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
 
   return (
     <>
+      {/* `key` : chaque page s'ouvre en haut, sans garder le défilement de la liste. */}
       <ScrollView
+        key={page ?? "list"}
         style={[styles.wrap, { backgroundColor: c.background }]}
         contentContainerStyle={{
           paddingTop: insets.top + 8,

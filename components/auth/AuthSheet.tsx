@@ -170,18 +170,26 @@ function AuthSheetContent({
   const chooseGuestLocale = usePrefs((state) => state.chooseGuestLocale);
   const [langOpen, setLangOpen] = useState(false);
   const [mode, setMode] = useState<"in" | "up">("in");
-  const [step, setStep] = useState<"auth" | "forgot" | "code">("auth");
+  // Ouverte depuis le compte : changer le mot de passe, coordonnées déjà remplies.
+  const passwordFor = useSession((state) => state.passwordFor);
+  const logout = useSession((state) => state.logout);
+  const [step, setStep] = useState<"auth" | "forgot" | "code">(passwordFor ? "forgot" : "auth");
+  /** Attente avant « Renvoyer le code » : le serveur limite les demandes. */
+  const [resendIn, setResendIn] = useState(0);
   const [code, setCode] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [via, setVia] = useState<"phone" | "email">("phone");
+  const [via, setVia] = useState<"phone" | "email">(passwordFor?.email ? "email" : "phone");
   // Indicatif : pays choisi, sinon le pays de la position vérifiée.
   const { country: hereCountry } = useDeviceCountry();
-  const [pickedCountry, setCountry] = useState<CountryDial | null>(null);
+  const [ownPhone] = useState(() =>
+    passwordFor?.phone ? parsePhoneInput(passwordFor.phone, hereCountry) : null,
+  );
+  const [pickedCountry, setCountry] = useState<CountryDial | null>(ownPhone?.country ?? null);
   const country = pickedCountry ?? hereCountry;
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState(ownPhone?.national ?? "");
+  const [email, setEmail] = useState(passwordFor?.email ?? "");
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
   const [password, setPassword] = useState("");
@@ -216,6 +224,12 @@ function AuthSheetContent({
       hide.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((left) => left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -274,6 +288,7 @@ function AuthSheetContent({
         "success",
       );
       setStep("code");
+      setResendIn(45);
     } catch (cause) {
       showToast(
         cause instanceof Error ? friendlyError(cause) : t("authSendFailed"),
@@ -314,6 +329,8 @@ function AuthSheetContent({
       setCode("");
       setStep("auth");
       setMode("in");
+      // Le serveur a fermé toutes les sessions : celle du compte ouvert aussi.
+      if (passwordFor) await logout();
       showToast(t("authResetDone"), "success");
     } catch (cause) {
       showToast(
@@ -738,10 +755,14 @@ function AuthSheetContent({
                     minimumFontScale={0.8}
                     accessibilityRole="header"
                   >
-                    {step === "forgot" ? t("authTitleForgot") : t("authTitleCode")}
+                    {step === "code" || passwordFor ? t("authTitleCode") : t("authTitleForgot")}
                   </Text>
                   <Text style={[styles.loginSubtitle, { color: c.textMuted }]}>
-                    {step === "forgot" ? t("authHintForgot") : t("authHintCode")}
+                    {step === "code"
+                      ? t("authHintCode")
+                      : passwordFor
+                        ? t("authHintChange")
+                        : t("authHintForgot")}
                   </Text>
                 </View>
               ) : typing || tiny ? null : (
@@ -1016,6 +1037,21 @@ function AuthSheetContent({
                 </View>
               ) : null}
 
+              {step === "code" ? (
+                <Pressable
+                  onPress={() => void requestReset()}
+                  disabled={pending || resendIn > 0}
+                  style={styles.forgotHit}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.forgotText, { color: resendIn > 0 ? c.textMuted : c.emerald }]}>
+                    {resendIn > 0
+                      ? t("authResendIn").replace("{n}", String(resendIn))
+                      : t("authResend")}
+                  </Text>
+                </Pressable>
+              ) : null}
+
               {step === "auth" ? (
                 <Pressable
                   onPress={() => {
@@ -1068,6 +1104,10 @@ function AuthSheetContent({
 
               <Pressable
                 onPress={() => {
+                  if (passwordFor) {
+                    closeAuth();
+                    return;
+                  }
                   if (step !== "auth") {
                     setStep("auth");
                     setCode("");
@@ -1087,7 +1127,7 @@ function AuthSheetContent({
                     <Text style={[styles.footerLink, { color: c.emerald }]}>
                       <Ionicons name="arrow-back" size={14} color={c.emerald} />
                       {"  "}
-                      {t("authBackToSignIn")}
+                      {passwordFor ? t("authBackToAccount") : t("authBackToSignIn")}
                     </Text>
                   ) : (
                     <>

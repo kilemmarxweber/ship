@@ -5,11 +5,15 @@ export type PinStatus = {
   hasPin: boolean;
   /** Le compte a un mot de passe : il sert de preuve, sinon un code envoyé. */
   hasPassword: boolean;
+  /** Où part le code de vérification. */
+  codeBy?: "email" | "phone";
   disabled?: boolean;
   frozen?: boolean;
   lockedUntil?: string | null;
   attemptsLeft?: number;
   pendingResetAt?: string | null;
+  /** Un nouveau code attend la validation d'un admin ShipShop. */
+  reviewPending?: boolean;
   withdrawHoldUntil?: string | null;
 };
 
@@ -23,6 +27,9 @@ export type PinDevice = {
 
 export type PinProof = { currentPassword?: string; securityCode?: string };
 
+/** Suite d'un changement de code : `reviewPending`, un admin doit le valider. */
+export type PinChange = { pendingResetAt?: string | null; reviewPending?: boolean };
+
 const send = <T>(path: string, method: string, body?: object, pin?: string) =>
   api<T>(path, {
     method,
@@ -32,14 +39,23 @@ const send = <T>(path: string, method: string, body?: object, pin?: string) =>
 
 export const pinApi = {
   status: () => api<PinStatus>("/api/wallet/pin"),
+  /** Vérifie seulement le mot de passe : rien n'est enregistré. */
+  checkPassword: (currentPassword: string) =>
+    send("/api/wallet/pin", "POST", { check: true, currentPassword }),
   create: (pin: string, proof: PinProof) =>
     send("/api/wallet/pin", "POST", { pin, confirmPin: pin, ...proof }),
   change: (currentPin: string, pin: string) =>
-    send("/api/wallet/pin", "PATCH", { currentPin, pin, confirmPin: pin }),
+    send<PinChange>("/api/wallet/pin", "PATCH", { currentPin, pin, confirmPin: pin }),
   reset: (pin: string, proof: PinProof) =>
-    send<{ pendingResetAt: string }>("/api/wallet/pin/reset", "POST", { pin, confirmPin: pin, ...proof }),
+    send<PinChange>("/api/wallet/pin/reset", "POST", { pin, confirmPin: pin, ...proof }),
+  /** Lien « Annuler la demande » de l'e-mail : sert sans être connecté. */
+  resetLink: (token: string) =>
+    api<PinChange>(`/api/wallet/pin/reset/${encodeURIComponent(token)}`),
+  cancelByLink: (token: string) =>
+    send<PinChange>(`/api/wallet/pin/reset/${encodeURIComponent(token)}`, "DELETE"),
   cancelReset: () => send("/api/wallet/pin/reset", "DELETE"),
-  sendCode: (purpose: "create" | "reset") => send("/api/wallet/pin/code", "POST", { purpose }),
+  /** `email` : adresse masquée, ou null si le code est parti au téléphone. */
+  sendCode: (purpose: "create" | "reset") => send<{ email?: string | null }>("/api/wallet/pin/code", "POST", { purpose }),
   freeze: () => send("/api/wallet/freeze", "POST"),
   unfreeze: (pin: string) => send("/api/wallet/freeze", "DELETE", undefined, pin),
   devices: () => api<{ devices: PinDevice[] }>("/api/wallet/devices"),

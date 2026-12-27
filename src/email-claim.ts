@@ -26,6 +26,7 @@ export function claimProviderLabel(provider?: string | null) {
 
 export type EmailClaimResult =
   | { status: "updated"; email: string }
+  | { status: "review"; email: string; message: string }
   | { status: "merged"; email: string; token: string };
 
 /** `proof` : mot de passe ou code, quand le serveur l'a demandé (useContactProof). */

@@ -88,7 +88,14 @@ export function PinSecurityScreen() {
       ) : !data ? (
         <ActivityIndicator color={c.text} />
       ) : flow ? (
-        <PinFlow flow={flow} status={data} onDone={done} onClose={() => setFlow(null)} />
+        <PinFlow
+          key={flow.type}
+          flow={flow}
+          status={data}
+          onDone={done}
+          onForgot={() => setFlow({ type: "reset" })}
+          onClose={() => setFlow(null)}
+        />
       ) : !data.hasPin ? (
         <View style={[styles.card, { backgroundColor: c.card }]}>
           <Ionicons name="keypad" size={34} color={c.text} />
@@ -177,13 +184,16 @@ function Overview({ data, busy, onCancelReset }: { data: PinStatus; busy: boolea
     <View style={[styles.card, { backgroundColor: c.card }]}>
       <Ionicons name={color === c.text ? "shield-checkmark" : "alert-circle"} size={34} color={color} />
       <Text style={[styles.title, { color }]}>{title}</Text>
-      {data.disabled && !data.pendingResetAt ? (
+      {data.disabled && !data.pendingResetAt && !data.reviewPending ? (
         <Text style={[styles.text, { color: c.textMuted }]}>Choisis « Code oublié » pour en créer un nouveau.</Text>
       ) : null}
-      {data.pendingResetAt ? (
+      {data.pendingResetAt || data.reviewPending ? (
         <>
           <Text style={[styles.text, { color: c.textMuted }]}>
-            Un nouveau code sera actif le {pinDate(data.pendingResetAt)}. Si tu n'as rien demandé, annule et change ton mot de passe.
+            {data.reviewPending
+              ? "Ton nouveau code attend la validation de l'équipe ShipShop : tes coordonnées ont changé il y a moins de 48 heures."
+              : `Un nouveau code sera actif le ${pinDate(data.pendingResetAt!)}.`}{" "}
+            Si tu n’as rien demandé, annule et change ton mot de passe.
           </Text>
           <ShipButton label="Annuler la demande" variant="ghost" busy={busy} style={styles.wide} onPress={onCancelReset} />
         </>

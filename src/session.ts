@@ -27,15 +27,21 @@ export type Welcome = {
   noPhone: boolean;
 };
 
+/** Coordonnées du compte connecté, pour changer son mot de passe. */
+type PasswordFor = { email: string; phone: string };
+
 type SessionState = {
   token: string | null;
   ready: boolean;
   authOpen: boolean;
+  /** Fenêtre de connexion ouverte depuis le compte, sur « nouveau mot de passe ». */
+  passwordFor: PasswordFor | null;
   welcome: Welcome | null;
   hydrate: () => Promise<void>;
   setToken: (token: string | null) => Promise<void>;
   logout: () => Promise<void>;
   openAuth: () => void;
+  openPasswordChange: (contact: PasswordFor) => void;
   closeAuth: () => void;
   showWelcome: (welcome: Welcome) => void;
   closeWelcome: () => void;
@@ -45,6 +51,7 @@ export const useSession = create<SessionState>((set) => ({
   token: null,
   ready: false,
   authOpen: false,
+  passwordFor: null,
   welcome: null,
   hydrate: async () => {
     try {
@@ -56,7 +63,7 @@ export const useSession = create<SessionState>((set) => ({
   },
   setToken: async (token) => {
     await writeToken(token);
-    set({ token, authOpen: false });
+    set({ token, authOpen: false, passwordFor: null });
   },
   logout: async () => {
     // Avant d'effacer le jeton : le serveur coupe le push sur cet appareil.
@@ -69,10 +76,11 @@ export const useSession = create<SessionState>((set) => ({
     await writeToken(null);
     const { wipeUserCache } = await import("@/src/offline/db");
     wipeUserCache();
-    set({ token: null, authOpen: true, welcome: null });
+    set({ token: null, authOpen: true, passwordFor: null, welcome: null });
   },
-  openAuth: () => set({ authOpen: true }),
-  closeAuth: () => set({ authOpen: false }),
+  openAuth: () => set({ authOpen: true, passwordFor: null }),
+  openPasswordChange: (contact) => set({ authOpen: true, passwordFor: contact }),
+  closeAuth: () => set({ authOpen: false, passwordFor: null }),
   showWelcome: (welcome) => set({ welcome }),
   closeWelcome: () => set({ welcome: null }),
 }));

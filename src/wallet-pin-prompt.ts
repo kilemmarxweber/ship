@@ -1,6 +1,7 @@
 /**
  * Demande du code PIN au moment de payer. `src/api.ts` l'ouvre quand le serveur
- * répond PIN_REQUIRED ; `PinPromptHost` l'affiche.
+ * répond PIN_REQUIRED, ou PIN_SETUP_REQUIRED (panier) : le code se crée alors
+ * avant de payer. `PinPromptHost` l'affiche.
  */
 import { create } from "zustand";
 
@@ -11,6 +12,8 @@ export type PinContext = { amounts: PinAmount[]; title?: string };
 
 export type PinAsk = PinContext & {
   id: number;
+  /** Pas encore de code : proposer de le créer. */
+  setup: boolean;
   /** Envoie l'opération avec ce code. */
   submit: (pin: string) => Promise<unknown>;
   resolve: (value: unknown) => void;
@@ -41,7 +44,7 @@ export function cartAmounts(
 
 let serial = 0;
 
-export function askPin<T>(input: PinContext & { submit: (pin: string) => Promise<T> }) {
+export function askPin<T>(input: PinContext & { setup: boolean; submit: (pin: string) => Promise<T> }) {
   return new Promise<T>((resolve, reject) => {
     usePinPrompt.getState().ask?.reject(new Error("Paiement annulé"));
     serial += 1;

@@ -2,16 +2,32 @@
  * Fenêtre du code PIN au moment de payer. Montée une fois à la racine ; sur
  * iOS elle passe par une surcouche, pour rester visible devant une autre modale.
  */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 
+import { ShipButton } from "@/components/ui/ShipButton";
+import { PinFlow, type PinFlowEnd } from "@/components/wallet/PinFlow";
 import { PIN_LENGTH, PinPad } from "@/components/wallet/PinPad";
 import { ApiError } from "@/src/api";
+import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
+import { useSession } from "@/src/session";
 import { useColors } from "@/src/use-colors";
+import { pinApi } from "@/src/wallet-pin";
 import { closePinPrompt, usePinPrompt, type PinAsk } from "@/src/wallet-pin-prompt";
 
 /** Refus que retaper le code ne changera pas. */
@@ -29,6 +45,15 @@ function PinSheet({ ask }: { ask: PinAsk }) {
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Parcours ouvert dans la fenêtre : créer le code, ou le remplacer s'il est oublié. */
+  const [flow, setFlow] = useState<"create" | "reset" | null>(ask.setup ? "create" : null);
+  const token = useSession((state) => state.token);
+  const queryClient = useQueryClient();
+  const status = useQuery({
+    queryKey: ["wallet-pin", token ?? "guest"],
+    enabled: flow !== null,
+    queryFn: pinApi.status,
+  });
 
   const amount = ask.amounts.map((row) => formatMoney(row.cents, row.currency)).join(" + ");
 
@@ -36,6 +61,19 @@ function PinSheet({ ask }: { ask: PinAsk }) {
     if (busy) return;
     closePinPrompt();
     ask.reject(new Error("Paiement annulé"));
+  }
+
+  function flowDone(end: PinFlowEnd) {
+    void queryClient.invalidateQueries({ queryKey: ["wallet-pin"] });
+    // Code créé : le paiement déjà demandé continue avec lui.
+    if (flow === "create" && end.pin) {
+      setFlow(null);
+      void submit(end.pin);
+      return;
+    }
+    // Créé entre-temps sur un autre appareil : il suffit de le taper.
+    if (end.code === "PIN_EXISTS") setFlow(null);
+    else cancel();
   }
 
   async function submit(code: string) {
@@ -74,7 +112,41 @@ function PinSheet({ ask }: { ask: PinAsk }) {
     else if (next) setError(null);
   }
 
-  const content = (
+  const content = flow ? (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={cancel} accessibilityLabel="Fermer" />
+      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }]}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollBody}
+          keyboardShouldPersistTaps="handled"
+        >
+          {flow === "create" && amount ? (
+            <Text style={[styles.amount, { color: c.text }]}>{amount}</Text>
+          ) : null}
+          {status.isError ? (
+            <>
+              <Text style={[styles.message, { color: c.textMuted }]}>
+                {friendlyError(status.error, "Impossible de charger pour le moment")}
+              </Text>
+              <ShipButton label="Réessayer" variant="ghost" onPress={() => void status.refetch()} />
+            </>
+          ) : status.data ? (
+            <PinFlow
+              key={flow}
+              flow={{ type: flow }}
+              status={status.data}
+              intro={flow === "create" ? "Pour payer, il te faut un code PIN." : undefined}
+              onDone={flowDone}
+              onClose={() => (flow === "reset" ? setFlow(null) : cancel())}
+            />
+          ) : (
+            <ActivityIndicator size="large" color={c.text} style={styles.busy} />
+          )}
+        </ScrollView>
+      </View>
+    </KeyboardAvoidingView>
+  ) : (
     <View style={styles.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={cancel} accessibilityLabel="Fermer" />
       <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }]}>
@@ -99,6 +171,10 @@ function PinSheet({ ask }: { ask: PinAsk }) {
             hitSlop={10}
             disabled={busy}
             onPress={() => {
+              if (!blocked) {
+                setFlow("reset");
+                return;
+              }
               cancel();
               router.push("/profile/wallet-pin" as Href);
             }}
@@ -140,6 +216,8 @@ const styles = StyleSheet.create({
   amount: { fontSize: 28, lineHeight: 34, fontWeight: "900", textAlign: "center" },
   message: { fontSize: 14, lineHeight: 19, fontWeight: "600", textAlign: "center" },
   busy: { height: 272 },
+  scroll: { alignSelf: "stretch", flexGrow: 0 },
+  scrollBody: { gap: 6 },
   links: { flexDirection: "row", justifyContent: "space-between", alignSelf: "stretch", paddingTop: 6 },
   link: { fontSize: 14, fontWeight: "700" },
 });

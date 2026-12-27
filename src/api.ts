@@ -172,7 +172,8 @@ async function requestHeaders(init?: RequestInit) {
 
 /**
  * Portefeuille protégé par un PIN : le premier envoi est refusé sans rien
- * faire ; on demande le code, on ouvre la validation, puis on renvoie.
+ * faire ; on demande le code (ou on le fait créer), on ouvre la validation,
+ * puis on renvoie.
  */
 async function withPin<T>(
   path: string,
@@ -183,13 +184,15 @@ async function withPin<T>(
   try {
     return await send({});
   } catch (error) {
-    const needed = error instanceof ApiError && error.body.code === "PIN_REQUIRED";
-    if (!needed || init?.method?.toUpperCase() !== "POST") throw error;
+    const code = error instanceof ApiError ? error.body.code : null;
+    const setup = code === "PIN_SETUP_REQUIRED";
+    if ((code !== "PIN_REQUIRED" && !setup) || init?.method?.toUpperCase() !== "POST") throw error;
     const amounts = pin?.amounts ?? [];
     return askPin<T>({
+      setup,
       title: pin?.title,
       amounts,
-      submit: async (code) => {
+      submit: async (value) => {
         const open = await request<{ challengeId: string }>("/api/wallet/challenge", {
           method: "POST",
           body: JSON.stringify({
@@ -198,7 +201,7 @@ async function withPin<T>(
             amounts: amounts.map((row) => ({ currency: row.currency, amountCents: row.cents })),
           }),
         });
-        return send({ "X-Payment-Challenge": open.challengeId, "X-Wallet-Pin": code });
+        return send({ "X-Payment-Challenge": open.challengeId, "X-Wallet-Pin": value });
       },
     });
   }

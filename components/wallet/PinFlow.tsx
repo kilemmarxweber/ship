@@ -1,6 +1,6 @@
 /** Parcours du code PIN : preuve du titulaire, code actuel, nouveau code, confirmation. */
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { PIN_LENGTH, PinPad } from "@/components/wallet/PinPad";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -8,11 +8,14 @@ import { ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
-import { pinApi, type PinProof, type PinStatus } from "@/src/wallet-pin";
+import { pinApi, type PinChange, type PinProof, type PinStatus } from "@/src/wallet-pin";
 
 export type PinFlowKind =
   | { type: "create" | "change" | "reset" | "unfreeze" }
   | { type: "device"; id: string; action: "revoke" | "restore" };
+
+/** `pin` : code créé ou changé. `code` : refus qui termine le parcours. */
+export type PinFlowEnd = { pin?: string; code?: string };
 
 type Step = "proof" | "current" | "new" | "confirm";
 
@@ -30,12 +33,18 @@ const TITLES = {
 export function PinFlow({
   flow,
   status,
+  intro,
   onDone,
+  onForgot,
   onClose,
 }: {
   flow: PinFlowKind;
   status: PinStatus;
-  onDone: () => void;
+  /** Phrase affichée avant la première consigne. */
+  intro?: string;
+  onDone: (end: PinFlowEnd) => void;
+  /** Code actuel oublié : en recevoir un pour le remplacer. */
+  onForgot?: () => void;
   onClose: () => void;
 }) {
   const c = useColors();
@@ -53,6 +62,7 @@ export function PinFlow({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -64,14 +74,31 @@ export function PinFlow({
     setBusy(true);
     setError(null);
     try {
-      await pinApi.sendCode(flow.type === "reset" ? "reset" : "create");
+      const sent = await pinApi.sendCode(flow.type === "reset" ? "reset" : "create");
       setWait(RESEND_S);
-      showToast("Code envoyé", "success");
+      setSentTo(sent.email ?? "ton téléphone");
     } catch (cause) {
       setError(friendlyError(cause, "Envoi impossible, réessaie."));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Mot de passe faux : on s'arrête là, aucun code n'est choisi ni créé. */
+  async function leaveProof() {
+    setError(null);
+    if (needsPassword) {
+      setBusy(true);
+      try {
+        await pinApi.checkPassword(password);
+      } catch (cause) {
+        return setError(friendlyError(cause, "Vérification impossible, réessaie."));
+      } finally {
+        setBusy(false);
+      }
+    }
+    Keyboard.dismiss();
+    setStep("new");
   }
 
   async function submit(currentPin: string, pin: string) {
@@ -82,13 +109,16 @@ export function PinFlow({
       ...(needsCode ? { securityCode: code.trim() } : {}),
     };
     try {
+      let changed: PinChange = {};
       if (flow.type === "create") await pinApi.create(pin, proof);
-      else if (flow.type === "change") await pinApi.change(currentPin, pin);
-      else if (flow.type === "reset") await pinApi.reset(pin, proof);
+      else if (flow.type === "change") changed = await pinApi.change(currentPin, pin);
+      else if (flow.type === "reset") changed = await pinApi.reset(pin, proof);
       else if (flow.type === "device") await pinApi.device(flow.id, flow.action, currentPin);
       else await pinApi.unfreeze(currentPin);
       showToast(
-        flow.type === "reset"
+        changed.reviewPending
+          ? "Demande envoyée : l'équipe ShipShop doit la valider, car tes coordonnées ont changé il y a moins de 48 heures"
+          : flow.type === "reset"
           ? "Demande enregistrée : le nouveau code sera actif dans 24 heures"
           : flow.type === "unfreeze"
             ? "Portefeuille dégelé"
@@ -97,7 +127,7 @@ export function PinFlow({
               : "Code PIN enregistré",
         "success",
       );
-      onDone();
+      onDone({ pin: changed.reviewPending || flow.type === "reset" ? undefined : pin || undefined });
     } catch (cause) {
       const body = cause instanceof ApiError ? cause.body : {};
       const reason = typeof body.code === "string" ? body.code : "";
@@ -118,7 +148,7 @@ export function PinFlow({
         setError(message);
       } else {
         showToast(message, "error");
-        onDone();
+        onDone({ code: reason || "FAILED" });
       }
     }
   }
@@ -147,13 +177,14 @@ export function PinFlow({
     }
   }
 
+  const byEmail = status.codeBy !== "phone";
   const prompt =
     step === "proof"
       ? flow.type === "reset"
-        ? "Pour te reconnaître, il faut ton mot de passe et un code envoyé. Le nouveau code PIN sera actif dans 24 heures."
+        ? `Pour te reconnaître, il faut ${needsPassword ? "ton mot de passe et " : ""}un code envoyé ${byEmail ? "par e-mail" : "sur ton téléphone"}. Le nouveau code PIN sera actif dans 24 heures.`
         : needsPassword
-          ? "Entre ton mot de passe ShipShop."
-          : "Demande un code, puis entre-le."
+          ? "Entre d'abord ton mot de passe ShipShop."
+          : `Demande un code ${byEmail ? "par e-mail" : "sur ton téléphone"}, puis entre-le.`
       : step === "current"
         ? flow.type === "change" ? "Ton code PIN actuel" : "Ton code PIN"
         : step === "new"
@@ -166,7 +197,10 @@ export function PinFlow({
   return (
     <View style={[styles.card, { backgroundColor: c.card }]}>
       <Text style={[styles.title, { color: c.text }]}>{TITLES[flow.type]}</Text>
-      <Text style={[styles.text, { color: c.textMuted }]}>{prompt}</Text>
+      <Text style={[styles.text, { color: c.textMuted }]}>
+        {intro && step === "proof" ? `${intro} ` : ""}
+        {prompt}
+      </Text>
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
 
       {step === "proof" ? (
@@ -193,14 +227,29 @@ export function PinFlow({
                 autoComplete="one-time-code"
                 style={input}
               />
-              <Pressable hitSlop={8} disabled={busy || wait > 0} onPress={() => void sendCode()}>
-                <Text style={[styles.link, { color: wait > 0 ? c.textMuted : c.text }]}>
-                  {wait > 0 ? `Renvoyer le code dans ${wait} s` : "Envoyer le code"}
+              {sentTo ? (
+                <Text accessibilityLiveRegion="polite" style={[styles.text, { color: c.textMuted }]}>
+                  Code envoyé à {sentTo}. Pense à regarder les spams.
                 </Text>
-              </Pressable>
+              ) : null}
+              <ShipButton
+                variant="ghost"
+                icon="mail"
+                label={
+                  wait > 0
+                    ? `Renvoyer le code dans ${wait} s`
+                    : sentTo
+                      ? "Renvoyer le code"
+                      : byEmail
+                        ? "Recevoir le code par e-mail"
+                        : "Recevoir le code"
+                }
+                disabled={busy || wait > 0}
+                onPress={() => void sendCode()}
+              />
             </>
           ) : null}
-          <ShipButton label="Continuer" disabled={!ready || busy} onPress={() => { setError(null); setStep("new"); }} />
+          <ShipButton label="Continuer" busy={busy} disabled={!ready || busy} onPress={() => void leaveProof()} />
         </View>
       ) : busy ? (
         <ActivityIndicator size="large" color={c.text} style={styles.busy} />
@@ -208,6 +257,9 @@ export function PinFlow({
         <PinPad value={step === "current" ? current : step === "new" ? next : again} onChange={typed} />
       )}
 
+      {step === "current" && onForgot && !busy ? (
+        <ShipButton variant="ghost" label="Code oublié ? Recevoir un code" onPress={onForgot} />
+      ) : null}
       <Pressable hitSlop={10} disabled={busy} onPress={onClose}>
         <Text style={[styles.link, { color: c.textMuted }]}>Annuler</Text>
       </Pressable>

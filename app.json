@@ -74,6 +74,11 @@
               "scheme": "https",
               "host": "shipshop.klambocore.com",
               "pathPrefix": "/orders"
+            },
+            {
+              "scheme": "https",
+              "host": "shipshop.klambocore.com",
+              "pathPrefix": "/pin-reset"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]

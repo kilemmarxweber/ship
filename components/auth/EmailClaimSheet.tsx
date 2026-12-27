@@ -119,7 +119,7 @@ export function EmailClaimSheet({
         await setToken(result.token);
         showToast(`${network ?? "Ton réseau"} est relié à ton compte`, "success");
       } else {
-        showToast("E-mail vérifié", "success");
+        showToast(result.status === "review" ? result.message : "E-mail vérifié", "success");
       }
       await queryClient.invalidateQueries({ queryKey: ["profile"] });
       reset();

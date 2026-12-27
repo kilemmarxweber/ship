@@ -237,6 +237,7 @@ function RootLayout() {
           <Stack.Screen name="profile/notifications" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="profile/delete-account" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="profile/wallet-pin" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="pin-reset/[token]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="live" />

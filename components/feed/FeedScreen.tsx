@@ -37,6 +37,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeOut,
@@ -58,7 +59,7 @@ import {
   pulseLike,
   WallLikeButton,
 } from "@/components/feed/LikeHearts";
-import { ReelGallery } from "@/components/feed/ReelGallery";
+import { ReelGallery, type GallerySwipe } from "@/components/feed/ReelGallery";
 import { MontagePlayer, playableMontage } from "@/components/montage/MontagePlayer";
 import { useFeedDwell } from "@/src/feed-dwell";
 import { trackBoost, useBoostImpression } from "@/src/boost-track";
@@ -187,12 +188,29 @@ function measureNode(
   );
 }
 
-/** Ref qui range la vue par article (cases recyclées par la liste). */
-function keepNode(nodes: RefObject<Map<string, ViewNode>>, id: string) {
-  return (node: ViewNode | null) => {
+/** Ref qui range la vue (ou la galerie) par article : cases recyclées par la liste. */
+function keepNode<T>(nodes: RefObject<Map<string, T>>, id: string) {
+  return (node: T | null) => {
     if (node) nodes.current.set(id, node);
     else nodes.current.delete(id);
   };
+}
+
+/**
+ * Glissement gauche-droite parti du texte ou de la carte, posés par-dessus les
+ * images : sans lui, la galerie ne le reçoit pas. Le haut-bas reste au fil.
+ */
+function gallerySwipe(galleries: RefObject<Map<string, GallerySwipe>>, id: string) {
+  return Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-16, 16])
+    .failOffsetY([-12, 12])
+    .onUpdate((event) => galleries.current.get(id)?.drag(event.translationX))
+    .onEnd((event, success) =>
+      galleries.current
+        .get(id)
+        ?.release(success ? event.translationX : 0, success ? event.velocityX : 0),
+    );
 }
 
 /** Position d'un doigt (natif : pageX/Y ; web : changedTouches). */
@@ -376,6 +394,7 @@ export function FeedScreen() {
   } | null>(null);
   const pageNodes = useRef(new Map<string, ViewNode>());
   const likeNodes = useRef(new Map<string, ViewNode>());
+  const galleries = useRef(new Map<string, GallerySwipe>());
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
   /** Boutique dont on regarde les stories (avatar du mur). */
@@ -1574,6 +1593,7 @@ export function FeedScreen() {
                       </Pressable>
                     ) : mountMedia && slides.length > 0 ? (
                       <ReelGallery
+                        swipeRef={keepNode(galleries, item.id)}
                         urls={slides}
                         playing={mediaPlaying}
                         // Vidéo mixée : la musique est dans le fichier, le son reste actif.
@@ -1793,137 +1813,144 @@ export function FeedScreen() {
                       style={[styles.meta, { bottom: bottom + 100 }]}
                     >
                       {/* Toute la zone de texte compte pour le double appui. */}
-                      <Pressable
-                        style={styles.shopCopy}
-                        accessible={false}
-                        focusable={false}
-                        onPress={(event) => onWallTap(item, event)}
+                      <GestureDetector
+                        gesture={gallerySwipe(galleries, item.id)}
+                        touchAction="pan-y"
                       >
-                        <View style={styles.sellerRow}>
-                          <View style={styles.shopFaceWrap}>
-                            <ShopLiveAvatar
-                              live={liveOn}
-                              logoUrl={item.shop.logoUrl}
-                              name={item.shop.name}
-                              size={28}
-                              story={hasStory}
-                              accentColor={colors.buyEnd}
-                              accessibilityLabel={
-                                hasStory
-                                  ? `Voir les stories de ${item.shop.name}`
-                                  : `Ouvrir la boutique ${item.shop.name}`
-                              }
-                              onPress={onAvatar}
-                            />
-                          </View>
+                        <View collapsable={false}>
                           <Pressable
-                            onPress={(event) =>
-                              onWallTap(item, event, openShop)
-                            }
-                            style={styles.sellerHit}
+                            style={styles.shopCopy}
+                            accessible={false}
+                            focusable={false}
+                            onPress={(event) => onWallTap(item, event)}
                           >
-                            <Text
-                              style={styles.seller}
-                              numberOfLines={1}
-                              ellipsizeMode="tail"
-                            >
-                              {item.shop.name.trim()}
-                            </Text>
-                            {item.shop.verified !== false ? (
-                              <Ionicons
-                                name="checkmark-circle"
-                                size={15}
-                                color={colors.emerald}
-                                style={styles.shadowIcon}
-                              />
+                            <View style={styles.sellerRow}>
+                              <View style={styles.shopFaceWrap}>
+                                <ShopLiveAvatar
+                                  live={liveOn}
+                                  logoUrl={item.shop.logoUrl}
+                                  name={item.shop.name}
+                                  size={28}
+                                  story={hasStory}
+                                  accentColor={colors.buyEnd}
+                                  accessibilityLabel={
+                                    hasStory
+                                      ? `Voir les stories de ${item.shop.name}`
+                                      : `Ouvrir la boutique ${item.shop.name}`
+                                  }
+                                  onPress={onAvatar}
+                                />
+                              </View>
+                              <Pressable
+                                onPress={(event) =>
+                                  onWallTap(item, event, openShop)
+                                }
+                                style={styles.sellerHit}
+                              >
+                                <Text
+                                  style={styles.seller}
+                                  numberOfLines={1}
+                                  ellipsizeMode="tail"
+                                >
+                                  {item.shop.name.trim()}
+                                </Text>
+                                {item.shop.verified !== false ? (
+                                  <Ionicons
+                                    name="checkmark-circle"
+                                    size={15}
+                                    color={colors.emerald}
+                                    style={styles.shadowIcon}
+                                  />
+                                ) : null}
+                              </Pressable>
+                            </View>
+                            {item.sponsored ? (
+                              <View style={styles.viewsRow}>
+                                <View
+                                  style={styles.sponsoredPill}
+                                  accessibilityLabel="Article sponsorisé par le vendeur (ShipBoost)"
+                                >
+                                  <Text style={styles.sponsoredText} numberOfLines={1}>
+                                    <Ionicons name="flash" size={10} color="#111" />
+                                    {" Sponsorisé"}
+                                  </Text>
+                                </View>
+                                <Text style={[styles.viewsLine, styles.viewsAfterPill]}>
+                                  {compactCount(item.viewsCount ?? 0)} vues
+                                </Text>
+                              </View>
+                            ) : (
+                              <Text style={styles.viewsLine}>
+                                {compactCount(item.viewsCount ?? 0)} vues
+                              </Text>
+                            )}
+                            {(item.colors?.length ?? 0) > 0 ||
+                            (item.sizes?.length ?? 0) > 0 ? (
+                              <View style={styles.optionsBlock}>
+                                {(item.colors?.length ?? 0) > 0 ? (
+                                  <View style={styles.optionsRow}>
+                                    {(item.colors ?? [])
+                                      .slice(0, 5)
+                                      .map((swatch) => (
+                                        <ColorSwatch key={swatch} name={swatch} />
+                                      ))}
+                                  </View>
+                                ) : null}
+                                {(item.sizes?.length ?? 0) > 0 ? (
+                                  <View style={styles.optionsRow}>
+                                    {(item.sizes ?? []).slice(0, 4).map((size) => (
+                                      <View key={size} style={styles.sizeChip}>
+                                        <Text style={styles.sizeChipText}>
+                                          {size}
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                ) : null}
+                              </View>
                             ) : null}
+                            {item.description ? (
+                              <Pressable
+                                onPress={(event) =>
+                                  onWallTap(item, event, () =>
+                                    setExpandedCaptionId((current) =>
+                                      current === item.id ? null : item.id,
+                                    ),
+                                  )
+                                }
+                              >
+                                <Text
+                                  style={styles.caption}
+                                  numberOfLines={
+                                    expandedCaptionId === item.id ? 6 : 2
+                                  }
+                                >
+                                  {item.description.trim()}
+                                  {item.description.trim().length > 52 &&
+                                  expandedCaptionId !== item.id ? (
+                                    <Text style={styles.captionMore}> Plus</Text>
+                                  ) : null}
+                                </Text>
+                              </Pressable>
+                            ) : null}
+                            <Pressable
+                              style={styles.soundRow}
+                              onPress={(event) =>
+                                onWallTap(item, event, () =>
+                                  setMuted((value) => !value),
+                                )
+                              }
+                            >
+                              <SoundCreditText
+                                style={styles.sound}
+                                soundtrackId={item.soundtrack?.id}
+                                title={item.soundtrack?.title}
+                                fallback={`Son original - ${item.shop.name}`}
+                              />
+                            </Pressable>
                           </Pressable>
                         </View>
-                        {item.sponsored ? (
-                          <View style={styles.viewsRow}>
-                            <View
-                              style={styles.sponsoredPill}
-                              accessibilityLabel="Article sponsorisé par le vendeur (ShipBoost)"
-                            >
-                              <Text style={styles.sponsoredText} numberOfLines={1}>
-                                <Ionicons name="flash" size={10} color="#111" />
-                                {" Sponsorisé"}
-                              </Text>
-                            </View>
-                            <Text style={[styles.viewsLine, styles.viewsAfterPill]}>
-                              {compactCount(item.viewsCount ?? 0)} vues
-                            </Text>
-                          </View>
-                        ) : (
-                          <Text style={styles.viewsLine}>
-                            {compactCount(item.viewsCount ?? 0)} vues
-                          </Text>
-                        )}
-                        {(item.colors?.length ?? 0) > 0 ||
-                        (item.sizes?.length ?? 0) > 0 ? (
-                          <View style={styles.optionsBlock}>
-                            {(item.colors?.length ?? 0) > 0 ? (
-                              <View style={styles.optionsRow}>
-                                {(item.colors ?? [])
-                                  .slice(0, 5)
-                                  .map((swatch) => (
-                                    <ColorSwatch key={swatch} name={swatch} />
-                                  ))}
-                              </View>
-                            ) : null}
-                            {(item.sizes?.length ?? 0) > 0 ? (
-                              <View style={styles.optionsRow}>
-                                {(item.sizes ?? []).slice(0, 4).map((size) => (
-                                  <View key={size} style={styles.sizeChip}>
-                                    <Text style={styles.sizeChipText}>
-                                      {size}
-                                    </Text>
-                                  </View>
-                                ))}
-                              </View>
-                            ) : null}
-                          </View>
-                        ) : null}
-                        {item.description ? (
-                          <Pressable
-                            onPress={(event) =>
-                              onWallTap(item, event, () =>
-                                setExpandedCaptionId((current) =>
-                                  current === item.id ? null : item.id,
-                                ),
-                              )
-                            }
-                          >
-                            <Text
-                              style={styles.caption}
-                              numberOfLines={
-                                expandedCaptionId === item.id ? 6 : 2
-                              }
-                            >
-                              {item.description.trim()}
-                              {item.description.trim().length > 52 &&
-                              expandedCaptionId !== item.id ? (
-                                <Text style={styles.captionMore}> Plus</Text>
-                              ) : null}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                        <Pressable
-                          style={styles.soundRow}
-                          onPress={(event) =>
-                            onWallTap(item, event, () =>
-                              setMuted((value) => !value),
-                            )
-                          }
-                        >
-                          <SoundCreditText
-                            style={styles.sound}
-                            soundtrackId={item.soundtrack?.id}
-                            title={item.soundtrack?.title}
-                            fallback={`Son original - ${item.shop.name}`}
-                          />
-                        </Pressable>
-                      </Pressable>
+                      </GestureDetector>
                     </ScrollReveal>
                     <ScrollReveal
                       scope={reveal}
@@ -1971,60 +1998,65 @@ export function FeedScreen() {
                           </View>
                         )}
                       </Pressable>
-                      <View style={styles.cardBody}>
-                        <Text
-                          style={[styles.cardTitle, !darkTheme && styles.cardTitleLight]}
-                          numberOfLines={1}
-                        >
-                          {item.title}
-                        </Text>
-                        <Text
-                          style={[styles.reviews, !darkTheme && { color: c.textMuted }]}
-                          numberOfLines={1}
-                        >
-                          {compactCount(item.commentsCount)} avis
-                          {"  ·  "}
+                      <GestureDetector
+                        gesture={gallerySwipe(galleries, item.id)}
+                        touchAction="pan-y"
+                      >
+                        <View style={styles.cardBody} collapsable={false}>
                           <Text
-                            style={[
-                              styles.cardStock,
-                              {
-                                color: darkTheme
-                                  ? stockAlertColor(item)
-                                  : LIGHT_STOCK[stockAlertColor(item)],
-                              },
-                            ]}
-                          >
-                            Stock {stockFraction(item)}
-                          </Text>
-                        </Text>
-                        <View style={styles.priceRow}>
-                          <Text
-                            style={[
-                              styles.price,
-                              !darkTheme && styles.priceLight,
-                              tiny && { fontSize: 14 },
-                            ]}
+                            style={[styles.cardTitle, !darkTheme && styles.cardTitleLight]}
                             numberOfLines={1}
                           >
-                            {formatMoney(item.priceCents, item.currency)}
+                            {item.title}
                           </Text>
-                          {!compact &&
-                          item.compareAtCents &&
-                          item.compareAtCents > item.priceCents ? (
+                          <Text
+                            style={[styles.reviews, !darkTheme && { color: c.textMuted }]}
+                            numberOfLines={1}
+                          >
+                            {compactCount(item.commentsCount)} avis
+                            {"  ·  "}
                             <Text
-                              style={[styles.compare, !darkTheme && { color: c.textMuted }]}
+                              style={[
+                                styles.cardStock,
+                                {
+                                  color: darkTheme
+                                    ? stockAlertColor(item)
+                                    : LIGHT_STOCK[stockAlertColor(item)],
+                                },
+                              ]}
+                            >
+                              Stock {stockFraction(item)}
+                            </Text>
+                          </Text>
+                          <View style={styles.priceRow}>
+                            <Text
+                              style={[
+                                styles.price,
+                                !darkTheme && styles.priceLight,
+                                tiny && { fontSize: 14 },
+                              ]}
                               numberOfLines={1}
                             >
-                              {formatMoney(item.compareAtCents, item.currency)}
+                              {formatMoney(item.priceCents, item.currency)}
                             </Text>
-                          ) : null}
-                          {promo ? (
-                            <Text style={styles.badge} numberOfLines={1}>
-                              -{promo}%
-                            </Text>
-                          ) : null}
+                            {!compact &&
+                            item.compareAtCents &&
+                            item.compareAtCents > item.priceCents ? (
+                              <Text
+                                style={[styles.compare, !darkTheme && { color: c.textMuted }]}
+                                numberOfLines={1}
+                              >
+                                {formatMoney(item.compareAtCents, item.currency)}
+                              </Text>
+                            ) : null}
+                            {promo ? (
+                              <Text style={styles.badge} numberOfLines={1}>
+                                -{promo}%
+                              </Text>
+                            ) : null}
+                          </View>
                         </View>
-                      </View>
+                      </GestureDetector>
                       <Pressable
                         onPress={() => {
                           trackBoost(item.boost, "click");

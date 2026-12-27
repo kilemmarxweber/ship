@@ -1,3 +1,5 @@
+import { Modal } from "@/components/ui/Modal";
+import { askConfirm } from "@/src/confirm";
 import { safeBack } from "@/src/nav";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,7 +17,6 @@ import {
     ActivityIndicator,
     AppState,
     Keyboard,
-    Modal,
     Platform,
     Pressable,
     Share,
@@ -67,6 +68,7 @@ import {
     normalizeStageLayout,
 } from "@/src/live-stage-layout";
 import { isSellerOfShop, useMe } from "@/src/me";
+import { usePageBack } from "@/src/nav/back";
 import {
     clearPaymentIdempotencyKey,
     paymentIdempotencyKey,
@@ -693,10 +695,17 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     safeBack();
   }
 
+  // Hôte : quitter l'écran, c'est terminer le live (question posée).
+  usePageBack(isHost && !ended ? () => void onStopPress() : undefined);
   async function onStopPress() {
     if (busy || hostPending) return;
     if (isHost && !ended) {
-      await endLive();
+      const sure = await askConfirm({
+        title: "Terminer le live ?",
+        message: "Les spectateurs ne pourront plus le suivre.",
+        confirmLabel: "Terminer",
+      });
+      if (sure) await endLive();
       return;
     }
     goHome();

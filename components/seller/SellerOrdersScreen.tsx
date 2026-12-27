@@ -1,3 +1,4 @@
+import { Modal } from "@/components/ui/Modal";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { IconBackButton } from "@/components/ui/IconBackButton";
@@ -9,7 +10,6 @@ import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,

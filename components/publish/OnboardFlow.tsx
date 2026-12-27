@@ -20,6 +20,7 @@ import {
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
 import { useSellerAge } from "@/src/birth-date";
+import { useGuardedClose } from "@/src/nav/back";
 import {
     APP_CURRENCIES,
     DEFAULT_FX_CDF,
@@ -105,6 +106,7 @@ export function OnboardFlow({
   const [location, setLocation] = useState<ShopLocationDraft>(EMPTY_SHOP_LOCATION);
   const [submitted, setSubmitted] = useState(false);
   const [socialsOpen, setSocialsOpen] = useState(false);
+  const leave = useGuardedClose(onBack, { dirty: Boolean(name.trim() || description.trim() || logo), busy });
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const tops = useRef<Record<Block, number>>({ shop: 0, place: 0, money: 0 });
   const [tiktok, setTiktok] = useState("");
@@ -215,7 +217,7 @@ export function OnboardFlow({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <IconBackButton color={c.text} onPress={onBack} />
+        <IconBackButton color={c.text} onPress={leave} />
         <Text style={styles.title}>Créer mon Business</Text>
         <Text style={styles.lead}>
           Le nom, le pays et la ville suffisent pour commencer. Tu pourras compléter le reste plus tard.

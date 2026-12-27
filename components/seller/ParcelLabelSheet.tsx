@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { QrCode } from "@/components/ui/QrCode";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { ShipButton } from "@/components/ui/ShipButton";

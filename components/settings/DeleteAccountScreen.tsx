@@ -22,7 +22,6 @@ import { haptic } from "@/src/animations/haptics";
 import { motion } from "@/src/animations/motion.presets";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
-import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
 import { radius } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -245,7 +244,7 @@ export function DeleteAccountScreen() {
         ]}
       >
         <View style={styles.header}>
-          <IconBackButton color={c.text} onPress={() => safeBack("/profile")} />
+          <IconBackButton color={c.text} fallback="/profile" />
           <Text
             accessibilityRole="header"
             style={[styles.title, { color: c.text }]}

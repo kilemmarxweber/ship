@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -138,7 +138,6 @@ function PasswordChangeSheet({ minLength }: { minLength: number }) {
       transparent
       animationType="fade"
       // Obligatoire : le bouton retour Android ne la ferme pas.
-      onRequestClose={() => undefined}
       statusBarTranslucent
     >
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>

@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   FlatList,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,6 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BodyLine } from "@/components/legal/LegalArticle";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { birthDateHint } from "@/src/birth-date";
 import { countries, type CountryDial } from "@/src/countries";

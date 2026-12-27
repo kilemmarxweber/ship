@@ -3,7 +3,6 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,10 +13,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import {
   etaInputIso,
   formatEtaInput,
@@ -106,6 +107,11 @@ export function ShipDealComposer({
   // Erreur affichée dans le formulaire : un toast resterait caché sous la fenêtre.
   const [error, setError] = useState<string | null>(null);
 
+  const close = useGuardedClose(onClose, {
+    dirty: useChanged([negotiated, quantity, shipping, color, size, eta, note], String(open)),
+    busy,
+  });
+
   const preorder = mode === "PREORDER";
   const negotiatedCents = parseCents(negotiated);
   const qty = Math.max(1, Math.floor(Number(quantity) || 1));
@@ -190,7 +196,7 @@ export function ShipDealComposer({
   ];
 
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
         style={[styles.wrap, { backgroundColor: c.background, paddingTop: insets.top + 8 }]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -203,7 +209,7 @@ export function ShipDealComposer({
             </Text>
           </View>
           <Pressable
-            onPress={onClose}
+            onPress={close}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Fermer"

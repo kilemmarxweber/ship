@@ -2,11 +2,12 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRef, type Ref } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ExportActions } from "@/components/ui/ExportActions";
+import { Modal } from "@/components/ui/Modal";
 import { mediaUrl } from "@/src/api";
 import type { ViewInstance } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";

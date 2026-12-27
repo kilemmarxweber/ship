@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { useState } from "react";
 import {
     Pressable,
@@ -56,7 +56,7 @@ export function TicketPassScreen({ ticketId }: { ticketId: string }) {
       }}
     >
       <Pressable
-        onPress={() => safeBack()}
+        onPress={() => goBack()}
         accessibilityRole="button"
         accessibilityLabel="Retour"
         hitSlop={8}

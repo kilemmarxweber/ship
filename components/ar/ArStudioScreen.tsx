@@ -1,4 +1,4 @@
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
@@ -147,7 +147,7 @@ export function ArStudioScreen() {
       <LiveFilterOverlay look={filterId} pose={pose} />
 
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        <Pressable style={styles.iconBtn} onPress={() => safeBack()}>
+        <Pressable style={styles.iconBtn} onPress={() => goBack()}>
           <Ionicons name="close" size={22} color="#fff" />
         </Pressable>
         <Text style={styles.title}>Studio AR</Text>

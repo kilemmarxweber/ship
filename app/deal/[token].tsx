@@ -148,7 +148,7 @@ export default function DealPayScreen() {
   if (!sessionToken) {
     return (
       <View style={shell}>
-        <IconBackButton color={c.text} onPress={() => router.back()} />
+        <IconBackButton color={c.text} />
         <View style={styles.center}>
           <Text style={[styles.lead, { color: c.text }]}>
             Connecte-toi avec le compte acheteur destinataire de l’offre.
@@ -170,7 +170,7 @@ export default function DealPayScreen() {
   if (dealQuery.isError || !deal) {
     return (
       <View style={shell}>
-        <IconBackButton color={c.text} onPress={() => router.back()} />
+        <IconBackButton color={c.text} />
         <View style={styles.center}>
           <Ionicons name="lock-closed-outline" size={28} color={c.textMuted} />
           <Text style={[styles.lead, { color: c.text }]}>
@@ -192,7 +192,7 @@ export default function DealPayScreen() {
   return (
     <View style={shell}>
       <View style={styles.header}>
-        <IconBackButton color={c.text} onPress={() => router.back()} />
+        <IconBackButton color={c.text} />
         <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
           {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
         </Text>

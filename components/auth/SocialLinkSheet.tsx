@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,8 +13,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { claimErrorText } from "@/src/email-claim";
+import { sayBusy, useBackLevel } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import type { SocialLinkTicket } from "@/src/social-auth";
 import {
@@ -49,6 +50,10 @@ export function SocialLinkSheet({
   const setToken = useSession((state) => state.setToken);
   const label = PROVIDER_LABEL[link.provider];
   const [step, setStep] = useState<"choose" | "code" | "password">("choose");
+  function toChoice() {
+    setError(null);
+    setStep("choose");
+  }
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -129,12 +134,13 @@ export function SocialLinkSheet({
           ? `${hint} a déjà un compte ShipShop, vérifié aussi par ${label}. Relie-les pour te connecter en un geste.`
           : `Un compte ShipShop utilise déjà ${hint}. Confirme que c’est le tien pour y relier ${label}.`;
 
+  useBackLevel(step !== "choose", toChoice, { busy });
   return (
     <Modal
       visible
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={busy ? sayBusy : onClose}
       statusBarTranslucent
     >
       <KeyboardAvoidingView
@@ -264,10 +270,7 @@ export function SocialLinkSheet({
             ) : null}
             {step !== "choose" ? (
               <Pressable
-                onPress={() => {
-                  setError(null);
-                  setStep("choose");
-                }}
+                onPress={toChoice}
                 hitSlop={8}
                 disabled={busy}
               >

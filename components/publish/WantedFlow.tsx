@@ -26,6 +26,7 @@ import {
     openDeviceLocationSettings,
 } from "@/src/geo";
 import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
+import { useGuardedClose } from "@/src/nav/back";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
 import { categories, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -70,6 +71,10 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [step, setStep] = useState(0);
+  const leave = useGuardedClose(onBack, {
+    dirty: products.some((row) => row.title.trim() || row.description.trim() || row.images.length || row.budget),
+    busy: loading,
+  });
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
@@ -275,7 +280,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <IconBackButton color={c.text} onPress={onBack} />
+      <IconBackButton color={c.text} onPress={step > 0 ? () => setStep(step - 1) : leave} />
       <Text style={styles.title}>Je cherche</Text>
       <View style={styles.steps}>
         {["Besoin", "Budget", "Lieu"].map((label, index) => (

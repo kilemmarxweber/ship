@@ -5,7 +5,6 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ViewShot, { type ViewShotRef } from "react-native-view-shot";
 
+import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";

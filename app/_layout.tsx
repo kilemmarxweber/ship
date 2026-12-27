@@ -29,7 +29,9 @@ import { CallReturnFrame } from "@/components/calls/CallReturnBar";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { MontageRenderCard } from "@/components/montage/MontageRenderCard";
+import { SwipeBack } from "@/components/nav/SwipeBack";
 import { ToastHost } from "@/components/Toast";
+import { ConfirmHost } from "@/components/ui/ConfirmHost";
 import { PinPromptHost } from "@/components/wallet/PinPromptHost";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 import { DURATION } from "@/src/animations/motion.tokens";
@@ -212,6 +214,8 @@ function RootLayout() {
             déjà ouverte ramenée telle quelle (voir src/screen-open). */}
         {/* Appel réduit : bandeau « revenir à l'appel » qui pousse l'app vers le bas. */}
         <CallReturnFrame enabled={!showLaunch}>
+        {/* Doigt depuis le bord gauche = flèche Retour, sur tous les écrans. */}
+        <SwipeBack>
         <Stack
           screenLayout={progressiveScreenLayout}
           screenOptions={{
@@ -305,6 +309,7 @@ function RootLayout() {
           />
           <Stack.Screen name="+not-found" />
         </Stack>
+        </SwipeBack>
         </CallReturnFrame>
         <AuthSheet />
         {/* Juste après l'inscription : « Compte créé ! » (au lieu d'un toast). */}
@@ -323,6 +328,8 @@ function RootLayout() {
         {showLaunch ? null : <MontageRenderCard />}
         {/* Code PIN demandé au moment de payer. */}
         <PinPromptHost />
+        {/* « Voulez-vous vraiment… ? » avant d'annuler ou de supprimer. */}
+        <ConfirmHost />
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

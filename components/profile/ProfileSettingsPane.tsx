@@ -1,4 +1,5 @@
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { Modal } from "@/components/ui/Modal";
 import { safeBack } from "@/src/nav";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,8 +14,6 @@ import {
 } from "react";
 import {
     ActivityIndicator,
-    BackHandler,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -45,6 +44,7 @@ import { formatMoney } from "@/src/format";
 import { badgeKey, badgeLabel, type GrowthBadge } from "@/src/growth";
 import { useT } from "@/src/i18n";
 import { useMe } from "@/src/me";
+import { useGuardedClose } from "@/src/nav/back";
 import { usePrefs } from "@/src/prefs";
 import { useRequireSession } from "@/src/require-session";
 import { useSession } from "@/src/session";
@@ -344,25 +344,32 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
     void applyRemote({ locale: user.locale, theme: user.theme });
   }, [applyRemote, user]);
 
-  // Android : le bouton retour ferme d'abord la sous-page.
-  useEffect(() => {
-    if (!page) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPage(SUB_PARENT[page] ?? null);
-      return true;
-    });
-    return () => sub.remove();
-  }, [page]);
+  /** Saisie du profil à l'ouverture de « Modifier », pour savoir si elle a changé. */
+  const [opened, setOpened] = useState("");
+  const typed = JSON.stringify([name, email, phone, birth, avatar]);
+  /** Retour : la page au-dessus, après confirmation si la saisie a changé. */
+  const closePage = useGuardedClose(() => setPage(page ? (SUB_PARENT[page] ?? null) : null), {
+    dirty: page === "edit" && typed !== opened,
+    busy: page === "edit" && saving,
+  });
 
   const go = (href: Href) => () => router.push(href);
   const needAuth = (fn: () => void) => () => (token ? fn() : openAuth());
 
   function startEdit() {
-    setName(user?.name ?? "");
-    setEmail(isPhoneBackedEmail(user?.email ?? "") ? "" : (user?.email ?? ""));
-    setPhone(user?.phone ?? "");
-    setBirth(user?.birthDate ? birthDateLabel(user.birthDate) : "");
-    setAvatar(user?.image ? [user.image] : []);
+    const start = {
+      name: user?.name ?? "",
+      email: isPhoneBackedEmail(user?.email ?? "") ? "" : (user?.email ?? ""),
+      phone: user?.phone ?? "",
+      birth: user?.birthDate ? birthDateLabel(user.birthDate) : "",
+      avatar: user?.image ? [user.image] : [],
+    };
+    setName(start.name);
+    setEmail(start.email);
+    setPhone(start.phone);
+    setBirth(start.birth);
+    setAvatar(start.avatar);
+    setOpened(JSON.stringify([start.name, start.email, start.phone, start.birth, start.avatar]));
     setPage("edit");
   }
 
@@ -602,7 +609,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
             <View style={styles.editRow}>
               <Pressable
                 style={[styles.ghost, { borderColor: HAIRLINE }]}
-                onPress={() => setPage("account")}
+                onPress={closePage}
               >
                 <Text style={[styles.ghostText, { color: c.text }]}>
                   Annuler
@@ -969,9 +976,8 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
       <IconBackButton
         color={c.text}
         onPress={
-          page
-            ? () => setPage(SUB_PARENT[page] ?? null)
-            : (onBack ?? (() => safeBack()))
+          // Sans page ouverte : l'écran d'avant.
+          page ? closePage : onBack
         }
       />
       <Text style={[styles.bigTitle, { color: c.text }]}>

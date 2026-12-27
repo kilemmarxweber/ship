@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { PinFlow, type PinFlowKind } from "@/components/wallet/PinFlow";
 import { friendlyError } from "@/src/errors";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -69,7 +69,7 @@ export function PinSecurityScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.topBar}>
-        <Pressable accessibilityLabel="Retour" onPress={() => safeBack()} style={styles.back}>
+        <Pressable accessibilityLabel="Retour" onPress={() => goBack()} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={c.text} />
         </Pressable>
         <Text style={[styles.heading, { color: c.text }]}>Code PIN</Text>

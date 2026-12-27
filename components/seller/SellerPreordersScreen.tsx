@@ -24,6 +24,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError, mediaUrl } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
+import { useBackLevel, useChanged } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import {
   activeAdvanceCents,
@@ -131,6 +132,10 @@ export function SellerPreordersScreen() {
     setEditing(next);
     setForm(initial);
   }
+  const closeForm = useBackLevel(editing !== null, () => setEditing(null), {
+    dirty: useChanged(form, `${editing?.kind ?? ""}-${editing?.id ?? ""}`),
+    busy: busy !== null,
+  });
   const isOpen = (kind: Editing["kind"], id: string) =>
     editing?.kind === kind && editing.id === id;
 
@@ -214,7 +219,7 @@ export function SellerPreordersScreen() {
       <View style={styles.formActions}>
         <ShipButton label={label} busy={busy === k} disabled={disabled} onPress={onSubmit} />
         <Pressable
-          onPress={() => setEditing(null)}
+          onPress={closeForm}
           accessibilityRole="button"
           style={styles.cancel}
         >

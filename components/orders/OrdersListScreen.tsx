@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { useMemo, useState } from "react";
 import {
     FlatList,
@@ -69,7 +69,7 @@ export function OrdersListScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
+      <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => goBack()}>
         <Ionicons name="chevron-back" size={22} color="#fff" />
         
       </Pressable>

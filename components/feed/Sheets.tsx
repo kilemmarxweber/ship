@@ -5,7 +5,6 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -18,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Face } from "@/components/ui/Face";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { useMe } from "@/src/me";
 import { snapshotGet } from "@/src/offline/db";

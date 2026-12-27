@@ -15,7 +15,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -35,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MusicMixPanel } from "@/components/publish/MusicMixPanel";
 import { OnlineMusicSection } from "@/components/publish/OnlineMusicSection";
+import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import {

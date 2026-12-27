@@ -2,10 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "expo-router";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CguDrawer } from "@/components/auth/SignUpForm";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -106,7 +107,6 @@ function TermsSheet({ alreadyAccepted }: { alreadyAccepted: boolean }) {
       transparent
       animationType="fade"
       // Obligatoire : le bouton retour Android ne la ferme pas.
-      onRequestClose={() => undefined}
       statusBarTranslucent
     >
       <View style={styles.backdrop}>

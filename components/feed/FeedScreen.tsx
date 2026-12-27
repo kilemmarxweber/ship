@@ -63,6 +63,7 @@ import { ReelGallery, type GallerySwipe } from "@/components/feed/ReelGallery";
 import { MontagePlayer, playableMontage } from "@/components/montage/MontagePlayer";
 import { useFeedDwell } from "@/src/feed-dwell";
 import { trackBoost, useBoostImpression } from "@/src/boost-track";
+import { useBackLevel } from "@/src/nav/back";
 import { toggleProductFavorite } from "@/src/product-like";
 import {
   useNearbyAlert,
@@ -767,6 +768,7 @@ export function FeedScreen() {
     setPaused(false);
     setMuted(false);
   }
+  useBackLevel(tab === "search", () => selectTab("foryou"));
 
   /**
    * Tirer vers le bas sur le 1er produit : nouvelle sélection (nouvel ordre,

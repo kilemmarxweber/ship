@@ -22,6 +22,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
+import { useBackLevel } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { isShipmentOpen, OWN_PURCHASE, SHIPMENT_STATUS_LABEL, type ShipmentAction, type ShipmentDetail } from "@/src/shipments";
 import { useColors } from "@/src/use-colors";
@@ -103,6 +104,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
     setNote("");
     clear();
   }
+  useBackLevel(panel !== null, () => show(null), { dirty: Boolean(note.trim()), busy });
   async function act(body: object, done: string) {
     const updated = await run(body, done);
     if (!updated) return;

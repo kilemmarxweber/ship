@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PressableScale } from "@/components/motion/PressableScale";
+import { Modal } from "@/components/ui/Modal";
 import { groupCode } from "@/src/calls/store";
 import { useT } from "@/src/i18n";
 import { BRAND } from "@/src/theme";

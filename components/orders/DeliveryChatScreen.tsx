@@ -142,7 +142,7 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
       <View style={[styles.header, { borderBottomColor: HAIRLINE }]}>
         <IconBackButton
           color={c.text}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/messages" as Href))}
+          fallback={"/messages" as Href}
         />
         {other ? <Face uri={other.image} name={other.name} size={36} /> : null}
         <View style={styles.flex}>

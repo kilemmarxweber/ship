@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,11 +13,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
+import { Modal } from "@/components/ui/Modal";
 import { PhotoInput, PhotoRow } from "@/components/ui/PhotoInput";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useMe } from "@/src/me";
+import { useGuardedClose } from "@/src/nav/back";
 import type { OrderDetail } from "@/src/orders";
 import { BRAND, colors, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -232,6 +233,7 @@ function IssueSheet({
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const close = useGuardedClose(onClose, { dirty: Boolean(text.trim() || photos.length), busy });
   const ready = text.trim().length >= MIN_TEXT;
 
   async function send() {
@@ -259,7 +261,7 @@ function IssueSheet({
       visible
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={close}
       statusBarTranslucent
     >
       <KeyboardAvoidingView
@@ -268,7 +270,7 @@ function IssueSheet({
       >
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={onClose}
+          onPress={close}
           accessibilityLabel="Fermer"
         />
         <View

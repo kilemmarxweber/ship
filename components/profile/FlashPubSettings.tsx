@@ -11,6 +11,7 @@ import {
 
 import { api, apiUpload, isVideoUrl } from "@/src/api";
 import { useT } from "@/src/i18n";
+import { useChanged, useLeaveGuard } from "@/src/nav/back";
 import { pickMediaLibrary } from "@/src/pick-media";
 import {
     clampScrollAdDelay,
@@ -91,6 +92,10 @@ export function FlashPubSettings() {
     };
   }, [token]);
 
+  const [saves, setSaves] = useState(0);
+  const changed = useChanged([delay, startDate, startTime, endDate, endTime, videos], `${loaded}-${saves}`);
+  useLeaveGuard({ dirty: loaded && changed, busy });
+
   async function persist(patch: Record<string, unknown>) {
     setBusy(true);
     try {
@@ -125,7 +130,10 @@ export function FlashPubSettings() {
         scrollAdEndsAt: fromLocalDateParts(endDate, endTime),
         scrollAdVideos: videos,
       });
-      if (ok) showToast(t("flashSaved"), "success");
+      if (ok) {
+        setSaves((count) => count + 1);
+        showToast(t("flashSaved"), "success");
+      }
     } catch (cause) {
       showToast(
         cause instanceof Error ? friendlyError(cause) : t("hoursFailed"),

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { safeBack } from "@/src/nav";
+import { goBack, useLeaveGuard } from "@/src/nav/back";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -53,6 +53,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const [typeId, setTypeId] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
+  useLeaveGuard({ busy });
 
   // Affichage immédiat avec la liste publique déjà en cache, puis rafraîchi.
   const event = useQuery({
@@ -200,7 +201,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
         }}
       >
         <Pressable
-          onPress={() => safeBack()}
+          onPress={() => goBack()}
           accessibilityRole="button"
           accessibilityLabel="Retour"
           hitSlop={8}

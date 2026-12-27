@@ -3,7 +3,6 @@ import { useMemo, useState, type ComponentProps } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { searchKey } from "@/src/cities";
 import { colors, darkColors, type ThemeColors } from "@/src/theme";
 

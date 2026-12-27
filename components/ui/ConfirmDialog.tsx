@@ -1,5 +1,6 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Modal } from "@/components/ui/Modal";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
@@ -16,8 +17,22 @@ type Props = {
 };
 
 /** Popup React Native (Modal) — remplace les confirms JS / Alert web. */
-export function ConfirmDialog({
-  open,
+export function ConfirmDialog({ open, ...props }: Props) {
+  return (
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={props.onCancel}
+      statusBarTranslucent
+    >
+      <ConfirmCard {...props} />
+    </Modal>
+  );
+}
+
+/** Contenu de la fenêtre, sans la Modal. */
+export function ConfirmCard({
   title,
   message,
   confirmLabel = "Supprimer",
@@ -26,69 +41,61 @@ export function ConfirmDialog({
   busy = false,
   onCancel,
   onConfirm,
-}: Props) {
+}: Omit<Props, "open">) {
   const c = useColors();
 
   return (
-    <Modal
-      visible={open}
-      transparent
-      animationType="fade"
-      onRequestClose={onCancel}
-      statusBarTranslucent
-    >
-      <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: c.card }]}>
-          <Text style={[styles.title, { color: c.text }]}>{title}</Text>
-          {message ? (
-            <Text style={[styles.message, { color: c.textMuted }]}>
-              {message}
+    <View style={styles.backdrop}>
+      <View style={[styles.card, { backgroundColor: c.card }]}>
+        <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+        {message ? (
+          <Text style={[styles.message, { color: c.textMuted }]}>
+            {message}
+          </Text>
+        ) : null}
+        <View style={styles.row}>
+          <Pressable
+            disabled={busy}
+            onPress={onCancel}
+            style={[
+              styles.btn,
+              {
+                backgroundColor: c.background,
+                borderColor: HAIRLINE,
+              },
+            ]}
+          >
+            <Text style={[styles.btnText, { color: c.text }]}>
+              {cancelLabel}
             </Text>
-          ) : null}
-          <View style={styles.row}>
-            <Pressable
-              disabled={busy}
-              onPress={onCancel}
+          </Pressable>
+          <Pressable
+            disabled={busy}
+            onPress={onConfirm}
+            style={[
+              styles.btn,
+              {
+                backgroundColor: destructive
+                  ? "rgba(239,68,68,0.18)"
+                  : c.primary,
+                opacity: busy ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Text
               style={[
-                styles.btn,
+                styles.btnText,
                 {
-                  backgroundColor: c.background,
-                  borderColor: HAIRLINE,
+                  color: destructive ? "#FF453A" : c.primaryForeground,
                 },
               ]}
             >
-              <Text style={[styles.btnText, { color: c.text }]}>
-                {cancelLabel}
-              </Text>
-            </Pressable>
-            <Pressable
-              disabled={busy}
-              onPress={onConfirm}
-              style={[
-                styles.btn,
-                {
-                  backgroundColor: destructive
-                    ? "rgba(239,68,68,0.18)"
-                    : c.primary,
-                  opacity: busy ? 0.6 : 1,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.btnText,
-                  {
-                    color: destructive ? "#FF453A" : c.primaryForeground,
-                  },
-                ]}
-              >
-                {busy ? "…" : confirmLabel}
-              </Text>
-            </Pressable>
-          </View>
+              {busy ? "…" : confirmLabel}
+            </Text>
+          </Pressable>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 

@@ -16,6 +16,7 @@ import { SearchField } from "@/components/ui/SearchField";
 import { api, apiUpload, mediaUrl } from "@/src/api";
 import { EVENT_POSTERS, eventPosterUrl } from "@/src/event-poster";
 import { formatMoney } from "@/src/format";
+import { useBackLevel, useChanged } from "@/src/nav/back";
 import { pickMediaLibrary } from "@/src/pick-media";
 import { DEFAULT_FX_CDF } from "@/src/product-options";
 import {
@@ -233,6 +234,14 @@ export function EventTicketSettings() {
     return () => clearTimeout(timer);
   }, [organizerName, organizerKind, pickedLabel, searchHits, pickHit]);
 
+  /** Fiche ouverte ou enregistrée : la saisie du moment devient la base. */
+  const [saves, setSaves] = useState(0);
+  const changed = useChanged(
+    [title, venue, city, organizerName, startDate, startTime, endDate, endTime, price, quota, imageUrl],
+    `${selectedId ?? ""}-${saves}`,
+  );
+  useBackLevel(selectedId !== null && changed, () => setSelectedId(null), { dirty: true, busy });
+
   function pickKind(next: OrganizerKind) {
     if (next === organizerKind) return;
     setOrganizerKind(next);
@@ -360,6 +369,7 @@ export function EventTicketSettings() {
       );
       if (data.event) fill(data.event);
       showToast("Événement enregistré");
+      setSaves((count) => count + 1);
       await load();
     } catch (error) {
       showToast(error instanceof Error ? friendlyError(error) : "Impossible");

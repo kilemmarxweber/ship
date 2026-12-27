@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -22,9 +21,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isShopPro, ShopCard, type Shop } from "@/components/seller/ShopCard";
 import { canResetPassword } from "@/components/seller/admin/shared";
 import { Drawer } from "@/components/ui/Drawer";
+import { Modal } from "@/components/ui/Modal";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SearchField } from "@/components/ui/SearchField";
 import { api, ApiError } from "@/src/api";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -76,6 +77,10 @@ export function SellerShopsScreen() {
     currentRole: string;
   } | null>(null);
   const [nameBusy, setNameBusy] = useState(false);
+  const closeMember = useGuardedClose(() => setEditingMember(null), {
+    dirty: useChanged(editingMember, editingMember?.id ?? ""),
+    busy: nameBusy,
+  });
 
   const shopsQ = useQuery({
     queryKey: ["seller-shops-page", token ?? "guest"],
@@ -693,7 +698,7 @@ export function SellerShopsScreen() {
         visible={Boolean(editingMember)}
         transparent
         animationType="fade"
-        onRequestClose={() => setEditingMember(null)}
+        onRequestClose={closeMember}
       >
         <Pressable
           style={{
@@ -703,7 +708,7 @@ export function SellerShopsScreen() {
             padding: 16,
             paddingBottom: insets.bottom + 16,
           }}
-          onPress={() => setEditingMember(null)}
+          onPress={closeMember}
         >
           <Pressable
             onPress={(e) => e.stopPropagation()}
@@ -779,7 +784,7 @@ export function SellerShopsScreen() {
             </View>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Pressable
-                onPress={() => setEditingMember(null)}
+                onPress={closeMember}
                 style={[
                   styles.miniBtn,
                   { flex: 1, borderColor: HAIRLINE, alignItems: "center" },

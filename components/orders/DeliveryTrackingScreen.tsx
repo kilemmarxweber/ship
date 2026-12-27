@@ -27,7 +27,7 @@ import { mediaUrl } from "@/src/api";
 import { openWhatsApp } from "@/src/delivery-chat";
 import { HomeButton } from "@/components/ui/HomeButton";
 import { lossText } from "@/src/loss-view";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import type { OrderDetail } from "@/src/orders";
 import { formatEstimate } from "@/src/product-measures";
 import { BRAND } from "@/src/theme";
@@ -97,7 +97,7 @@ export function DeliveryTrackingScreen({
       {/* En-tête */}
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
         <Pressable
-          onPress={() => safeBack()}
+          onPress={() => goBack()}
           style={styles.headerBtn}
           accessibilityRole="button"
           accessibilityLabel="Retour"

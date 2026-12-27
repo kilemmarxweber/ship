@@ -49,6 +49,7 @@ import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { compactCount, formatMoney } from "@/src/format";
 import { stillOf } from "@/src/media";
 import { thumbUrl } from "@/src/media-thumb";
+import { useBackLevel } from "@/src/nav/back";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { useRequireSession } from "@/src/require-session";
 import { BRAND, HAIRLINE } from "@/src/theme";
@@ -326,6 +327,7 @@ function CatalogProfile() {
     });
   }
 
+  useBackLevel(selectMode, exitSelect);
   function exitSelect() {
     setSelectMode(false);
     setSelectedIds(new Set());

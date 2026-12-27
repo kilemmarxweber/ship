@@ -1,10 +1,11 @@
 /** Filtre par date : raccourcis, et un calendrier pour un jour précis. */
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Chips } from "@/components/shop-users/ui";
+import { Modal } from "@/components/ui/Modal";
 import { dayFromIso, dayIso, type DayFilter, type DayKey } from "@/src/day-filter";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";

@@ -19,7 +19,6 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
 import { useT, type MsgKey } from "@/src/i18n";
 import { useInbox } from "@/src/inbox";
-import { safeBack } from "@/src/nav";
 import {
   applyAlertSettings,
   getPushPermission,
@@ -299,7 +298,7 @@ export function NotificationSettingsScreen() {
         }}
       >
         <View style={styles.header}>
-          <IconBackButton color={c.text} onPress={() => safeBack()} />
+          <IconBackButton color={c.text} />
           <Text style={[styles.title, { color: c.text }]}>{t("nsTitle")}</Text>
         </View>
         {Platform.OS !== "web" ? <PhoneGroup /> : null}

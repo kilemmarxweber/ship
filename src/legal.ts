@@ -35,15 +35,15 @@ function isLegalDoc(value: unknown, slug: LegalSlug): value is LegalDoc {
 
 /**
  * Texte légal à afficher : la copie embarquée tout de suite, remplacée par la
- * version du serveur si elle est plus récente (un texte corrigé s'affiche sans
- * nouvelle version de l'app). Hors ligne ou serveur ancien : copie embarquée.
+ * version du serveur si elle est plus récente (un texte corrigé ou un taux
+ * changé dans les réglages s'affiche sans nouvelle version de l'app). Hors ligne ou serveur ancien : copie embarquée.
  */
 export function useLegalDoc(slug: LegalSlug): LegalDoc {
   const bundled = LEGAL_DOCS[slug];
   const query = useQuery({
     queryKey: ["legal-doc", slug],
     queryFn: () => api<unknown>(`/api/legal/${slug}`),
-    staleTime: 6 * 60 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
     retry: false,
   });
   const remote = query.data;

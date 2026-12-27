@@ -88,6 +88,8 @@ type ProductWithDate = Product & {
   createdAt?: string | null;
   /** Propriétaire ou équipe de la boutique (renvoyé par le serveur). */
   canManage?: boolean;
+  /** Article de sa propre boutique : le serveur en refuse l'achat. */
+  own?: boolean;
 };
 
 function isNew(product: ProductWithDate | undefined, now: number) {
@@ -206,9 +208,10 @@ export default function PublishedProductScreen() {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
       );
-      const already =
-        cached.items.find((item) => item.productId === product.id)?.quantity ??
-        0;
+      // Toutes les variantes de l'article partagent le même stock.
+      const already = cached.items
+        .filter((item) => item.productId === product.id)
+        .reduce((sum, item) => sum + item.quantity, 0);
       const room = Math.max(0, stock - already);
       const addQty = Math.min(qty, room);
       if (addQty < 1) {
@@ -225,6 +228,8 @@ export default function PublishedProductScreen() {
         quantity: addQty,
         increment: true,
         product,
+        optionColor: color,
+        optionSize: size,
       });
       showToast(translate("addedToBag"), "cart");
       return true;
@@ -526,34 +531,6 @@ export default function PublishedProductScreen() {
             {/* Vidéo longue de l'article (prête et servie) */}
             <ProductLongVideo productId={product.id} held={held} />
 
-            {/* Vendeur : réduction, ShipBoost, ShipCreator */}
-            {product.canManage ? (
-              <View style={ui.card}>
-                <Text style={ui.toolsTitle}>Promo et visibilité</Text>
-                <View style={ui.toolsRow}>
-                  {(
-                    [
-                      ["promo", "Réduction", "pricetag-outline"],
-                      ["boost", "ShipBoost", "flash-outline"],
-                      ["creator", "ShipCreator", "people-outline"],
-                    ] as const
-                  ).map(([key, label, icon]) => (
-                    <Pressable
-                      key={key}
-                      onPress={() => setTools(key)}
-                      style={ui.toolBtn}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons name={icon} size={18} color={G.green} />
-                      <Text style={ui.toolText} numberOfLines={1}>
-                        {label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
             {/* Vendeur : vidéo longue (cachée tant que le serveur ne l'active pas) */}
             {product.canManage ? <LongVideoCard productId={product.id} /> : null}
 
@@ -658,11 +635,11 @@ export default function PublishedProductScreen() {
             {/* Options */}
             {product.sizes.length > 0 ||
             product.colors.length > 0 ||
-            (inStock && !partner) ? (
+            (inStock && !partner && !product.own) ? (
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
-                    <Text style={ui.sectionTitle}>Taille</Text>
+                    <Text style={ui.sectionTitle}>Taille{size ? ` · ${size}` : ""}</Text>
                     <View style={ui.chips}>
                       {product.sizes.map((s) => {
                         const on = size === s;
@@ -671,6 +648,8 @@ export default function PublishedProductScreen() {
                             key={s}
                             onPress={() => choose({ size: s })}
                             style={[ui.chip, on && ui.chipOn]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
                           >
                             <Text style={[ui.chipText, on && ui.chipTextOn]}>
                               {s}
@@ -684,7 +663,7 @@ export default function PublishedProductScreen() {
 
                 {product.colors.length > 0 ? (
                   <View style={ui.optionBlock}>
-                    <Text style={ui.sectionTitle}>Couleur</Text>
+                    <Text style={ui.sectionTitle}>Couleur{color ? ` · ${color}` : ""}</Text>
                     <View style={ui.chips}>
                       {product.colors.map((col) => {
                         const on = color === col;
@@ -693,6 +672,8 @@ export default function PublishedProductScreen() {
                             key={col}
                             onPress={() => choose({ color: col })}
                             style={[ui.chip, on && ui.chipOn]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
                           >
                             <ColorSwatch name={col} />
                             <Text style={[ui.chipText, on && ui.chipTextOn]}>
@@ -705,7 +686,7 @@ export default function PublishedProductScreen() {
                   </View>
                 ) : null}
 
-                {inStock && !partner ? (
+                {inStock && !partner && !product.own ? (
                   <View style={ui.optionBlock}>
                     <Text style={ui.sectionTitle}>Quantité</Text>
                     <View style={ui.qtyRow}>
@@ -735,6 +716,34 @@ export default function PublishedProductScreen() {
                     </View>
                   </View>
                 ) : null}
+              </View>
+            ) : null}
+
+            {/* Vendeur : réduction, ShipBoost, ShipCreator ; après la fiche, pas au milieu. */}
+            {product.canManage ? (
+              <View style={ui.card}>
+                <Text style={ui.toolsTitle}>Promo et visibilité</Text>
+                <View style={ui.toolsRow}>
+                  {(
+                    [
+                      ["promo", "Réduction", "pricetag-outline"],
+                      ["boost", "ShipBoost", "flash-outline"],
+                      ["creator", "ShipCreator", "people-outline"],
+                    ] as const
+                  ).map(([key, label, icon]) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => setTools(key)}
+                      style={ui.toolBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name={icon} size={18} color={G.green} />
+                      <Text style={ui.toolText} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ) : null}
 
@@ -809,7 +818,11 @@ export default function PublishedProductScreen() {
             ) : null}
           </ScrollView>
 
-          {partner ? null : (
+          {partner ? null : product.own ? (
+          <View style={[ui.footer, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>
+            <Text style={ui.ownNote}>{translate("ownProduct")}</Text>
+          </View>
+          ) : (
           <View
             style={[
               ui.footer,
@@ -1157,6 +1170,7 @@ const ui = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: G.greenLine,
   },
+  ownNote: { flex: 1, color: G.muted, fontSize: 13, lineHeight: 18, textAlign: "center" },
   footLabel: { color: G.muted, fontSize: 11, fontWeight: "700" },
   footPrice: { color: G.ink, fontSize: 18, fontWeight: "900" },
   footTotal: { flexShrink: 1, maxWidth: "34%" },

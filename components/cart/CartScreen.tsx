@@ -28,15 +28,18 @@ import {
 import { ParcelMap } from "@/components/orders/ParcelMap";
 import { TransportChoice } from "@/components/shipments/TransportChoice";
 import { CityPicker } from "@/components/ui/CityPicker";
+import { PlaceChips } from "@/components/ui/PlaceChips";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError, apiPayment } from "@/src/api";
 import { groupByShop, parseCart, type CartItem } from "@/src/cart";
 import type { CartPlan } from "@/src/cart-plan";
 import { cartQueryKey, useCart } from "@/src/cart-store";
-import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
+import { NO_CITY, placeKey, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
+import { translate } from "@/src/i18n";
 import { formatMoney } from "@/src/format";
 import { cartAmounts } from "@/src/wallet-pin-prompt";
+import { formatDistanceM } from "@/src/tracking";
 import { isValidContactPhone } from "@/src/phone";
 import {
     geoErrorCode,
@@ -66,6 +69,7 @@ import { refreshSoldProducts } from "@/src/shelf";
 import { tripModes, type TransportMode, type Trip } from "@/src/shipments";
 import { productInStock, stockAlertColor, stockRemaining } from "@/src/stock";
 import { usePrefs } from "@/src/prefs";
+import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { palettes, type ThemeColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 import { showToast } from "@/src/toast";
@@ -117,6 +121,7 @@ export default function CartScreen() {
   const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const tabBar = useTabBarMetrics();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
@@ -261,6 +266,8 @@ export default function CartScreen() {
   const blockedStock = paying.some(
     (item) => !productInStock(item.product),
   );
+  const blockedOwn = paying.some((item) => item.own);
+  const communes = useCommunes(fulfillmentType === "DELIVERY" ? city.id : null);
 
   useEffect(() => {
     if (!quoteKey) return;
@@ -573,6 +580,10 @@ export default function CartScreen() {
       showToast("Retire les produits en rupture avant de payer", "error");
       return;
     }
+    if (blockedOwn) {
+      showToast(translate("ownProduct"), "error");
+      return;
+    }
     const intent = "checkout";
     const idempotencyKey = await paymentIdempotencyKey(intent);
     const hadItems = payload.items.length > 0;
@@ -682,7 +693,8 @@ export default function CartScreen() {
     }
   }
 
-  const dockPad = Math.max(10, insets.bottom) + 72;
+  // Au-dessus de la barre et du bouton central, qui en dépasse (plus haut sur tablette).
+  const dockPad = Math.max(10, insets.bottom) + tabBar.barBody + tabBar.fab / 2 - tabBar.cy + 4;
 
   return (
     <View
@@ -751,7 +763,7 @@ export default function CartScreen() {
                     }
                     onRemove={() => void removeItem(item)}
                     paidAlone={single?.id === item.id}
-                    onPayOnly={canPayOne ? () => setOnlyId(single?.id === item.id ? null : item.id) : undefined}
+                    onPayOnly={canPayOne && !item.own ? () => setOnlyId(single?.id === item.id ? null : item.id) : undefined}
                   />
                 ))}
               </View>
@@ -913,10 +925,26 @@ export default function CartScreen() {
                   value={commune}
                   onChange={setCommune}
                 />
+                <PlaceChips
+                  names={communes.map((row) => row.name)}
+                  text={commune}
+                  onPick={(name) => {
+                    setCommune(name);
+                    setQuartier("");
+                    setAvenue("");
+                  }}
+                  palette={c}
+                />
                 <Field
                   label="Quartier"
                   value={quartier}
                   onChange={setQuartier}
+                />
+                <PlaceChips
+                  names={communes.find((row) => placeKey(row.name) === placeKey(commune))?.quartiers ?? []}
+                  text={quartier}
+                  onPick={setQuartier}
+                  palette={c}
                 />
                 <Field label="Avenue" value={avenue} onChange={setAvenue} />
                 <Field
@@ -956,7 +984,7 @@ export default function CartScreen() {
                     : `${formatMoney(
                         fulfillmentType === "DELIVERY" ? shippingCents : 0,
                         currency,
-                      )}${distanceKm != null ? ` · ${distanceKm} km` : ""}${courierCount > 1 ? ` · ${courierCount} livreurs` : ""}${trips.length > 0 ? " + envoi après la pesée" : ""}`
+                      )}${distanceKm != null ? ` · ${formatDistanceM(distanceKm * 1000)} à vol d’oiseau` : ""}${courierCount > 1 ? ` · ${courierCount} livreurs` : ""}${trips.length > 0 ? " + envoi après la pesée" : ""}`
                 }
               />
               <SummaryRow
@@ -966,9 +994,9 @@ export default function CartScreen() {
               />
             </View>
             <Pressable
-              disabled={busy || blockedStock}
+              disabled={busy || blockedStock || blockedOwn}
               onPress={() => void pay()}
-              style={busy || blockedStock ? { opacity: 0.7 } : undefined}
+              style={busy || blockedStock || blockedOwn ? { opacity: 0.7 } : undefined}
             >
               <LinearGradient
                 colors={[c.buyStart, c.buyEnd]}
@@ -984,6 +1012,8 @@ export default function CartScreen() {
                     <Text style={styles.payText} numberOfLines={2}>
                       {blockedStock
                         ? "Retire les ruptures de stock"
+                        : blockedOwn
+                          ? "Retire ton propre article pour payer"
                         : fulfillmentType === "PICKUP"
                           ? `Payer en boutique · ${formatMoney(payable, currency)}`
                           : allLater
@@ -1048,6 +1078,7 @@ function CartRow({
           {formatMoney(item.product.priceCents, item.product.currency)}
           {inStock ? "" : " · rupture"}
         </Text>
+        {item.own ? <Text style={[styles.meta, styles.stockGone]}>{translate("ownProduct")}</Text> : null}
         {onPayOnly ? (
           <Pressable disabled={disabled} onPress={onPayOnly} hitSlop={6}>
             <Text style={[styles.meta, { color: c.emerald, fontWeight: "800" }]}>

@@ -13,6 +13,7 @@ import {
 } from "@/src/shipdeal";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import { statusWord } from "@/src/status-words";
 
 export type ShipDealSnippet = {
   id: string;
@@ -39,17 +40,6 @@ export type ShipDealSnippet = {
   shopId?: string | null;
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "En attente",
-  COUNTERED: "Contre-proposition",
-  ACCEPTED: "Acceptée",
-  PAID: "Payée",
-  EXPIRED: "Expirée",
-  CANCELLED: "Annulée",
-  REJECTED: "Refusée",
-  DRAFT: "Brouillon",
-};
-
 export function ShipDealCard({
   deal,
   isBuyer,
@@ -69,7 +59,7 @@ export function ShipDealCard({
       ? isBuyer
         ? BUYER_STAGE[deal.stage].label
         : SELLER_STAGE[deal.stage]
-      : (STATUS_LABEL[deal.status] ?? deal.status);
+      : statusWord("shipdeal", deal.status);
   const open = () => router.push(`/deal/${deal.token}` as Href);
   const payable = deal.status === "PENDING" || deal.status === "ACCEPTED";
 

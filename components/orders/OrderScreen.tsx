@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
-import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
+import { orderRefreshMs, othersToHandOver, qrStillNeeded } from "@/src/order-live";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
 import { ShipmentOrderScreen } from "@/components/shipments/ShipmentOrderScreen";
 import { api } from "@/src/api";
@@ -29,6 +29,7 @@ import {
     isAwaitingConfirm,
     isLiveTracking,
     isTransitStepActive,
+    orderStepLabel,
     statusLabel,
     type OrderDetail,
 } from "@/src/orders";
@@ -78,7 +79,9 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
   const order = orderQuery.data?.order;
   const awaiting = order ? isAwaitingConfirm(order) : false;
   const handedOver = Boolean(order?.pickupReceipt?.redeemedAt);
-  const needsQr = order ? qrStillNeeded(parcelOf(order)) : false;
+  // Cet article est remis : son QR part, même si d'autres du panier attendent.
+  const needsQr = order ? qrStillNeeded([order]) : false;
+  const othersWaiting = order ? othersToHandOver(order.id, order.handover?.orders ?? []) : 0;
 
   async function confirmReceipt() {
     if (!order) return;
@@ -226,12 +229,8 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         {handedOver
           ? "Vendeur payé"
           : awaiting
-            ? "À confirmer"
-            : isTransitStepActive(order)
-            ? pickup
-              ? "Prêt au retrait"
-              : "En route"
-            : "Paiement bloqué"}
+            ? "Réception à confirmer"
+            : orderStepLabel(order)}
       </Text>
 
       <View style={styles.steps}>
@@ -267,7 +266,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
               ? "Retrait boutique"
               : `Livraison · ${order.deliveryCommune ?? ""}`}
             {" · "}
-            {statusLabel(order.status)}
+            {orderStepLabel(order)}
           </Text>
         </View>
       </View>
@@ -343,7 +342,13 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
             })
           }
         >
-          <Text style={styles.link}>Voir le QR boutique</Text>
+          <Text style={styles.link}>
+            {needsQr || !othersWaiting
+              ? "Voir le QR boutique"
+              : othersWaiting > 1
+                ? `Encore ${othersWaiting} articles à remettre : voir leur QR`
+                : "Encore 1 article à remettre : voir son QR"}
+          </Text>
         </Pressable>
       ) : null}
 

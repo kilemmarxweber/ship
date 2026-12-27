@@ -7,6 +7,7 @@ import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
 import { fetchImportHistory } from "@/src/shipconnect";
 import { useColors } from "@/src/use-colors";
+import { statusWord } from "@/src/status-words";
 
 export default function ShipConnectHistoryScreen() {
   const insets = useSafeAreaInsets();
@@ -49,7 +50,7 @@ export default function ShipConnectHistoryScreen() {
             ]}
           >
             <Text style={[styles.rowTitle, { color: c.text }]}>
-              {job.platform} · {job.status}
+              {statusWord("platform", job.platform)} · {statusWord("importJob", job.status)}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 12 }}>
               {job.importedItems}/{job.totalItems} ·{" "}
@@ -58,7 +59,7 @@ export default function ShipConnectHistoryScreen() {
           </View>
         ))}
         <Text style={[styles.section, { color: c.textMuted, marginTop: 12 }]}>
-          Syncs
+          Synchronisations
         </Text>
         {(query.data?.syncs ?? []).map((job) => (
           <View
@@ -69,7 +70,7 @@ export default function ShipConnectHistoryScreen() {
             ]}
           >
             <Text style={[styles.rowTitle, { color: c.text }]}>
-              {job.mode} · {job.status}
+              {statusWord("syncMode", job.mode)} · {statusWord("importJob", job.status)}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 12 }}>
               {new Date(job.createdAt).toLocaleString("fr-FR")}

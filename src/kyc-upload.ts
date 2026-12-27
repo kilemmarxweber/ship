@@ -47,7 +47,7 @@ export async function pickKycFromLibrary() {
 export async function captureKycPhoto(facing: "front" | "back") {
   const ImagePicker = await imagePicker();
   const perm = await ImagePicker.requestCameraPermissionsAsync();
-  if (!perm.granted) throw new Error("Autorise la caméra pour le KYC.");
+  if (!perm.granted) throw new Error("Autorise la caméra pour prendre la photo.");
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ["images"],
     quality: 0.85,

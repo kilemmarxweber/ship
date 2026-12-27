@@ -23,10 +23,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
 import { CityPicker } from "@/components/ui/CityPicker";
+import { PlaceChips } from "@/components/ui/PlaceChips";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
-import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
+import { NO_CITY, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
 import { openReport } from "@/src/report";
 import {
     countries,
@@ -113,6 +114,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const [pickingCountry, setPickingCountry] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
   const [city, setCity] = useState<CityChoice>(NO_CITY);
+  const communes = useCommunes(intent === "DELIVERY" ? city.id : null);
   const [commune, setCommune] = useState("");
   const quartier = "";
   const avenue = "";
@@ -796,6 +798,12 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
                     styles.input,
                     { color: c.text, borderColor: c.textMuted },
                   ]}
+                />
+                <PlaceChips
+                  names={communes.map((row) => row.name)}
+                  text={commune}
+                  onPick={setCommune}
+                  palette={c}
                 />
               </View>
             ) : null}

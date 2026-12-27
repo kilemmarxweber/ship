@@ -1,4 +1,5 @@
 import type { AppCurrency } from "@/src/product-options";
+import { walletEntryWord } from "@/src/status-words";
 
 export const RAIL_PROVIDERS = ["MPESA", "ORANGE", "AIRTEL"] as const;
 export type RailProvider = (typeof RAIL_PROVIDERS)[number];
@@ -82,7 +83,7 @@ export function providerLabel(id: string) {
   return id;
 }
 
-export function txnLabel({ type, metadata }: Pick<WalletTxn, "type" | "metadata">) {
+export function txnLabel({ type, reference, metadata }: Pick<WalletTxn, "type" | "reference" | "metadata">) {
   if (metadata?.transport === "PAID") {
     return type === "PURCHASE" ? "Transport payé" : "Transport reçu, à payer au transporteur";
   }
@@ -91,6 +92,8 @@ export function txnLabel({ type, metadata }: Pick<WalletTxn, "type" | "metadata"
   }
   if (metadata?.transport === "DELIVERY_PAID") return "Livraison à domicile payée";
   if (metadata?.transport === "DELIVERY_REFUNDED") return "Livraison à domicile remboursée";
+  if (metadata?.transport === "RUN_PAID") return "Course de l’article signalé";
+  if (metadata?.transport === "RUN_REFUNDED") return "Course remboursée";
   if (type === "REFUND") return "Remboursement";
   if (type === "PURCHASE") return "Achat";
   if (type === "ADJUSTMENT") return "Ajustement";
@@ -98,7 +101,7 @@ export function txnLabel({ type, metadata }: Pick<WalletTxn, "type" | "metadata"
   if (type === "TRANSFER_OUT") return "Envoyé";
   if (type === "DEPOSIT") return "Recharge";
   if (type === "WITHDRAWAL") return "Retrait";
-  return type;
+  return walletEntryWord({ type, reference, metadata });
 }
 
 /**

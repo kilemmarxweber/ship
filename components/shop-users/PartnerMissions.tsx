@@ -19,13 +19,15 @@ type Mission = {
   statusLabel: string;
   city: string | null;
   courier: { id: string; name: string; phone: string } | null;
+  /** Livreurs les plus proches du colis, à vol d'oiseau (absent : ancien serveur). */
+  nearest?: { id: string; km: number }[];
   feeCents: number;
   currency: string;
   shops: { id: string; name: string }[];
   parcels: { id: string; title: string; pickedUp: boolean }[];
   history: { courier: string; end: string | null; reason?: string | null }[];
 };
-type Listing = { missions: Mission[]; couriers: { id: string; name: string; team: string }[] };
+type Listing = { missions: Mission[]; couriers: { id: string; name: string; team: string; busy?: number }[] };
 
 const END_LABEL: Record<string, string> = { REASSIGNED: "remplacé", REFUSED: "a refusé", TRANSFERRED: "transfert" };
 
@@ -102,6 +104,11 @@ function MissionItem({
   const [busy, setBusy] = useState(false);
   const muted = { color: c.textMuted, fontSize: 12, lineHeight: 17 };
   const moving = mission.parcels.some((parcel) => parcel.pickedUp);
+  const km = new Map((mission.nearest ?? []).map((row) => [row.id, row.km]));
+  const far = (id: string) => km.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const choices = couriers
+    .filter((courier) => courier.id !== mission.courier?.id)
+    .sort((left, right) => far(left.id) - far(right.id));
   const splittable = mission.kind === "DELIVERY" && mission.shops.length > 1;
   const verb = shopId ? "Séparer" : mission.courier ? (moving ? "Transférer" : "Changer") : "Affecter";
 
@@ -168,11 +175,24 @@ function MissionItem({
           ) : null}
           <Text style={[muted, { fontWeight: "800" }]}>À quel livreur ?</Text>
           <View style={styles.wrap} accessibilityRole="radiogroup">
-            {couriers
-              .filter((courier) => courier.id !== mission.courier?.id)
-              .map((courier) => (
-                <Chip key={courier.id} label={courier.name} on={courierId === courier.id} onPress={() => setCourierId(courier.id)} />
-              ))}
+            {choices.map((courier) => (
+              <Chip
+                key={courier.id}
+                label={[
+                  courier.name,
+                  km.has(courier.id) ? `à ${String(km.get(courier.id)).replace(".", ",")} km` : null,
+                  courier.busy == null
+                    ? null
+                    : courier.busy
+                      ? `${courier.busy} course${courier.busy > 1 ? "s" : ""} en cours`
+                      : "libre",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                on={courierId === courier.id}
+                onPress={() => setCourierId(courier.id)}
+              />
+            ))}
           </View>
           <TextInput
             value={reason}

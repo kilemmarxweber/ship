@@ -32,6 +32,7 @@ import { showToast } from "@/src/toast";
 import { appendUploadFile } from "@/src/upload-file";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { statusWord } from "@/src/status-words";
 
 type Sales = {
   gmv: number;
@@ -954,7 +955,7 @@ export function EventTicketSettings() {
                 {row.eventTitle} · {row.buyer.name}
               </Text>
               <Text style={[styles.kindMeta, { color: c.textMuted }]}>
-                {row.status}
+                {statusWord("ticketRefund", row.status)}
               </Text>
               {row.status === "PENDING" ? (
                 <View style={styles.row}>

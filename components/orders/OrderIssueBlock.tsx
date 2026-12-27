@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
+import { PhotoInput, PhotoRow } from "@/components/ui/PhotoInput";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
@@ -32,6 +34,16 @@ const TYPES: [string, string][] = [
 /** Même délai que le serveur (ISSUE_WINDOW_MS). */
 const WINDOW_MS = 48 * 3600 * 1000;
 const MIN_TEXT = 10;
+/** Même limite que le serveur (ISSUE_PHOTOS_MAX). */
+const MAX_PHOTOS = 4;
+
+type Issue = {
+  id: string;
+  status: string;
+  photos?: string[];
+  /** Absent : ancien serveur. */
+  returnState?: "NONE" | "AUTHORIZED" | "RECEIVED";
+};
 
 function day(iso: string) {
   const d = new Date(iso);
@@ -53,6 +65,7 @@ export function OrderIssueBlock({
   const me = useMe();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [run, setRun] = useState<OpenRun>(null);
   const [now] = useState(() => Date.now());
 
   const redeemedAt = order.pickupReceipt?.redeemedAt;
@@ -60,18 +73,19 @@ export function OrderIssueBlock({
   const inWindow =
     Boolean(redeemedAt) &&
     now - new Date(redeemedAt ?? 0).getTime() < WINDOW_MS;
-  const canAsk =
+  const received =
     isBuyer &&
-    inWindow &&
+    Boolean(redeemedAt) &&
     !order.supportRefund &&
     (order.status === "DELIVERED" || order.status === "PICKED_UP");
   const issues = useQuery({
     queryKey: ["order-issues", order.id],
-    enabled: canAsk,
+    // Un souci déjà signalé se suit aussi après les 48 h.
+    enabled: received,
     queryFn: () =>
-      api<{ issues?: { status: string }[] }>(`/api/orders/${order.id}/issues`),
+      api<{ issues?: Issue[] }>(`/api/orders/${order.id}/issues`),
   });
-  const openIssue = (issues.data?.issues ?? []).some((row) =>
+  const openIssue = (issues.data?.issues ?? []).find((row) =>
     ["OPEN", "SELLER_REPLIED"].includes(row.status),
   );
 
@@ -90,20 +104,40 @@ export function OrderIssueBlock({
       />
     );
   }
-  if (!canAsk || !issues.isSuccess) return null;
+  if (!received || !issues.isSuccess) return null;
   if (openIssue) {
     return (
       <View style={[styles.card, styles.pending]}>
         <Text style={[styles.cardTitle, { color: ink }]}>
-          Souci signalé
+          {openIssue.returnState === "AUTHORIZED"
+            ? "Retour accepté"
+            : openIssue.returnState === "RECEIVED"
+              ? "Article rendu"
+              : "Souci signalé"}
         </Text>
-        <Text style={[styles.cardText, { color: muted }]}>
-          La boutique a reçu un message urgent. L’équipe ShipShop peut accorder
-          un remboursement.
-        </Text>
+        {run ? null : (
+          <Text style={[styles.cardText, { color: muted }]}>
+            {openIssue.returnState === "AUTHORIZED"
+              ? `Rapporte l’article à ${order.shop?.name ?? "la boutique"}, dans son état d’origine, ou fais venir un livreur. La boutique confirmera l’avoir reçu.`
+              : openIssue.returnState === "RECEIVED"
+                ? "La boutique a bien reçu l’article. Sa réponse arrive dans tes messages."
+                : "La boutique a reçu un message urgent. Garde l’article tant que son retour n’est pas accepté. L’équipe ShipShop peut accorder un remboursement."}
+          </Text>
+        )}
+        <PhotoRow photos={openIssue.photos} />
+        <IssueRunCard
+          orderId={order.id}
+          issueId={openIssue.id}
+          viewer="BUYER"
+          onRun={setRun}
+          returnState={openIssue.returnState}
+          onReturnState={() => void issues.refetch()}
+          light={light}
+        />
       </View>
     );
   }
+  if (!inWindow) return null;
   return (
     <>
       <Pressable
@@ -196,6 +230,7 @@ function IssueSheet({
   const insets = useSafeAreaInsets();
   const [type, setType] = useState("DEFECT");
   const [text, setText] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const ready = text.trim().length >= MIN_TEXT;
 
@@ -205,7 +240,7 @@ function IssueSheet({
     try {
       await api(`/api/orders/${orderId}/issues`, {
         method: "POST",
-        body: JSON.stringify({ type, description: text.trim() }),
+        body: JSON.stringify({ type, description: text.trim(), photos }),
       });
       showToast("Souci signalé à la boutique", "success");
       onSent();
@@ -253,7 +288,9 @@ function IssueSheet({
               La boutique reçoit un message urgent. Si le souci est réel,
               l’équipe ShipShop peut te rembourser l’article. Les frais de
               livraison sont rendus seulement si le livreur ne l’a jamais
-              récupéré.
+              récupéré. Ne renvoie rien avant l’accord de la boutique : c’est
+              elle qui te propose de rapporter l’article ou non. Si tu fais
+              venir un livreur, chaque trajet est à tes frais.
             </Text>
             <View style={styles.types}>
               {TYPES.map(([key, label]) => {
@@ -290,6 +327,7 @@ function IssueSheet({
                 { color: c.text, backgroundColor: c.background },
               ]}
             />
+            <PhotoInput gallery max={MAX_PHOTOS} photos={photos} onChange={setPhotos} />
             {!ready ? (
               <Text style={[styles.cardText, { color: c.textMuted }]}>
                 Décris le souci en {MIN_TEXT} caractères au moins.

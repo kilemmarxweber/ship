@@ -20,17 +20,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComplaintBlock } from "@/components/orders/ComplaintBlock";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { QrCard } from "@/components/orders/QrCard";
-import { qrStillNeeded } from "@/src/order-live";
+import { othersToHandOver, qrStillNeeded } from "@/src/order-live";
 import { TrackingMap } from "@/components/orders/TrackingMap";
 import { motion } from "@/src/animations/motion.presets";
 import { mediaUrl } from "@/src/api";
 import { openWhatsApp } from "@/src/delivery-chat";
 import { HomeButton } from "@/components/ui/HomeButton";
+import { lossText } from "@/src/loss-view";
 import { safeBack } from "@/src/nav";
 import type { OrderDetail } from "@/src/orders";
 import { formatEstimate } from "@/src/product-measures";
 import { BRAND } from "@/src/theme";
 import {
+  etaTitle,
   formatDistanceM,
   formatEtaMin,
   isActiveStage,
@@ -75,10 +77,12 @@ export function DeliveryTrackingScreen({
   const sheetMax = Math.max(280, height - (insets.top + 62) - 120);
 
   const qrPayload = order.handover?.qrPayload ?? order.pickupReceipt?.qrPayload ?? "";
-  const needsQr = qrStillNeeded(order.handover?.orders?.length ? order.handover.orders : [order]);
+  // Cet article est remis : son QR part, même si d'autres du colis attendent.
+  const needsQr = qrStillNeeded([order]);
+  const othersWaiting = othersToHandOver(order.id, order.handover?.orders ?? []);
   const estimatedWeight = formatEstimate(order.estimatedWeight);
   const stage = view?.stage ?? "PENDING";
-  const headline = riderHeadline(stage);
+  const headline = riderHeadline(stage, view?.order.status, view?.loss);
   const showQrFirst = stage === "ARRIVED" || stage === "NEAR_DESTINATION";
 
   async function share() {
@@ -186,8 +190,7 @@ export function DeliveryTrackingScreen({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.riderTitle}>{headline.title}</Text>
               <Text style={styles.riderSub} numberOfLines={1}>
-                {view?.courier?.name ? `${view.courier.name} · ` : ""}
-                {headline.sub}
+                {[view?.courier?.name, headline.sub].filter(Boolean).join(" · ")}
               </Text>
             </View>
             {view?.courier?.phone ? (
@@ -201,6 +204,21 @@ export function DeliveryTrackingScreen({
               </Pressable>
             ) : null}
           </View>
+          {view?.loss ? (
+            <View style={styles.loss}>
+              <Text style={styles.lossText}>{lossText(view.loss, view.viewer === "buyer" ? "BUYER" : "SHOP")}</Text>
+              {view.loss.replacementOrderId ? (
+                <Pressable
+                  style={styles.confirm}
+                  onPress={() => router.push(`/orders/${view.loss?.replacementOrderId}` as Href)}
+                  accessibilityRole="button"
+                >
+                  <MaterialCommunityIcons name="package-variant-closed" size={20} color="#fff" />
+                  <Text style={styles.confirmText}>Voir la nouvelle commande</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {/* Pendant la course : écrire au livreur dans l'app ou sur WhatsApp. */}
           {view?.courier?.phone && view.viewer === "buyer" ? (
             <View style={styles.contactRow}>
@@ -239,6 +257,19 @@ export function DeliveryTrackingScreen({
             <Pressable style={styles.confirm} onPress={onOpenReceipt} accessibilityRole="button">
               <MaterialCommunityIcons name="package-variant-closed-check" size={20} color="#fff" />
               <Text style={styles.confirmText}>J’ai bien reçu mon colis</Text>
+            </Pressable>
+          ) : null}
+          {!needsQr && othersWaiting > 0 && order.handover?.id ? (
+            <Pressable
+              onPress={() => router.push(`/orders/ticket/${order.handover?.id}` as Href)}
+              style={styles.moreLink}
+              accessibilityRole="button"
+            >
+              <Text style={styles.moreText}>
+                {othersWaiting > 1
+                  ? `Encore ${othersWaiting} articles à remettre : voir leur QR`
+                  : "Encore 1 article à remettre : voir son QR"}
+              </Text>
             </Pressable>
           ) : null}
           {handedOver ? (
@@ -349,7 +380,7 @@ function EtaCard({ view }: { view: TrackingView }) {
             « 400 m » en « 400 ». */}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.etaLabel} numberOfLines={1}>
-            {active ? "Livraison estimée" : view.stageLabel}
+            {active ? etaTitle(view) : view.stageLabel}
           </Text>
           <Text style={styles.etaLine} numberOfLines={1}>
             <Text style={styles.etaValue}>
@@ -473,7 +504,7 @@ function History({ view }: { view: TrackingView | undefined }) {
         <View key={item.id} style={styles.historyRow}>
           <View style={styles.historyDot} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.historyLabel}>{item.label ?? item.note ?? item.status}</Text>
+            <Text style={styles.historyLabel}>{item.label ?? item.note ?? "Commande mise à jour"}</Text>
             {item.label && item.note ? (
               <Text style={styles.historyNote}>{item.note}</Text>
             ) : null}
@@ -613,6 +644,8 @@ const styles = StyleSheet.create({
   avatarImg: { width: 52, height: 52 },
   riderTitle: { color: INK, fontSize: 17, fontWeight: "800" },
   riderSub: { color: MUTED, fontSize: 14, marginTop: 2 },
+  loss: { marginTop: 12, borderRadius: 14, padding: 12, backgroundColor: "#FEF3C7" },
+  lossText: { color: "#78350F", fontSize: 13, lineHeight: 19, fontWeight: "600" },
   contactRow: { flexDirection: "row", gap: 10, marginTop: 12 },
   contactBtn: {
     flex: 1,

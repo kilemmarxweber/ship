@@ -35,12 +35,14 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { useT } from "@/src/i18n";
+import { lossText, lossTitle, type LossView } from "@/src/loss-view";
 import {
     CANCEL_REASON_CODES,
     CANCEL_REASONS,
     isOrderCancellable,
     type CancelReasonCode,
 } from "@/src/order-cancel";
+import { orderStep } from "@/src/order-step";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
 import type { Settlement } from "@/src/settlement";
@@ -77,9 +79,14 @@ type VendorOrder = {
   saleFeeBps?: number;
   settlement?: Settlement | null;
   fulfillmentType: string;
+  courierId?: string | null;
   courierPickedUpAt?: string | null;
   returnedAt?: string | null;
   returnDeclaredAt?: string | null;
+  /** Absent : ancien serveur, sans accord à donner. */
+  returnAuthorized?: boolean;
+  /** Colis déclaré perdu ou abîmé par la société de livraison. */
+  loss?: LossView | null;
   deliveryStage?: string | null;
   /** Collecte entre boutiques : un livreur porte ce colis à la boutique qui expédie. */
   collectMissionId?: string | null;
@@ -221,7 +228,18 @@ export function SellerOrdersScreen() {
         method: "POST",
         body: JSON.stringify({ status }),
       });
-      showToast(`Statut → ${status}`, "success");
+      showToast(statusLabel(status), "success");
+      await refresh();
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
+    }
+  }
+
+  /** Le livreur ne rapporte pas un colis sans l'accord de la boutique. */
+  async function authorizeReturn(orderId: string) {
+    try {
+      await api(`/api/orders/${orderId}/authorize-return`, { method: "POST" });
+      showToast("Retour autorisé : le livreur est prévenu", "success");
       await refresh();
     } catch (cause) {
       showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
@@ -324,7 +342,9 @@ export function SellerOrdersScreen() {
     const cover = coverOf(o.product.images);
     const shipment = o.handover?.shipment;
     const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
-    const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment;
+    const failed = withCourier && o.deliveryStage === "DELIVERY_FAILED";
+    const askedBack = failed && !shipment && Boolean(o.returnDeclaredAt) && o.returnAuthorized === false;
+    const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment && !o.loss;
     return (
       <View
         key={o.id}
@@ -363,7 +383,7 @@ export function SellerOrdersScreen() {
               {o.contactPhone || o.buyer.phone || "—"}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
-              {statusLabel(o.status)} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait boutique"} ·{" "}
+              {statusLabel(orderStep(o))} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait boutique"} ·{" "}
               {formatMoney(o.totalCents || o.amountCents)}
             </Text>
             {o.settlement ? <SettlementLines settlement={o.settlement} /> : null}
@@ -374,17 +394,28 @@ export function SellerOrdersScreen() {
             ) : null}
             {awaitingClient ? (
               <Text style={{ color: "#FBBF24", fontSize: 11 }}>
-                Attente confirmation client
+                Remis : le client doit confirmer dans ShipShop
               </Text>
             ) : null}
-            {withCourier && o.returnDeclaredAt ? (
+            {o.loss ? (
               <Text style={{ color: "#f59e0b", fontSize: 11, fontWeight: "700" }}>
-                Le livreur rapporte le colis : confirmez quand vous l’avez
+                {lossTitle(o.loss)}. {lossText(o.loss, "SHOP")}
+              </Text>
+            ) : null}
+            {failed ? (
+              <Text style={{ color: "#f59e0b", fontSize: 11, fontWeight: "700" }}>
+                {shipment
+                  ? "Livraison échouée : le colis revient au point de retrait, qui confirmera l’avoir reçu"
+                  : askedBack
+                    ? "Le livreur demande à rapporter le colis"
+                    : o.returnDeclaredAt
+                      ? "Retour autorisé : confirmez quand vous avez le colis en main"
+                      : "Livraison échouée : le livreur a encore le colis"}
               </Text>
             ) : null}
             {redeemed ? (
               <Text style={{ color: c.emerald, fontSize: 11 }}>
-                Livré SUCCESS
+                Remis et confirmé par le client
               </Text>
             ) : null}
             {o.courier ? (
@@ -404,20 +435,33 @@ export function SellerOrdersScreen() {
                   {o.courier.company ? (
                     <Text style={{ color: c.textMuted, fontSize: 11 }}>{o.courier.company.legalName}</Text>
                   ) : null}
-                  <Text style={{ color: c.textMuted, fontSize: 10 }}>Vérification facultative : seul le scan du QR libère le colis.</Text>
+                  {o.loss ? null : (
+                    <Text style={{ color: c.textMuted, fontSize: 10 }}>Vérification facultative : seul le scan du QR libère le colis.</Text>
+                  )}
                 </View>
               </View>
             ) : null}
           </View>
         </View>
         <View style={styles.actions}>
-          {withCourier && o.deliveryStage === "DELIVERY_FAILED" ? (
+          {askedBack ? (
             <Pressable
-              onPress={() => confirmReturn(o.id)}
+              onPress={() => void authorizeReturn(o.id)}
               style={[styles.chip, { backgroundColor: c.primary }]}
               accessibilityRole="button"
             >
-              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>J’ai reçu le retour</Text>
+              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>Autoriser le retour</Text>
+            </Pressable>
+          ) : null}
+          {failed && !shipment ? (
+            <Pressable
+              onPress={() => confirmReturn(o.id)}
+              style={[styles.chip, askedBack ? { borderColor: HAIRLINE } : { backgroundColor: c.primary }]}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: askedBack ? c.text : "#fff", fontWeight: "800", fontSize: 11 }}>
+                J’ai reçu le retour
+              </Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -484,34 +528,39 @@ export function SellerOrdersScreen() {
                   {t("parcelLabelAction")}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={() => void assignCourier(o.id)}
-                style={[
-                  styles.chip,
-                  { backgroundColor: "rgba(127,127,140,0.14)" },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: c.text,
-                    fontWeight: "700",
-                    fontSize: 11,
-                  }}
-                >
-                  Auto-livreur
-                </Text>
-              </Pressable>
-              {/* Livreurs proches classés par le serveur, avec la distance. */}
-              <Pressable
-                onPress={() => setChanging({ id: o.id, title: o.product.title })}
-                style={[styles.chip, styles.changeChip, { borderColor: c.primary }]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="swap-horizontal" size={13} color={c.primary} />
-                <Text style={{ color: c.primary, fontWeight: "800", fontSize: 11 }}>
-                  {o.courier ? "Changer de livreur" : "Choisir le livreur"}
-                </Text>
-              </Pressable>
+              {/* Colis chez le livreur : seule une remise en main propre le fait changer de mains. */}
+              {withCourier ? null : (
+                <>
+                  <Pressable
+                    onPress={() => void assignCourier(o.id)}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: "rgba(127,127,140,0.14)" },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: c.text,
+                        fontWeight: "700",
+                        fontSize: 11,
+                      }}
+                    >
+                      Auto-livreur
+                    </Text>
+                  </Pressable>
+                  {/* Livreurs proches classés par le serveur, avec la distance. */}
+                  <Pressable
+                    onPress={() => setChanging({ id: o.id, title: o.product.title })}
+                    style={[styles.chip, styles.changeChip, { borderColor: c.primary }]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="swap-horizontal" size={13} color={c.primary} />
+                    <Text style={{ color: c.primary, fontWeight: "800", fontSize: 11 }}>
+                      {o.courier ? "Changer de livreur" : "Choisir le livreur"}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
             </>
           ) : null}
           {canCancel ? (

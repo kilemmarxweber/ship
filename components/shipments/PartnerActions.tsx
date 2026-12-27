@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { ParcelBack } from "@/components/shipments/ParcelBack";
 import { CallButton, Notice, Radio } from "@/components/shipments/parts";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { formatMoney } from "@/src/format";
@@ -115,6 +116,9 @@ export function PartnerActions({ shipment, busy, run }: { shipment: ShipmentDeta
           </View>
           {delivery.courier.phone ? <CallButton phone={delivery.courier.phone} name={delivery.courier.name} /> : null}
         </View>
+      ) : null}
+      {shipment.comingBack && shipment.role !== "SHOP" ? (
+        <ParcelBack back={shipment.comingBack} courier={delivery.courier?.name ?? "Le livreur"} disabled={busy} />
       ) : null}
       {can("assign_courier") && status === "DELIVERING" ? (
         <ShipButton

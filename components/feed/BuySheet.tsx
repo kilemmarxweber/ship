@@ -119,6 +119,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const [liked, setLiked] = useState(Boolean(product?.likedByMe));
   const [likesCount, setLikesCount] = useState(product?.likesCount ?? 0);
   const [saved, setSaved] = useState(Boolean(product?.favoritedByMe));
+  /** Article de sa propre boutique : le serveur en refuse l'achat. */
+  const [own, setOwn] = useState(false);
   const [heroH, setHeroH] = useState(Math.round(windowHeight * 0.55));
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomIndex, setZoomIndex] = useState(0);
@@ -137,6 +139,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         likedByMe?: boolean;
         likesCount?: number;
         favoritedByMe?: boolean;
+        own?: boolean;
       };
     }>(`/api/products/${product.id}`)
       .then((data) => {
@@ -144,6 +147,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         const next = productStock(data.product);
         setStock(next);
         setSoldCount(data.product.soldCount ?? 0);
+        setOwn(data.product.own === true);
         if (typeof data.product.likedByMe === "boolean") {
           setLiked(data.product.likedByMe);
         }
@@ -637,7 +641,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   style={[styles.optionCol, hasSizes && styles.optionColHalf]}
                 >
                   <Text style={[styles.optionLabel, { color: c.textMuted }]}>
-                    Couleur
+                    Couleur{color ? ` · ${color}` : ""}
                   </Text>
                   <View style={styles.swatches}>
                     {product!.colors.map((item) => {
@@ -648,6 +652,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                           onPress={() => setColor(item)}
                           accessibilityLabel={item}
                           accessibilityRole="button"
+                          accessibilityState={{ selected }}
                           style={[
                             styles.swatchWrap,
                             selected && {
@@ -668,7 +673,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   style={[styles.optionCol, hasColors && styles.optionColHalf]}
                 >
                   <Text style={[styles.optionLabel, { color: c.textMuted }]}>
-                    Taille
+                    Taille{size ? ` · ${size}` : ""}
                   </Text>
                   <View style={styles.chips}>
                     {product!.sizes.map((item) => {
@@ -677,6 +682,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                         <Pressable
                           key={item}
                           onPress={() => setSize(item)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: on }}
                           style={[
                             styles.chip,
                             {
@@ -707,6 +714,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             </Text>
           ) : null}
 
+          {own ? (
+            <Text style={[styles.ownNote, { color: c.textMuted }]}>{translate("ownProduct")}</Text>
+          ) : (
           <View style={styles.ctaStack}>
             <View style={styles.ctaRow}>
               <ShipButton
@@ -752,6 +762,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
               accessibilityLabel="Ajouter au sac seulement"
             />
           </View>
+          )}
         </View>
       </View>
 
@@ -1113,6 +1124,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontWeight: "700", fontSize: 12 },
   stockHint: { fontSize: 11, fontWeight: "600" },
+  ownNote: { fontSize: 13, lineHeight: 18, textAlign: "center", paddingVertical: 14 },
   ctaStack: { gap: 8, paddingTop: 4 },
   ctaRow: { flexDirection: "row", gap: 8 },
   ctaThird: { flex: 1, minHeight: 48 },

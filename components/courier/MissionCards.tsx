@@ -2,7 +2,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { QrCode } from "@/components/ui/QrCode";
 import { api } from "@/src/api";
@@ -42,6 +42,25 @@ export type CourierCollect = {
   currency: string;
   qrPayload: string | null;
   stops: { shopId: string; name: string; lat: number; lng: number; deposit: boolean; parcels: number; ready: number; collected: number }[];
+  canAccept: boolean;
+  canRefuse: boolean;
+};
+
+type RunPlace = { client: boolean; name: string; address: string | null; lat: number; lng: number; phone: string | null };
+
+/** Article rapporté ou livré à nouveau après un signalement : trajet payé par le client. */
+export type CourierRun = {
+  id: string;
+  reference: string;
+  kind: "ISSUE_BACK" | "ISSUE_AGAIN";
+  product: string;
+  statusLabel: string;
+  picked: boolean;
+  from: RunPlace;
+  to: RunPlace;
+  gainCents: number;
+  currency: string;
+  needsCode: boolean;
   canAccept: boolean;
   canRefuse: boolean;
 };
@@ -237,6 +256,75 @@ export function CollectCard({ collect, paidToCompany, onDone }: { collect: Couri
   );
 }
 
+export function RunCard({ run, paidToCompany, onDone }: { run: CourierRun; paidToCompany: boolean; onDone: () => void }) {
+  const c = useColors();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const next = run.picked ? run.to : run.from;
+  const label = `Code ${next.client ? "du client" : "de la boutique"}`;
+  async function submit() {
+    if (!code.trim()) return showToast(`Demandez le code ${next.client ? "au client" : "à la boutique"}`, "error");
+    setBusy(true);
+    try {
+      const { step } = await api<{ step?: string }>(`/api/courier/missions/${run.id}`, {
+        method: "POST",
+        body: JSON.stringify({ action: "code", code }),
+      });
+      showToast(step === "PICKED" ? "Article pris : en route" : "Article remis : course terminée", "success");
+      setCode("");
+      onDone();
+    } catch (cause) {
+      showToast(friendlyError(cause, "Code non reconnu"), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <Text style={[styles.title, { color: c.text }]}>
+        {run.kind === "ISSUE_BACK" ? "Article à rapporter" : "Article à livrer à nouveau"}
+      </Text>
+      <Text style={{ color: c.textMuted }}>
+        {run.product} · {run.statusLabel}
+        {paidToCompany ? "" : ` · Gain ${formatMoney(run.gainCents, run.currency)}`}
+      </Text>
+      {[run.from, run.to].map((stop, index) => (
+        <Text key={index} style={{ color: index === 0 && run.picked ? c.emerald : c.textMuted }}>
+          {index === 0 ? (run.picked ? "Pris chez " : "À prendre chez ") : "À remettre chez "}
+          <Text style={{ color: c.text, fontWeight: "700" }}>{stop.client ? `${stop.name} (client)` : stop.name}</Text>
+          {stop.address ? `, ${stop.address}` : ""}
+        </Text>
+      ))}
+      <Decision id={run.id} canAccept={run.canAccept} canRefuse={run.canRefuse} onDone={onDone} />
+      {run.needsCode ? (
+        <View style={styles.row}>
+          <TextInput
+            value={code}
+            onChangeText={(text) => setCode(text.toUpperCase())}
+            onSubmitEditing={() => void submit()}
+            placeholder={label}
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel={label}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={9}
+            style={[styles.code, { color: c.text, backgroundColor: c.background, borderColor: c.cardBorder }]}
+          />
+          <Button label={run.picked ? "Remis" : "J’ai l’article"} tone="go" disabled={busy} onPress={() => void submit()} />
+        </View>
+      ) : (
+        <Text style={{ color: c.text, fontWeight: "700" }}>
+          Remettez l’article à {run.to.name}, qui confirme la réception dans sa messagerie, devant vous.
+        </Text>
+      )}
+      <View style={styles.row}>
+        <Button label="Itinéraire" onPress={() => openMap(next.lat, next.lng)} />
+        {next.phone ? <Button label="Appeler" onPress={() => void Linking.openURL(`tel:${next.phone}`)} /> : null}
+      </View>
+    </Card>
+  );
+}
+
 export function TransferCard({ transfer }: { transfer: CourierTransfer }) {
   const c = useColors();
   return (
@@ -267,5 +355,6 @@ const styles = StyleSheet.create({
   button: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   go: { backgroundColor: "#34D399" },
   buttonText: { fontSize: 14, fontWeight: "800", textAlign: "center" },
+  code: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 16, fontWeight: "700", letterSpacing: 1 },
   qr: { alignSelf: "center", backgroundColor: "#FFFFFF", padding: 10, borderRadius: 10 },
 });

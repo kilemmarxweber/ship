@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BoostProgressCard } from "@/components/seller/boost/BoostProgressCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { fmtInt, type BoostCampaign } from "@/src/boost-api";
 import { friendlyError } from "@/src/errors";

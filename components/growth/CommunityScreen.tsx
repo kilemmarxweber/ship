@@ -1,4 +1,4 @@
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -73,7 +73,7 @@ export function CommunityScreen() {
         gap: 14,
       }}
     >
-      <Pressable accessibilityLabel="Retour" onPress={() => safeBack()} style={styles.back}>
+      <Pressable accessibilityLabel="Retour" onPress={() => goBack()} style={styles.back}>
         <Ionicons name="chevron-back" size={20} color={c.text} />
         
       </Pressable>

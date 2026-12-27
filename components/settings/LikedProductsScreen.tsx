@@ -16,7 +16,6 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
 import { stillOf } from "@/src/media";
-import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
 import type { FeedPage, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
@@ -70,7 +69,7 @@ export function LikedProductsScreen({
   return (
     <View style={[styles.root, { backgroundColor: c.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <IconBackButton color={c.text} onPress={() => safeBack()} />
+        <IconBackButton color={c.text} />
         <Text style={[styles.title, { color: c.text }]}>{spec.title}</Text>
       </View>
       {liked.isLoading ? (

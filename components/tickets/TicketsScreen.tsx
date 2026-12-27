@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -36,7 +36,7 @@ export function TicketsScreen() {
       }}
     >
       <Pressable
-        onPress={() => safeBack()}
+        onPress={() => goBack()}
         accessibilityRole="button"
         accessibilityLabel="Retour"
         hitSlop={8}

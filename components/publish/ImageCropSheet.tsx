@@ -10,7 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   type GestureResponderEvent,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { friendlyError } from "@/src/errors";
 import { BRAND } from "@/src/theme";
 import { showToast } from "@/src/toast";

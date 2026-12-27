@@ -2,14 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import {
     Redirect,
     router,
-    useFocusEffect,
     useLocalSearchParams,
     type Href,
 } from "expo-router";
-import { useCallback } from "react";
 import {
     ActivityIndicator,
-    BackHandler,
     KeyboardAvoidingView,
     Platform,
     StyleSheet,
@@ -58,19 +55,6 @@ export default function PublishScreen() {
   /** « Publier un article » sans boutique : formulaire de création. */
   const onboarding =
     allowed && mode === "sell" && !shops.isLoading && !hasShop;
-
-  // Android : le bouton retour du téléphone suivait la règle des onglets
-  // (retour au premier onglet = Accueil). Il fait maintenant comme « Retour ».
-  useFocusEffect(
-    useCallback(() => {
-      if (Platform.OS !== "android" || !onboarding) return;
-      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        router.replace("/publish");
-        return true;
-      });
-      return () => sub.remove();
-    }, [onboarding]),
-  );
 
   // Partenaire de livraison : ni vente, ni « Je cherche ».
   if (partner) return <Redirect href="/" />;

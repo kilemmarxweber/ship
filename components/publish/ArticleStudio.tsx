@@ -57,6 +57,7 @@ import {
 } from "@/components/publish/PublishCameraScreen";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
+import { useBackLevel } from "@/src/nav/back";
 import { askConfirm } from "@/src/confirm";
 import { DEFAULT_VIDEO_MIX, isVideoOnlyMedia, type VideoMixSettings } from "@/src/video-mix";
 import { useVideoFill } from "@/components/media/useVideoFill";
@@ -582,6 +583,8 @@ export function ArticleStudio({
   const [filterSelection, setFilterSelection] =
     useState<ProductFilterSelection | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  useBackLevel(filtersOpen, () => setFiltersOpen(false));
+  useBackLevel(cameraOpen, () => setCameraOpen(false));
   const [cameraMode, setCameraMode] = useState<PublishCameraModeId>("photo");
   const [shopOpen, setShopOpen] = useState(false);
   const [editing, setEditing] = useState(false);

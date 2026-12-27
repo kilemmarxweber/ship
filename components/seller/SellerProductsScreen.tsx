@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -31,6 +30,7 @@ import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresField
 import { ProductToolsSheet } from "@/components/seller/ProductToolsSheet";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Modal } from "@/components/ui/Modal";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
@@ -39,6 +39,7 @@ import { isCancel } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
 import { coverOf } from "@/src/media";
 import { shareMontageVideo } from "@/src/montage/render";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import {
   APP_CURRENCIES,
   priceToCents,
@@ -183,6 +184,11 @@ export function SellerProductsScreen() {
     setSoundLabel(p.soundtrack?.title ?? null);
     setMusicOpen(false);
   }
+
+  const closeEdit = useGuardedClose(() => setEditing(null), {
+    dirty: useChanged([editing, priceText, qtyText, soundId, soundStartMs, motions], editing?.id ?? ""),
+    busy,
+  });
 
   async function save() {
     if (!editing) return;
@@ -762,13 +768,13 @@ export function SellerProductsScreen() {
         visible={Boolean(editing)}
         animationType="slide"
         transparent
-        onRequestClose={() => setEditing(null)}
+        onRequestClose={closeEdit}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.modalWrap}
         >
-          <Pressable style={styles.dim} onPress={() => setEditing(null)} />
+          <Pressable style={styles.dim} onPress={closeEdit} />
           <View
             style={[
               styles.sheet,
@@ -778,7 +784,7 @@ export function SellerProductsScreen() {
               },
             ]}
           >
-            <SheetReduce onPress={() => setEditing(null)} />
+            <SheetReduce onPress={closeEdit} />
             <Text style={[styles.sheetTitle, { color: c.text }]}>Éditer</Text>
             <ScrollView
               keyboardShouldPersistTaps="handled"
@@ -1041,7 +1047,7 @@ export function SellerProductsScreen() {
             </ScrollView>
             <View style={styles.split}>
               <Pressable
-                onPress={() => setEditing(null)}
+                onPress={closeEdit}
                 style={[styles.ghostBtn, { flex: 1, borderColor: HAIRLINE }]}
               >
                 <Text style={[styles.ghostText, { color: c.text }]}>

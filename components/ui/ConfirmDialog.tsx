@@ -1,5 +1,6 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Modal } from "@/components/ui/Modal";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 

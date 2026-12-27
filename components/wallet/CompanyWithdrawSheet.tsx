@@ -99,6 +99,7 @@ export function CompanyWithdrawSheet({
       submitLabel="Retirer"
       busy={busy}
       canSubmit={ready}
+      dirty={Boolean(amount)}
       onClose={onClose}
       onSubmit={() => void submit()}
     >

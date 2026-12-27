@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Redirect, router } from "expo-router";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { useMemo } from "react";
 import {
     ActivityIndicator,
@@ -75,7 +75,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
       <View style={[styles.center, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.title}>QR introuvable</Text>
         <Pressable
-          onPress={() => safeBack()}
+          onPress={() => goBack()}
           accessibilityRole="button"
           accessibilityLabel="Retour"
           hitSlop={8}
@@ -104,7 +104,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => safeBack()}>
+        <Pressable accessibilityLabel="Retour" style={styles.back} onPress={() => goBack()}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
         <HomeButton color={colors.text} />

@@ -3,7 +3,6 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { BRAND } from "@/src/theme";

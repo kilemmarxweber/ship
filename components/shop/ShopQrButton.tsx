@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -16,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShopQrPoster } from "@/components/shop/ShopQrPoster";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { Modal } from "@/components/ui/Modal";
 import { mediaUrl } from "@/src/api";
 import type { ViewInstance } from "@/src/export-doc";
 import { shopPosterHtml, type ShopPosterData } from "@/src/shop-poster";

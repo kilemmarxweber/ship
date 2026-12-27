@@ -1,9 +1,8 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  BackHandler,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -21,6 +20,7 @@ import { HandoverSteps, useHandover } from "@/components/seller/HandoverSteps";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { safeBack } from "@/src/nav";
+import { useBackLevel } from "@/src/nav/back";
 import { useRequireSession } from "@/src/require-session";
 import { isParcelLabel, receiveParcel } from "@/src/parcel-arrival";
 import { useColors } from "@/src/use-colors";
@@ -47,15 +47,8 @@ export function HandoverScanScreen() {
   const { phase, reset } = handover;
   const scanning = phase.kind === "idle";
 
-  // Android : Retour revient d'abord au scanner, sans quitter l'écran.
-  useEffect(() => {
-    if (scanning) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (phase.kind !== "checking") reset();
-      return true;
-    });
-    return () => sub.remove();
-  }, [scanning, phase.kind, reset]);
+  // Retour revient d'abord au scanner, sans quitter l'écran.
+  useBackLevel(!scanning, reset, { busy: phase.kind === "checking" });
 
   function onScan(raw: string) {
     if (raw === seen.current.raw && Date.now() < seen.current.until) return;

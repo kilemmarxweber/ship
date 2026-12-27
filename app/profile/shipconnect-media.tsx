@@ -5,7 +5,6 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBackButton } from "@/components/ui/IconBackButton";
-import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
 import { fetchExternalMedia } from "@/src/shipconnect";
 import { useColors } from "@/src/use-colors";
@@ -33,7 +32,7 @@ export default function ShipConnectMediaScreen() {
           { paddingTop: insets.top + 8, borderBottomColor: c.cardBorder },
         ]}
       >
-        <IconBackButton onPress={() => safeBack("/profile/shipconnect")} />
+        <IconBackButton fallback="/profile/shipconnect" />
         <Text style={[styles.title, { color: c.text }]}>Médias</Text>
         <View style={{ width: 40 }} />
       </View>

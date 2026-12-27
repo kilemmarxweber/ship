@@ -5,7 +5,7 @@ import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { SCALE } from "@/src/animations/motion.tokens";
 
-import { safeBack } from "@/src/nav";
+import { goBack, usePageBack } from "@/src/nav/back";
 
 type Props = {
   onPress?: () => void;
@@ -15,7 +15,10 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Chevron seul, cible 44 pt. Le libellé reste pour le lecteur d’écran. */
+/**
+ * Chevron seul, cible 44 pt. Le libellé reste pour le lecteur d’écran. Le geste
+ * depuis le bord et le Retour du téléphone font la même chose que lui.
+ */
 export function IconBackButton({
   onPress,
   color = "#F5F7FA",
@@ -23,6 +26,7 @@ export function IconBackButton({
   accessibilityLabel = "Retour",
   style,
 }: Props) {
+  usePageBack(onPress, fallback);
   return (
     <PressableScale
       scaleTo={SCALE.icon}
@@ -30,7 +34,7 @@ export function IconBackButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
-      onPress={onPress ?? (() => safeBack(fallback))}
+      onPress={() => goBack(fallback)}
       style={[styles.hit, style]}
     >
       <Ionicons name="chevron-back" size={22} color={color} />

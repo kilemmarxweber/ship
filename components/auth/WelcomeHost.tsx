@@ -1,8 +1,9 @@
 import { router, type Href } from "expo-router";
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Reveal, SuccessBurst } from "@/components/motion/SuccessBurst";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { useT } from "@/src/i18n";
 import { useSession, type Welcome } from "@/src/session";

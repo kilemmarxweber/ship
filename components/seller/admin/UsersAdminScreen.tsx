@@ -34,6 +34,7 @@ import { SearchField } from "@/components/ui/SearchField";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
+import { useBackLevel } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { screenHref } from "@/src/shop-users";
 import { HAIRLINE } from "@/src/theme";
@@ -500,6 +501,7 @@ export function UsersAdminScreen() {
     });
   }
 
+  useBackLevel(selecting, stopSelecting);
   function stopSelecting() {
     setSelecting(false);
     setSelected(new Set());

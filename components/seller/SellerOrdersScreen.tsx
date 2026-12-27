@@ -1,3 +1,4 @@
+import { Modal } from "@/components/ui/Modal";
 import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
@@ -9,7 +10,6 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,

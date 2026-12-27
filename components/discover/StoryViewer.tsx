@@ -5,7 +5,6 @@ import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Linking,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -25,6 +24,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelCover, ReelVideo } from "@/components/feed/ReelVideo";
+import { Modal } from "@/components/ui/Modal";
 import { isVideoUrl, mediaUrl } from "@/src/api";
 import { videoPoster } from "@/src/media";
 import { kvGet, kvSet } from "@/src/offline/db";

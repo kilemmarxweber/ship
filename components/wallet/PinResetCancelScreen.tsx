@@ -10,7 +10,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -105,7 +105,7 @@ export function PinResetCancelScreen() {
             label={waiting && !expired && !failed ? "C’est bien moi, garder" : "Retour à l’accueil"}
             disabled={busy}
             style={styles.wide}
-            onPress={() => safeBack()}
+            onPress={() => goBack()}
           />
         </View>
       )}

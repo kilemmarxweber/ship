@@ -1,13 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LabeledInput } from "@/components/shipments/parts";
 import { CityPicker } from "@/components/ui/CityPicker";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { NO_CITY, useCities, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { MODE_LABEL, TRANSPORT_MODES, type TransportMode } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import {
@@ -40,6 +42,7 @@ function FormSheet({
   hint,
   error,
   busy,
+  dirty,
   action,
   onClose,
   onSubmit,
@@ -49,6 +52,8 @@ function FormSheet({
   hint?: string;
   error: string | null;
   busy: boolean;
+  /** Saisie commencée : fermer demande avant de la perdre. */
+  dirty: boolean;
   action: string;
   onClose: () => void;
   onSubmit: () => void;
@@ -56,16 +61,17 @@ function FormSheet({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const close = useGuardedClose(onClose, { dirty, busy });
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer" />
+        <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Fermer" />
         <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.head}>
             <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
               {title}
             </Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer">
+            <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer">
               <Ionicons name="close" size={22} color={c.text} />
             </Pressable>
           </View>
@@ -205,12 +211,14 @@ export function RouteSheet({ defaults, ...sheet }: SheetProps & { defaults: Mode
     );
   }
 
+  const dirty = useChanged([from.id, to.id, toAll, kind, bothWays, modes, prices], "");
   return (
     <FormSheet
       title="Nouvelle route"
       hint="Le transporteur, les délais et le minimum se règlent ensuite sur chaque moyen."
       error={error}
       busy={busy}
+      dirty={dirty}
       action="Créer"
       onClose={sheet.onClose}
       onSubmit={onSubmit}
@@ -335,12 +343,14 @@ export function RateSheet({
       : submit("POST", { type: "rate", routeId: route.id, rate: values }, "Moyen de transport ajouté"));
   }
 
+  const dirty = useChanged(form, "");
   return (
     <FormSheet
       title={rate ? "Modifier le tarif" : "Ajouter un moyen de transport"}
       hint={`${route.fromCity.name} → ${route.toCity.name}`}
       error={error}
       busy={busy}
+      dirty={dirty}
       action="Enregistrer"
       onClose={sheet.onClose}
       onSubmit={onSubmit}
@@ -456,12 +466,14 @@ export function ProviderSheet({ provider, ...sheet }: SheetProps & { provider: P
       : submit("POST", { type: "provider", ...values }, "Transporteur ajouté"));
   }
 
+  const dirty = useChanged(form, "");
   return (
     <FormSheet
       title={provider ? "Modifier le transporteur" : "Nouveau transporteur"}
       hint="Compagnie de bus, agence de fret ou compagnie aérienne qui porte les colis."
       error={error}
       busy={busy}
+      dirty={dirty}
       action="Enregistrer"
       onClose={sheet.onClose}
       onSubmit={onSubmit}
@@ -534,12 +546,14 @@ export function PartnerSheet({
       : submit("POST", { type: "partner", companyId, cityId: city.id, ...values }, "Partenaire ajouté"));
   }
 
+  const dirty = useChanged([companyId, city.id, address, phone, position], "");
   return (
     <FormSheet
       title={partner ? `${partner.name} à ${partner.city.name}` : "Partenaire à l’arrivée"}
       hint="Société de livraison qui reçoit les colis venus d’autres villes."
       error={error}
       busy={busy}
+      dirty={dirty}
       action="Enregistrer"
       onClose={sheet.onClose}
       onSubmit={onSubmit}

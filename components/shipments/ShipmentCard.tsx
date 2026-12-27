@@ -17,6 +17,7 @@ import {
 import { ParcelArrival } from "@/components/shipments/ParcelArrival";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { formatMoney } from "@/src/format";
+import { useBackLevel } from "@/src/nav/back";
 import {
   MODE_ICON,
   SHIPMENT_BUYER_LABEL,
@@ -49,6 +50,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
     clear();
     setStep(next);
   }
+  useBackLevel(step !== "main", () => show("main"), { busy });
   async function act(body: object, done: string, currency?: string, cents?: number) {
     setPayCurrency(currency);
     const pin = currency && cents ? { title: "Payer le transport", amounts: [{ currency, cents }] } : undefined;

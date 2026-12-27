@@ -5,7 +5,6 @@ import { router, useIsFocused, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -29,6 +28,7 @@ import { ToastHost } from "@/components/Toast";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
@@ -38,6 +38,7 @@ import { cartQueryKey } from "@/src/cart-store";
 import { useSheetDwell } from "@/src/feed-dwell";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, videoPoster, withoutVideoPosters } from "@/src/media";
+import { useGuardedClose } from "@/src/nav/back";
 import { saveCartLine } from "@/src/offline/writes";
 import { usePrefs } from "@/src/prefs";
 import { toggleProductFavorite } from "@/src/product-like";
@@ -451,6 +452,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   }, [product, soldCount, likesCount]);
 
   const busy = pending || buying || chatting || reserving;
+  const close = useGuardedClose(onClose, { busy: pending || buying || reserving });
   const outOfStock = stock <= 0;
   const hasColors = Boolean(product?.colors?.length);
   const hasSizes = Boolean(product?.sizes?.length);
@@ -461,7 +463,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       animationType="slide"
       presentationStyle="fullScreen"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <View style={[styles.root, { backgroundColor: c.background }]}>
         <ToastHost />
@@ -531,7 +533,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             ]}
           >
             <Pressable
-              onPress={onClose}
+              onPress={close}
               hitSlop={10}
               accessibilityLabel="Retour"
               style={styles.backHit}

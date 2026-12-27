@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "@/src/api";
+import { useChanged, useLeaveGuard } from "@/src/nav/back";
 import {
   DEFAULT_PUBLIC_FEES,
   netShipshopPct,
@@ -184,6 +185,8 @@ export function FeeSettingsScreen() {
       );
     },
   });
+
+  useLeaveGuard({ dirty: useChanged(draft, String(q.dataUpdatedAt)), busy: save.isPending });
 
   const depositNet = netShipshopPct(
     parsePct(draft.depositFeePct) ?? 0,

@@ -1,10 +1,11 @@
 /** Formulaires de l'espace partenaire (feuilles modales). */
+import { Modal } from "@/components/ui/Modal";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { VEHICLE_LABEL, VEHICLE_TYPES, type VehicleType } from "@/src/vehicle";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -29,6 +30,7 @@ export function FormSheet({
   destructive,
   busy,
   canSubmit = true,
+  dirty,
   onClose,
   onSubmit,
   children,
@@ -41,16 +43,19 @@ export function FormSheet({
   destructive?: boolean;
   busy?: boolean;
   canSubmit?: boolean;
+  /** Saisie commencée : « Fermer », le fond et Retour demandent avant de la perdre. */
+  dirty?: boolean;
   onClose: () => void;
   onSubmit: () => void;
   children?: ReactNode;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const close = useGuardedClose(onClose, { dirty, busy });
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={local.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onClose} accessibilityLabel="Fermer" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : close} accessibilityLabel="Fermer" />
         <View style={[local.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }]}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={local.content}>
             <Text style={[local.title, { color: c.text }]}>{title}</Text>
@@ -60,7 +65,7 @@ export function FormSheet({
           <View style={local.row}>
             <Pressable
               disabled={busy}
-              onPress={onClose}
+              onPress={close}
               style={[local.btn, { backgroundColor: c.background, borderColor: HAIRLINE }]}
             >
               <Text style={[local.btnText, { color: c.text }]}>{cancelLabel}</Text>
@@ -176,6 +181,7 @@ export function CourierFormSheet({
     maxWeightKg: initial?.maxWeightKg ?? "",
   }));
   const c = useColors();
+  const dirty = useChanged(draft, String(open));
   const maxWeightGrams = Math.round(Number(draft.maxWeightKg.replace(",", ".")) * 1000) || null;
   const weightOk = !draft.maxWeightKg || (maxWeightGrams !== null && maxWeightGrams >= 100 && maxWeightGrams <= 40_000_000);
   const set = (key: TextKey) => (value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
@@ -200,6 +206,7 @@ export function CourierFormSheet({
       submitLabel={submitLabel}
       busy={busy}
       canSubmit={valid}
+      dirty={dirty}
       onClose={onClose}
       onSubmit={() =>
         onSubmit({
@@ -392,6 +399,7 @@ export function PartnerInfoSheet({
   }));
   const set = (key: keyof PartnerDraft) => (value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
   const orNull = (value: string) => value.trim() || null;
+  const dirty = useChanged(draft, String(open));
   return (
     <FormSheet
       open={open}
@@ -402,6 +410,7 @@ export function PartnerInfoSheet({
       submitLabel={create ? "Créer" : "Enregistrer"}
       busy={busy}
       canSubmit={!legal || draft.legalName.trim().length >= 2}
+      dirty={dirty}
       onClose={onClose}
       onSubmit={() =>
         onSubmit({
@@ -486,6 +495,7 @@ export function ReasonSheet({
       destructive={destructive}
       busy={busy}
       onClose={onClose}
+      dirty={Boolean(reason.trim())}
       onSubmit={() => onSubmit(reason)}
     >
       {askReason ? (
@@ -520,6 +530,7 @@ export function PhoneSheet({
       submitLabel="Ajouter"
       busy={busy}
       canSubmit={phone.trim().length >= 6}
+      dirty={Boolean(phone.trim())}
       onClose={onClose}
       onSubmit={() => onSubmit(phone.trim())}
     >

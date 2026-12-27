@@ -24,6 +24,7 @@ import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, isVideoUrl } from "@/src/api";
+import { goBack, useGuardedClose, usePageBack } from "@/src/nav/back";
 import {
   cancelDraftMix,
   DEFAULT_VIDEO_MIX,
@@ -129,6 +130,12 @@ export function SellFlow({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const leave = useGuardedClose(onBack, {
+    dirty: Boolean(images.length || title.trim() || price || description.trim()),
+    busy,
+  });
+  // Étape 1 : la flèche est dans le studio ; ensuite, `IconBackButton`.
+  usePageBack(step === 1 ? leave : undefined, "/publish");
   const [publishProgress, setPublishProgress] = useState(0);
   const [soundtrackId, setSoundtrackId] = useState<string | null>(null);
   const [soundtrackStartMs, setSoundtrackStartMs] = useState(0);
@@ -605,7 +612,7 @@ export function SellFlow({
           mediaBusy={mediaBusy}
           setMediaBusy={setMediaBusy}
           shopLogoUrl={shop?.logoUrl}
-          onBack={onBack}
+          onBack={() => goBack()}
           onNext={goToDetails}
           onStory={() => {
             if (!shopId) {

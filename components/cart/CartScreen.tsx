@@ -1,5 +1,6 @@
 import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
+import { useLeaveGuard } from "@/src/nav/back";
 import { variantLabel } from "@/src/variant";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -128,6 +129,7 @@ export default function CartScreen() {
   const openAuth = useSession((state) => state.openAuth);
   const setCount = useCart((state) => state.setCount);
   const [busy, setBusy] = useState(false);
+  useLeaveGuard({ busy });
   const [fulfillmentType, setFulfillmentType] =
     useState<FulfillmentType>("PICKUP");
   // Téléphone de contact en E.164 (indicatif pays inclus).

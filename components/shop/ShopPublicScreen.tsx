@@ -5,7 +5,6 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  BackHandler,
   FlatList,
   Linking,
   Pressable,
@@ -43,6 +42,7 @@ import { compactCount, formatMoney } from "@/src/format";
 import { matchOpenLive } from "@/src/live";
 import { coverOf } from "@/src/media";
 import { thumbUrl } from "@/src/media-thumb";
+import { useBackLevel } from "@/src/nav/back";
 import { useOnline } from "@/src/offline/network";
 import { openReport } from "@/src/report";
 import { useSession } from "@/src/session";
@@ -448,15 +448,8 @@ ${shopUrl}`,
 
   const reelOpen = reelIndex !== null && products.length > 0;
 
-  // Retour Android : quitte d'abord le mur pour revenir à la présentation.
-  useEffect(() => {
-    if (!reelOpen) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      exitReel();
-      return true;
-    });
-    return () => sub.remove();
-  });
+  // Retour quitte d'abord le mur pour revenir à la présentation.
+  useBackLevel(reelOpen, exitReel);
 
   /** Descendre dans le catalogue bascule en mur (une carte par geste). */
   function onGridScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {

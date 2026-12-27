@@ -7,7 +7,6 @@ import {
     ActivityIndicator,
     AppState,
     Linking,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -29,6 +28,7 @@ import {
   type CourierRun,
   type CourierTransfer,
 } from "@/components/courier/MissionCards";
+import { Modal } from "@/components/ui/Modal";
 import { QrCode } from "@/components/ui/QrCode";
 import { DateFilter } from "@/components/deliveries/DateFilter";
 import { DeliveryList } from "@/components/deliveries/DeliveryList";
@@ -57,6 +57,7 @@ import { openDeviceLocationSettings } from "@/src/geo";
 import { readHandoverProof } from "@/src/handover";
 import { captureKycPhoto } from "@/src/kyc-upload";
 import { useT } from "@/src/i18n";
+import { useGuardedClose } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { BRAND, HAIRLINE, palettes, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -837,6 +838,7 @@ function DeliverSheet({
   const [permission, requestPermission] = useCameraPermissions();
   // La caméra renvoie le même QR plusieurs fois par seconde.
   const seen = useRef({ raw: "", until: 0 });
+  const close = useGuardedClose(onClose, { dirty: Boolean(photo), busy: step !== "idle" });
 
   if (!job) return null;
   const current = job;
@@ -892,8 +894,8 @@ function DeliverSheet({
   }
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
+    <Modal transparent animationType="slide" visible onRequestClose={close}>
+      <Pressable style={styles.backdrop} onPress={close} />
       <View style={styles.modal}>
         <Text style={styles.modalTitle}>Remettre le colis</Text>
         <Text style={styles.modalHint}>
@@ -963,6 +965,7 @@ function IncidentSheet({
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
+  const close = useGuardedClose(onClose, { dirty: Boolean(note.trim() || photos.length), busy: sending });
 
   if (!job) return null;
   const current = job;
@@ -978,8 +981,8 @@ function IncidentSheet({
   }
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
+    <Modal transparent animationType="slide" visible onRequestClose={close}>
+      <Pressable style={styles.backdrop} onPress={close} />
       <View style={styles.modal}>
         <Text style={styles.modalTitle}>Signaler un incident</Text>
         <View style={styles.chips}>

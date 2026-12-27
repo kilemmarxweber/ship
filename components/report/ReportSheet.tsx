@@ -3,7 +3,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,8 +13,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
+import { useGuardedClose } from "@/src/nav/back";
 import {
   REPORT_REASONS,
   REPORT_TITLES,
@@ -62,6 +63,8 @@ function ReportBody({
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const leave = useGuardedClose(close, { dirty: Boolean(details.trim()), busy });
+
   async function send() {
     if (!reason || busy) return;
     setBusy(true);
@@ -92,7 +95,7 @@ function ReportBody({
       visible
       transparent
       animationType="slide"
-      onRequestClose={close}
+      onRequestClose={leave}
       statusBarTranslucent
     >
       <KeyboardAvoidingView
@@ -101,7 +104,7 @@ function ReportBody({
       >
         <Pressable
           style={styles.dim}
-          onPress={close}
+          onPress={leave}
           accessibilityRole="button"
           accessibilityLabel="Fermer"
         />

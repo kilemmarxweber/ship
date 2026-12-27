@@ -12,7 +12,6 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -36,6 +35,7 @@ import {
   type DocTab,
 } from "@/components/auth/SignUpForm";
 import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
+import { Modal } from "@/components/ui/Modal";
 import { ApiError, authRequest } from "@/src/api";
 import { authErrorCode, authErrorText, isAccountTaken } from "@/src/auth-errors";
 import {
@@ -49,6 +49,7 @@ import { countries, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
 import { translate, useT, type MsgKey } from "@/src/i18n";
 import { useLegalDoc } from "@/src/legal";
+import { useBackLevel, useGuardedClose } from "@/src/nav/back";
 import { parsePhoneInput } from "@/src/phone";
 import { usePrefs, type UserLocale } from "@/src/prefs";
 import { useSession } from "@/src/session";
@@ -203,6 +204,18 @@ function AuthSheetContent({
   // Refus d'âge récent sur l'appareil (24 h) : annoncé dès l'ouverture.
   const [ageBlocked, setAgeBlocked] = useState(signUpBlockedByAge);
   const signingUp = step === "auth" && mode === "up";
+  /** Fermer : une inscription commencée est confirmée. */
+  const leave = useGuardedClose(closeAuth, {
+    dirty: signingUp && Boolean(name.trim() || email.trim() || password || birth),
+  });
+  function toSignIn() {
+    setStep("auth");
+    setCode("");
+    setPassword("");
+    setConfirmPassword("");
+    hideToast();
+  }
+  useBackLevel(step !== "auth" && !passwordFor, toSignIn);
   // Connexion d'un seul bloc : on resserre sur les écrans bas et, clavier
   // ouvert, on ne garde que le formulaire.
   const { height: winHeight } = useWindowDimensions();
@@ -527,7 +540,7 @@ function AuthSheetContent({
       visible
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={closeAuth}
+      onRequestClose={leave}
     >
       <KeyboardAvoidingView
         style={[styles.frame, { backgroundColor: c.background }]}
@@ -605,7 +618,7 @@ function AuthSheetContent({
                 />
               </Pressable>
               <Pressable
-                onPress={closeAuth}
+                onPress={leave}
                 hitSlop={12}
                 style={styles.close}
                 accessibilityRole="button"
@@ -1109,11 +1122,7 @@ function AuthSheetContent({
                     return;
                   }
                   if (step !== "auth") {
-                    setStep("auth");
-                    setCode("");
-                    setPassword("");
-                    setConfirmPassword("");
-                    hideToast();
+                    toSignIn();
                     return;
                   }
                   setMode("up");

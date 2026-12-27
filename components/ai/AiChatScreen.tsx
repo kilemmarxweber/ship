@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, mediaUrl } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
 import { formatMoney } from "@/src/format";
-import { safeBack } from "@/src/nav";
+import { goBack } from "@/src/nav/back";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
@@ -397,7 +397,7 @@ export function AiChatScreen() {
     >
       <View style={styles.header}>
         <Pressable
-          onPress={() => safeBack("/(tabs)" as Href)}
+          onPress={() => goBack("/(tabs)" as Href)}
           hitSlop={10}
           style={styles.iconHit}
           accessibilityLabel="Retour"

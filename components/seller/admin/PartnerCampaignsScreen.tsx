@@ -21,6 +21,7 @@ import {
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import { useLeaveGuard } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import {
     normalizeStoryTemplate,
@@ -130,6 +131,7 @@ export function PartnerCampaignsScreen() {
   const [busy, setBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
+  useLeaveGuard({ dirty: Boolean(title.trim() || body.trim() || ctaUrl.trim() || media.length), busy });
 
   const q = useQuery({
     queryKey: ["admin-campaigns", token ?? "guest"],

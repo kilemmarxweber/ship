@@ -1,4 +1,4 @@
-import { safeBack } from "@/src/nav";
+import { goBack, useLeaveGuard } from "@/src/nav/back";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, router, type Href } from "expo-router";
@@ -162,6 +162,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
   const [picked, setPicked] = useState<Recipient | null>(null);
   const [payFromBalance, setPayFromBalance] = useState(false);
   const [busy, setBusy] = useState(false);
+  useLeaveGuard({ busy });
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [ussdHint, setUssdHint] = useState<string | null>(null);
   // Page CinetPay du paiement en cours : à rouvrir, ou à faire scanner.
@@ -537,7 +538,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
       <View style={styles.topBar}>
         <Pressable
           accessibilityLabel="Retour"
-          onPress={() => safeBack()}
+          onPress={() => goBack()}
           style={styles.back}
         >
           <Ionicons name="chevron-back" size={22} color="#fff" />

@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ContactProofField } from "@/components/auth/ContactProofField";
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { useContactProof } from "@/src/contact-proof";
 import {
@@ -22,6 +22,7 @@ import {
   confirmEmailClaim,
   requestEmailClaim,
 } from "@/src/email-claim";
+import { useBackLevel } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -80,6 +81,8 @@ export function EmailClaimSheet({
     setBusy(false);
     setError(null);
   }
+
+  useBackLevel(open && step === "code", reset, { busy });
 
   async function send() {
     const value = email.trim().toLowerCase();

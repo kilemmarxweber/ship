@@ -22,6 +22,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, apiOrigin, mediaUrl } from "@/src/api";
+import { useChanged, useLeaveGuard } from "@/src/nav/back";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
 import { useSession } from "@/src/session";
 import { categories, HAIRLINE } from "@/src/theme";
@@ -131,6 +132,8 @@ export function ChallengesAdminScreen() {
   const [mediaBusy, setMediaBusy] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const changed = useChanged([title, body, teaserTitle, teaserShop, teaserPrice, teaserNote, teaserImage, spotlight], editingId ?? "");
+  useLeaveGuard({ dirty: changed, busy });
 
   const q = useQuery({
     queryKey: ["admin-challenges", token ?? "guest"],

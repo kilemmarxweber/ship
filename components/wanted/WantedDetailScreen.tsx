@@ -9,7 +9,6 @@ import {
     ActivityIndicator,
     FlatList,
     Linking,
-    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -23,11 +22,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ParcelMap } from "@/components/orders/ParcelMap";
 import { CityPicker } from "@/components/ui/CityPicker";
+import { Modal } from "@/components/ui/Modal";
 import { PlaceChips } from "@/components/ui/PlaceChips";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
 import { NO_CITY, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
+import { useGuardedClose } from "@/src/nav/back";
 import { openReport } from "@/src/report";
 import {
     countries,
@@ -106,6 +107,8 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const [rail, setRail] = useState<Rail>("SHIPSHOP");
   const [waiver, setWaiver] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Paiement de l'offre en cours : la fenêtre ne se ferme pas.
+  const closeOffer = useGuardedClose(() => setOffer(null), { busy });
   // Indicatif : pays choisi, sinon le pays de la position vérifiée.
   const { country: hereCountry } = useDeviceCountry();
   const [pickedCountry, setCountry] = useState<CountryDial | null>(null);
@@ -615,9 +618,9 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
         </Text>
       </ScrollView>
 
-      <Modal visible={Boolean(offer)} animationType="slide" transparent>
+      <Modal visible={Boolean(offer)} animationType="slide" transparent onRequestClose={closeOffer}>
         <View style={styles.modalFrame}>
-          <Pressable style={styles.backdrop} onPress={() => setOffer(null)} />
+          <Pressable style={styles.backdrop} onPress={closeOffer} />
           <View
             style={[
               styles.sheet,
@@ -627,7 +630,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
               },
             ]}
           >
-            <SheetReduce onPress={() => setOffer(null)} />
+            <SheetReduce onPress={closeOffer} />
             <Text style={[styles.sheetTitle, { color: c.text }]}>
               Accepter {offer?.seller?.name}
             </Text>

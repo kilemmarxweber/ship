@@ -13,7 +13,6 @@ import { api, mediaUrl } from "@/src/api";
 import { escapeHtml, isCancel, shareHtmlAsPdf } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
 import { HomeButton } from "@/components/ui/HomeButton";
-import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -149,7 +148,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
     >
       <View style={styles.head}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <IconBackButton onPress={() => safeBack("/orders" as Href)} />
+          <IconBackButton fallback={"/orders" as Href} />
           <HomeButton />
         </View>
         <Text style={[styles.title, { color: c.text }]}>Suivi et facture</Text>

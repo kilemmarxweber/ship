@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { api, mediaUrl } from "@/src/api";
 import { useSellerAge } from "@/src/birth-date";
+import { useBackLevel, useChanged, useLeaveGuard } from "@/src/nav/back";
 import { isOnline } from "@/src/offline/network";
 import { captureKycPhoto, pickKycFromLibrary } from "@/src/kyc-upload";
 import { isValidContactPhone } from "@/src/phone";
@@ -278,6 +279,10 @@ function KycForm({
       setBusy(false);
     }
   }
+
+  // Les pièces sont enregistrées dès l'envoi ; les coordonnées, à « Continuer ».
+  useBackLevel(step === 2, () => setStep(1), { busy });
+  useLeaveGuard({ dirty: useChanged([sellerType, legalName, phone, idNumber], String(step)), busy });
 
   async function saveDoc(
     field: "idFrontUrl" | "idBackUrl" | "selfieUrl",

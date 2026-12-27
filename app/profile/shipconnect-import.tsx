@@ -13,7 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
-import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
 import { previewImport, runImport } from "@/src/shipconnect";
 import { showToast } from "@/src/toast";
@@ -95,7 +94,7 @@ export default function ShipConnectImportScreen() {
           { paddingTop: insets.top + 8, borderBottomColor: c.cardBorder },
         ]}
       >
-        <IconBackButton onPress={() => safeBack("/profile/shipconnect")} />
+        <IconBackButton fallback="/profile/shipconnect" />
         <Text style={[styles.title, { color: c.text }]}>Importer</Text>
         <View style={{ width: 40 }} />
       </View>

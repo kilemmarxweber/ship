@@ -6,6 +6,7 @@ import { PIN_LENGTH, PinPad } from "@/components/wallet/PinPad";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
+import { useBackLevel } from "@/src/nav/back";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { pinApi, type PinChange, type PinProof, type PinStatus } from "@/src/wallet-pin";
@@ -61,6 +62,7 @@ export function PinFlow({
   const [again, setAgain] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useBackLevel(true, onClose, { busy });
   const [wait, setWait] = useState(0);
   const [sentTo, setSentTo] = useState<string | null>(null);
 

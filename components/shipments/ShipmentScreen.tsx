@@ -23,6 +23,7 @@ import { api } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
+import { useBackLevel } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import {
   articleText,
@@ -113,6 +114,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
     setNote("");
     clear();
   }
+  useBackLevel(panel !== null, () => show(null), { dirty: Boolean(note.trim()), busy });
   async function act(body: object, done: string) {
     const updated = await run(body, done);
     if (!updated) return;

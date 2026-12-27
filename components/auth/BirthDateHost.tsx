@@ -4,7 +4,6 @@ import { router, usePathname, type Href } from "expo-router";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError } from "@/src/api";
 import {
@@ -102,7 +102,6 @@ function BirthDateSheet() {
       transparent
       animationType="fade"
       // Obligatoire : le bouton retour Android ne la ferme pas.
-      onRequestClose={() => undefined}
       statusBarTranslucent
     >
       <KeyboardAvoidingView

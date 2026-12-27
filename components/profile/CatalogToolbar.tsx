@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   View,
 } from "react-native";
 
+import { Modal } from "@/components/ui/Modal";
 import { compactCount } from "@/src/format";
 import {
   CATALOG_FILTERS,

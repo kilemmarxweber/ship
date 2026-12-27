@@ -1,10 +1,11 @@
 /** Colis perdus ou abîmés de la société : déclarer, suivre, céder le remplacement. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useSession } from "@/src/session";
@@ -167,15 +168,14 @@ function DeclareForm({
     setBusy(false);
   }
 
-  function confirm() {
-    Alert.alert(
-      "Déclarer ce colis ?",
-      "Le remplacement ou le remboursement sera à la charge de la société dans 24 h. Cette déclaration ne peut pas être annulée.",
-      [
-        { text: "Annuler", style: "cancel" },
-        { text: "Déclarer", style: "destructive", onPress: () => void declare() },
-      ],
-    );
+  async function confirm() {
+    const sure = await askConfirm({
+      title: "Déclarer ce colis ?",
+      message:
+        "Le remplacement ou le remboursement sera à la charge de la société dans 24 h. Cette déclaration ne peut pas être annulée.",
+      confirmLabel: "Déclarer",
+    });
+    if (sure) await declare();
   }
 
   return (
@@ -232,17 +232,16 @@ function CedeForm({
     ["PAID", "ASSIGNED", "FULFILLING"].includes(next.status);
   if (!movable || companies.length === 0) return null;
 
-  function choose(target: Listing["companies"][number]) {
-    Alert.alert("Céder la livraison ?", `Les frais de livraison iront à ${target.legalName}.`, [
-      { text: "Annuler", style: "cancel" },
-      {
-        text: "Céder",
-        onPress: () => {
-          setBusy(true);
-          void onSend(target.id).finally(() => setBusy(false));
-        },
-      },
-    ]);
+  async function choose(target: Listing["companies"][number]) {
+    const sure = await askConfirm({
+      title: "Céder la livraison ?",
+      message: `Les frais de livraison iront à ${target.legalName}.`,
+      confirmLabel: "Céder",
+      destructive: false,
+    });
+    if (!sure) return;
+    setBusy(true);
+    void onSend(target.id).finally(() => setBusy(false));
   }
 
   return (

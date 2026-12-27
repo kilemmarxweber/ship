@@ -58,6 +58,7 @@ import {
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import { useBackLevel } from "@/src/nav/back";
+import { askConfirm } from "@/src/confirm";
 import { DEFAULT_VIDEO_MIX, isVideoOnlyMedia, type VideoMixSettings } from "@/src/video-mix";
 import { useVideoFill } from "@/components/media/useVideoFill";
 import { buildMontage } from "@/src/montage/build";
@@ -1155,7 +1156,11 @@ export function ArticleStudio({
             </Text>
             {soundtrackId ? (
               <Pressable
-                onPress={() => clearSound()}
+                onPress={() =>
+                  void askConfirm({ title: "Retirer le son ?", confirmLabel: "Retirer" }).then((sure) => {
+                    if (sure) clearSound();
+                  })
+                }
                 hitSlop={8}
                 accessibilityLabel="Retirer le son"
               >
@@ -1277,7 +1282,13 @@ export function ArticleStudio({
                       ) : null}
                       {!mediaBusy ? (
                         <Pressable
-                          onPress={() => removeMedia(index)}
+                          onPress={() =>
+                            void askConfirm({ title: "Retirer ce média ?", confirmLabel: "Retirer" }).then(
+                              (sure) => {
+                                if (sure) removeMedia(index);
+                              },
+                            )
+                          }
                           hitSlop={6}
                           style={styles.thumbRemove}
                           accessibilityRole="button"

@@ -2,12 +2,14 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useSession } from "@/src/session";
@@ -44,10 +46,6 @@ type Open =
 
 const KIND_LABEL = { REGIONAL: "Régionale", INTERCITY: "Interurbaine", INTERNATIONAL: "Internationale" } as const;
 
-/** Sans accent ni majuscule, pour chercher une ville. */
-const fold = (text: string) =>
-  text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
 function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const rad = Math.PI / 180;
   const h =
@@ -62,8 +60,21 @@ export function TransportAdminScreen() {
   const c = useColors();
   const token = useSession((state) => state.token);
   const queryClient = useQueryClient();
-  const q = useTransportAdmin();
   const [tab, setTab] = useState<Tab>("routes");
+  const [search, setSearch] = useState("");
+  /** Recherche envoyée au serveur, après une courte pause de frappe. */
+  const [query, setQuery] = useState("");
+  const [routesPage, setRoutesPage] = useState(1);
+  const [partnersPage, setPartnersPage] = useState(1);
+  const [providersPage, setProvidersPage] = useState(1);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setRoutesPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const q = useTransportAdmin({ routesPage, partnersPage, search: query });
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -136,11 +147,19 @@ export function TransportAdminScreen() {
         ) : !data ? (
           <ActivityIndicator color={c.primary} style={{ marginTop: 24 }} />
         ) : tab === "routes" ? (
-          <Routes data={data} busy={busy} apply={apply} onOpen={setOpen} />
+          <Routes
+            data={data}
+            busy={busy || q.isPlaceholderData}
+            apply={apply}
+            onOpen={setOpen}
+            search={search}
+            onSearch={setSearch}
+            onPage={setRoutesPage}
+          />
         ) : tab === "providers" ? (
-          <Providers data={data} busy={busy} apply={apply} onOpen={setOpen} />
+          <Providers data={data} busy={busy} apply={apply} onOpen={setOpen} page={providersPage} onPage={setProvidersPage} />
         ) : tab === "partners" ? (
-          <Partners data={data} busy={busy} apply={apply} onOpen={setOpen} />
+          <Partners data={data} busy={busy || q.isPlaceholderData} apply={apply} onOpen={setOpen} onPage={setPartnersPage} />
         ) : (
           <View style={{ gap: 10 }}>
             <Text style={[styles.small, { color: c.textMuted }]}>
@@ -173,22 +192,40 @@ export function TransportAdminScreen() {
   );
 }
 
-type ListProps = { data: TransportData; busy: boolean; apply: Save; onOpen: (open: Open) => void };
+type ListProps = {
+  data: TransportData;
+  busy: boolean;
+  apply: Save;
+  onOpen: (open: Open) => void;
+  onPage: (page: number) => void;
+};
 
-function Routes({ data, busy, apply, onOpen }: ListProps) {
+const pagesOf = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
+
+/** Désactiver retire une offre aux clients : on demande avant. */
+const confirmOff = (title: string) =>
+  askConfirm({ title, message: "Plus proposé aux nouveaux colis. Tu pourras le réactiver.", confirmLabel: "Désactiver" });
+
+function Routes({
+  data,
+  busy,
+  apply,
+  onOpen,
+  onPage,
+  search,
+  onSearch,
+}: ListProps & { search: string; onSearch: (text: string) => void }) {
   const c = useColors();
-  const [search, setSearch] = useState("");
-  const key = fold(search);
-  const routes = data.routes.filter((r) => fold(`${r.fromCity.name} ${r.toCity.name}`).includes(key));
+  const routes = data.routes;
   return (
     <View style={{ gap: 10 }}>
       <ShipButton label="Nouvelle route" icon="add" onPress={() => onOpen({ what: "route" })} />
-      {data.routes.length > 6 ? (
-        <SearchField value={search} onChangeText={setSearch} placeholder="Chercher une ville" />
+      {data.routesCount > 6 ? (
+        <SearchField value={search} onChangeText={onSearch} placeholder="Chercher une ville" />
       ) : null}
       {routes.length === 0 ? (
         <Empty>
-          {data.routes.length === 0
+          {data.routesCount === 0
             ? "Aucune route : pour l’instant, les colis ne partent pas vers une autre ville."
             : "Aucune route pour cette ville."}
         </Empty>
@@ -196,6 +233,7 @@ function Routes({ data, busy, apply, onOpen }: ListProps) {
       {routes.map((route) => (
         <RouteCard key={route.id} route={route} providers={data.providers} busy={busy} apply={apply} onOpen={onOpen} />
       ))}
+      <Pager page={data.routesPage} pages={pagesOf(data.routesTotal, data.pageSize)} busy={busy} onPage={onPage} />
       <Text style={[styles.small, { color: c.textMuted }]}>
         Sans route active, rien n’est proposé ni facturé entre deux villes : les clients voient un refus.
       </Text>
@@ -276,13 +314,15 @@ function RouteCard({
               <Toggle
                 active={rate.isActive}
                 busy={busy}
-                onPress={() =>
+                onPress={async () => {
+                  const name = `${MODE_LABEL[rate.mode]}, ${fromCity.name} vers ${toCity.name}`;
+                  if (rate.isActive && !(await confirmOff(`Désactiver le tarif ${name} ?`))) return;
                   void apply(
                     "PATCH",
                     { type: "rate", id: rate.id, rate: { isActive: !rate.isActive } },
                     rate.isActive ? "Tarif désactivé" : "Tarif réactivé",
-                  )
-                }
+                  );
+                }}
               />
             </View>
           );
@@ -300,26 +340,29 @@ function RouteCard({
         <Action
           label={route.isActive ? "Désactiver la route" : "Réactiver la route"}
           disabled={busy}
-          onPress={() =>
+          onPress={async () => {
+            if (route.isActive && !(await confirmOff(`Désactiver la route ${fromCity.name} vers ${toCity.name} ?`))) return;
             void apply(
               "PATCH",
               { type: "route", id: route.id, isActive: !route.isActive },
               route.isActive ? "Route désactivée" : "Route réactivée",
-            )
-          }
+            );
+          }}
         />
       </View>
     </Card>
   );
 }
 
-function Providers({ data, busy, apply, onOpen }: ListProps) {
+function Providers({ data, busy, apply, onOpen, onPage, page }: ListProps & { page: number }) {
   const c = useColors();
+  const shown = Math.min(page, pagesOf(data.providers.length, data.pageSize));
+  const providers = data.providers.slice((shown - 1) * data.pageSize, shown * data.pageSize);
   return (
     <View style={{ gap: 10 }}>
       <ShipButton label="Nouveau transporteur" icon="add" onPress={() => onOpen({ what: "provider", provider: null })} />
       {data.providers.length === 0 ? <Empty>Aucun transporteur enregistré : un tarif peut rester « non précisé ».</Empty> : null}
-      {data.providers.map((provider) => (
+      {providers.map((provider) => (
         <Card key={provider.id}>
           <View style={{ opacity: provider.isActive ? 1 : 0.6, gap: 2 }}>
             <Text style={[styles.rowTitle, { color: c.text }]}>{provider.name}</Text>
@@ -335,22 +378,24 @@ function Providers({ data, busy, apply, onOpen }: ListProps) {
             <Action
               label={provider.isActive ? "Désactiver" : "Réactiver"}
               disabled={busy}
-              onPress={() =>
+              onPress={async () => {
+                if (provider.isActive && !(await confirmOff(`Désactiver le transporteur ${provider.name} ?`))) return;
                 void apply(
                   "PATCH",
                   { type: "provider", id: provider.id, isActive: !provider.isActive },
                   provider.isActive ? "Transporteur désactivé" : "Transporteur réactivé",
-                )
-              }
+                );
+              }}
             />
           </View>
         </Card>
       ))}
+      <Pager page={shown} pages={pagesOf(data.providers.length, data.pageSize)} onPage={onPage} />
     </View>
   );
 }
 
-function Partners({ data, busy, apply, onOpen }: ListProps) {
+function Partners({ data, busy, apply, onOpen, onPage }: ListProps) {
   const c = useColors();
   return (
     <View style={{ gap: 10 }}>
@@ -381,18 +426,20 @@ function Partners({ data, busy, apply, onOpen }: ListProps) {
               <Action
                 label={partner.isActive ? "Désactiver" : "Réactiver"}
                 disabled={busy}
-                onPress={() =>
+                onPress={async () => {
+                  if (partner.isActive && !(await confirmOff(`Désactiver le partenaire ${partner.name} ?`))) return;
                   void apply(
                     "PATCH",
                     { type: "partner", id: partner.id, isActive: !partner.isActive },
                     partner.isActive ? "Partenaire désactivé" : "Partenaire réactivé",
-                  )
-                }
+                  );
+                }}
               />
             </View>
           </Card>
         );
       })}
+      <Pager page={data.partnersPage} pages={pagesOf(data.partnersTotal, data.pageSize)} busy={busy} onPage={onPage} />
     </View>
   );
 }

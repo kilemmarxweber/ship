@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LabeledInput, Notice, Radio } from "@/components/shipments/parts";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { askConfirm } from "@/src/confirm";
 import { formatMoney } from "@/src/format";
 import { formatEstimate, formatWeight, kgText, parseKg, sanitizeCm, sanitizeKg } from "@/src/product-measures";
 import {
@@ -147,7 +148,13 @@ export function WeighForm({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Retirer le colis ${index + 1}`}
-                  onPress={() => setParcels((list) => list.filter((p) => p.key !== parcel.key))}
+                  onPress={() =>
+                    void askConfirm({ title: `Retirer le colis ${index + 1} ?`, confirmLabel: "Retirer" }).then(
+                      (sure) => {
+                        if (sure) setParcels((list) => list.filter((p) => p.key !== parcel.key));
+                      },
+                    )
+                  }
                   style={styles.trash}
                 >
                   <Ionicons name="trash-outline" size={18} color={c.textMuted} />

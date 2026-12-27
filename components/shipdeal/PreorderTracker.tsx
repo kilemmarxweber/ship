@@ -8,6 +8,7 @@ import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { NO_CITY, type CityChoice } from "@/src/cities";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import {
@@ -314,7 +315,9 @@ export function PreorderTracker({
           variant="ghost"
           busy={busy === "withdraw"}
           onPress={() =>
-            void run("withdraw", { action: "withdraw_delivery" }, "Demande de livraison retirée")
+            void askConfirm({ title: "Retirer ta demande de livraison ?", confirmLabel: "Retirer" }).then((sure) => {
+              if (sure) void run("withdraw", { action: "withdraw_delivery" }, "Demande de livraison retirée");
+            })
           }
         />
       ) : null}
@@ -357,7 +360,9 @@ export function PreorderTracker({
             variant="ghost"
             busy={busy === "withdraw"}
             onPress={() =>
-              void run("withdraw", { action: "withdraw_delivery" }, "Frais refusés : choisis le retrait")
+              void askConfirm({ title: "Refuser ces frais de livraison ?", confirmLabel: "Refuser" }).then((sure) => {
+                if (sure) void run("withdraw", { action: "withdraw_delivery" }, "Frais refusés : choisis le retrait");
+              })
             }
           />
         </View>

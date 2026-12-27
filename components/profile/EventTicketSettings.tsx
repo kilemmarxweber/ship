@@ -14,6 +14,7 @@ import {
 import { EventPoster } from "@/components/events/EventPoster";
 import { SearchField } from "@/components/ui/SearchField";
 import { api, apiUpload, mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { EVENT_POSTERS, eventPosterUrl } from "@/src/event-poster";
 import { formatMoney } from "@/src/format";
 import { useBackLevel, useChanged } from "@/src/nav/back";
@@ -380,6 +381,14 @@ export function EventTicketSettings() {
 
   async function act(action: string) {
     if (!selectedId || selectedId === "new") return;
+    if (action === "cancel") {
+      const sure = await askConfirm({
+        title: "Annuler l’événement ?",
+        message: "Tous les billets vendus sont remboursés. Cette action est définitive.",
+        confirmLabel: "Annuler l’événement",
+      });
+      if (!sure) return;
+    }
     setBusy(true);
     try {
       if (action === "promote") {

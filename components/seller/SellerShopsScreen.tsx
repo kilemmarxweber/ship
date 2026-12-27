@@ -6,7 +6,6 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,6 +25,7 @@ import { PagedMore } from "@/components/ui/PagedMore";
 import { SearchField } from "@/components/ui/SearchField";
 import { api, ApiError } from "@/src/api";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
+import { askConfirm } from "@/src/confirm";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -245,42 +245,22 @@ export function SellerShopsScreen() {
     }
   }
 
-  function resetPassword(user: { id: string; name: string; email: string }) {
-    Alert.alert(
-      "Réinitialiser le mot de passe ?",
-      `Réinitialiser le mot de passe de ${user.name} (${user.email}) et l'envoyer par e-mail + WhatsApp ?`,
-      [
-        { text: "Annuler", style: "cancel" },
-        {
-          text: "Réinitialiser",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                const data = await api<{ temporaryPassword?: string }>(
-                  `/api/admin/users/${user.id}/reset-password`,
-                  { method: "POST" },
-                );
-                showToast("Mot de passe réinitialisé · envoi en cours", "success");
-                if (data.temporaryPassword) {
-                  showToast(
-                    `MDP temporaire : ${data.temporaryPassword}`,
-                    "info",
-                  );
-                }
-              } catch (cause) {
-                showToast(
-                  cause instanceof Error
-                    ? friendlyError(cause)
-                    : "Reset impossible",
-                  "error",
-                );
-              }
-            })();
-          },
-        },
-      ],
-    );
+  async function resetPassword(user: { id: string; name: string; email: string }) {
+    const sure = await askConfirm({
+      title: "Réinitialiser le mot de passe ?",
+      message: `Réinitialiser le mot de passe de ${user.name} (${user.email}) et l'envoyer par e-mail + WhatsApp ?`,
+      confirmLabel: "Réinitialiser",
+    });
+    if (!sure) return;
+    try {
+      const data = await api<{ temporaryPassword?: string }>(`/api/admin/users/${user.id}/reset-password`, {
+        method: "POST",
+      });
+      showToast("Mot de passe réinitialisé · envoi en cours", "success");
+      if (data.temporaryPassword) showToast(`MDP temporaire : ${data.temporaryPassword}`, "info");
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Reset impossible", "error");
+    }
   }
 
   const shortcuts = [

@@ -3,7 +3,7 @@
  * actions que le site (`/api/admin/transport`, `/api/admin/shipments/stats`).
  * Le serveur vérifie les droits, les montants et les chevauchements.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
@@ -75,16 +75,62 @@ export type TransportData = {
   defaults: ModeDefault[];
   partners: DestinationPartner[];
   companies: Company[];
+  /** Listes reçues une page à la fois. */
+  pageSize: number;
+  routesPage: number;
+  /** Routes qui répondent à la recherche, et toutes les routes. */
+  routesTotal: number;
+  routesCount: number;
+  partnersPage: number;
+  partnersTotal: number;
 };
+
+export type TransportPages = { routesPage: number; partnersPage: number; search: string };
 
 export const transportKey = (token: string | null) => ["admin-transport", token ?? "guest"] as const;
 
-export function useTransportAdmin() {
+const PAGE_SIZE = 10;
+
+const searchKey = (text: string) =>
+  text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Un serveur pas encore à jour renvoie tout : on découpe ici, sans garder le reste. */
+function paged(data: TransportData, { routesPage, partnersPage, search }: TransportPages): TransportData {
+  if (data.routesTotal != null) return data;
+  const key = searchKey(search);
+  const found = data.routes.filter((r) => searchKey(`${r.fromCity.name} ${r.toCity.name}`).includes(key));
+  const cut = <T>(list: T[], wanted: number) => {
+    const page = Math.min(wanted, Math.max(1, Math.ceil(list.length / PAGE_SIZE)));
+    return { page, rows: list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
+  };
+  const routes = cut(found, routesPage);
+  const partners = cut(data.partners, partnersPage);
+  return {
+    ...data,
+    routes: routes.rows,
+    partners: partners.rows,
+    pageSize: PAGE_SIZE,
+    routesPage: routes.page,
+    routesTotal: found.length,
+    routesCount: data.routes.length,
+    partnersPage: partners.page,
+    partnersTotal: data.partners.length,
+  };
+}
+
+/** Une page de routes et de partenaires ; les pages quittées sont vite oubliées. */
+export function useTransportAdmin(pages: TransportPages) {
   const token = useSession((state) => state.token);
+  const { routesPage, partnersPage, search } = pages;
   return useQuery({
-    queryKey: transportKey(token),
+    queryKey: [...transportKey(token), routesPage, partnersPage, search],
     enabled: Boolean(token),
-    queryFn: () => api<TransportData>("/api/admin/transport"),
+    queryFn: async () => {
+      const params = `routesPage=${routesPage}&partnersPage=${partnersPage}&q=${encodeURIComponent(search)}`;
+      return paged(await api<TransportData>(`/api/admin/transport?${params}`), pages);
+    },
+    placeholderData: keepPreviousData,
+    gcTime: 30_000,
     retry: false,
   });
 }

@@ -84,7 +84,7 @@ test("mouvements qui ne sont pas un retour", async ({ page }) => {
   await drag([160, 430], [350, 432]); // parti du milieu
   await drag([10, 600], [16, 300]); // défilement
   expect(path(page)).toBe("/legal/cgu");
-  await drag([6, 430], [78, 431], { steps: 5, wait: 4 }); // court mais vif
+  await drag([6, 430], [78, 431], { steps: 3, wait: 0 }); // court mais vif (peu d'étapes : un PC chargé les ralentit)
   await expect.poll(() => path(page)).toBe("/legal");
 });
 

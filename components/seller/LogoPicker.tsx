@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { apiUpload, mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { pickMediaLibrary } from "@/src/pick-media";
 import { showToast } from "@/src/toast";
@@ -72,7 +73,14 @@ export function LogoPicker({
       undefined,
       [
         { text: "Changer le logo", onPress: choose },
-        { text: "Retirer le logo", style: "destructive", onPress: () => void run(async () => onChange(null)) },
+        {
+          text: "Retirer le logo",
+          style: "destructive",
+          onPress: () =>
+            void askConfirm({ title: "Retirer le logo ?", confirmLabel: "Retirer" }).then((sure) => {
+              if (sure) void run(async () => onChange(null));
+            }),
+        },
         { text: "Annuler", style: "cancel" },
       ],
       { cancelable: true },

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { useVideoFill } from "@/components/media/useVideoFill";
+import { askConfirm } from "@/src/confirm";
 import { formatClipClock } from "@/src/soundtrack";
 import type { ThemeColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -287,7 +288,15 @@ export function MusicMixPanel({
           <Ionicons name="swap-horizontal" size={16} color={c.text} />
           <Text style={styles.secondaryText}>Changer de musique</Text>
         </Pressable>
-        <Pressable style={styles.secondary} onPress={onRemove} accessibilityRole="button">
+        <Pressable
+          style={styles.secondary}
+          onPress={() =>
+            void askConfirm({ title: "Retirer la musique ?", confirmLabel: "Retirer" }).then((sure) => {
+              if (sure) onRemove();
+            })
+          }
+          accessibilityRole="button"
+        >
           <Ionicons name="trash-outline" size={16} color={c.text} />
           <Text style={styles.secondaryText}>Retirer la musique</Text>
         </Pressable>

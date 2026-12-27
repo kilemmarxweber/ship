@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { goBack } from "@/src/nav/back";
 import { useSession } from "@/src/session";
@@ -33,6 +34,12 @@ export function PinResetCancelScreen() {
   });
 
   async function cancel() {
+    const sure = await askConfirm({
+      title: "Annuler la demande ?",
+      message: "Le nouveau code ne sera pas activé : ton code actuel reste valable.",
+      confirmLabel: "Annuler la demande",
+    });
+    if (!sure) return;
     setBusy(true);
     try {
       queryClient.setQueryData(queryKey, await pinApi.cancelByLink(token));

@@ -9,6 +9,7 @@ import { Image } from "expo-image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { pickMediaLibrary } from "@/src/pick-media";
 import {
@@ -86,15 +87,9 @@ export function LongVideoCard({ productId }: { productId: string }) {
   });
   const [sending, setSending] = useState<UploadProgress | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const cancel = useRef({ cancelled: false });
 
-  useEffect(() => {
-    if (!confirmRemove) return;
-    const timer = setTimeout(() => setConfirmRemove(false), 4000);
-    return () => clearTimeout(timer);
-  }, [confirmRemove]);
   // Quitter la page arrête l'envoi (il reprendra au prochain passage).
   useEffect(() => () => void (cancel.current.cancelled = true), []);
 
@@ -142,12 +137,8 @@ export function LongVideoCard({ productId }: { productId: string }) {
     }
   };
 
-  const remove = async (id: string) => {
-    if (!confirmRemove) {
-      setConfirmRemove(true);
-      return;
-    }
-    setConfirmRemove(false);
+  const remove = async (id: string, title: string, confirmLabel: string) => {
+    if (!(await askConfirm({ title, confirmLabel }))) return;
     setRemoving(true);
     try {
       await deleteLongVideo(id);
@@ -171,7 +162,17 @@ export function LongVideoCard({ productId }: { productId: string }) {
           Reste sur cette page. Si le réseau coupe, l’envoi reprend tout seul.
         </Text>
         <View style={s.row}>
-          <Action label="Annuler" icon="close" onPress={() => (cancel.current.cancelled = true)} />
+          <Action
+            label="Annuler"
+            icon="close"
+            onPress={() =>
+              void askConfirm({ title: "Annuler l’envoi de la vidéo ?", confirmLabel: "Annuler l’envoi" }).then(
+                (sure) => {
+                  if (sure) cancel.current.cancelled = true;
+                },
+              )
+            }
+          />
         </View>
       </>
     );
@@ -189,11 +190,11 @@ export function LongVideoCard({ productId }: { productId: string }) {
             <Action label="Renvoyer" icon="videocam-outline" tone="solid" onPress={() => void pick()} />
           )}
           <Action
-            label={confirmRemove ? "Confirmer" : "Annuler"}
+            label="Annuler"
             icon="close"
             tone="danger"
             disabled={removing}
-            onPress={() => void remove(video.id)}
+            onPress={() => void remove(video.id, "Annuler l’envoi de la vidéo ?", "Annuler l’envoi")}
           />
         </View>
       </>
@@ -225,11 +226,11 @@ export function LongVideoCard({ productId }: { productId: string }) {
         </View>
         <View style={s.row}>
           <Action
-            label={confirmRemove ? "Confirmer le retrait" : "Retirer"}
+            label="Retirer"
             icon="trash-outline"
             tone="danger"
             disabled={removing}
-            onPress={() => void remove(video.id)}
+            onPress={() => void remove(video.id, "Retirer la vidéo ?", "Retirer")}
           />
         </View>
       </>

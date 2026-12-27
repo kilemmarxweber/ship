@@ -21,6 +21,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
 import { motion } from "@/src/animations/motion.presets";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { useRequireSession } from "@/src/require-session";
 import { radius } from "@/src/theme";
@@ -307,7 +308,16 @@ export function DeleteAccountScreen() {
                   variant="ghost"
                   label="Annuler ma demande"
                   busy={busy}
-                  onPress={() => void send("DELETE")}
+                  onPress={() =>
+                    void askConfirm({
+                      title: "Annuler ta demande ?",
+                      message: "Ton compte ne sera pas supprimé.",
+                      confirmLabel: "Annuler la demande",
+                      destructive: false,
+                    }).then((sure) => {
+                      if (sure) void send("DELETE");
+                    })
+                  }
                 />
               </Animated.View>
             ) : (

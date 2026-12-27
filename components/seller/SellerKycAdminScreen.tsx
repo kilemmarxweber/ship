@@ -20,6 +20,7 @@ import {
   birthDateLabel,
   formatBirthDateInput,
 } from "@/src/birth-date";
+import { askConfirm } from "@/src/confirm";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -83,6 +84,14 @@ export function SellerKycAdminScreen() {
     if (action === "APPROVE" && !dateOfBirth) {
       showToast("Indiquez la date de naissance lue sur la pièce", "error");
       return;
+    }
+    if (action === "REJECT") {
+      const sure = await askConfirm({
+        title: "Refuser ce dossier ?",
+        message: `Motif envoyé au vendeur : ${rejectReason}`,
+        confirmLabel: "Refuser",
+      });
+      if (!sure) return;
     }
     setBusyId(id);
     try {

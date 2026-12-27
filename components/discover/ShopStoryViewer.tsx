@@ -3,6 +3,7 @@ import { router, type Href } from "expo-router";
 import { useEffect, useMemo } from "react";
 
 import { StoryViewer } from "@/components/discover/StoryViewer";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import {
   deleteShopStory,
@@ -51,6 +52,8 @@ export function ShopStoryViewer({
 
   async function remove(storyId: string) {
     if (!shopId) return;
+    const sure = await askConfirm({ title: "Retirer cette story ?", confirmLabel: "Retirer" });
+    if (!sure) return;
     const key = shopStoriesKey(shopId);
     const before = queryClient.getQueryData<ShopStoriesPayload>(key);
     queryClient.setQueryData<ShopStoriesPayload>(key, (old) =>

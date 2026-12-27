@@ -23,6 +23,7 @@ import { CallBubble, type CallTrace } from "@/components/calls/CallBubble";
 import { CallButton } from "@/components/calls/CallButton";
 import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDealCard";
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
+import { askConfirm } from "@/src/confirm";
 import type { OfferOptions } from "@/src/shipdeal";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
@@ -698,7 +699,13 @@ export function ThreadScreen({ id }: { id: string }) {
                     disabled={acting}
                     hitSlop={8}
                     accessibilityRole="button"
-                    onPress={() => void resolveIssue(issue, issue.returnState === "AUTHORIZED" ? "reject" : "resolve")}
+                    onPress={() => {
+                      const action = issue.returnState === "AUTHORIZED" ? "reject" : "resolve";
+                      const label = action === "reject" ? "Refuser" : "Clôturer";
+                      void askConfirm({ title: `${label} ce signalement ?`, confirmLabel: label }).then((sure) => {
+                        if (sure) void resolveIssue(issue, action);
+                      });
+                    }}
                   >
                     <Text style={[styles.issueGhost, !dark && { color: "#C62828" }]}>
                       {issue.returnState === "AUTHORIZED" ? "Refuser" : "Clôturer"}

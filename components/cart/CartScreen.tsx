@@ -1,3 +1,4 @@
+import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { useLeaveGuard } from "@/src/nav/back";
 import { variantLabel } from "@/src/variant";
@@ -394,6 +395,12 @@ export default function CartScreen() {
   }
 
   async function removeItem(item: CartItem) {
+    const sure = await askConfirm({
+      title: "Retirer cet article ?",
+      message: item.product.title,
+      confirmLabel: "Retirer",
+    });
+    if (!sure) return;
     setBusy(true);
     try {
       await removeCartLine(queryClient, token, item.productId, item);
@@ -409,6 +416,12 @@ export default function CartScreen() {
   }
 
   async function cancelCart() {
+    const sure = await askConfirm({
+      title: "Vider le panier ?",
+      message: "Tous les articles sont retirés du panier.",
+      confirmLabel: "Vider",
+    });
+    if (!sure) return;
     setBusy(true);
     try {
       await clearCartLines(queryClient, token);

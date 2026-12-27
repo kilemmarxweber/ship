@@ -198,7 +198,9 @@ export function PinFlow({
 
   return (
     <View style={[styles.card, { backgroundColor: c.card }]}>
-      <Text style={[styles.title, { color: c.text }]}>{TITLES[flow.type]}</Text>
+      <Text style={[styles.title, { color: c.text }]}>{flow.type !== "device"
+          ? TITLES[flow.type]
+          : flow.action === "revoke" ? "Retirer cet appareil ?" : "Remettre cet appareil ?"}</Text>
       <Text style={[styles.text, { color: c.textMuted }]}>
         {intro && step === "proof" ? `${intro} ` : ""}
         {prompt}

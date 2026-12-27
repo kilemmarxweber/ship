@@ -300,7 +300,8 @@ export type ShipmentView = {
   delivery: FinalDeliveryView;
   /** Coordonnées du client : jamais renvoyées au client lui-même. */
   recipient: { name: string; phone: string | null; address: string | null } | null;
-  orders: { id: string; title: string; image: string | null; quantity: number }[];
+  /** `parcel` : même valeur, même colis. `ready` : étiquette marquée prête. Absents : ancien serveur. */
+  orders: { id: string; title: string; image: string | null; quantity: number; parcel?: string; ready?: boolean }[];
   estimatedWeight: WeightEstimate;
   /** Poids confirmé ; le partenaire le voit, sans le prix du transport. */
   parcel: { weightGrams: number; count: number } | null;
@@ -352,3 +353,38 @@ export type ComingBack = {
 
 /** Rappel dans une liste de commandes. */
 export type ShipmentRef = { id: string; status: ShipmentStatus };
+
+type Article = ShipmentView["orders"][number];
+
+/** Le panier fait une commande par unité : une ligne par article, avec sa quantité. */
+export function shipmentArticles(orders: readonly Article[]) {
+  const lines = new Map<string, { id: string; title: string; quantity: number }>();
+  for (const { id, title, quantity } of orders) {
+    const line = lines.get(title);
+    if (line) line.quantity += quantity;
+    else lines.set(title, { id, title, quantity });
+  }
+  return [...lines.values()];
+}
+
+export const articleText = (line: { title: string; quantity: number }) =>
+  `${line.quantity > 1 ? `${line.quantity} × ` : ""}${line.title}`;
+
+/** Un bouton d'étiquette par colis, pas par article. */
+export function shipmentParcels(orders: readonly Article[]) {
+  const parcels = new Map<string, Article[]>();
+  for (const order of orders) {
+    const key = order.parcel ?? order.id;
+    parcels.set(key, [...(parcels.get(key) ?? []), order]);
+  }
+  return [...parcels.values()].map((rows, index, all) => {
+    const units = rows.reduce((sum, row) => sum + row.quantity, 0);
+    const name = all.length > 1 ? `Étiquette du colis ${index + 1}` : "Étiquette du colis";
+    const ready = rows.every((row) => row.ready);
+    return {
+      orderId: rows[0]!.id,
+      contents: shipmentArticles(rows).map(articleText).join(", "),
+      label: `${name} · ${units} article${units > 1 ? "s" : ""}${ready ? " · prête" : ""}`,
+    };
+  });
+}

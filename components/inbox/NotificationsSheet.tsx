@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router, type Href } from "expo-router";
+import { router, useIsFocused, type Href } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -107,6 +107,29 @@ export function NotificationsSheet({
   const [commentTarget, setCommentTarget] = useState<InboxComment | null>(null);
   const [deletingComment, setDeletingComment] = useState(false);
   const [commentProduct, setCommentProduct] = useState<Product | null>(null);
+  const focused = useIsFocused();
+  /**
+   * Un lien du panneau : il se retire tout de suite, mais n'est « fermé »
+   * qu'une fois l'écran quitté. Fermé avant, le mur relançait son son le temps
+   * de la navigation.
+   */
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !open) setLeaving(false);
+  useEffect(() => {
+    if (!leaving) return;
+    if (!focused) {
+      onClose();
+      return;
+    }
+    // Navigation restée sans effet : ne pas laisser le mur muet.
+    const stuck = setTimeout(onClose, 1500);
+    return () => clearTimeout(stuck);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving, focused]);
+  function leaveFor(go: () => void) {
+    setLeaving(true);
+    go();
+  }
   const myId = me.data?.id;
   const conversations = useMemo(
     () => inbox.data?.conversations ?? [],
@@ -194,10 +217,11 @@ export function NotificationsSheet({
   function openThread(id: string) {
     // Décompte immédiat sur avatar + carte « Non lus » avant navigation.
     markConversationSeenLocal(queryClient, token, id);
-    onClose();
-    // Pose la liste messages sous la conversation (retour ≠ accueil).
-    router.navigate("/messages" as Href);
-    router.push(`/messages/${id}` as Href);
+    leaveFor(() => {
+      // Pose la liste messages sous la conversation (retour ≠ accueil).
+      router.navigate("/messages" as Href);
+      router.push(`/messages/${id}` as Href);
+    });
   }
 
   function openCommentDetail(row: InboxComment) {
@@ -209,7 +233,7 @@ export function NotificationsSheet({
   return (
     <>
       <Modal
-        visible={open && !commentProduct}
+        visible={open && !commentProduct && !leaving}
         animationType="slide"
         transparent
         statusBarTranslucent
@@ -234,129 +258,128 @@ export function NotificationsSheet({
                 </View>
               ) : null}
             </View>
-            <Text style={styles.hint}>
-              {unreadMessages > 0 || readThreads > 0
-                ? `${compactCount(unreadMessages)} non lu${unreadMessages > 1 ? "s" : ""} · ${compactCount(readThreads)} lu${readThreads > 1 ? "s" : ""} — le compteur baisse dès qu’ils sont lus.`
-                : partner
-                  ? "Messages et alertes de vos livraisons."
-                  : "Messages et commentaires — le compteur baisse dès qu’ils sont lus."}
-            </Text>
-            {alertsOff ? (
-              <Pressable
-                style={styles.alertsOff}
-                onPress={() => {
-                  onClose();
-                  router.push("/notifications-onboarding" as Href);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={translate("alertsOffA11y")}
-              >
-                <Ionicons name="notifications-off-outline" size={20} color={c === lightColors ? "#B45309" : "#fbbf24"} />
-                <Text style={styles.alertsOffText}>{translate("alertsOff")}</Text>
-                <Text style={styles.alertsOffCta}>{translate("alertsOffCta")}</Text>
-              </Pressable>
-            ) : null}
-            <View style={styles.modeRow}>
-              <Pressable
-                onPress={() => setTab("messages")}
-                style={[styles.mode, tab === "messages" && styles.modeOn]}
-              >
-                <Ionicons
-                  name="chatbubbles"
-                  size={18}
-                  color={tab === "messages" ? c.primaryForeground : c.muted}
-                />
-                <Text
-                  style={[
-                    styles.modeText,
-                    tab === "messages" && styles.modeTextOn,
-                  ]}
-                >
-                  Messages
-                  {unreadMessages > 0
-                    ? ` · ${compactCount(unreadMessages)}`
-                    : ""}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setTab("alerts")}
-                style={[styles.mode, tab === "alerts" && styles.modeOn]}
-              >
-                <Ionicons
-                  name="notifications"
-                  size={18}
-                  color={tab === "alerts" ? c.primaryForeground : c.muted}
-                />
-                <Text style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
-                  Alertes
-                  {unreadAlerts > 0 ? ` · ${compactCount(unreadAlerts)}` : ""}
-                </Text>
-              </Pressable>
-              {partner ? null : (
-              <Pressable
-                onPress={() => void openComments()}
-                style={[styles.mode, tab === "comments" && styles.modeOn]}
-              >
-                <Ionicons
-                  name="chatbubble-ellipses"
-                  size={18}
-                  color={tab === "comments" ? c.primaryForeground : c.muted}
-                />
-                <Text
-                  style={[
-                    styles.modeText,
-                    tab === "comments" && styles.modeTextOn,
-                  ]}
-                >
-                  Commentaires
-                  {unreadComments > 0
-                    ? ` · ${compactCount(unreadComments)}`
-                    : ""}
-                </Text>
-              </Pressable>
-              )}
-            </View>
-            {tab === "messages" && conversations.length > 0 ? (
-              <View style={styles.filterRow}>
-                <Pressable
-                  onPress={() => setMessageFilter("all")}
-                  style={[
-                    styles.filterTab,
-                    messageFilter === "all" && styles.filterTabOn,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterText,
-                      messageFilter === "all" && styles.filterTextOn,
-                    ]}
-                  >
-                    Tous · {compactCount(conversations.length)}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setMessageFilter("unread")}
-                  style={[
-                    styles.filterTab,
-                    messageFilter === "unread" && styles.filterTabOn,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterText,
-                      messageFilter === "unread" && styles.filterTextOn,
-                    ]}
-                  >
-                    Non lus · {compactCount(unreadMessages)}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
+            {/* Sous le titre, tout défile : sur un petit écran ou en gros caractères,
+                le texte et les onglets ne doivent pas écraser la liste. */}
             <ScrollView
-              style={{ maxHeight: 420 }}
+              style={styles.scroll}
               contentContainerStyle={styles.list}
               keyboardShouldPersistTaps="handled"
             >
+              <Text style={styles.hint}>
+                {unreadMessages > 0 || readThreads > 0
+                  ? `${compactCount(unreadMessages)} non lu${unreadMessages > 1 ? "s" : ""} · ${compactCount(readThreads)} lu${readThreads > 1 ? "s" : ""} — le compteur baisse dès qu’ils sont lus.`
+                  : partner
+                    ? "Messages et alertes de vos livraisons."
+                    : "Messages et commentaires — le compteur baisse dès qu’ils sont lus."}
+              </Text>
+              {alertsOff ? (
+                <Pressable
+                  style={styles.alertsOff}
+                  onPress={() => leaveFor(() => router.push("/notifications-onboarding" as Href))}
+                  accessibilityRole="button"
+                  accessibilityLabel={translate("alertsOffA11y")}
+                >
+                  <Ionicons name="notifications-off-outline" size={20} color={c === lightColors ? "#B45309" : "#fbbf24"} />
+                  <Text style={styles.alertsOffText}>{translate("alertsOff")}</Text>
+                  <Text style={styles.alertsOffCta}>{translate("alertsOffCta")}</Text>
+                </Pressable>
+              ) : null}
+              <View style={styles.modeRow}>
+                <Pressable
+                  onPress={() => setTab("messages")}
+                  style={[styles.mode, tab === "messages" && styles.modeOn]}
+                >
+                  <Ionicons
+                    name="chatbubbles"
+                    size={18}
+                    color={tab === "messages" ? c.primaryForeground : c.muted}
+                  />
+                  <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}
+                    style={[
+                      styles.modeText,
+                      tab === "messages" && styles.modeTextOn,
+                    ]}
+                  >
+                    Messages
+                    {unreadMessages > 0
+                      ? ` · ${compactCount(unreadMessages)}`
+                      : ""}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setTab("alerts")}
+                  style={[styles.mode, tab === "alerts" && styles.modeOn]}
+                >
+                  <Ionicons
+                    name="notifications"
+                    size={18}
+                    color={tab === "alerts" ? c.primaryForeground : c.muted}
+                  />
+                  <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15} style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
+                    Alertes
+                    {unreadAlerts > 0 ? ` · ${compactCount(unreadAlerts)}` : ""}
+                  </Text>
+                </Pressable>
+                {partner ? null : (
+                <Pressable
+                  onPress={() => void openComments()}
+                  style={[styles.mode, tab === "comments" && styles.modeOn]}
+                >
+                  <Ionicons
+                    name="chatbubble-ellipses"
+                    size={18}
+                    color={tab === "comments" ? c.primaryForeground : c.muted}
+                  />
+                  <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}
+                    style={[
+                      styles.modeText,
+                      tab === "comments" && styles.modeTextOn,
+                    ]}
+                  >
+                    Commentaires
+                    {unreadComments > 0
+                      ? ` · ${compactCount(unreadComments)}`
+                      : ""}
+                  </Text>
+                </Pressable>
+                )}
+              </View>
+              {tab === "messages" && conversations.length > 0 ? (
+                <View style={styles.filterRow}>
+                  <Pressable
+                    onPress={() => setMessageFilter("all")}
+                    style={[
+                      styles.filterTab,
+                      messageFilter === "all" && styles.filterTabOn,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        messageFilter === "all" && styles.filterTextOn,
+                      ]}
+                    >
+                      Tous · {compactCount(conversations.length)}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setMessageFilter("unread")}
+                    style={[
+                      styles.filterTab,
+                      messageFilter === "unread" && styles.filterTabOn,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        messageFilter === "unread" && styles.filterTextOn,
+                      ]}
+                    >
+                      Non lus · {compactCount(unreadMessages)}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {tab === "alerts" ? (
                 <AlertsList
                   loading={notices.isLoading}
@@ -366,8 +389,8 @@ export function NotificationsSheet({
                   onOpen={(row) => {
                     if (!row.readAt && !row.pinned) markAlertsRead([row.id]);
                     const href = resolveNotificationHref({ href: row.href });
-                    onClose();
-                    if (href) router.push(href as Href);
+                    if (href) leaveFor(() => router.push(href as Href));
+                    else onClose();
                   }}
                 />
               ) : tab === "messages" ? (
@@ -378,10 +401,7 @@ export function NotificationsSheet({
                       <DeliveryThreadRow
                         key={row.orderId}
                         row={row}
-                        onPress={() => {
-                          onClose();
-                          router.push(`/orders/${row.orderId}/chat` as Href);
-                        }}
+                        onPress={() => leaveFor(() => router.push(`/orders/${row.orderId}/chat` as Href))}
                       />
                     ))
                   ) : (
@@ -416,10 +436,7 @@ export function NotificationsSheet({
             <ShipButton
               label="Voir tous les messages"
               icon="chatbubbles"
-              onPress={() => {
-                onClose();
-                router.push("/messages");
-              }}
+              onPress={() => leaveFor(() => router.push("/messages"))}
               style={styles.pay}
             />
           </View>
@@ -725,7 +742,7 @@ const makeStyles = (c: ThemeColors) => {
     justifyContent: "center",
   },
   countText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  hint: { color: c.muted, fontSize: 13, lineHeight: 20, marginTop: -4 },
+  hint: { color: c.muted, fontSize: 13, lineHeight: 20 },
   modeRow: { flexDirection: "row", gap: 8, alignItems: "stretch" },
   mode: {
     flex: 1,
@@ -774,6 +791,7 @@ const makeStyles = (c: ThemeColors) => {
     fontSize: 13,
   },
   filterTextOn: { color: c.text },
+  scroll: { marginTop: -4 },
   list: { gap: 10, paddingBottom: 8 },
   empty: {
     color: c.textMuted,

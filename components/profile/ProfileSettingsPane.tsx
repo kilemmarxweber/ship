@@ -1041,6 +1041,13 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               />
               {partner ? null : (
                 <Row
+                  icon="keypad"
+                  label="Code PIN du portefeuille"
+                  onPress={needAuth(go("/profile/wallet-pin" as Href))}
+                />
+              )}
+              {partner ? null : (
+                <Row
                   icon="receipt"
                   label={workOnly ? "Mes achats" : t("orders")}
                   onPress={go("/orders" as Href)}

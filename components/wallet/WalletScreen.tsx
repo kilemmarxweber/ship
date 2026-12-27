@@ -1,7 +1,7 @@
 import { safeBack } from "@/src/nav";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, router, type Href } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -337,6 +337,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
         await apiPayment("/api/wallet/transfer", {
           method: "POST",
           idempotencyKey: key,
+          pin: { title: `Envoyer à ${picked?.name ?? "ton bénéficiaire"}`, amounts: [{ currency, cents }] },
           body: JSON.stringify({
             amountCents: cents,
             currency,
@@ -372,6 +373,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
       const json = await apiPayment<PayResult>("/api/wallet/deposit", {
         method: "POST",
         idempotencyKey: key,
+        pin: { title: "Confirmer la recharge", amounts: [{ currency, cents }] },
         body: JSON.stringify({
           action: "initiate",
           provider: byCard ? "CARD" : provider,
@@ -472,6 +474,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
         method: "POST",
         idempotencyKey: key,
         replayScope: "WITHDRAW",
+        pin: { title: `Retrait vers ${e164}`, amounts: [{ currency: displayCurrency, cents: gross }] },
         body: JSON.stringify({
           bucket,
           amountCents: gross,
@@ -579,6 +582,16 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
               ))}
             </View>
           </View>
+
+          <Pressable
+            accessibilityRole="button"
+            style={styles.pinRow}
+            onPress={() => router.push("/profile/wallet-pin" as Href)}
+          >
+            <Ionicons name="keypad" size={18} color={colors.emerald} />
+            <Text style={styles.pinRowText}>Code PIN du portefeuille</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
 
           {/* ── Choix de l'opération : jamais les deux à la fois ── */}
           {withdrawOnly ? null : (
@@ -1278,6 +1291,16 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     textAlign: "center",
   },
+  pinRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+  },
+  pinRowText: { flex: 1, color: colors.text, fontWeight: "700", fontSize: 14 },
   balanceCard: {
     borderRadius: 24,
     padding: 18,

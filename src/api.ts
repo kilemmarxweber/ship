@@ -16,6 +16,7 @@ import {
     type ErrorKind,
 } from "@/src/errors";
 import { useSession } from "@/src/session";
+import { askPin, type PinContext } from "@/src/wallet-pin-prompt";
 
 function devHost() {
   const hostUri = Constants.expoConfig?.hostUri;
@@ -169,7 +170,51 @@ async function requestHeaders(init?: RequestInit) {
   return headers;
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * Portefeuille protégé par un PIN : le premier envoi est refusé sans rien
+ * faire ; on demande le code, on ouvre la validation, puis on renvoie.
+ */
+async function withPin<T>(
+  path: string,
+  init: RequestInit | undefined,
+  pin: PinContext | undefined,
+  send: (headers: Record<string, string>) => Promise<T>,
+) {
+  try {
+    return await send({});
+  } catch (error) {
+    const needed = error instanceof ApiError && error.body.code === "PIN_REQUIRED";
+    if (!needed || init?.method?.toUpperCase() !== "POST") throw error;
+    const amounts = pin?.amounts ?? [];
+    return askPin<T>({
+      title: pin?.title,
+      amounts,
+      submit: async (code) => {
+        const open = await request<{ challengeId: string }>("/api/wallet/challenge", {
+          method: "POST",
+          body: JSON.stringify({
+            path,
+            body: typeof init.body === "string" ? JSON.parse(init.body) : {},
+            amounts: amounts.map((row) => ({ currency: row.currency, amountCents: row.cents })),
+          }),
+        });
+        return send({ "X-Payment-Challenge": open.challengeId, "X-Wallet-Pin": code });
+      },
+    });
+  }
+}
+
+/** `pin` : montant affiché à l'écran, pour les routes qui dépensent. */
+export function api<T>(path: string, init?: RequestInit & { pin?: PinContext }): Promise<T> {
+  const { pin, ...rest } = init ?? {};
+  return withPin(path, rest, pin, (extra) => {
+    const headers = new Headers(rest.headers);
+    for (const [key, value] of Object.entries(extra)) headers.set(key, value);
+    return request<T>(path, { ...rest, headers });
+  });
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await safeFetch(`${apiOrigin()}${path}`, {
     ...init,
     headers: await requestHeaders(init),
@@ -258,16 +303,25 @@ async function nativeUpload(url: string, form: FormData, token: string | null) {
   });
 }
 
-export async function apiPayment<T>(
+type PaymentInit = RequestInit & {
+  idempotencyKey: string;
+  replayScope?: "CHECKOUT" | "ORDER" | "WITHDRAW" | "GIFT" | "TICKET";
+};
+
+export function apiPayment<T>(path: string, init: PaymentInit & { pin?: PinContext }): Promise<T> {
+  const { pin, ...rest } = init;
+  return withPin(path, rest, pin, (extra) => sendPayment<T>(path, rest, extra));
+}
+
+async function sendPayment<T>(
   path: string,
-  init: RequestInit & {
-    idempotencyKey: string;
-    replayScope?: "CHECKOUT" | "ORDER" | "WITHDRAW" | "GIFT" | "TICKET";
-  },
+  init: PaymentInit,
+  extra: Record<string, string>,
 ): Promise<T> {
   const { idempotencyKey, replayScope, ...rest } = init;
   const headers = await requestHeaders(rest);
   headers.set("Idempotency-Key", idempotencyKey);
+  for (const [key, value] of Object.entries(extra)) headers.set(key, value);
   try {
     const response = await fetch(`${apiOrigin()}${path}`, {
       ...rest,

@@ -171,6 +171,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           commune: commune.trim() || null,
           lat: deliveryLat,
           lng: deliveryLng,
+          currency: request?.currency,
         }),
       })
         .then((data) =>
@@ -192,7 +193,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
         );
     }, 450);
     return () => clearTimeout(timer);
-  }, [quoteKey, commune, deliveryLat, deliveryLng, offer?.shop?.id, city]);
+  }, [quoteKey, commune, deliveryLat, deliveryLng, offer?.shop?.id, city, request?.currency]);
 
   const filteredCountries = useMemo(() => {
     const needle = countryQuery.trim().toLowerCase();
@@ -271,6 +272,10 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           method: "POST",
           idempotencyKey,
           replayScope: "CHECKOUT",
+          pin: {
+            title: "Payer l’offre",
+            amounts: request ? [{ currency: request.currency ?? "USD", cents: offer.priceCents + shipping }] : [],
+          },
           body: JSON.stringify({
             paymentRail: rail,
             fulfillmentType: intent,
@@ -626,7 +631,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
             </Text>
             <Text style={{ color: c.emerald, fontWeight: "800" }}>
               {offer ? formatMoney(offer.priceCents, request.currency) : null}
-              {shipping > 0 ? ` + transport ${formatMoney(shipping)}` : ""}
+              {shipping > 0 ? ` + transport ${formatMoney(shipping, request.currency)}` : ""}
             </Text>
             {(
               [

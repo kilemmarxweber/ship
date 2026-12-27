@@ -5,6 +5,7 @@ import { api, ApiError } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import type { ShipmentDetail } from "@/src/shipments";
 import { showToast } from "@/src/toast";
+import type { PinContext } from "@/src/wallet-pin-prompt";
 
 export type ShipmentFailure = {
   message: string;
@@ -18,13 +19,14 @@ export function useShipmentAction(id: string) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ShipmentFailure | null>(null);
 
-  async function run(body: object, done: string): Promise<ShipmentDetail | null> {
+  async function run(body: object, done: string, pin?: PinContext): Promise<ShipmentDetail | null> {
     setBusy(true);
     setFailure(null);
     try {
       const { shipment } = await api<{ shipment: ShipmentDetail }>(`/api/shipments/${id}`, {
         method: "POST",
         body: JSON.stringify(body),
+        pin,
       });
       showToast(done, "success");
       return shipment;

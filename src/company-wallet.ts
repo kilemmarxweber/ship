@@ -136,6 +136,10 @@ export function withdrawCompany(
     method: "POST",
     idempotencyKey: key,
     replayScope: "WITHDRAW",
+    pin: {
+      title: `Retrait vers ${input.phone}`,
+      amounts: [{ currency: input.currency, cents: input.amountCents }],
+    },
     body: JSON.stringify({ ...rest, idempotencyKey: key }),
   });
 }

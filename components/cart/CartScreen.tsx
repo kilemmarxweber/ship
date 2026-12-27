@@ -36,6 +36,7 @@ import type { CartPlan } from "@/src/cart-plan";
 import { cartQueryKey, useCart } from "@/src/cart-store";
 import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
+import { cartAmounts } from "@/src/wallet-pin-prompt";
 import { isValidContactPhone } from "@/src/phone";
 import {
     geoErrorCode,
@@ -585,6 +586,19 @@ export default function CartScreen() {
         method: "POST",
         idempotencyKey,
         replayScope: "CHECKOUT",
+        pin: {
+          title: "Payer ma commande",
+          // Ce que le code PIN autorise à débiter.
+          amounts: cartAmounts(
+            paying.map((item) => ({
+              currency: item.product.currency ?? currency,
+              priceCents: item.product.priceCents,
+              quantity: item.quantity,
+            })),
+            fulfillmentType === "DELIVERY" ? shippingCents : 0,
+            plan.data ? [...plan.data.missions.flatMap((mission) => mission.shops), ...plan.data.collects] : undefined,
+          ),
+        },
         body: JSON.stringify({
           fulfillmentType,
           transportMode,

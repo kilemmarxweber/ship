@@ -602,6 +602,10 @@ function BoostTab({ product }: { product: ToolProduct }) {
         `/api/products/${product.id}/boost`,
         {
           method: "POST",
+          pin: {
+            title: "Payer ShipBoost",
+            amounts: info ? [{ currency: info.currency, cents: total }] : [],
+          },
           body: JSON.stringify({
             days: pack.days,
             zones: targeted ? zones : undefined,

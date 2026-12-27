@@ -649,6 +649,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         }),
         idempotencyKey: key,
         replayScope: "GIFT",
+        pin: { title: "Envoyer un cadeau", amounts: [{ currency: "USD", cents: amountCents }] },
       });
       await clearPaymentIdempotencyKey(intent);
       setGiftOpen(false);

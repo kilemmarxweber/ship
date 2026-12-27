@@ -49,9 +49,10 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
     clear();
     setStep(next);
   }
-  async function act(body: object, done: string, currency?: string) {
+  async function act(body: object, done: string, currency?: string, cents?: number) {
     setPayCurrency(currency);
-    if (!(await run(body, done))) return;
+    const pin = currency && cents ? { title: "Payer le transport", amounts: [{ currency, cents }] } : undefined;
+    if (!(await run(body, done, pin))) return;
     setStep("main");
     setNote("");
   }
@@ -208,6 +209,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
                   { action: "accept", quoteId: quote.id, dueCents: quote.dueCents },
                   "Transport payé : la boutique peut expédier",
                   quote.currency,
+                  quote.dueCents,
                 )
               }
             />
@@ -257,6 +259,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
                 { action: "request_delivery", cents: offer.cents, currency: offer.currency },
                 "Livraison payée : un livreur va être choisi",
                 offer.currency,
+                offer.cents,
               )
             }
           />

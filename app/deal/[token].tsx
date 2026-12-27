@@ -115,6 +115,10 @@ export default function DealPayScreen() {
         deal?: ShipDealDetail;
       }>(`/api/shipdeals/token/${deal.token}/checkout`, {
         method: "POST",
+        pin: {
+          title: preorder ? "Payer la précommande" : "Payer l’offre",
+          amounts: [{ currency: deal.currency, cents: preorder ? productCents : deal.totalCents }],
+        },
         body: JSON.stringify({
           // Précommande : retrait ou livraison se choisit quand le colis est prêt.
           fulfillmentType: preorder ? "PICKUP" : mode,

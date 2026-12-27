@@ -75,10 +75,15 @@ export function PreorderTracker({
     };
   }, []);
 
-  async function run(key: string, action: Parameters<typeof preorderAction>[1], done: string) {
+  async function run(
+    key: string,
+    action: Parameters<typeof preorderAction>[1],
+    done: string,
+    pin?: Parameters<typeof preorderAction>[2],
+  ) {
     setBusy(key);
     try {
-      const result = await preorderAction(deal.id, action);
+      const result = await preorderAction(deal.id, action, pin);
       showToast(done, "success");
       onChanged(result.deal);
       return result;
@@ -337,6 +342,10 @@ export function PreorderTracker({
                   expectedFeeCents: fulfillment.feeCents ?? 0,
                 },
                 "Frais payés : la livraison est lancée",
+                {
+                  title: "Payer la livraison",
+                  amounts: [{ currency: deal.currency, cents: fulfillment.feeCents ?? 0 }],
+                },
               ).then((result) => {
                 if (result?.orderId) router.push(`/orders/${result.orderId}` as Href);
               })

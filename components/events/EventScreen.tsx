@@ -154,6 +154,10 @@ export function EventScreen({ eventId }: { eventId: string }) {
           method: "POST",
           idempotencyKey: key,
           replayScope: "TICKET",
+          pin: {
+            title: "Acheter le billet",
+            amounts: selectedType ? [{ currency: row.currency, cents: selectedType.priceCents }] : [],
+          },
           body: JSON.stringify({
             ticketTypeId: selected,
             qty: 1,

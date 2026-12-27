@@ -30,6 +30,7 @@ import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { MontageRenderCard } from "@/components/montage/MontageRenderCard";
 import { ToastHost } from "@/components/Toast";
+import { PinPromptHost } from "@/components/wallet/PinPromptHost";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 import { DURATION } from "@/src/animations/motion.tokens";
 import { api } from "@/src/api";
@@ -235,6 +236,7 @@ function RootLayout() {
           <Stack.Screen name="profile/favorites" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="profile/notifications" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="profile/delete-account" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="profile/wallet-pin" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="live" />
@@ -318,6 +320,8 @@ function RootLayout() {
         {showLaunch ? null : <NotificationsSetupHost />}
         {/* Vidéo MP4 de l'article qui vient d'être publié : avancement, partage. */}
         {showLaunch ? null : <MontageRenderCard />}
+        {/* Code PIN demandé au moment de payer. */}
+        <PinPromptHost />
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

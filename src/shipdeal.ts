@@ -15,6 +15,7 @@
  * - retrait ou livraison se choisit quand le colis est prêt ; la livraison
  *   est chiffrée à ce moment et payée à part.
  */
+import type { PinContext } from "@/src/wallet-pin-prompt";
 import { api } from "@/src/api";
 import { formatBirthDateInput } from "@/src/birth-date";
 
@@ -462,7 +463,7 @@ type PreorderActionBody =
   | { action: "cancel"; reason: string }
   | { action: "unavailable"; reason: string };
 
-export function preorderAction(dealId: string, body: PreorderActionBody) {
+export function preorderAction(dealId: string, body: PreorderActionBody, pin?: PinContext) {
   return api<{
     deal: ShipDealDetail;
     orderId?: string;
@@ -471,7 +472,12 @@ export function preorderAction(dealId: string, body: PreorderActionBody) {
     refundDue?: { missingCents: number; deadline: string } | null;
   }>(
     `/api/shipdeals/${dealId}/preorder`,
-    { method: "POST", body: JSON.stringify(body) },
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+      // Sans montant : les remboursements faits par la boutique.
+      pin: pin ?? { title: "Rembourser le client", amounts: [] },
+    },
   );
 }
 

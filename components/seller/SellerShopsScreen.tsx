@@ -156,9 +156,12 @@ export function SellerShopsScreen() {
     setProBusyId(shop.id);
     try {
       const key = await paymentIdempotencyKey(intent);
+      // Prix dans la devise de la boutique : affiché avec la demande du code PIN.
+      const price = await api<{ currency: string; priceCents: number }>(`/api/shops/${shop.slug}/pro`);
       const res = await api<{ proUntil?: string }>(`/api/shops/${shop.slug}/pro`, {
         method: "POST",
         headers: { "Idempotency-Key": key },
+        pin: { title: "Activer ShipPro", amounts: [{ currency: price.currency, cents: price.priceCents }] },
       });
       await clearPaymentIdempotencyKey(intent);
       showToast(

@@ -283,6 +283,7 @@ export function SellerOrdersScreen() {
         `/api/orders/${cancelOrderId}/vendor-cancel`,
         {
           method: "POST",
+          pin: { title: "Rembourser le client", amounts: [] },
           body: JSON.stringify({
             reason: cancelReason,
             note: cancelNote.trim() || undefined,

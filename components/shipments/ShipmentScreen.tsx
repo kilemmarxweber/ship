@@ -23,7 +23,7 @@ import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useSession } from "@/src/session";
-import { isShipmentOpen, SHIPMENT_STATUS_LABEL, type ShipmentAction, type ShipmentDetail } from "@/src/shipments";
+import { isShipmentOpen, OWN_PURCHASE, SHIPMENT_STATUS_LABEL, type ShipmentAction, type ShipmentDetail } from "@/src/shipments";
 import { useColors } from "@/src/use-colors";
 import { useShipmentAction } from "@/src/use-shipment-action";
 
@@ -117,6 +117,17 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
   );
 
   function actions() {
+    if (shipment.role === "BUYER") {
+      return (
+        <>
+          <Text style={text}>{OWN_PURCHASE}</Text>
+          <ShipButton
+            label="Voir ma commande"
+            onPress={() => router.push(`/orders/${shipment.orders[0]?.id}` as Href)}
+          />
+        </>
+      );
+    }
     if (weighing) {
       return (
         <>

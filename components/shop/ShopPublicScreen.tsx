@@ -1059,6 +1059,7 @@ ${shopUrl}`,
             onIndexChange={setReelIndex}
             onExit={exitReel}
             onBuy={setBuyProduct}
+            buying={Boolean(buyProduct)}
             shop={{ name: shop.name, logoUrl: shop.logoUrl, verified }}
             focusId={filtering ? undefined : focusId}
             width={screenW}

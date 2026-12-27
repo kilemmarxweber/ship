@@ -99,6 +99,27 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   /** Zoom (pince, double-tap) : photos seulement, jamais sur une vidéo. */
   const photos = useMemo(() => gallery.filter((url) => !isVideoUrl(url)), [gallery]);
   const focused = useIsFocused();
+  /**
+   * Départ vers le panier ou la messagerie : la fiche se retire tout de suite,
+   * mais elle n'est « fermée » qu'une fois l'écran quitté. Fermée avant, le mur
+   * relançait son son le temps de la navigation.
+   */
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    if (!focused) {
+      onClose();
+      return;
+    }
+    // Navigation restée sans effet : ne pas laisser le mur figé.
+    const stuck = setTimeout(onClose, 1500);
+    return () => clearTimeout(stuck);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving, focused]);
+  function leaveFor(href: Href) {
+    setLeaving(true);
+    router.push(href);
+  }
   const imageTotal = gallery.length;
   const [imageIndex, setImageIndex] = useState(0);
   const imageCurrent =
@@ -232,10 +253,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     setBuying(true);
     try {
       const ok = await addToBag();
-      if (ok) {
-        onClose();
-        router.push("/(tabs)/cart" as Href);
-      }
+      if (ok) leaveFor("/(tabs)/cart" as Href);
     } finally {
       setBuying(false);
     }
@@ -278,8 +296,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         `Bonjour, je souhaite discuter de « ${product.title} ».`,
       );
       if (!id) return;
-      onClose();
-      router.push({
+      leaveFor({
         pathname: "/(tabs)/messages/[id]",
         params: { id },
       });
@@ -307,12 +324,13 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         }${color ? `, couleur ${color}` : ""}).`,
       ).catch(() => null);
       showToast("Réservation demandée — le vendeur confirmera", "success");
-      onClose();
       if (id) {
-        router.push({
+        leaveFor({
           pathname: "/(tabs)/messages/[id]",
           params: { id },
         });
+      } else {
+        onClose();
       }
     } catch (cause) {
       showToast(
@@ -439,7 +457,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
 
   return (
     <Modal
-      visible={Boolean(product)}
+      visible={Boolean(product) && !leaving}
       animationType="slide"
       presentationStyle="fullScreen"
       statusBarTranslucent

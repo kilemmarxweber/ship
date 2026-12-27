@@ -45,6 +45,7 @@ export function ShopReel({
   onIndexChange,
   onExit,
   onBuy,
+  buying,
   shop,
   focusId,
   width,
@@ -55,6 +56,8 @@ export function ShopReel({
   onIndexChange: (index: number) => void;
   onExit: () => void;
   onBuy: (product: Product) => void;
+  /** Fiche d'achat ouverte : image et son figés, repris à la fermeture. */
+  buying?: boolean;
   shop: ShopInfo;
   focusId?: string;
   width: number;
@@ -143,7 +146,7 @@ export function ShopReel({
           const isActive = i === active;
           const slides = mediaList(item.images);
           const still = stillOf(item.images);
-          const playing = isActive && focused && !paused;
+          const playing = isActive && focused && !paused && !buying;
           const compare =
             item.compareAtCents && item.compareAtCents > item.priceCents
               ? item.compareAtCents

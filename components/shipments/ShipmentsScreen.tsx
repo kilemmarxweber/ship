@@ -15,7 +15,7 @@ import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { formatEstimate, formatWeight } from "@/src/product-measures";
 import { useSession } from "@/src/session";
-import { MODE_ICON, MODE_LABEL, SHIPMENT_STATUS_LABEL, type ShipmentStatus, type ShipmentView } from "@/src/shipments";
+import { MODE_ICON, MODE_LABEL, OWN_PURCHASE, SHIPMENT_STATUS_LABEL, type ShipmentStatus, type ShipmentView } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
@@ -167,7 +167,9 @@ function ShipmentRow({ row, showShop }: { row: ShipmentView; showShop: boolean }
   const { quote, orders, status } = row;
   const mode = quote?.mode ?? row.preferredMode;
   const weight = quote ? formatWeight(quote.weightGrams) : formatEstimate(row.estimatedWeight);
-  const next = NEXT[status];
+  /** Son propre achat : c'est la boutique, ou un autre admin, qui s'en occupe. */
+  const mine = row.role === "BUYER";
+  const next = mine ? undefined : NEXT[status];
   const image = mediaUrl(orders.find((order) => order.image)?.image);
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
@@ -196,12 +198,13 @@ function ShipmentRow({ row, showShop }: { row: ShipmentView; showShop: boolean }
           <Text style={[styles.meta, { color: next ? c.primary : c.text, fontWeight: "800" }]}>
             {SHIPMENT_STATUS_LABEL[status]}
           </Text>
+          {mine ? <Text style={[styles.meta, { color: c.textMuted }]}>{OWN_PURCHASE}</Text> : null}
         </View>
       </View>
       <ShipButton
-        label={next ?? "Voir le détail"}
+        label={mine ? "Voir ma commande" : (next ?? "Voir le détail")}
         variant={next ? "orange" : "ghost"}
-        onPress={() => router.push(`/shops/shipments?id=${row.id}` as Href)}
+        onPress={() => router.push((mine ? `/orders/${orders[0]?.id}` : `/shops/shipments?id=${row.id}`) as Href)}
       />
     </View>
   );

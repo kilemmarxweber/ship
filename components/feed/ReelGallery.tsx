@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -76,7 +84,16 @@ export function ReelGallery(props: ReelGalleryProps) {
   );
 }
 
+/** Glissement parti du texte ou de la carte, posés par-dessus les images. */
+export type GallerySwipe = {
+  /** Le doigt glisse : les images le suivent. */
+  drag: (dx: number) => void;
+  /** Doigt levé : image suivante, précédente, ou retour en place. */
+  release: (dx: number, velocityX: number) => void;
+};
+
 type ReelGalleryProps = {
+  swipeRef?: Ref<GallerySwipe>;
   urls: string[];
   playing: boolean;
   muted: boolean;
@@ -98,6 +115,7 @@ function ReelGalleryContent({
   onTap,
   dotsBottom,
   poster,
+  swipeRef,
 }: ReelGalleryProps) {
   const scrollRef = useRef<{
     scrollTo: (opts: { x: number; y?: number; animated?: boolean }) => void;
@@ -110,6 +128,8 @@ function ReelGalleryContent({
 
   const canCarousel = urls.length > 1;
   const currentIsVideo = canCarousel && isVideoUrl(urls[index] ?? "");
+  // Une vidéo qui joue ne se fait pas défiler, ni sur l'image ni sur le texte.
+  const canSwipe = canCarousel && (!currentIsVideo || !playing);
 
   const goNext = useCallback(() => {
     if (!canCarousel) return;
@@ -139,6 +159,34 @@ function ReelGalleryContent({
     indexRef.current = clamped;
     setIndex(clamped);
   }
+
+  useImperativeHandle(
+    swipeRef,
+    () => ({
+      drag(dx) {
+        // Sur le web, l'accroche des pages ramènerait l'image à chaque pas.
+        if (!canSwipe || Platform.OS === "web") return;
+        dragging.current = true;
+        const x = indexRef.current * width - dx;
+        scrollRef.current?.scrollTo({
+          x: Math.max(0, Math.min(x, (urls.length - 1) * width)),
+          animated: false,
+        });
+      },
+      release(dx, velocityX) {
+        if (!canSwipe) return;
+        dragging.current = false;
+        resumeAt.current = Date.now() + IDLE_MS;
+        const far = Math.abs(dx) > width / 5 || Math.abs(velocityX) > 500;
+        const step = far && dx !== 0 ? (dx < 0 ? 1 : -1) : 0;
+        const next = Math.max(0, Math.min(urls.length - 1, indexRef.current + step));
+        indexRef.current = next;
+        setIndex(next);
+        scrollRef.current?.scrollTo({ x: next * width, animated: true });
+      },
+    }),
+    [canSwipe, urls.length, width],
+  );
 
   if (urls.length === 0) {
     return <View style={[styles.frame, { width, height }]} />;
@@ -170,7 +218,7 @@ function ReelGalleryContent({
         nestedScrollEnabled
         directionalLockEnabled
         disableIntervalMomentum
-        scrollEnabled={!currentIsVideo || !playing}
+        scrollEnabled={canSwipe}
         showsHorizontalScrollIndicator={false}
         onScrollBeginDrag={() => {
           dragging.current = true;

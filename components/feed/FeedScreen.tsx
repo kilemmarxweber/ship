@@ -909,10 +909,12 @@ export function FeedScreen() {
       busyChallengeId,
       storyShopIds,
       storyOpen,
+      buying: Boolean(buyProduct),
     }),
     [
       active,
       busyChallengeId,
+      buyProduct,
       expandedCaptionId,
       focused,
       lives.dataUpdatedAt,
@@ -1527,10 +1529,12 @@ export function FeedScreen() {
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
                 const isCurrent = index === active;
                 const mountMedia = isCurrent || index === active + 1;
+                // Fiche d'achat ouverte : le son du fil s'arrête, puis reprend au même endroit.
                 const mediaPlaying =
                   isCurrent &&
                   !paused &&
                   !storyOpen &&
+                  !buyProduct &&
                   (focused || commentProduct?.id === item.id);
                 return (
                   <View

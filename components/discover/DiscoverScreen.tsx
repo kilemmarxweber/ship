@@ -423,8 +423,8 @@ export function DiscoverScreen() {
   const playing = Boolean(focused);
 
   const cardExtraData = useMemo(
-    () => ({ activeFocus, muted, playing }),
-    [activeFocus, muted, playing],
+    () => ({ activeFocus, muted, playing, buying: Boolean(buyProduct) }),
+    [activeFocus, muted, playing, buyProduct],
   );
   const challenge = surface.data?.challenges?.find((row) => !row.done) ?? null;
   const highlights = surface.data?.highlights ?? [];
@@ -581,6 +581,7 @@ export function DiscoverScreen() {
                   videoBadge={videoBadge}
                   playing={playing && activeFocus === key}
                   muted={muted || activeFocus !== key}
+                  paused={Boolean(buyProduct)}
                   onFocus={() => setFocusKey(key)}
                   onMute={() => {
                     setFocusKey(key);
@@ -1068,6 +1069,7 @@ export function DiscoverScreen() {
                 height={colH}
                 playing={playing && activeFocus === key}
                 muted={muted || activeFocus !== key}
+                paused={Boolean(buyProduct)}
                 onFocus={() => setFocusKey(key)}
                 onMute={() => {
                   setFocusKey(key);

@@ -17,6 +17,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ComplaintBlock } from "@/components/orders/ComplaintBlock";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { QrCard } from "@/components/orders/QrCard";
 import { qrStillNeeded } from "@/src/order-live";
@@ -247,6 +248,7 @@ export function DeliveryTrackingScreen({
             </Pressable>
           ) : null}
           {handedOver ? <OrderIssueBlock order={order} light /> : null}
+          <ComplaintBlock orderId={order.id} buyerId={order.buyerId} light />
 
           {(showQrFirst || details) && qrPayload && !handedOver && needsQr ? (
             <View

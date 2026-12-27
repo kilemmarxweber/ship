@@ -842,7 +842,8 @@ function BuyVideo({
         blurBackdrop={false}
         recyclingKey={`buy-${poster}`}
       />
-      <ReelVideo uri={uri} playing={active && !paused} muted={false} loop fitWide backdrop={poster} />
+      {/* Sans le son : acheter se fait au calme, le fil reprend à la fermeture. */}
+      <ReelVideo uri={uri} playing={active && !paused} muted loop fitWide backdrop={poster} />
       {paused ? (
         <View pointerEvents="none" style={styles.videoPaused}>
           <View style={styles.videoPlay}>

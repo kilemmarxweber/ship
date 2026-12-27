@@ -48,6 +48,7 @@ export function DiscoverCard({
   height,
   playing,
   muted,
+  paused,
   videoBadge,
   onFocus,
   onMute,
@@ -59,6 +60,8 @@ export function DiscoverCard({
   height: number;
   playing: boolean;
   muted: boolean;
+  /** Fiche d'achat ouverte : image et son figés, repris au même endroit. */
+  paused?: boolean;
   videoBadge?: boolean;
   onFocus: () => void;
   onMute: () => void;
@@ -136,7 +139,7 @@ export function DiscoverCard({
         <ReelGallery
           // Carte du mur : photos à la taille de la case (vidéos inchangées).
           urls={galleryUrls}
-          playing
+          playing={!paused}
           muted={muted || (Boolean(product.soundtrack?.audioUrl) && !allVideosMixed(product.images))}
           width={width}
           height={height}
@@ -151,7 +154,7 @@ export function DiscoverCard({
           uri={
             mediaUrl(product.soundtrack.audioUrl) ?? product.soundtrack.audioUrl
           }
-          playing={playing}
+          playing={!paused}
           muted={muted}
           startMs={product.soundtrackStartMs ?? 0}
         />

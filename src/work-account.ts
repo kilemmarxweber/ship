@@ -20,6 +20,8 @@ export type WorkAccount = {
   canOpenShop: boolean;
   /** Faux pour un partenaire (absent : ancien serveur). */
   canBuy?: boolean;
+  /** Boutique fermée : pourquoi ce compte n'en ouvre pas une autre. */
+  closedShopMessage?: string | null;
 };
 
 const accountKey = (token: string) => `work.account:${token}`;

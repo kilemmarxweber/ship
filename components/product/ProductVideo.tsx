@@ -2,10 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { useVideoFill } from "@/components/media/useVideoFill";
+import { usePauseWhile } from "@/components/product/usePauseWhile";
 import { videoPoster } from "@/src/media";
 
 /**
@@ -17,9 +18,12 @@ import { videoPoster } from "@/src/media";
 export function ProductVideo({
   uri,
   style,
+  held,
 }: {
   uri: string;
   style?: StyleProp<ViewStyle>;
+  /** Achat en cours : le son se tait. */
+  held?: boolean;
 }) {
   const focused = useIsFocused();
   const [started, setStarted] = useState(false);
@@ -30,9 +34,7 @@ export function ProductVideo({
   });
   const { contentFit, onLayout } = useVideoFill(player);
 
-  useEffect(() => {
-    if (!focused) player.pause();
-  }, [focused, player]);
+  usePauseWhile(player, !focused || Boolean(held));
 
   return (
     <View style={[styles.frame, style]} onLayout={onLayout}>

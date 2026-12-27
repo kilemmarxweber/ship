@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import {
   router,
+  useFocusEffect,
   useIsFocused,
   useLocalSearchParams,
   type Href,
 } from "expo-router";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -168,6 +169,9 @@ export default function PublishedProductScreen() {
 
   const [pending, setPending] = useState(false);
   const [buying, setBuying] = useState(false);
+  /** « Acheter » coupe le son ; il reprend au retour sur la fiche. */
+  const [held, setHeld] = useState(false);
+  useFocusEffect(useCallback(() => setHeld(false), []));
   const [showComments, setShowComments] = useState(false);
   /** Partenaire de livraison : il consulte l'article, sans acheter. */
   const partner = usePartnerAccount();
@@ -239,8 +243,10 @@ export default function PublishedProductScreen() {
   async function buyNow() {
     if (buying || pending) return;
     setBuying(true);
+    setHeld(true);
     try {
       if (await addToBag()) router.push("/(tabs)/cart" as Href);
+      else setHeld(false);
     } finally {
       setBuying(false);
     }
@@ -375,6 +381,7 @@ export default function PublishedProductScreen() {
                   key={cover}
                   uri={mediaUrl(cover) ?? cover}
                   style={ui.cover}
+                  held={held}
                 />
               ) : cover ? (
                 <ProductWallImage
@@ -517,7 +524,7 @@ export default function PublishedProductScreen() {
             </View>
 
             {/* Vidéo longue de l'article (prête et servie) */}
-            <ProductLongVideo productId={product.id} />
+            <ProductLongVideo productId={product.id} held={held} />
 
             {/* Vendeur : réduction, ShipBoost, ShipCreator */}
             {product.canManage ? (

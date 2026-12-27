@@ -112,7 +112,9 @@ export function OnboardFlow({
   const [instagram, setInstagram] = useState("");
   const [x, setX] = useState("");
   const sellerAge = useSellerAge();
-  const noShop = noShopReason(useWorkAccount().work);
+  const { work } = useWorkAccount();
+  const noShop = noShopReason(work);
+  const closedShop = noShop ? null : (work?.closedShopMessage ?? null);
 
   const nameMissing = name.trim().length < 2;
 
@@ -157,16 +159,16 @@ export function OnboardFlow({
     }
   }
 
-  // Livreur ou partenaire de livraison : le serveur refuse la boutique.
-  if (noShop) {
+  // Livreur, partenaire ou boutique fermée : le serveur refuse la boutique.
+  if (noShop || closedShop) {
     return (
       <ScrollView contentContainerStyle={styles.wrap}>
         <IconBackButton color={c.text} onPress={onBack} />
         <Text style={styles.title}>Devenir Business</Text>
         <View style={styles.ageCard}>
-          <Ionicons name="bicycle" size={28} color={c.primary} />
-          <Text style={styles.ageTitle}>Pas de boutique avec ce compte</Text>
-          <Text style={[styles.lead, styles.ageText]}>{noShop}</Text>
+          <Ionicons name={noShop ? "bicycle" : "lock-closed"} size={28} color={c.primary} />
+          <Text style={styles.ageTitle}>{noShop ? "Pas de boutique avec ce compte" : "Boutique fermée"}</Text>
+          <Text style={[styles.lead, styles.ageText]}>{noShop ?? closedShop}</Text>
         </View>
         <Pressable style={styles.ctaPress} onPress={onBack}>
           <View style={[styles.cta, { backgroundColor: c.primary }]}>

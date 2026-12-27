@@ -10,9 +10,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
+import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoSource } from "expo-video";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { usePauseWhile } from "@/components/product/usePauseWhile";
 import { mediaUrl } from "@/src/api";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { useDataSaver } from "@/src/video-prefs";
@@ -59,7 +61,7 @@ function clock(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function Player({ video, startAt }: { video: LongVideo; startAt: number }) {
+function Player({ video, startAt, held }: { video: LongVideo; startAt: number; held: boolean }) {
   const saver = useDataSaver();
   const [quality, setQuality] = useState<Quality>(saver ? "480p" : "auto");
   const [menu, setMenu] = useState(false);
@@ -73,6 +75,8 @@ function Player({ video, startAt }: { video: LongVideo; startAt: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  const focused = useIsFocused();
+  usePauseWhile(player, !focused || held);
 
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
     if (Math.abs(currentTime - lastSaved.current) >= 5) {
@@ -147,7 +151,7 @@ function Player({ video, startAt }: { video: LongVideo; startAt: number }) {
 }
 
 /** Vignette d'abord ; le lecteur ne se charge qu'à l'appui. */
-export function LongVideoPlayer({ video }: { video: LongVideo }) {
+export function LongVideoPlayer({ video, held = false }: { video: LongVideo; held?: boolean }) {
   const [open, setOpen] = useState(false);
   const [startAt, setStartAt] = useState(0);
   const resume = savedPosition(video);
@@ -162,7 +166,7 @@ export function LongVideoPlayer({ video }: { video: LongVideo }) {
       </View>
       <View style={[s.frameBox, { aspectRatio: ratio }]}>
         {open ? (
-          <Player video={video} startAt={startAt} />
+          <Player video={video} startAt={startAt} held={held} />
         ) : (
           <Pressable
             accessibilityRole="button"
@@ -267,7 +271,7 @@ const s = StyleSheet.create({
 });
 
 /** Bloc de la page article : seulement une vidéo prête, et servie (VIDEO_PIPELINE=on). */
-export function ProductLongVideo({ productId }: { productId: string }) {
+export function ProductLongVideo({ productId, held }: { productId: string; held?: boolean }) {
   const query = useQuery({
     queryKey: ["long-video", productId],
     queryFn: () => fetchProductLongVideo(productId),
@@ -276,5 +280,5 @@ export function ProductLongVideo({ productId }: { productId: string }) {
   if (!query.data?.live || video?.status !== "DONE" || !(video.hlsUrl || video.fallbackUrl)) {
     return null;
   }
-  return <LongVideoPlayer video={video} />;
+  return <LongVideoPlayer video={video} held={held} />;
 }

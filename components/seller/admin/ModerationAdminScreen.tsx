@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -64,41 +64,27 @@ export function ModerationAdminScreen() {
   const events = q.data?.events ?? [];
   const pagedEvents = usePaged(events, String(events.length));
 
-  function reactivate(userId: string) {
-    Alert.alert(
-      "Réactiver le compte ?",
-      "Les boutiques seront rouvertes ; les produits restent masqués.",
-      [
-        { text: "Annuler", style: "cancel" },
-        {
-          text: "Réactiver",
-          onPress: () => {
-            void (async () => {
-              setBusyId(userId);
-              try {
-                await api("/api/admin/moderation", {
-                  method: "POST",
-                  body: JSON.stringify({ userId, action: "reactivate" }),
-                });
-                showToast("Compte réactivé", "success");
-                await queryClient.invalidateQueries({
-                  queryKey: ["admin-moderation"],
-                });
-              } catch (cause) {
-                showToast(
-                  cause instanceof Error
-                    ? friendlyError(cause)
-                    : "Réactivation impossible",
-                  "error",
-                );
-              } finally {
-                setBusyId(null);
-              }
-            })();
-          },
-        },
-      ],
-    );
+  async function reactivate(userId: string) {
+    const sure = await askConfirm({
+      title: "Réactiver le compte ?",
+      message: "Les boutiques seront rouvertes ; les produits restent masqués.",
+      confirmLabel: "Réactiver",
+      destructive: false,
+    });
+    if (!sure) return;
+    setBusyId(userId);
+    try {
+      await api("/api/admin/moderation", {
+        method: "POST",
+        body: JSON.stringify({ userId, action: "reactivate" }),
+      });
+      showToast("Compte réactivé", "success");
+      await queryClient.invalidateQueries({ queryKey: ["admin-moderation"] });
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Réactivation impossible", "error");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (

@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-nat
 
 import { QrCode } from "@/components/ui/QrCode";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { showToast } from "@/src/toast";
@@ -104,7 +105,6 @@ function Button({ label, onPress, tone = "plain", disabled }: { label: string; o
 /** Accepter ou refuser, pour toute la mission. */
 function Decision({ id, canAccept, canRefuse, onDone }: { id: string; canAccept: boolean; canRefuse: boolean; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
   async function send(action: "accept" | "refuse") {
     setBusy(true);
     try {
@@ -115,19 +115,18 @@ function Decision({ id, canAccept, canRefuse, onDone }: { id: string; canAccept:
       showToast(friendlyError(cause, "Action impossible"), "error");
     } finally {
       setBusy(false);
-      setSure(false);
     }
+  }
+  async function refuse() {
+    const sure = await askConfirm({ title: "Refuser la mission ?", confirmLabel: "Refuser" });
+    if (sure) await send("refuse");
   }
   if (!canAccept && !canRefuse) return null;
   return (
     <View style={styles.row}>
       {canAccept ? <Button label="Accepter" tone="go" disabled={busy} onPress={() => void send("accept")} /> : null}
       {canRefuse ? (
-        <Button
-          label={sure ? "Confirmer le refus" : "Refuser"}
-          disabled={busy}
-          onPress={() => (sure ? void send("refuse") : setSure(true))}
-        />
+        <Button label="Refuser" disabled={busy} onPress={() => void refuse()} />
       ) : null}
     </View>
   );
@@ -152,11 +151,16 @@ export function MissionCard({ mission, onDone }: { mission: CourierMission; onDo
   );
 }
 
-/** Colis pas retiré à temps : le livreur peut passer la main (deux appuis). */
+/** Colis pas retiré à temps : le livreur peut passer la main. */
 function CedeButton({ id, onDone }: { id: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
   async function cede() {
+    const sure = await askConfirm({
+      title: "Céder la course ?",
+      message: "Elle est proposée à un autre livreur.",
+      confirmLabel: "Céder",
+    });
+    if (!sure) return;
     setBusy(true);
     try {
       const data = await api<{ offered?: boolean }>(`/api/courier/missions/${id}`, {
@@ -172,16 +176,11 @@ function CedeButton({ id, onDone }: { id: string; onDone: () => void }) {
       showToast(friendlyError(cause, "Action impossible"), "error");
     } finally {
       setBusy(false);
-      setSure(false);
     }
   }
   return (
     <View style={styles.row}>
-      <Button
-        label={sure ? "Confirmer la cession" : "Céder la course"}
-        disabled={busy}
-        onPress={() => (sure ? void cede() : setSure(true))}
-      />
+      <Button label="Céder la course" disabled={busy} onPress={() => void cede()} />
     </View>
   );
 }
@@ -190,6 +189,10 @@ export function OfferCard({ offer, paidToCompany, onDone }: { offer: CourierOffe
   const c = useColors();
   const [busy, setBusy] = useState(false);
   async function answer(action: "accept" | "decline") {
+    if (action === "decline") {
+      const sure = await askConfirm({ title: "Laisser cette course ?", confirmLabel: "Laisser" });
+      if (!sure) return;
+    }
     setBusy(true);
     try {
       await api(`/api/courier/offers/${offer.id}`, { method: "POST", body: JSON.stringify({ action }) });

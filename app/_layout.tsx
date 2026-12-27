@@ -30,6 +30,7 @@ import { LaunchSplash } from "@/components/LaunchSplash";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { MontageRenderCard } from "@/components/montage/MontageRenderCard";
 import { ToastHost } from "@/components/Toast";
+import { ConfirmHost } from "@/components/ui/ConfirmHost";
 import { PinPromptHost } from "@/components/wallet/PinPromptHost";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 import { DURATION } from "@/src/animations/motion.tokens";
@@ -323,6 +324,8 @@ function RootLayout() {
         {showLaunch ? null : <MontageRenderCard />}
         {/* Code PIN demandé au moment de payer. */}
         <PinPromptHost />
+        {/* « Voulez-vous vraiment… ? » avant d'annuler ou de supprimer. */}
+        <ConfirmHost />
         <ToastHost />
         <ProductWallCaptureHost />
         {showLaunch ? <LaunchSplash onPaint={onLaunchPaint} /> : null}

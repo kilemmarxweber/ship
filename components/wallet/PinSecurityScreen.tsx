@@ -1,13 +1,15 @@
 /** Code PIN du portefeuille : état, gel et appareils. */
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Pager } from "@/components/ui/Pager";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { PinFlow, type PinFlowKind } from "@/components/wallet/PinFlow";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { safeBack } from "@/src/nav";
 import { useSession } from "@/src/session";
@@ -23,6 +25,7 @@ export function PinSecurityScreen() {
   const [flow, setFlow] = useState<PinFlowKind | null>(null);
   const [freezing, setFreezing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
 
   const status = useQuery({
     queryKey: ["wallet-pin", token ?? "guest"],
@@ -30,9 +33,10 @@ export function PinSecurityScreen() {
     queryFn: pinApi.status,
   });
   const devices = useQuery({
-    queryKey: ["wallet-pin-devices", token ?? "guest"],
+    queryKey: ["wallet-pin-devices", token ?? "guest", page],
     enabled: Boolean(token) && status.data?.hasPin === true,
-    queryFn: pinApi.devices,
+    queryFn: () => pinApi.devices(page),
+    placeholderData: keepPreviousData,
   });
 
   const refresh = () => Promise.all([status.refetch(), devices.refetch()]);
@@ -110,7 +114,15 @@ export function PinSecurityScreen() {
           <Overview
             data={data}
             busy={busy}
-            onCancelReset={() => void act(pinApi.cancelReset, "Demande annulée : ton code actuel reste valable")}
+            onCancelReset={() =>
+              void askConfirm({
+                title: "Annuler la demande ?",
+                message: "Le nouveau code ne sera pas activé : ton code actuel reste valable.",
+                confirmLabel: "Annuler la demande",
+              }).then((sure) => {
+                if (sure) void act(pinApi.cancelReset, "Demande annulée : ton code actuel reste valable");
+              })
+            }
           />
           <View style={[styles.card, styles.list, { backgroundColor: c.card }]}>
             {data.disabled ? null : (
@@ -135,7 +147,11 @@ export function PinSecurityScreen() {
                       {device.current ? " · cet appareil" : ""}
                     </Text>
                     <Text style={[styles.meta, { color: c.textMuted }]}>
-                      {device.revokedAt ? "Retiré" : `Vu le ${pinDate(device.lastSeenAt)}`}
+                      {device.revokedAt
+                        ? "Retiré"
+                        : device.lastAction && device.lastActionAt
+                          ? `${device.lastAction} · ${pinDate(device.lastActionAt)}`
+                          : `Vu le ${pinDate(device.lastSeenAt)}`}
                     </Text>
                   </View>
                   {device.current ? null : (
@@ -152,6 +168,12 @@ export function PinSecurityScreen() {
                   )}
                 </View>
               ))}
+              <Pager
+                page={devices.data.page ?? 1}
+                pages={devices.data.pages ?? 1}
+                busy={devices.isPlaceholderData}
+                onPage={setPage}
+              />
             </View>
           ) : null}
         </>

@@ -929,6 +929,7 @@ export function FeedScreen() {
       storyShopIds,
       storyOpen,
       buying: Boolean(buyProduct),
+      inboxOpen,
     }),
     [
       active,
@@ -936,6 +937,7 @@ export function FeedScreen() {
       buyProduct,
       expandedCaptionId,
       focused,
+      inboxOpen,
       lives.dataUpdatedAt,
       me.data?.id,
       muted,
@@ -1548,12 +1550,13 @@ export function FeedScreen() {
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
                 const isCurrent = index === active;
                 const mountMedia = isCurrent || index === active + 1;
-                // Fiche d'achat ouverte : le son du fil s'arrête, puis reprend au même endroit.
+                // Fiche d'achat ou cloche ouverte : le son du fil s'arrête, puis reprend au même endroit.
                 const mediaPlaying =
                   isCurrent &&
                   !paused &&
                   !storyOpen &&
                   !buyProduct &&
+                  !inboxOpen &&
                   (focused || commentProduct?.id === item.id);
                 return (
                   <View

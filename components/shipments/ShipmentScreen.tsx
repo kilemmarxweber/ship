@@ -20,10 +20,20 @@ import { WeighForm } from "@/components/shipments/WeighForm";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useSession } from "@/src/session";
-import { isShipmentOpen, OWN_PURCHASE, SHIPMENT_STATUS_LABEL, type ShipmentAction, type ShipmentDetail } from "@/src/shipments";
+import {
+  articleText,
+  isShipmentOpen,
+  OWN_PURCHASE,
+  SHIPMENT_STATUS_LABEL,
+  shipmentArticles,
+  shipmentParcels,
+  type ShipmentAction,
+  type ShipmentDetail,
+} from "@/src/shipments";
 import { useColors } from "@/src/use-colors";
 import { useShipmentAction } from "@/src/use-shipment-action";
 
@@ -242,7 +252,15 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
             label="Retirer ce prix"
             variant="ghost"
             disabled={busy}
-            onPress={() => void act({ action: "withdraw" }, "Prix retiré")}
+            onPress={() =>
+              void askConfirm({
+                title: "Retirer ce prix ?",
+                message: "Le client ne pourra plus l’accepter.",
+                confirmLabel: "Retirer",
+              }).then((sure) => {
+                if (sure) void act({ action: "withdraw" }, "Prix retiré");
+              })
+            }
           />
         ) : null}
         {can("problem") ? (
@@ -268,31 +286,34 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
       <ShipmentSteps status={status} />
       <RefundNotice shipment={shipment} />
       <Panel>
-        {shipment.orders.map((order) => (
+        {shipmentArticles(shipment.orders).map((line) => (
           <Pressable
-            key={order.id}
-            onPress={() => router.push(`/orders/${order.id}` as Href)}
+            key={line.id}
+            onPress={() => router.push(`/orders/${line.id}` as Href)}
             accessibilityRole="link"
-            accessibilityLabel={`Voir la commande : ${order.title}`}
+            accessibilityLabel={`Voir la commande : ${line.title}`}
           >
-            <Text style={[text, { fontWeight: "700" }]}>
-              {order.quantity > 1 ? `${order.quantity} × ` : ""}
-              {order.title}
-            </Text>
+            <Text style={[text, { fontWeight: "700" }]}>{articleText(line)}</Text>
           </Pressable>
         ))}
         {shipment.role !== "BUYER" && isShipmentOpen(status)
-          ? shipment.orders.map((order) => (
+          ? shipmentParcels(shipment.orders).map((parcel) => (
               <ShipButton
-                key={order.id}
-                label={`Étiquette : ${order.title}`}
+                key={parcel.orderId}
+                label={parcel.label}
                 icon="qr-code-outline"
                 variant="ghost"
-                onPress={() => setLabelOrder({ id: order.id, productTitle: order.title })}
+                onPress={() => setLabelOrder({ id: parcel.orderId, productTitle: parcel.contents })}
               />
             ))
           : null}
-        <ParcelLabelSheet order={labelOrder} onClose={() => setLabelOrder(null)} />
+        <ParcelLabelSheet
+          order={labelOrder}
+          onClose={() => {
+            setLabelOrder(null);
+            void queryClient.invalidateQueries({ queryKey });
+          }}
+        />
         {recipient ? (
           <Text selectable style={muted}>
             À écrire sur le colis : {[recipient.name, recipient.phone, recipient.address].filter(Boolean).join(" · ")}

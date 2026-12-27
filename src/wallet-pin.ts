@@ -23,6 +23,9 @@ export type PinDevice = {
   current: boolean;
   lastSeenAt: string;
   revokedAt: string | null;
+  /** Absents avec un serveur pas encore à jour. */
+  lastAction?: string | null;
+  lastActionAt?: string | null;
 };
 
 export type PinProof = { currentPassword?: string; securityCode?: string };
@@ -58,7 +61,8 @@ export const pinApi = {
   sendCode: (purpose: "create" | "reset") => send<{ email?: string | null }>("/api/wallet/pin/code", "POST", { purpose }),
   freeze: () => send("/api/wallet/freeze", "POST"),
   unfreeze: (pin: string) => send("/api/wallet/freeze", "DELETE", undefined, pin),
-  devices: () => api<{ devices: PinDevice[] }>("/api/wallet/devices"),
+  devices: (page: number) =>
+    api<{ devices: PinDevice[]; page?: number; pages?: number }>(`/api/wallet/devices?page=${page}`),
   device: (id: string, action: "revoke" | "restore", pin: string) =>
     send(`/api/wallet/devices/${encodeURIComponent(id)}`, "POST", { action }, pin),
 };

@@ -1,3 +1,4 @@
+import * as Device from "expo-device";
 import { Platform } from "react-native";
 
 import { getAttestationHeader } from "@/src/security/device-integrity";
@@ -11,6 +12,17 @@ async function installId() {
   return cachedInstallId;
 }
 
+/**
+ * Nom que le téléphone se donne, pour la liste des appareils du portefeuille.
+ * iOS ne donne que « iPhone » comme nom : le modèle est plus parlant. Sur le
+ * web, le serveur le lit dans l'en-tête du navigateur.
+ */
+function phoneName(): Record<string, string> {
+  if (Platform.OS === "web") return {};
+  const name = Platform.OS === "ios" ? Device.modelName : (Device.deviceName ?? Device.modelName);
+  return name ? { "X-ShipShop-Device": encodeURIComponent(name) } : {};
+}
+
 /** Headers anti-abus complémentaires (le serveur décide toujours). */
 export async function securityHeaders(): Promise<Record<string, string>> {
   const id = await installId();
@@ -18,6 +30,7 @@ export async function securityHeaders(): Promise<Record<string, string>> {
   return {
     "X-ShipShop-Client": Platform.OS === "web" ? "web" : "mobile",
     "X-ShipShop-Install-Id": id,
+    ...phoneName(),
     ...attestation,
   };
 }

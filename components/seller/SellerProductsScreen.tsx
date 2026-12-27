@@ -5,7 +5,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -35,6 +34,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { isCancel } from "@/src/export-doc";
 import { formatMoney } from "@/src/format";
 import { coverOf } from "@/src/media";
@@ -360,27 +360,22 @@ export function SellerProductsScreen() {
     }
   }
 
-  function changeCurrency(next: AppCurrency) {
+  async function changeCurrency(next: AppCurrency) {
     if (!editing) return;
     const prev = parseCurrency(editing.currency);
     if (next === prev) return;
     const apply = () =>
       setEditing({ ...editing, currency: next, priceCents: 0 });
     if (editing.priceCents > 0) {
-      Alert.alert(
-        "Changer la monnaie ?",
-        "Changer de monnaie vide le prix. Continuer ?",
-        [
-          { text: "Annuler", style: "cancel" },
-          {
-            text: "Continuer",
-            onPress: () => {
-              apply();
-              setPriceText("");
-            },
-          },
-        ],
-      );
+      const sure = await askConfirm({
+        title: "Changer la monnaie ?",
+        message: "Changer de monnaie vide le prix. Continuer ?",
+        confirmLabel: "Continuer",
+        destructive: false,
+      });
+      if (!sure) return;
+      apply();
+      setPriceText("");
       return;
     }
     apply();
@@ -978,7 +973,9 @@ export function SellerProductsScreen() {
                 </View>
                 {soundId ? (
                   <Pressable
-                    onPress={() => {
+                    onPress={async () => {
+                      const sure = await askConfirm({ title: "Retirer le son ?", confirmLabel: "Retirer" });
+                      if (!sure) return;
                       setSoundId(null);
                       setSoundStartMs(0);
                       setLocalClip(null);

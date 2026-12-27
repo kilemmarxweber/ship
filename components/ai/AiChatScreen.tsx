@@ -25,6 +25,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { formatMoney } from "@/src/format";
 import { safeBack } from "@/src/nav";
 import { kvGet, kvSet } from "@/src/offline/db";
@@ -416,7 +417,11 @@ export function AiChatScreen() {
           </View>
         </View>
         <Pressable
-          onPress={resetConversation}
+          onPress={() =>
+            void askConfirm({ title: "Effacer cette conversation ?", confirmLabel: "Effacer" }).then((sure) => {
+              if (sure) resetConversation();
+            })
+          }
           hitSlop={10}
           style={[styles.iconHit, empty && { opacity: 0 }]}
           disabled={empty}

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import { api, apiUpload, isVideoUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { useT } from "@/src/i18n";
 import { pickMediaLibrary } from "@/src/pick-media";
 import {
@@ -360,7 +361,13 @@ export function FlashPubSettings() {
             <Pressable
               disabled={busy}
               onPress={() =>
-                setVideos((prev) => prev.filter((_, i) => i !== index))
+                void askConfirm({
+                  title: "Retirer cette vidéo ?",
+                  message: "Elle quitte la liste à l’enregistrement.",
+                  confirmLabel: "Retirer",
+                }).then((sure) => {
+                  if (sure) setVideos((prev) => prev.filter((_, i) => i !== index));
+                })
               }
               hitSlop={6}
             >

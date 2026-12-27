@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { plural, type AdminActions, type Vendor } from "@/components/seller/admin/shared";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { HAIRLINE } from "@/src/theme";
@@ -93,13 +94,21 @@ export function ShopArticles({ vendor, actions }: { vendor: Vendor; actions: Adm
               {on || item.status === "HIDDEN" ? (
                 <Pressable
                   disabled={actions.busy}
-                  onPress={() =>
+                  onPress={async () => {
+                    if (on) {
+                      const sure = await askConfirm({
+                        title: "Archiver cet article ?",
+                        message: item.title,
+                        confirmLabel: "Archiver",
+                      });
+                      if (!sure) return;
+                    }
                     void change(
                       on ? "hide_products" : "activate_products",
                       [item.id],
                       on ? "Article archivé" : "Article republié",
-                    )
-                  }
+                    );
+                  }}
                   style={[styles.btn, actions.busy && { opacity: 0.5 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`${on ? "Archiver" : "Republier"} ${item.title}`}

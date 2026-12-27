@@ -1,3 +1,4 @@
+import { askConfirm } from "@/src/confirm";
 import { safeBack } from "@/src/nav";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
@@ -696,7 +697,12 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   async function onStopPress() {
     if (busy || hostPending) return;
     if (isHost && !ended) {
-      await endLive();
+      const sure = await askConfirm({
+        title: "Terminer le live ?",
+        message: "Les spectateurs ne pourront plus le suivre.",
+        confirmLabel: "Terminer",
+      });
+      if (sure) await endLive();
       return;
     }
     goHome();

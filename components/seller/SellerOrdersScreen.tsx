@@ -1,3 +1,4 @@
+import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { IconBackButton } from "@/components/ui/IconBackButton";
@@ -8,7 +9,6 @@ import { router, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Modal,
     Pressable,
     ScrollView,
@@ -247,23 +247,22 @@ export function SellerOrdersScreen() {
   }
 
   /** La boutique atteste qu'elle a repris le colis : le livreur ne peut pas le faire seul. */
-  function confirmReturn(orderId: string) {
-    Alert.alert("Retour du colis", "Vous avez bien le colis en main ?", [
-      { text: "Non", style: "cancel" },
-      {
-        text: "Oui, je l'ai",
-        onPress: () => {
-          void api(`/api/orders/${orderId}/confirm-return`, { method: "POST" })
-            .then(() => {
-              showToast("Retour confirmé", "success");
-              return refresh();
-            })
-            .catch((cause) =>
-              showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error"),
-            );
-        },
-      },
-    ]);
+  async function confirmReturn(orderId: string) {
+    const sure = await askConfirm({
+      title: "Retour du colis",
+      message: "Vous avez bien le colis en main ?",
+      confirmLabel: "Oui, je l'ai",
+      cancelLabel: "Non",
+      destructive: false,
+    });
+    if (!sure) return;
+    try {
+      await api(`/api/orders/${orderId}/confirm-return`, { method: "POST" });
+      showToast("Retour confirmé", "success");
+      await refresh();
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Échec", "error");
+    }
   }
 
   async function assignCourier(orderId: string) {

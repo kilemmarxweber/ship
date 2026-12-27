@@ -12,6 +12,7 @@ import { useT } from "@/src/i18n";
 import { useSession } from "@/src/session";
 import type { PublicTicket } from "@/src/tickets";
 import { useColors } from "@/src/use-colors";
+import { statusWord } from "@/src/status-words";
 
 export function TicketsScreen() {
   const insets = useSafeAreaInsets();
@@ -65,7 +66,7 @@ export function TicketsScreen() {
               {ticket.event.title}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 12 }}>
-              {ticket.type.name} · {ticket.status}
+              {ticket.type.name} · {statusWord("ticket", ticket.status)}
             </Text>
             <Text style={{ color: c.emerald, fontWeight: "800" }}>
               {formatMoney(ticket.purchaseCents, ticket.currency)}

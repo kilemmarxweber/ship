@@ -173,6 +173,7 @@ export function FeeSettingsScreen() {
       await queryClient.invalidateQueries({ queryKey: ["fee-settings"] });
       await queryClient.invalidateQueries({ queryKey: ["platform-revenue"] });
       await queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      await queryClient.invalidateQueries({ queryKey: ["legal-doc"] });
     },
     onError: (error) => {
       showToast(
@@ -210,7 +211,10 @@ export function FeeSettingsScreen() {
       </Text>
       <Text style={[styles.lead, { color: c.textMuted }]}>
         Net ShipShop = max(0, % ShipShop − % CinetPay) sur les rails cash.
-        Livraison : % ShipShop, reste au coursier.
+        Livraison : % ShipShop, reste au coursier. Les CGU, l’aide, le lexique et
+        la politique vendeur affichent ces taux dès l’enregistrement. Les
+        commandes déjà passées gardent l’ancien taux. Les CGU (article 9)
+        promettent de prévenir les utilisateurs 15 jours avant.
       </Text>
 
       {!token ? (

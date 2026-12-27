@@ -14,6 +14,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 
 import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import { orderStep } from "@/src/order-step";
 import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
@@ -28,6 +29,8 @@ export type ShopOrder = {
   currency?: string | null;
   createdAt?: string;
   fulfillmentType: string;
+  deliveryStage?: string | null;
+  courierId?: string | null;
   deliveryCommune: string | null;
   product: { title: string; images: string[] };
   buyer: { name: string };
@@ -220,7 +223,7 @@ export function ShopOrdersPanel({
                 </Text>
                 <View style={styles.rowBottom}>
                   <View style={[styles.pill, { backgroundColor: t.bg }]}>
-                    <Text style={[styles.pillText, { color: t.fg }]}>{statusLabel(order.status)}</Text>
+                    <Text style={[styles.pillText, { color: t.fg }]}>{statusLabel(orderStep(order))}</Text>
                   </View>
                   <Text style={[styles.time, { color: c.textMuted }]}>{when(order.createdAt)}</Text>
                 </View>

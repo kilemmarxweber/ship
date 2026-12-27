@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import type { CartPlan } from "@/src/cart-plan";
 import { formatMoney } from "@/src/format";
+import { formatDistanceM } from "@/src/tracking";
 import { useColors } from "@/src/use-colors";
 
 /** Qui apporte quoi, à quel prix : montré avant de payer. */
@@ -30,7 +31,7 @@ export function DeliveryPlanSummary({ plan }: { plan: CartPlan }) {
             ) : null}
           </View>
           <Text style={muted}>
-            {mission.shops.map((shop) => shop.name).join(" → ")} → vous · {mission.distanceKm} km · environ{" "}
+            {mission.shops.map((shop) => shop.name).join(" → ")} → vous · {formatDistanceM(mission.distanceKm * 1000)} à vol d’oiseau · environ{" "}
             {mission.etaMinutes} min
           </Text>
           {mission.feeCents == null ? (

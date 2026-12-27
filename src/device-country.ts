@@ -13,7 +13,7 @@ import { countryByIso } from "@/src/phone";
 const KEY = "device.country.v2";
 /** Une position vérifiée reste valable 6 h (pas de GPS à chaque écran). */
 const FRESH_MS = 6 * 60 * 60 * 1000;
-/** Au-delà, on n'attend plus le GPS : repli fuseau / langue. */
+/** Au-delà, on n'attend plus le GPS : repli sur le fuseau. */
 const LOCATE_TIMEOUT_MS = 12_000;
 
 type Cached = { iso: string; at: number; source: "location" | "guess" };
@@ -80,26 +80,12 @@ const TZ_COUNTRY: Record<string, string> = {
 function fromTimezone() {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Windows range toute l'Afrique centrale de l'Ouest, Kinshasa comprise, sous « Lagos ».
+    if (tz === "Africa/Lagos" && Platform.OS === "web" && /Windows/i.test(navigator.userAgent)) return null;
     return TZ_COUNTRY[tz] ?? null;
   } catch {
     return null;
   }
-}
-
-function fromLocale() {
-  try {
-    const tags: string[] =
-      Platform.OS === "web" && typeof navigator !== "undefined"
-        ? [...(navigator.languages ?? []), navigator.language]
-        : [Intl.DateTimeFormat().resolvedOptions().locale];
-    for (const tag of tags) {
-      const region = /[-_]([A-Za-z]{2})(?:$|[-_])/.exec(tag ?? "")?.[1];
-      if (region && countryByIso(region)) return region.toUpperCase();
-    }
-  } catch {
-    /* ignore */
-  }
-  return null;
 }
 
 function readCache(): Cached | null {
@@ -125,11 +111,13 @@ export function verifiedCountryIso() {
     : null;
 }
 
-/** Repli sans position : fuseau horaire, langue, RDC. */
+/**
+ * Repli sans position : dernière position connue, fuseau horaire, puis RDC. Pas
+ * la langue du téléphone : « en-US » est courant à Kinshasa et donnait +1.
+ */
 export function guessCountryIso() {
-  return (
-    readCache()?.iso ?? fromTimezone() ?? fromLocale() ?? defaultCountry.iso
-  );
+  const known = readCache();
+  return (known?.source === "location" ? known.iso : null) ?? fromTimezone() ?? defaultCountry.iso;
 }
 
 async function isoFromCoords(lat: number, lng: number) {
@@ -183,9 +171,7 @@ export function detectCountryIso() {
       writeCache({ iso, at: Date.now(), source: "location" });
       return iso;
     }
-    const guess = fromTimezone() ?? fromLocale() ?? defaultCountry.iso;
-    writeCache({ iso: guess, at: Date.now(), source: "guess" });
-    return guess;
+    return guessCountryIso();
   })().finally(() => {
     pending = null;
   });

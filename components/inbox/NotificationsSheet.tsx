@@ -39,6 +39,7 @@ import { resolveNotificationHref } from "@/src/notification-links";
 import { getPushPermission } from "@/src/push";
 import { translate } from "@/src/i18n";
 import { useSession } from "@/src/session";
+import { formatAgo } from "@/src/shop-users";
 import { darkColors, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -86,11 +87,15 @@ export function NotificationsSheet({
   const [tab, setTab] = useState<"messages" | "comments" | "alerts">("messages");
   // Société de livraison : messages et alertes, pas de commentaires de produits.
   const partner = usePartnerAccount();
+  // Client, boutique, livreur ou société : chacun retrouve ici ses alertes, même
+  // si la notification du téléphone a été manquée ou effacée.
   const notices = useQuery({
     queryKey: ["notices", token ?? "guest"],
-    enabled: Boolean(token) && partner && open,
+    enabled: Boolean(token) && open,
+    staleTime: 10_000,
     queryFn: () => api<{ notices: Notice[]; unread: number }>("/api/notices"),
   });
+  const unreadAlerts = notices.data?.unread ?? 0;
   const delivery = useDeliveryChats();
   const deliveryThreads = delivery.data?.threads ?? [];
   const refetchDelivery = delivery.refetch;
@@ -177,6 +182,13 @@ export function NotificationsSheet({
     } catch {
       void queryClient.invalidateQueries({ queryKey: inboxQueryKey(token) });
     }
+  }
+
+  /** `ids` absent : toutes les alertes. */
+  function markAlertsRead(ids?: string[]) {
+    void api("/api/notices", { method: "POST", body: JSON.stringify(ids ? { ids } : { all: true }) })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["notices"] }))
+      .catch(() => undefined);
   }
 
   function openThread(id: string) {
@@ -266,24 +278,21 @@ export function NotificationsSheet({
                     : ""}
                 </Text>
               </Pressable>
-              {partner ? (
-                <Pressable
-                  onPress={() => setTab("alerts")}
-                  style={[styles.mode, tab === "alerts" && styles.modeOn]}
-                >
-                  <Ionicons
-                    name="notifications"
-                    size={18}
-                    color={tab === "alerts" ? c.primaryForeground : c.muted}
-                  />
-                  <Text style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
-                    Alertes
-                    {(notices.data?.unread ?? 0) > 0
-                      ? ` · ${compactCount(notices.data?.unread ?? 0)}`
-                      : ""}
-                  </Text>
-                </Pressable>
-              ) : (
+              <Pressable
+                onPress={() => setTab("alerts")}
+                style={[styles.mode, tab === "alerts" && styles.modeOn]}
+              >
+                <Ionicons
+                  name="notifications"
+                  size={18}
+                  color={tab === "alerts" ? c.primaryForeground : c.muted}
+                />
+                <Text style={[styles.modeText, tab === "alerts" && styles.modeTextOn]}>
+                  Alertes
+                  {unreadAlerts > 0 ? ` · ${compactCount(unreadAlerts)}` : ""}
+                </Text>
+              </Pressable>
+              {partner ? null : (
               <Pressable
                 onPress={() => void openComments()}
                 style={[styles.mode, tab === "comments" && styles.modeOn]}
@@ -351,16 +360,11 @@ export function NotificationsSheet({
               {tab === "alerts" ? (
                 <AlertsList
                   loading={notices.isLoading}
+                  failed={notices.isError && !notices.data}
                   rows={notices.data?.notices ?? []}
+                  onReadAll={unreadAlerts > 0 ? () => markAlertsRead() : undefined}
                   onOpen={(row) => {
-                    if (!row.readAt && !row.pinned) {
-                      void api("/api/notices", {
-                        method: "POST",
-                        body: JSON.stringify({ ids: [row.id] }),
-                      })
-                        .then(() => queryClient.invalidateQueries({ queryKey: ["notices"] }))
-                        .catch(() => undefined);
-                    }
+                    if (!row.readAt && !row.pinned) markAlertsRead([row.id]);
                     const href = resolveNotificationHref({ href: row.href });
                     onClose();
                     if (href) router.push(href as Href);
@@ -457,19 +461,30 @@ type Notice = {
 
 function AlertsList({
   loading,
+  failed,
   rows,
   onOpen,
+  onReadAll,
 }: {
   loading: boolean;
+  failed: boolean;
   rows: Notice[];
   onOpen: (row: Notice) => void;
+  /** Absent : tout est déjà lu. */
+  onReadAll?: () => void;
 }) {
   const c = useColors();
   const styles = useStyles();
   if (loading) return <ActivityIndicator color={c.primary} style={{ marginVertical: 24 }} />;
+  if (failed) return <Text style={styles.empty}>Alertes indisponibles pour le moment.</Text>;
   if (!rows.length) return <Text style={styles.empty}>Aucune alerte</Text>;
   return (
     <>
+      {onReadAll ? (
+        <Pressable onPress={onReadAll} hitSlop={6} accessibilityRole="button" style={styles.readAll}>
+          <Text style={styles.readAllText}>Tout marquer comme lu</Text>
+        </Pressable>
+      ) : null}
       {rows.map((row) => {
         const unread = !row.readAt && !row.pinned;
         return (
@@ -489,6 +504,7 @@ function AlertsList({
               <Text style={styles.preview} numberOfLines={3}>
                 {row.body}
               </Text>
+              <Text style={styles.alertWhen}>{row.pinned ? "En cours" : formatAgo(row.createdAt)}</Text>
             </View>
           </Pressable>
         );
@@ -723,13 +739,14 @@ const makeStyles = (c: ThemeColors) => {
     borderColor: c.fieldBorder,
     backgroundColor: c.fieldBg,
     paddingVertical: 10,
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
   },
   modeOn: { backgroundColor: c.buyStart, borderColor: c.buyStart },
   modeText: {
     color: c.text,
     fontWeight: "800",
-    fontSize: 13,
+    // Trois onglets : « Commentaires » doit tenir sur un petit écran.
+    fontSize: 12,
     lineHeight: 17,
     textAlign: "center",
   },
@@ -850,6 +867,9 @@ const makeStyles = (c: ThemeColors) => {
   ctx: { color: c.emerald, fontWeight: "700", fontSize: 12, marginTop: 2 },
   preview: { color: c.muted, fontSize: 13, marginTop: 4, lineHeight: 18 },
   previewUnread: { color: c.text, fontWeight: "600" },
+  alertWhen: { color: c.muted, fontSize: 11, marginTop: 4 },
+  readAll: { alignSelf: "flex-end", minHeight: 32, justifyContent: "center", paddingHorizontal: 6 },
+  readAllText: { color: c.primary, fontWeight: "800", fontSize: 13 },
   pay: {
     borderRadius: 999,
     minHeight: 54,

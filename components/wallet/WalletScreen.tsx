@@ -53,6 +53,7 @@ import {
     type WalletTxn,
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
+import { statusWord } from "@/src/status-words";
 
 function moneyCents(raw: string) {
   const value = Number.parseFloat(raw.trim().replace(",", "."));
@@ -1034,7 +1035,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
                     <View style={{ flex: 1 }}>
                       <Text style={styles.txnTitle}>{txnLabel(row)}</Text>
                       <Text style={styles.txnMeta}>
-                        {providerLabel(row.provider)} · {statusLabel(row.status)}
+                        {providerLabel(row.provider)} · {statusWord("wallet", row.status)}
                       </Text>
                     </View>
                     <Text style={[styles.txnAmount, { color: tint }]}>
@@ -1069,14 +1070,6 @@ function txnDirection(type: string, cents: number): "in" | "out" {
   if (INBOUND.has(type)) return "in";
   if (OUTBOUND.has(type)) return "out";
   return cents >= 0 ? "in" : "out";
-}
-
-function statusLabel(status: string) {
-  if (status === "POSTED" || status === "SUCCESS") return "Confirmé";
-  if (status === "PENDING") return "En attente";
-  if (status === "EXPIRED") return "Expiré";
-  if (status === "REJECTED" || status === "FAILED") return "Refusé";
-  return status;
 }
 
 function ModeTab({

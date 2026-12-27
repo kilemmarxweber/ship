@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { QrCard } from "@/components/orders/QrCard";
 import { orderRefreshMs, qrStillNeeded } from "@/src/order-live";
+import { statusLabel } from "@/src/orders";
 import { HomeButton } from "@/components/ui/HomeButton";
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
@@ -134,11 +135,11 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
       )}
 
       {ticket.orders.map((item) => {
+        const cancelled = ["CANCELLED", "REFUNDED"].includes(item.status);
         const done =
+          cancelled ||
           Boolean(item.pickupReceipt?.redeemedAt) ||
-          ["DELIVERED", "PICKED_UP", "CANCELLED", "REFUNDED"].includes(
-            item.status,
-          );
+          ["DELIVERED", "PICKED_UP"].includes(item.status);
         const payload = item.pickupReceipt?.qrPayload ?? ticket.qrPayload;
         const cover = coverOf(item.product.images);
         return (
@@ -169,7 +170,9 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
                 <Text style={styles.itemMeta} numberOfLines={1}>{variantLabel(item)}</Text>
               ) : null}
               <Text style={styles.itemMeta}>
-                {done
+                {cancelled
+                  ? statusLabel(item.status)
+                  : done
                   ? "Remis"
                   : item.pickupReceipt?.scannedAt
                     ? "À confirmer"
@@ -180,6 +183,8 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
               <Ionicons name="time" size={18} color={colors.emerald} />
             ) : !done && payload ? (
               <Ionicons name="qr-code" size={18} color={colors.emerald} />
+            ) : cancelled ? (
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
             ) : (
               <Ionicons name="checkmark-circle" size={18} color={colors.emerald} />
             )}

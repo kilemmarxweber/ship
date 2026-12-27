@@ -1,5 +1,9 @@
+import { orderStep, type OrderStep } from "@/src/order-step";
 import type { WeightEstimate } from "@/src/product-measures";
 import { SHIPMENT_SHORT_LABEL, type OrderShipment, type ShipmentRef } from "@/src/shipments";
+
+export { isTransitStepActive } from "@/src/order-step";
+
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 
 export type CheckoutTicket = {
@@ -60,6 +64,9 @@ export type OrderDetail = {
   totalCents?: number;
   amountCents?: number;
   fulfillmentType: FulfillmentType;
+  deliveryStage?: string | null;
+  courierId?: string | null;
+  courierPickedUpAt?: string | null;
   deliveryAddress?: string | null;
   deliveryCommune?: string | null;
   deliveryLat?: number | null;
@@ -113,6 +120,8 @@ export type OrderListItem = {
   id: string;
   status: string;
   fulfillmentType?: FulfillmentType;
+  deliveryStage?: string | null;
+  courierId?: string | null;
   totalCents?: number;
   amountCents?: number;
   product?: { title?: string; images?: string[] };
@@ -132,50 +141,33 @@ export const needsBuyer = (order: OrderListItem) =>
 
 export function orderStepLabel(order: OrderListItem) {
   const step = shipmentStep(order);
-  return step ? SHIPMENT_SHORT_LABEL[step] : statusLabel(order.status);
+  return step ? SHIPMENT_SHORT_LABEL[step] : statusLabel(orderStep(order));
 }
 
-export const STATUS_LABEL: Record<string, string> = {
-  PAID: "Payé",
-  ASSIGNED: "Livreur attribué",
+/** Mêmes mots que le site : shop/src/lib/i18n/dictionaries.ts (`orderStatus`). */
+const STATUS_LABEL: Record<OrderStep, string> = {
+  PAID: "Payé et bloqué",
+  ASSIGNED: "Livreur assigné",
   FULFILLING: "Préparation",
   OUT_FOR_DELIVERY: "En route",
   READY_FOR_PICKUP: "Prêt au retrait",
-  AWAITING_CONFIRM: "À confirmer",
+  AWAITING_CONFIRM: "Réception à confirmer",
   PICKED_UP: "Retiré",
   DELIVERED: "Livré",
-  FAILED: "Échec",
+  FAILED: "Échoué",
   REFUNDED: "Remboursé",
   CANCELLED: "Annulé",
+  COURIER_TO_SHOP: "Livreur vers la boutique",
+  COLLECTED: "Colis récupéré",
+  NEAR: "Livreur proche",
+  ARRIVED: "Livreur arrivé",
+  RETURNED: "Retourné à la boutique",
+  OTHER: "En cours",
 };
 
+/** Un statut ou une étape, en mots. Inconnu : « En cours », jamais le code. */
 export function statusLabel(status: string) {
-  return STATUS_LABEL[status] ?? status;
-}
-
-export function isTransitStepActive(order: {
-  status: string;
-  fulfillmentType?: string;
-  escrowReleasedAt?: string | null;
-}) {
-  if (
-    order.escrowReleasedAt ||
-    order.status === "DELIVERED" ||
-    order.status === "PICKED_UP"
-  ) {
-    return true;
-  }
-  if (order.fulfillmentType === "PICKUP") {
-    return (
-      order.status === "READY_FOR_PICKUP" || order.status === "AWAITING_CONFIRM"
-    );
-  }
-  return [
-    "ASSIGNED",
-    "FULFILLING",
-    "OUT_FOR_DELIVERY",
-    "AWAITING_CONFIRM",
-  ].includes(order.status);
+  return STATUS_LABEL[status as OrderStep] ?? STATUS_LABEL.OTHER;
 }
 
 export function isLiveTracking(order: OrderDetail) {

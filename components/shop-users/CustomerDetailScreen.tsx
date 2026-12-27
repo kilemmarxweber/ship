@@ -18,11 +18,11 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
+import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
 import {
   formatAgo,
   formatDay,
-  ORDER_STATUS_LABEL,
   shopUsersApi,
   type CustomerNote,
 } from "@/src/shop-users";
@@ -139,7 +139,7 @@ export function CustomerDetailScreen() {
                             ? "red"
                             : "orange"
                       }
-                      label={ORDER_STATUS_LABEL[order.status] ?? order.status}
+                      label={statusLabel(order.status)}
                     />
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={c.textMuted} />

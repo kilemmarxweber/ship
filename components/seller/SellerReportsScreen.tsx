@@ -31,6 +31,7 @@ import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
+import { statusWord } from "@/src/status-words";
 
 type Period = "7d" | "30d" | "90d" | "all";
 type Tab = "overview" | "products" | "attention";
@@ -487,7 +488,7 @@ export function SellerReportsScreen() {
                         key={fee.id}
                         style={{ color: c.textMuted, fontSize: 11 }}
                       >
-                        {fee.kind} · {formatMoney(fee.amountUsdCents, "USD")} ·{" "}
+                        {statusWord("fee", fee.kind)} · {formatMoney(fee.amountUsdCents, "USD")} ·{" "}
                         {fee.shopName ?? fee.courierName ?? "—"}
                       </Text>
                     ))}
@@ -952,7 +953,7 @@ export function SellerReportsScreen() {
                             fontSize: 12,
                           }}
                         >
-                          {i.type} · {i.order.shop.name}
+                          {statusWord("issue", i.type)} · {i.order.shop.name}
                         </Text>
                         <Text
                           style={{ color: c.textMuted, fontSize: 11 }}

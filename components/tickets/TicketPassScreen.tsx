@@ -20,6 +20,7 @@ import type { PublicTicket } from "@/src/tickets";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { statusWord } from "@/src/status-words";
 
 export function TicketPassScreen({ ticketId }: { ticketId: string }) {
   const insets = useSafeAreaInsets();
@@ -77,8 +78,7 @@ export function TicketPassScreen({ ticketId }: { ticketId: string }) {
         />
       ) : null}
       <Text style={{ color: c.text }}>
-        {row ? formatMoney(row.purchaseCents, row.currency) : ""} ·{" "}
-        {row?.status}
+        {row ? `${formatMoney(row.purchaseCents, row.currency)} · ${statusWord("ticket", row.status)}` : ""}
       </Text>
       <Text style={{ color: c.textMuted, fontSize: 12 }}>
         {t("ticketNonRefundable")}

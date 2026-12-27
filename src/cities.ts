@@ -41,6 +41,28 @@ export function useCities() {
   });
 }
 
+export type Commune = { name: string; quartiers: string[] };
+
+const NO_COMMUNES: Commune[] = [];
+
+/** Communes et quartiers connus d'une ville ; vide tant qu'elle n'est pas choisie. */
+export function useCommunes(cityId: string | null) {
+  const { data } = useQuery({
+    queryKey: ["geo-communes", cityId],
+    enabled: Boolean(cityId),
+    staleTime: 60 * 60 * 1000,
+    queryFn: () => api<{ communes?: Commune[] }>(`/api/geo/cities/${encodeURIComponent(cityId ?? "")}`),
+  });
+  return data?.communes ?? NO_COMMUNES;
+}
+
+/** « La Gombe » = « Gombe », « Ngiri-Ngiri » = « Ngiri Ngiri ». */
+export function placeKey(text: string) {
+  return foldText(text)
+    .replace(/^(la|le|les)\s+/, "")
+    .replace(/[-\s]+/g, " ");
+}
+
 export function foldText(text: string) {
   return text
     .normalize("NFD")

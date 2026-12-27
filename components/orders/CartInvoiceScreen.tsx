@@ -212,7 +212,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
                 >
                   <Image source={{ uri: mediaUrl(line.image) ?? undefined }} style={styles.thumb} contentFit="cover" />
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ color: c.text, fontWeight: "700" }}>
+                    <Text numberOfLines={3} style={{ color: c.text, fontWeight: "700" }}>
                       {line.title}
                     </Text>
                     <Text style={muted}>

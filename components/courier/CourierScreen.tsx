@@ -1,7 +1,8 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     AppState,
@@ -23,7 +24,9 @@ import {
   type CourierCollect,
   type CourierMission,
   OfferCard,
+  RunCard,
   type CourierOffer,
+  type CourierRun,
   type CourierTransfer,
 } from "@/components/courier/MissionCards";
 import { QrCode } from "@/components/ui/QrCode";
@@ -34,6 +37,7 @@ import { ParcelMap } from "@/components/orders/ParcelMap";
 import { Hero } from "@/components/shop-users/DetailScroll";
 import { Badge, EmptyState, ErrorState } from "@/components/shop-users/ui";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { PhotoInput } from "@/components/ui/PhotoInput";
 import { ApiError, api } from "@/src/api";
 import {
     courierLocationPermissions,
@@ -50,6 +54,7 @@ import { ALL_DAYS, dayFilterText, inDayRange, type DayFilter } from "@/src/day-f
 import { formatDayTime, type DeliveryState } from "@/src/deliveries";
 import { formatMoney } from "@/src/format";
 import { openDeviceLocationSettings } from "@/src/geo";
+import { readHandoverProof } from "@/src/handover";
 import { captureKycPhoto } from "@/src/kyc-upload";
 import { useT } from "@/src/i18n";
 import { useSession } from "@/src/session";
@@ -68,6 +73,8 @@ type Job = {
   gpsActive: boolean;
   courierAtStoreAt?: string | null;
   returnDeclaredAt?: string | null;
+  /** La boutique accepte que le colis revienne (absent : ancien serveur). */
+  returnAuthorized?: boolean;
   createdAt?: string;
   quantity?: number;
   /** Ce que touche le livreur (serveur à jour). */
@@ -119,6 +126,7 @@ type CourierMe = {
   missions?: CourierMission[];
   offers?: CourierOffer[];
   collects?: CourierCollect[];
+  runs?: CourierRun[];
   transfers?: CourierTransfer[];
   wallet?: { currency?: string; courierCents?: number };
 };
@@ -188,10 +196,10 @@ function primaryActions(job: Job): { action: Action; label: string; icon: string
     case "ARRIVED":
       return [{ action: "deliver", label: "Confirmer la livraison", icon: "qrcode-scan" }];
     case "DELIVERY_FAILED":
-      // Annoncé : la suite appartient à la boutique.
+      // Demandé : la suite appartient à celui qui reprend le colis.
       return job.returnDeclaredAt
         ? []
-        : [{ action: "return", label: `Je rapporte le colis ${place}`, icon: "keyboard-return" }];
+        : [{ action: "return", label: `Demander le retour ${place}`, icon: "keyboard-return" }];
     default:
       return [];
   }
@@ -464,6 +472,9 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
             onDone={() => void me.refetch()}
           />
         ))}
+        {me.data?.runs?.map((run) => (
+          <RunCard key={run.id} run={run} paidToCompany={Boolean(courier.paidToCompany)} onDone={() => void me.refetch()} />
+        ))}
         {me.data?.offers?.map((offer) => (
           <OfferCard key={offer.id} offer={offer} paidToCompany={Boolean(courier.paidToCompany)} onDone={() => void me.refetch()} />
         ))}
@@ -596,8 +607,10 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
               </View>
 
               {job.stage === "DELIVERY_FAILED" && job.returnDeclaredAt ? (
-                <Text style={{ color: "#f59e0b", fontWeight: "800", fontSize: 12 }}>
-                  Retour annoncé : en attente de la confirmation de la boutique
+                <Text style={{ color: "#f59e0b", fontWeight: "800", fontSize: 12, lineHeight: 17 }}>
+                  {job.returnAuthorized
+                    ? `Retour autorisé : rapporte le colis ${job.shop.partner ? "au point de retrait" : "à la boutique"}. Il reste sous ta responsabilité jusqu’à la confirmation de sa réception.`
+                    : `Retour demandé : garde le colis en attendant l’accord ${job.shop.partner ? "du point de retrait" : "de la boutique"}.`}
                 </Text>
               ) : null}
 
@@ -667,16 +680,16 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
         key={incidentJob?.id ?? "incident"}
         job={incidentJob}
         onClose={() => setIncidentJob(null)}
-        onSubmit={async (job, type, note, stop) => {
+        onSubmit={async (job, type, note, photo, stop) => {
           if (stop) {
-            const ok = await run(job, "fail", { incidentType: type, note });
+            const ok = await run(job, "fail", { incidentType: type, note, proofUrl: photo });
             if (ok) setIncidentJob(null);
             return;
           }
           try {
             await api(`/api/courier/jobs/${job.id}/incident`, {
               method: "POST",
-              body: JSON.stringify({ type, note }),
+              body: JSON.stringify({ type, note, photoUrl: photo }),
             });
             showToast("Incident signalé", "success");
             setIncidentJob(null);
@@ -800,6 +813,9 @@ function QuickBtn({
   );
 }
 
+/** Un QR refusé reste souvent devant la caméra : il n'est pas renvoyé tout de suite. */
+const SAME_QR_MS = 5000;
+
 /**
  * Remise au client : code / QR du client (preuve fiable, route handover
  * existante) puis photo facultative.
@@ -818,14 +834,25 @@ function DeliverSheet({
   const [code, setCode] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [step, setStep] = useState<"idle" | "code" | "photo" | "send">("idle");
+  const [permission, requestPermission] = useCameraPermissions();
+  // La caméra renvoie le même QR plusieurs fois par seconde.
+  const seen = useRef({ raw: "", until: 0 });
 
   if (!job) return null;
   const current = job;
 
-  async function submit() {
-    const raw = code.trim();
+  function onScan(raw: string) {
+    if (!raw || (raw === seen.current.raw && Date.now() < seen.current.until)) return;
+    seen.current = { raw, until: Date.now() + SAME_QR_MS };
+    const proof = readHandoverProof(raw, "camera");
+    if ("error" in proof) showToast(proof.error, "error");
+    else void submit(raw);
+  }
+
+  async function submit(scanned?: string) {
+    const raw = (scanned ?? code).trim();
     if (!raw) {
-      showToast("Saisis le code affiché sous le QR du client", "error");
+      showToast("Scanne le QR du client, ou saisis le code affiché dessous", "error");
       return;
     }
     setStep("code");
@@ -870,8 +897,29 @@ function DeliverSheet({
       <View style={styles.modal}>
         <Text style={styles.modalTitle}>Remettre le colis</Text>
         <Text style={styles.modalHint}>
-          Demande au client d’ouvrir sa commande et saisis le code affiché sous son QR.
+          Demande au client d’ouvrir sa commande, puis scanne son QR ou saisis le code affiché dessous.
         </Text>
+        {permission?.granted ? (
+          <View style={styles.camera}>
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+              onBarcodeScanned={step === "idle" ? ({ data }) => onScan(data ?? "") : undefined}
+            />
+          </View>
+        ) : permission ? (
+          <Pressable
+            style={styles.secondary}
+            accessibilityRole="button"
+            onPress={() => void (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
+          >
+            <MaterialCommunityIcons name="qrcode-scan" size={18} color={c.text} />
+            <Text style={styles.secondaryText}>
+              {permission.canAskAgain ? "Scanner le QR du client" : "Autoriser la caméra dans les réglages"}
+            </Text>
+          </Pressable>
+        ) : null}
         <TextInput
           value={code}
           onChangeText={setCode}
@@ -907,12 +955,13 @@ function IncidentSheet({
 }: {
   job: Job | null;
   onClose: () => void;
-  onSubmit: (job: Job, type: string, note: string, stop: boolean) => Promise<void>;
+  onSubmit: (job: Job, type: string, note: string, photo: string | null, stop: boolean) => Promise<void>;
 }) {
   const c = useColors();
   const styles = useStyles();
   const [type, setType] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
 
   if (!job) return null;
@@ -924,7 +973,7 @@ function IncidentSheet({
       return;
     }
     setSending(true);
-    await onSubmit(current, type, note.trim(), stop);
+    await onSubmit(current, type, note.trim(), photos[0] ?? null, stop);
     setSending(false);
   }
 
@@ -954,6 +1003,7 @@ function IncidentSheet({
           multiline
           style={[styles.input, { minHeight: 70 }]}
         />
+        <PhotoInput photos={photos} onChange={setPhotos} />
         <Pressable style={styles.secondary} disabled={sending} onPress={() => void send(false)}>
           <Text style={styles.secondaryText}>Signaler et continuer la course</Text>
         </Pressable>
@@ -964,6 +1014,10 @@ function IncidentSheet({
         >
           <Text style={styles.dangerText}>{sending ? "…" : "Livraison impossible"}</Text>
         </Pressable>
+        <Text style={styles.modalHint}>
+          « Livraison impossible » arrête la course. Garde le colis : tu demanderas ensuite son retour{" "}
+          {current.shop.partner ? "au point de retrait" : "à la boutique"}.
+        </Text>
       </View>
     </Modal>
   );
@@ -1115,6 +1169,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   modalTitle: { color: c.text, fontSize: 20, fontWeight: "800" },
   modalHint: { color: c.textMuted, lineHeight: 19 },
+  camera: { height: 200, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },
   input: {
     borderRadius: 12,
     borderWidth: 1,

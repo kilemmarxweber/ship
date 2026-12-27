@@ -25,6 +25,7 @@ import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { friendlyError } from "@/src/errors";
+import { statusWord } from "@/src/status-words";
 
 type GrowthMe = {
   badges?: GrowthBadge[];
@@ -364,7 +365,7 @@ export function CreatorStudioScreen() {
                       style={[styles.giftName, { color: c.text }]}
                       numberOfLines={1}
                     >
-                      {gift.from.name} · {gift.kind}
+                      {gift.from.name} · {statusWord("gift", gift.kind)}
                     </Text>
                     <Text style={{ color: c.emerald, fontWeight: "800" }}>
                       {formatMoney(gift.amountCents)}

@@ -27,16 +27,17 @@ import {
   StatGrid,
 } from "@/components/shop-users/ui";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { PhotoRow } from "@/components/ui/PhotoInput";
 import { ALL_DAYS, type DayFilter } from "@/src/day-filter";
 import type { DeliveryState } from "@/src/deliveries";
 import { friendlyError } from "@/src/errors";
+import { statusLabel } from "@/src/orders";
 import { useSession } from "@/src/session";
 import {
   courierZones,
   formatAgo,
   formatDay,
   INCIDENT_LABEL,
-  ORDER_STATUS_LABEL,
   partnersApi,
   shopUsersApi,
   type CourierDetail,
@@ -386,6 +387,7 @@ export function CourierDetailScreen() {
                       note={incident.note}
                       when={formatAgo(incident.createdAt)}
                     />
+                    <PhotoRow photos={incident.photoUrl ? [incident.photoUrl] : null} />
                     <Badge
                       tone={incident.status === "RESOLVED" ? "green" : "orange"}
                       label={incident.status === "RESOLVED" ? "Résolu" : "Ouvert"}
@@ -507,7 +509,7 @@ function Deliveries({ title, rows, empty }: { title: string; rows: DeliveryRow[]
               </Text>
               <Badge
                 tone={row.status === "DELIVERED" || row.status === "PICKED_UP" ? "green" : row.status === "FAILED" || row.status === "CANCELLED" ? "red" : "orange"}
-                label={ORDER_STATUS_LABEL[row.status] ?? row.status}
+                label={statusLabel(row.status)}
               />
             </View>
             <Ionicons name="chevron-forward" size={18} color={c.textMuted} />

@@ -25,11 +25,13 @@ import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDe
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
 import type { OfferOptions } from "@/src/shipdeal";
 import { PressableScale } from "@/components/motion/PressableScale";
+import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
 import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Face } from "@/components/ui/Face";
 import { IconBackButton } from "@/components/ui/IconBackButton";
+import { PhotoRow } from "@/components/ui/PhotoInput";
 import { useMotionEnabled } from "@/src/animations/motion.config";
 import { motion } from "@/src/animations/motion.presets";
 import { SCALE } from "@/src/animations/motion.tokens";
@@ -54,6 +56,7 @@ import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
+import { statusWord } from "@/src/status-words";
 
 /** Messages d'une même personne à moins de 5 min : un seul bloc. */
 const GROUP_GAP_MS = 5 * 60_000;
@@ -170,14 +173,6 @@ function dayLabel(
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-const ISSUE_TYPE_LABELS: Record<string, string> = {
-  WRONG_SIZE: "Mauvaise taille",
-  WRONG_COLOR: "Mauvaise couleur",
-  DEFECT: "Produit défectueux",
-  WRONG_PRODUCT: "Mauvais produit",
-  OTHER: "Autre problème",
-};
-
 type ChatMessage = {
   id: string;
   body: string;
@@ -213,6 +208,19 @@ type OpenIssue = {
   type: string;
   description: string;
   status: string;
+  /** Absents : ancien serveur. */
+  photos?: string[];
+  returnState?: "NONE" | "AUTHORIZED" | "RECEIVED";
+};
+
+type IssueAction = "authorize_return" | "confirm_return" | "confirm_change" | "reject" | "resolve";
+
+const ISSUE_DONE: Record<IssueAction, string> = {
+  authorize_return: "Proposé : le client est prévenu",
+  confirm_return: "Article reçu : le client est prévenu",
+  confirm_change: "Changement confirmé",
+  reject: "Signalement refusé",
+  resolve: "Signalement clôturé",
 };
 
 type Conversation = {
@@ -249,6 +257,7 @@ export function ThreadScreen({ id }: { id: string }) {
   const inputRef = useRef<TextInputInstance>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [runs, setRuns] = useState<Record<string, OpenRun>>({});
   const [acting, setActing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
@@ -498,7 +507,7 @@ export function ThreadScreen({ id }: { id: string }) {
 
   async function resolveIssue(
     issue: OpenIssue,
-    action: "confirm_change" | "reject" | "resolve",
+    action: IssueAction,
   ) {
     setActing(true);
     try {
@@ -506,14 +515,7 @@ export function ThreadScreen({ id }: { id: string }) {
         method: "PATCH",
         body: JSON.stringify({ action }),
       });
-      showToast(
-        action === "confirm_change"
-          ? "Changement confirmé"
-          : action === "reject"
-            ? "Signalement refusé"
-            : "Signalement clôturé",
-        "success",
-      );
+      showToast(ISSUE_DONE[action], "success");
       await thread.refetch();
     } catch (cause) {
       showToast(
@@ -650,36 +652,71 @@ export function ThreadScreen({ id }: { id: string }) {
       </View>
 
       {!isBuyer && issues.length > 0 ? (
-        <View style={styles.issues}>
+        <ScrollView style={styles.issuesBox} contentContainerStyle={styles.issues} keyboardShouldPersistTaps="handled">
           {issues.map((issue) => (
             <View key={issue.id} style={styles.issue}>
               <Text style={[styles.issueTitle, { color: pal.urgentFlag }]}>
-                {ISSUE_TYPE_LABELS[issue.type] ?? issue.type}
+                {statusWord("issue", issue.type)}
               </Text>
               <Text style={[styles.issueBody, { color: pal.sub }]}>
                 {issue.description}
               </Text>
+              <PhotoRow photos={issue.photos} />
+              {!runs[issue.id] && (issue.returnState === "AUTHORIZED" || issue.returnState === "RECEIVED") ? (
+                <Text style={[styles.issueBody, { color: pal.text }]}>
+                  {issue.returnState === "AUTHORIZED"
+                    ? "Le client peut rapporter l’article : confirme quand tu l’as en main."
+                    : "Article rendu : fais-le livrer à nouveau, confirme le changement, ou clôture."}
+                </Text>
+              ) : null}
               <View style={styles.issueRow}>
-                <Pressable
-                  disabled={acting}
-                  onPress={() => void resolveIssue(issue, "confirm_change")}
-                >
-                  <Text style={[styles.issueAct, { color: pal.accent }]}>
-                    Confirmer
-                  </Text>
-                </Pressable>
-                <Pressable
-                  disabled={acting}
-                  onPress={() => void resolveIssue(issue, "resolve")}
-                >
-                  <Text style={[styles.issueGhost, !dark && { color: "#C62828" }]}>
-                    Clôturer
-                  </Text>
-                </Pressable>
+                {(issue.returnState === "AUTHORIZED"
+                  ? runs[issue.id] === "BACK"
+                    ? []
+                    : ([["confirm_return", "J’ai reçu l’article"]] as const)
+                  : runs[issue.id]
+                    ? []
+                    : ([
+                      ["confirm_change", "Confirmer"],
+                      ...(issue.returnState === "NONE"
+                        ? ([["authorize_return", "Proposer de rapporter l’article"]] as const)
+                        : []),
+                    ] as const)
+                ).map(([action, label]) => (
+                  <Pressable
+                    key={action}
+                    disabled={acting}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    onPress={() => void resolveIssue(issue, action)}
+                  >
+                    <Text style={[styles.issueAct, { color: pal.accent }]}>{label}</Text>
+                  </Pressable>
+                ))}
+                {runs[issue.id]?.endsWith("MOVING") ? null : (
+                  <Pressable
+                    disabled={acting}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    onPress={() => void resolveIssue(issue, issue.returnState === "AUTHORIZED" ? "reject" : "resolve")}
+                  >
+                    <Text style={[styles.issueGhost, !dark && { color: "#C62828" }]}>
+                      {issue.returnState === "AUTHORIZED" ? "Refuser" : "Clôturer"}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
+              <IssueRunCard
+                orderId={issue.orderId}
+                issueId={issue.id}
+                viewer="SHOP"
+                onRun={(run) => setRuns((all) => (all[issue.id] === run ? all : { ...all, [issue.id]: run }))}
+                returnState={issue.returnState}
+                onReturnState={() => void thread.refetch()}
+              />
             </View>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
 
       {thread.isLoading && !messages.length ? (
@@ -1088,7 +1125,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  issues: { gap: 8, marginTop: 10, paddingHorizontal: 12 },
+  /** La conversation reste visible dessous, même avec plusieurs signalements. */
+  issuesBox: { flexGrow: 0, maxHeight: "50%" },
+  issues: { gap: 8, paddingTop: 10, paddingHorizontal: 12 },
   issue: {
     borderRadius: 16,
     borderCurve: "continuous",
@@ -1100,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   issueTitle: { fontWeight: "800", fontSize: 12 },
   issueBody: { fontSize: 12, lineHeight: 18 },
-  issueRow: { flexDirection: "row", gap: 12, marginTop: 4 },
+  issueRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 4 },
   issueAct: { fontWeight: "800" },
   issueGhost: { color: "#ff8a8a", fontWeight: "700" },
   skeleton: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },

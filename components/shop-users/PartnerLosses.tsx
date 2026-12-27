@@ -268,6 +268,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 14, fontWeight: "800" },
   amount: { fontSize: 14, fontWeight: "800" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  // Titre long : le texte passe à la ligne au lieu de sortir de l'écran.
+  chip: { maxWidth: "100%", borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
   toggle: { paddingVertical: 4 },
 });

@@ -22,6 +22,8 @@ export type CartItem = {
   quantity: number;
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Son propre article : à retirer, le paiement le refuse. */
+  own?: boolean;
   product: CartProduct;
 };
 
@@ -107,6 +109,7 @@ export function parseCart(payload: unknown): CartPayload {
         quantity,
         optionColor,
         optionSize,
+        own: row.own === true,
         product,
       });
     }

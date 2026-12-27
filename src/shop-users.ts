@@ -156,6 +156,8 @@ export type Incident = {
   id: string;
   type: string;
   note: string | null;
+  /** Absent : ancien serveur. */
+  photoUrl?: string | null;
   status: string;
   createdAt: string;
   resolvedAt: string | null;
@@ -440,20 +442,6 @@ export const INCIDENT_LABEL: Record<string, string> = {
   SAFETY: "Sécurité",
   REFUSED: "Colis refusé",
   OTHER: "Autre",
-};
-
-export const ORDER_STATUS_LABEL: Record<string, string> = {
-  PAID: "Payée",
-  ASSIGNED: "Livreur assigné",
-  FULFILLING: "En préparation",
-  OUT_FOR_DELIVERY: "En livraison",
-  READY_FOR_PICKUP: "Prête au retrait",
-  AWAITING_CONFIRM: "À confirmer",
-  PICKED_UP: "Retirée",
-  DELIVERED: "Livrée",
-  FAILED: "Échouée",
-  REFUNDED: "Remboursée",
-  CANCELLED: "Annulée",
 };
 
 const DAY = 24 * 60 * 60 * 1000;

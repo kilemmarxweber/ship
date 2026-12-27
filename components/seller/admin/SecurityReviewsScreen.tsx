@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BlockedAccountsSection } from "@/components/seller/admin/BlockedAccountsSection";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -112,6 +113,8 @@ export function SecurityReviewsScreen() {
           </View>
         ))
       )}
+
+      {list.isSuccess ? <BlockedAccountsSection /> : null}
 
       <ConfirmDialog
         open={asked !== null}

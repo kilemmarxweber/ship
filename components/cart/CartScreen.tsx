@@ -988,7 +988,7 @@ export default function CartScreen() {
                           ? `Payer en boutique · ${formatMoney(payable, currency)}`
                           : allLater
                             ? `Payer les articles · ${formatMoney(payable, currency)}`
-                            : `Payer livraison · ${formatMoney(payable, currency)}`}
+                            : `Payer avec livraison · ${formatMoney(payable, currency)}`}
                     </Text>
                   </>
                 )}

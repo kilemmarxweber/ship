@@ -3,13 +3,16 @@ import { useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DepotFields, parsePosition, type Depot } from "@/components/seller/admin/DepotFields";
 import { LabeledInput } from "@/components/shipments/parts";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { Modal } from "@/components/ui/Modal";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { NO_CITY, useCities, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
+import { isValidContactPhone } from "@/src/phone";
 import { MODE_LABEL, TRANSPORT_MODES, type TransportMode } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import {
@@ -293,14 +296,16 @@ export function RateSheet({
 }: SheetProps & { route: TransportRoute; rate: Rate | null; providers: Provider[]; defaults: ModeDefault[] }) {
   const { busy, error, submit } = useSubmit(sheet);
   const international = route.kind === "INTERNATIONAL";
+  const c = useColors();
   const general = (mode: TransportMode) => defaults.find((d) => d.mode === mode);
   const suggested = (mode: TransportMode) => (international ? "" : amountText(general(mode)?.pricePerKgCents));
   const [form, setForm] = useState(() => {
     const mode = rate?.mode ?? TRANSPORT_MODES.find((m) => !route.rates.some((r) => r.mode === m)) ?? "BUS";
     return {
-      mode,
+      /** Tarif existant : un seul moyen. Nouveau : un ou plusieurs. */
+      modes: [mode] as TransportMode[],
       providerId: rate?.providerId ?? "",
-      price: rate ? amountText(rate.pricePerKgCents) : suggested(mode),
+      prices: (rate ? { [mode]: amountText(rate.pricePerKgCents) } : {}) as Partial<Record<TransportMode, string>>,
       currency: rate?.currency ?? general(mode)?.currency ?? "USD",
       min: amountText(rate?.minCents || null),
       minDays: rate?.minDays?.toString() ?? "",
@@ -312,23 +317,30 @@ export function RateSheet({
     };
   });
   const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
-  const usable = providers.filter((p) => p.modes.includes(form.mode) && (p.isActive || p.id === rate?.providerId));
+  const usable = providers.filter(
+    (p) => form.modes.every((mode) => p.modes.includes(mode)) && (p.isActive || p.id === rate?.providerId),
+  );
+  const priceOf = (mode: TransportMode) => form.prices[mode] ?? suggested(mode);
 
   function pickMode(mode: TransportMode) {
-    const keeps = providers.some((p) => p.id === form.providerId && p.modes.includes(mode));
+    const modes = rate ? [mode] : TRANSPORT_MODES.filter((m) => (m === mode) !== form.modes.includes(m));
+    if (modes.length === 0) return;
+    const keeps = providers.some((p) => p.id === form.providerId && modes.every((m) => p.modes.includes(m)));
     set({
-      mode,
+      modes,
       providerId: keeps ? form.providerId : "",
-      // Nouveau moyen : le prix et la devise proposés suivent le moyen choisi.
-      ...(rate ? {} : { price: suggested(mode), currency: general(mode)?.currency ?? "USD" }),
+      // Tarif existant : son prix suit le changement de moyen. Nouveau : la devise suit le premier moyen.
+      ...(rate
+        ? { prices: { [mode]: priceOf(form.modes[0]!) } }
+        : modes[0] !== form.modes[0]
+          ? { currency: general(modes[0]!)?.currency ?? "USD" }
+          : {}),
     });
   }
 
   function onSubmit() {
-    const values = {
-      mode: form.mode,
+    const terms = {
       providerId: form.providerId || null,
-      pricePerKgCents: parseAmount(form.price),
       currency: form.currency,
       minCents: parseAmount(form.min) ?? 0,
       minDays: number(form.minDays),
@@ -338,9 +350,12 @@ export function RateSheet({
       volumetricDivisor: number(form.divisor),
       customsCents: international ? parseAmount(form.customs) : null,
     };
+    const values = form.modes.map((mode) => ({ ...terms, mode, pricePerKgCents: parseAmount(priceOf(mode)) }));
     void (rate
-      ? submit("PATCH", { type: "rate", id: rate.id, rate: values }, "Tarif modifié")
-      : submit("POST", { type: "rate", routeId: route.id, rate: values }, "Moyen de transport ajouté"));
+      ? submit("PATCH", { type: "rate", id: rate.id, rate: values[0] }, "Tarif modifié")
+      : values.length === 1
+        ? submit("POST", { type: "rate", routeId: route.id, rate: values[0] }, "Moyen de transport ajouté")
+        : submit("POST", { type: "rates", routeId: route.id, rates: values }, "Moyens de transport ajoutés"));
   }
 
   const dirty = useChanged(form, "");
@@ -355,21 +370,34 @@ export function RateSheet({
       onClose={sheet.onClose}
       onSubmit={onSubmit}
     >
-      <Chips label="Moyen" options={MODE_CHOICES} selected={[form.mode]} onPick={pickMode} />
+      <Chips
+        label={rate ? "Moyen" : "Moyens (un ou plusieurs)"}
+        options={MODE_CHOICES}
+        selected={form.modes}
+        onPick={pickMode}
+      />
       <Chips
         label="Transporteur (facultatif)"
         options={[{ value: "", label: "Non précisé" }, ...usable.map((p) => ({ value: p.id, label: p.name }))]}
         selected={[form.providerId]}
         onPick={(providerId) => set({ providerId })}
       />
-      <LabeledInput
-        label="Prix au kilo"
-        hint="Vide : sur devis"
-        placeholder="Sur devis"
-        keyboardType="decimal-pad"
-        value={form.price}
-        onChangeText={(text) => set({ price: sanitizeAmount(text) })}
-      />
+      {form.modes.map((mode) => (
+        <LabeledInput
+          key={mode}
+          label={form.modes.length > 1 ? `${MODE_LABEL[mode]}, par kilo` : "Prix au kilo"}
+          hint="Vide : sur devis"
+          placeholder="Sur devis"
+          keyboardType="decimal-pad"
+          value={priceOf(mode)}
+          onChangeText={(text) => set({ prices: { ...form.prices, [mode]: sanitizeAmount(text) } })}
+        />
+      ))}
+      {form.modes.length > 1 ? (
+        <Text style={[styles.hint, { color: c.textMuted }]}>
+          Les réglages ci-dessous valent pour chaque moyen choisi ; chacun se modifie ensuite séparément.
+        </Text>
+      ) : null}
       <Chips
         label="Devise"
         options={APP_CURRENCIES.map((value) => ({ value, label: value }))}
@@ -458,8 +486,14 @@ export function ProviderSheet({ provider, ...sheet }: SheetProps & { provider: P
     note: provider?.note ?? "",
   });
   const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
+  const c = useColors();
+  const [problem, setProblem] = useState<string | null>(null);
 
   function onSubmit() {
+    const newPhone = form.phone && form.phone !== (provider?.phone ?? "");
+    const refused = newPhone && !isValidContactPhone(form.phone) ? "Numéro de téléphone incomplet." : null;
+    setProblem(refused);
+    if (refused) return;
     const values = { ...form, phone: form.phone.trim() || null, note: form.note.trim() || null };
     void (provider
       ? submit("PATCH", { type: "provider", id: provider.id, ...values }, "Transporteur modifié")
@@ -471,7 +505,7 @@ export function ProviderSheet({ provider, ...sheet }: SheetProps & { provider: P
     <FormSheet
       title={provider ? "Modifier le transporteur" : "Nouveau transporteur"}
       hint="Compagnie de bus, agence de fret ou compagnie aérienne qui porte les colis."
-      error={error}
+      error={problem ?? error}
       busy={busy}
       dirty={dirty}
       action="Enregistrer"
@@ -485,26 +519,16 @@ export function ProviderSheet({ provider, ...sheet }: SheetProps & { provider: P
         selected={form.modes}
         onPick={(mode) => set({ modes: form.modes.includes(mode) ? form.modes.filter((m) => m !== mode) : [...form.modes, mode] })}
       />
-      <LabeledInput
-        label="Téléphone (facultatif)"
-        keyboardType="phone-pad"
-        maxLength={30}
-        value={form.phone}
-        onChangeText={(phone) => set({ phone })}
-      />
+      <View style={{ gap: 6 }}>
+        <Text style={[styles.label, { color: c.textMuted }]}>Téléphone (facultatif)</Text>
+        <PhoneField value={form.phone} onChange={(phone) => set({ phone })} palette={c} />
+      </View>
       <LabeledInput label="Note interne (facultatif)" maxLength={300} value={form.note} onChangeText={(note) => set({ note })} />
     </FormSheet>
   );
 }
 
 /* ------------------------------- Partenaire ------------------------------- */
-
-/** « -11.66, 27.48 », tel que copié depuis une carte. Vide : pas de position. */
-function parsePosition(text: string) {
-  if (!text.trim()) return { lat: null, lng: null };
-  const match = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(text);
-  return match ? { lat: Number(match[1]), lng: Number(match[2]) } : null;
-}
 
 /** Société de livraison qui reçoit, dans une ville, les colis venus d'ailleurs. */
 export function PartnerSheet({
@@ -515,38 +539,60 @@ export function PartnerSheet({
   const c = useColors();
   const { busy, error, setError, submit } = useSubmit(sheet);
   const [companyId, setCompanyId] = useState(partner?.companyId ?? "");
-  const [city, setCity] = useState<CityChoice>(partner ? { id: partner.city.id, name: partner.city.name } : NO_CITY);
-  const [address, setAddress] = useState(partner?.address ?? "");
+  const [depot, setDepot] = useState<Depot>(() => ({
+    city: partner ? { id: partner.city.id, name: partner.city.name } : NO_CITY,
+    commune: partner?.commune ?? "",
+    quartier: partner?.quartier ?? "",
+    avenue: partner?.avenue ?? "",
+    parcelle: partner?.parcelle ?? "",
+    position: partner?.lat != null ? `${partner.lat}, ${partner.lng}` : "",
+  }));
   const [phone, setPhone] = useState(partner?.phone ?? "");
-  const [position, setPosition] = useState(partner?.lat != null ? `${partner.lat}, ${partner.lng}` : "");
+  const company = companies.find((row) => row.id === companyId);
 
   function pickCompany(id: string) {
     setCompanyId(id);
-    const company = companies.find((row) => row.id === id);
-    if (!address) setAddress(company?.address ?? "");
-    if (!phone) setPhone(company?.phone ?? "");
+    if (!phone) setPhone(companies.find((row) => row.id === id)?.phone ?? "");
   }
 
   function onSubmit() {
-    const at = parsePosition(position);
+    const at = parsePosition(depot.position);
+    const detail = {
+      commune: depot.commune.trim(),
+      quartier: depot.quartier.trim(),
+      avenue: depot.avenue.trim(),
+      parcelle: depot.parcelle.trim(),
+    };
+    const detailed = Object.values(detail).some(Boolean);
+    // Ancien point de retrait en texte libre : on peut le garder tel quel.
+    const needsCommune = !partner || Boolean(partner.commune) || detailed;
+    const newPhone = phone && phone !== (partner?.phone ?? "");
     const refused = !companyId
       ? "Choisissez la société."
-      : !city.id
+      : !depot.city.id
         ? "Choisissez la ville."
-        : !at
-          ? "Position non reconnue : écrivez la latitude puis la longitude, par exemple -11.66, 27.48."
-          : null;
+        : needsCommune && !detail.commune
+          ? "Indiquez la commune."
+          : newPhone && !isValidContactPhone(phone)
+            ? "Numéro de téléphone incomplet."
+            : !at
+              ? "Position non reconnue : écrivez la latitude puis la longitude, par exemple -11.66, 27.48."
+              : null;
     if (refused || !at) {
       setError(refused);
       return;
     }
-    const values = { address, phone: phone.trim() || null, ...at };
+    // `address` : lue telle quelle par un serveur pas encore à jour.
+    const address = detailed
+      ? [detail.avenue, detail.parcelle, detail.quartier, detail.commune, depot.city.name].filter(Boolean).join(", ")
+      : (partner?.address ?? "");
+    const values = { ...detail, address, phone: phone || null, ...at };
     void (partner
       ? submit("PATCH", { type: "partner", id: partner.id, ...values }, "Partenaire modifié")
-      : submit("POST", { type: "partner", companyId, cityId: city.id, ...values }, "Partenaire ajouté"));
+      : submit("POST", { type: "partner", companyId, cityId: depot.city.id, ...values }, "Partenaire ajouté"));
   }
 
-  const dirty = useChanged([companyId, city.id, address, phone, position], "");
+  const dirty = useChanged([companyId, depot, phone], "");
   return (
     <FormSheet
       title={partner ? `${partner.name} à ${partner.city.name}` : "Partenaire à l’arrivée"}
@@ -558,44 +604,26 @@ export function PartnerSheet({
       onClose={sheet.onClose}
       onSubmit={onSubmit}
     >
-      {partner ? null : (
-        <>
-          {companies.length ? (
-            <Chips
-              label="Société"
-              options={companies.map((company) => ({ value: company.id, label: company.name }))}
-              selected={[companyId]}
-              onPick={pickCompany}
-            />
-          ) : (
-            <Note>Aucune société de livraison active : créez-la d’abord parmi les partenaires.</Note>
-          )}
-          <View style={{ gap: 6 }}>
-            <Text style={[styles.label, { color: c.textMuted }]}>Ville</Text>
-            <CityPicker palette={c} value={city} onChange={setCity} />
-          </View>
-        </>
+      {partner ? null : companies.length ? (
+        <Chips
+          label="Société"
+          options={companies.map((row) => ({ value: row.id, label: row.name }))}
+          selected={[companyId]}
+          onPick={pickCompany}
+        />
+      ) : (
+        <Note>Aucune société de livraison active : créez-la d’abord parmi les partenaires.</Note>
       )}
-      <LabeledInput
-        label="Adresse du point de retrait"
-        maxLength={200}
-        value={address}
-        onChangeText={setAddress}
-      />
-      <LabeledInput
-        label="Téléphone du point de retrait (facultatif)"
-        keyboardType="phone-pad"
-        maxLength={30}
-        value={phone}
-        onChangeText={setPhone}
-      />
-      <LabeledInput
-        label="Position (facultatif)"
-        hint="Latitude, longitude, copiées depuis une carte. Vide : centre de la ville"
-        placeholder="-11.66, 27.48"
-        value={position}
-        onChangeText={setPosition}
-      />
+      {!partner && company?.address ? <Note>Adresse de la société : {company.address}</Note> : null}
+      {partner && !partner.commune ? (
+        <Note>Adresse actuelle : {partner.address}. Indiquez la commune pour la remplacer par une adresse détaillée.</Note>
+      ) : null}
+      <Text style={[styles.label, { color: c.text }]}>Point de retrait : le client y vient, les livreurs en partent.</Text>
+      <DepotFields value={depot} onChange={setDepot} cityLocked={Boolean(partner)} />
+      <View style={{ gap: 6 }}>
+        <Text style={[styles.label, { color: c.textMuted }]}>Téléphone du point de retrait (vide : celui de la société)</Text>
+        <PhoneField value={phone} onChange={setPhone} palette={c} />
+      </View>
     </FormSheet>
   );
 }

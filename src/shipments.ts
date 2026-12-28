@@ -8,11 +8,11 @@ import type { WeightEstimate } from "@/src/product-measures";
 
 /* ------------------------------- Transport ------------------------------- */
 
-export const TRANSPORT_MODES = ["BUS", "VEHICLE", "PLANE"] as const;
+export const TRANSPORT_MODES = ["BUS", "VEHICLE", "MOTO", "PLANE"] as const;
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
-export const MODE_LABEL: Record<TransportMode, string> = { BUS: "Bus", VEHICLE: "Véhicule", PLANE: "Avion" };
-export const MODE_ICON = { BUS: "bus", VEHICLE: "car", PLANE: "airplane" } as const;
+export const MODE_LABEL: Record<TransportMode, string> = { BUS: "Bus", VEHICLE: "Véhicule", MOTO: "Moto", PLANE: "Avion" };
+export const MODE_ICON = { BUS: "bus", VEHICLE: "car", MOTO: "bicycle", PLANE: "airplane" } as const;
 
 /** Deux pays différents : toujours international. */
 export type DeliveryKind = "LOCAL" | "REGIONAL" | "INTERCITY" | "INTERNATIONAL";

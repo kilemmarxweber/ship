@@ -287,6 +287,21 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
     <>
       <ShipmentSteps status={status} />
       <RefundNotice shipment={shipment} />
+      {shipment.role === "SHOP" && shipment.freeRun && status !== "RECEIVED" && status !== "CANCELLED" ? (
+        <Notice tone="success">
+          {`Colis à renvoyer : il remplace un colis perdu ou abîmé. Ne demande rien au client ; ${
+            shipment.partner ? `${shipment.partner.name} refait la course à ses frais` : "vois le départ avec l’équipe ShipShop"
+          }.`}
+        </Notice>
+      ) : null}
+      {shipment.role === "SHOP" && shipment.issue ? (
+        <Notice tone="warning">
+          {`Le client signale un problème. ${shipment.issue.note}\nTu n’es pas payé tant que ce n’est pas réglé. Vérifie que le colis est resté au point de retrait, puis envoie un remplacement ou annule la commande de l’article (le transport n’est pas rendu).`}
+        </Notice>
+      ) : null}
+      {shipment.role === "SHOP" && shipment.codeChecked ? (
+        <Notice tone="success">Code du client vérifié au retrait : il reste à confirmer la réception.</Notice>
+      ) : null}
       <Panel>
         {shipmentArticles(shipment.orders).map((line) => (
           <Pressable

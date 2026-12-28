@@ -15,6 +15,8 @@ import {
   ShipmentSteps,
 } from "@/components/shipments/parts";
 import { ParcelArrival } from "@/components/shipments/ParcelArrival";
+import { PickupIssueForm } from "@/components/shipments/PickupIssueForm";
+import { QrCard } from "@/components/orders/QrCard";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { formatMoney } from "@/src/format";
 import { useBackLevel } from "@/src/nav/back";
@@ -28,7 +30,9 @@ import {
 import { useColors } from "@/src/use-colors";
 import { useShipmentAction } from "@/src/use-shipment-action";
 
-type Step = "main" | "decline" | "receive" | "delivery" | "cancel";
+type Step = "main" | "decline" | "receive" | "delivery" | "cancel" | "issue";
+
+const PICKUP_STEPS = ["Le partenaire scanne ce QR", "Vous vérifiez le colis", "Vous confirmez la réception"];
 
 /**
  * Colis envoyé vers une autre ville, sur l'écran de la commande. `onTrack` :
@@ -45,6 +49,9 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
   const buyer = shipment.role === "BUYER";
   const can = (action: ShipmentAction) => shipment.actions.includes(action);
   const closed = status === "RECEIVED" || status === "CANCELLED";
+  const { codeChecked, issue, pickupCode } = shipment;
+  // Au point de retrait, le code se vérifie avant la confirmation ; un problème la met en attente.
+  const notYet = Boolean(issue) || (status === "AT_PARTNER" && Boolean(pickupCode) && !codeChecked);
 
   function show(next: Step) {
     clear();
@@ -132,6 +139,32 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
             <Text style={small}>Ayez votre téléphone avec vous : vous confirmez la réception sur place.</Text>
           ) : null}
         </PartnerPlace>
+      ) : null}
+
+      {shipment.freeRun && buyer && !closed ? (
+        <Notice tone="success">
+          Nouvel envoi offert : il remplace votre colis perdu ou abîmé. Vous n’avez rien à payer, ni l’article ni le transport.
+        </Notice>
+      ) : null}
+      {issue && !closed ? (
+        <Notice tone="warning">
+          {buyer
+            ? `Problème signalé. ${issue.note}\nLe colis reste au point de retrait et la boutique n’est pas payée. Confirmez la réception seulement quand c’est réglé.`
+            : `Le client signale un problème. ${issue.note}\nLa boutique n’est pas payée. Vérifiez que le colis est resté au point de retrait, puis envoyez un remplacement ou annulez la commande de l’article (le transport n’est pas rendu).`}
+        </Notice>
+      ) : null}
+      {codeChecked && buyer ? (
+        <Notice tone="success">
+          Code vérifié par le partenaire. Ouvrez votre colis, puis confirmez la réception ou signalez un problème.
+        </Notice>
+      ) : null}
+      {pickupCode && !codeChecked ? (
+        <QrCard
+          payload={pickupCode.qrPayload}
+          code={pickupCode.code}
+          hint="Montrez-le au point de retrait pour recevoir votre colis."
+          steps={PICKUP_STEPS}
+        />
       ) : null}
 
       {delivery.paidCents > 0 && status === "TO_DELIVER" ? (
@@ -278,8 +311,9 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
       {can("receive") && (step === "main" || step === "receive" || step === "decline") ? (
         step === "receive" ? (
           <View style={styles.actions}>
-            <Notice tone="success">
-              Confirmez seulement si vous avez le colis en main : la boutique sera payée et la commande terminée.
+            <Notice tone={issue ? "warning" : "success"}>
+              Confirmez seulement si vous avez le colis en main et qu’il est en bon état : la boutique sera payée et la
+              commande terminée.
             </Notice>
             <ShipButton
               label="Oui, j’ai le colis"
@@ -290,8 +324,20 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
             <ShipButton label="Pas encore" variant="ghost" disabled={busy} onPress={() => show("main")} />
           </View>
         ) : (
-          <ShipButton label="J’ai reçu mon colis" variant="green" onPress={() => show("receive")} />
+          <ShipButton label="J’ai reçu mon colis" variant={notYet ? "ghost" : "green"} onPress={() => show("receive")} />
         )
+      ) : null}
+
+      {can("report_issue") ? (
+        step === "issue" ? (
+          <PickupIssueForm
+            busy={busy}
+            onSend={(body) => void act(body, "Signalement envoyé")}
+            onCancel={() => show("main")}
+          />
+        ) : step === "main" ? (
+          <ShipButton label="Signaler un problème" variant="ghost" onPress={() => show("issue")} />
+        ) : null
       ) : null}
 
       {can("cancel_delivery") && buyer && step === "main" ? (

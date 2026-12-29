@@ -29,6 +29,12 @@ const EVENT_JOIN: [string, string, string] = ["#0ea5e9", "#0284c7", "#0369a1"];
 const MOOD: Record<string, string> = {
   Beauté: "💄 Beauté & Bien-être",
   Mode: "👗 Mode & Style",
+  Vêtements: "👗 Mode & Style",
+  Chaussures: "👟 Chaussures",
+  "Sacs & bijoux": "👜 Sacs & bijoux",
+  Parfum: "💐 Parfum",
+  Savon: "🧼 Savon",
+  Lotion: "🧴 Lotion",
   Tech: "📱 Tech & Gadgets",
   Maison: "🏡 Maison & Déco",
   Sport: "🏃 Sport & Mouvement",

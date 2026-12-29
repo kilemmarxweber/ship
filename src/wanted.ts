@@ -120,7 +120,13 @@ function mergeWantedLists(
   return [...own, ...(published ?? []).filter((row) => !seen.has(row.id))];
 }
 
-export async function fetchWantedFeed() {
+export type WantedFeed = {
+  requests?: WantedListItem[];
+  /** Toutes mes demandes, même fermées : la source des compteurs. */
+  history?: WantedListItem[];
+};
+
+export async function fetchWantedFeed(): Promise<WantedFeed> {
   const published = await api<{ requests?: WantedListItem[] }>("/api/wanted");
   const token = useSession.getState().token;
   if (!token) return { requests: published.requests ?? [] };
@@ -128,7 +134,10 @@ export async function fetchWantedFeed() {
     const mine = await api<{ requests?: WantedListItem[] }>(
       "/api/wanted?mine=1",
     );
-    return { requests: mergeWantedLists(mine.requests, published.requests) };
+    return {
+      requests: mergeWantedLists(mine.requests, published.requests),
+      history: mine.requests ?? [],
+    };
   } catch {
     return { requests: published.requests ?? [] };
   }
@@ -150,18 +159,21 @@ export function patchWantedFeed(
   request: WantedListItem,
 ) {
   const next = toListItem(request);
-  queryClient.setQueryData<{ requests?: WantedListItem[] }>(
+  queryClient.setQueryData<WantedFeed>(
     WANTED_FEED_KEY,
     (current) => {
+      const history = current?.history?.map((row) =>
+        row.id === next.id ? { ...row, ...next } : row,
+      );
       const list = current?.requests ?? [];
       const index = list.findIndex((row) => row.id === next.id);
       if (index < 0) {
-        if (next.buyer?.id) return { requests: [next, ...list] };
-        return current ?? { requests: [next] };
+        if (next.buyer?.id) return { requests: [next, ...list], history };
+        return current ? { ...current, history } : { requests: [next] };
       }
       const copy = [...list];
       copy[index] = { ...copy[index], ...next };
-      return { requests: copy };
+      return { requests: copy, history };
     },
   );
   queryClient.setQueryData(wantedDetailKey(next.id), { request: next });

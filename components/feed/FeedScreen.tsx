@@ -713,11 +713,14 @@ export function FeedScreen() {
     return () => clearTimeout(timer);
   }, [focusId, focused, tab, feedRows, height, setActive]);
 
-  /** « Découvrir ShipFeed » (page « Compte créé ! ») : ouvrir sur Pour toi. */
+  /**
+   * « Découvrir ShipFeed » (page « Compte créé ! ») : ouvrir sur Pour toi.
+   * Retour du formulaire « Je cherche » : ouvrir sur les demandes.
+   */
   useEffect(() => {
-    if (feedParam !== "foryou" || !focused) return;
+    if ((feedParam !== "foryou" && feedParam !== "search") || !focused) return;
     const timer = setTimeout(() => {
-      setTab("foryou");
+      setTab(feedParam);
       setActive(0);
       router.setParams({ feed: "" });
     }, 0);
@@ -1376,6 +1379,7 @@ export function FeedScreen() {
       {tab === "search" ? (
         <WantedHomePane
           items={wantedItems}
+          history={wanted.data?.history}
           loading={wanted.isLoading}
           error={wanted.isError}
           onRetry={() => void wanted.refetch()}

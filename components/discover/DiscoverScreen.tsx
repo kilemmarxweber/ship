@@ -57,7 +57,9 @@ import { useWallPrefetch } from "@/src/use-wall-prefetch";
 import { usePrefs } from "@/src/prefs";
 import {
   categories,
+  categoryLabel,
   categoryLooks,
+  inCategory,
   palettes,
   type ThemeColors,
 } from "@/src/theme";
@@ -220,7 +222,7 @@ function CategoryChip({
             { color: selected ? c.text : c.muted },
           ]}
         >
-          {name}
+          {categoryLabel(name)}
         </Text>
       </View>
     </Pressable>
@@ -393,7 +395,7 @@ export function DiscoverScreen() {
   const popularCats = categories
     .map((id) => {
       const hit = products.find(
-        (item) => item.category === id && coverOf(item.images),
+        (item) => inCategory(item.category ?? "", id) && coverOf(item.images),
       );
       return hit ? { id, image: coverOf(hit.images) } : null;
     })
@@ -966,7 +968,7 @@ export function DiscoverScreen() {
                       colors={["transparent", "rgba(0,0,0,0.75)"]}
                       style={styles.popShade}
                     />
-                    <Text style={styles.popLabel}>{row.id}</Text>
+                    <Text style={styles.popLabel}>{categoryLabel(row.id)}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -1441,6 +1443,7 @@ const makeStyles = (c: ThemeColors) =>
     color: c.muted,
     fontSize: 11,
     fontWeight: "600",
+    textAlign: "center",
   },
   catLabelOn: { color: c.text },
   trendHead: {

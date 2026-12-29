@@ -87,6 +87,8 @@ type OfferRow = {
 
 type Props = {
   items: WantedListItem[];
+  /** Mes demandes, tous statuts : absent pour un visiteur. */
+  history?: WantedListItem[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -190,6 +192,7 @@ function Cover({
 
 export function WantedHomePane({
   items,
+  history,
   loading,
   error,
   onRetry,
@@ -232,6 +235,16 @@ export function WantedHomePane({
     publicFilter === "Tout"
       ? others
       : others.filter((row) => row.category === publicFilter);
+
+  // Publiées, offres reçues, demandes où un vendeur a été retenu.
+  const counts =
+    token && history
+      ? [
+          history.length,
+          history.reduce((total, row) => total + wantedOfferCount(row), 0),
+          history.filter((row) => row.status === "MATCHED").length,
+        ]
+      : null;
 
   function createWanted() {
     if (!token) {
@@ -333,22 +346,28 @@ export function WantedHomePane({
         </Pressable>
       </LinearGradient>
 
-      {mine.length === 0 ? (
-        <View style={styles.howRow}>
-          {HOW_IT_WORKS.map((step, index) => (
+      <View style={styles.howRow}>
+        {HOW_IT_WORKS.map((step, index) => {
+          // Visiteur : numéro de l'étape. Connecté : son compteur réel.
+          const badge = counts ? counts[index] : token ? null : index + 1;
+          return (
             <View key={step.title} style={styles.howStep}>
               <View style={styles.howIcon}>
                 <Ionicons name={step.icon} size={18} color={T.orange} />
-                <View style={styles.howNum}>
-                  <Text style={styles.howNumText}>{index + 1}</Text>
-                </View>
+                {badge === null ? null : (
+                  <View style={styles.howNum}>
+                    <Text style={styles.howNumText} testID={`wanted-count-${index}`}>
+                      {badge > 99 ? "99+" : badge}
+                    </Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.howTitle}>{step.title}</Text>
               <Text style={styles.howText}>{step.text}</Text>
             </View>
-          ))}
-        </View>
-      ) : null}
+          );
+        })}
+      </View>
 
       {/* Mes demandes */}
       <View style={styles.sectionRow}>
@@ -673,8 +692,9 @@ const makeStyles = (T: Tokens) =>
     position: "absolute",
     top: -3,
     right: -3,
-    width: 16,
+    minWidth: 16,
     height: 16,
+    paddingHorizontal: 4,
     borderRadius: 8,
     backgroundColor: T.orange,
     alignItems: "center",
@@ -760,7 +780,7 @@ const STYLES = {
   dark: makeStyles(TOKENS.dark),
 };
 
-function useWantedTheme() {
+export function useWantedTheme() {
   const theme = usePrefs((state) => state.theme);
   return { T: TOKENS[theme], styles: STYLES[theme] };
 }

@@ -125,7 +125,7 @@ export function ModerationAdminScreen() {
             paddingVertical: 24,
           }}
         >
-          Réservé à l’owner ou à un admin ShipShop.
+          Réservé à l’owner ou à un admin Kwetu Shop.
         </Text>
       ) : (
         <>

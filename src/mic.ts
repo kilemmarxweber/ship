@@ -11,8 +11,8 @@ function explainBlockedMic() {
   Alert.alert(
     "Micro bloqué",
     Platform.OS === "ios"
-      ? "Réglages > ShipShop > Microphone → Autoriser"
-      : "Paramètres > Applications > ShipShop > Autorisations > Microphone → Autoriser",
+      ? "Réglages > Kwetu Shop > Microphone → Autoriser"
+      : "Paramètres > Applications > Kwetu Shop > Autorisations > Microphone → Autoriser",
     [
       { text: "Plus tard", style: "cancel" },
       { text: "Ouvrir les réglages", onPress: openMicSettings },

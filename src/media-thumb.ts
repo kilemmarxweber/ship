@@ -10,7 +10,7 @@ const WIDTHS = [240, 360, 480, 720] as const;
  * Une case de mur fait ~130–200 pt : inutile de télécharger et décoder la
  * photo 1080 px. Plein écran (fil, fiche produit) : garder l'URL d'origine.
  *
- * - Uploads ShipShop (`/uploads/…`) : `?w=` (WebP redimensionné, en cache).
+ * - Uploads Kwetu Shop (`/uploads/…`) : `?w=` (WebP redimensionné, en cache).
  * - picsum.photos (données de test) : taille dans le chemin.
  * - Autres URL, vidéos, fichiers locaux : inchangées.
  */

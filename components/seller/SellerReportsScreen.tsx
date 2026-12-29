@@ -389,7 +389,7 @@ export function SellerReportsScreen() {
                   hint={
                     isOwner
                       ? `Take rate ${((report.summary.takeRateBps ?? 0) / 100).toFixed(1)} %`
-                      : "CA − commission ShipShop"
+                      : "CA − commission Kwetu Shop"
                   }
                 />
                 <Kpi
@@ -423,7 +423,7 @@ export function SellerReportsScreen() {
                   ]}
                 >
                   <Text style={[styles.section, { color: c.text }]}>
-                    Gains ShipShop (ledger)
+                    Gains Kwetu Shop (ledger)
                   </Text>
                   <Pressable
                     onPress={() => router.push("/shops/admin/revenue")}
@@ -472,7 +472,7 @@ export function SellerReportsScreen() {
                       </Text>
                     </Text>
                     <Text style={[styles.meta, { color: c.textMuted }]}>
-                      Net ShipShop{"\n"}
+                      Net Kwetu Shop{"\n"}
                       <Text style={[styles.strong, { color: c.emerald }]}>
                         {formatMoney(
                           platformQ.data.totals?.netUsdCents ??

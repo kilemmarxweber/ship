@@ -34,7 +34,7 @@ export default function UiPreviewArticleStudio() {
         shops={[
           {
             id: "preview-shop",
-            name: "ShipShop Preview",
+            name: "Kwetu Shop Preview",
             currency: "USD",
             logoUrl: null,
           },

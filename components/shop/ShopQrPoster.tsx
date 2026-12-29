@@ -164,7 +164,7 @@ export function ShopQrPoster({
                         { fontSize: s(18), lineHeight: s(30), width: s(30) },
                       ]}
                     >
-                      S
+                      K
                     </Text>
                   </View>
                 }

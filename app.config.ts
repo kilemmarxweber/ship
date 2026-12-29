@@ -27,7 +27,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
       : undefined);
   return {
     ...config,
-    name: config.name ?? "ShipShop",
+    name: config.name ?? "Kwetu Shop",
     slug: config.slug ?? "ShipShop",
     android: {
       ...config.android,

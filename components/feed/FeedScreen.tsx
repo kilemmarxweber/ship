@@ -2143,7 +2143,7 @@ export function FeedScreen() {
             ) : (
               <>
                 <Image
-                  source={require("@/assets/images/shipshop-logo.png")}
+                  source={require("@/assets/images/kwetu-shop-logo.png")}
                   style={styles.logo}
                   contentFit="contain"
                 />

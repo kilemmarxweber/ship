@@ -86,7 +86,7 @@ export function PickupCheck({ shipment }: { shipment: ShipmentView }) {
               <View style={styles.permission}>
                 <Text style={[text, styles.center]}>
                   {blocked
-                    ? "La caméra est bloquée pour ShipShop. Activez-la dans les réglages, ou saisissez le code."
+                    ? "La caméra est bloquée pour Kwetu Shop. Activez-la dans les réglages, ou saisissez le code."
                     : "Autorisez la caméra pour scanner le code du client."}
                 </Text>
                 <ShipButton

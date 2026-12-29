@@ -39,7 +39,7 @@ type FieldKey =
 const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   {
     key: "depositFeePct",
-    label: "Versement — ShipShop %",
+    label: "Versement — Kwetu Shop %",
     hint: "Déduit du crédit (défaut 5)",
   },
   {
@@ -49,7 +49,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
   {
     key: "withdrawFeePct",
-    label: "Retrait — ShipShop %",
+    label: "Retrait — Kwetu Shop %",
     hint: "Déduit du brut (défaut 5)",
   },
   {
@@ -59,7 +59,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
   {
     key: "transferExternalFeePct",
-    label: "Transfert hors — ShipShop %",
+    label: "Transfert hors — Kwetu Shop %",
     hint: "Via CinetPay / autre numéro",
   },
   {
@@ -69,7 +69,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
   {
     key: "transferInternalFeePct",
-    label: "Transfert interne — ShipShop %",
+    label: "Transfert interne — Kwetu Shop %",
     hint: "Solde → solde (défaut 0)",
   },
   {
@@ -79,7 +79,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
   {
     key: "shippingFeePct",
-    label: "Livraison — ShipShop %",
+    label: "Livraison — Kwetu Shop %",
     hint: "Reste = partenaire coursier",
   },
 ];
@@ -213,8 +213,8 @@ export function FeeSettingsScreen() {
         Frais & pourcentages
       </Text>
       <Text style={[styles.lead, { color: c.textMuted }]}>
-        Net ShipShop = max(0, % ShipShop − % CinetPay) sur les rails cash.
-        Livraison : % ShipShop, reste au coursier. Les CGU, l’aide, le lexique et
+        Net Kwetu Shop = max(0, % Kwetu Shop − % CinetPay) sur les rails cash.
+        Livraison : % Kwetu Shop, reste au coursier. Les CGU, l’aide, le lexique et
         la politique vendeur affichent ces taux dès l’enregistrement. Les
         commandes déjà passées gardent l’ancien taux. Les CGU (article 9)
         promettent de prévenir les utilisateurs 15 jours avant.

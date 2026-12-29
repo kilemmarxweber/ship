@@ -31,8 +31,8 @@ const DOCS = [
   {
     slug: "lexique",
     file: "06_Lexique_ShipShop.md",
-    title: "Lexique ShipShop",
-    label: "Lexique ShipShop",
+    title: "Lexique Kwetu Shop",
+    label: "Lexique Kwetu Shop",
   },
   {
     slug: "shiprewards",

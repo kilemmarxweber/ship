@@ -1,4 +1,4 @@
-# Plan directeur de distribution ShipShop — cible 1 milliard de lignes
+# Plan directeur de distribution Kwetu Shop — cible 1 milliard de lignes
 
 **Version :** 1.0 — 15 novembre 2026  
 **Décisions retenues :** déploiement initial managé · comparaison technologique avant choix définitif · priorité de trafic globale (social, commerce, messagerie, livraison, live).
@@ -9,7 +9,7 @@
 
 ## 1. Résumé exécutif
 
-ShipShop doit évoluer vers une architecture distribuée sans transformer immédiatement toute l'application en microservices ni fragmenter toutes les tables. La stratégie recommandée est :
+Kwetu Shop doit évoluer vers une architecture distribuée sans transformer immédiatement toute l'application en microservices ni fragmenter toutes les tables. La stratégie recommandée est :
 
 1. **Commencer managé** : PostgreSQL managé hautement disponible pour les données transactionnelles, Redis managé, stockage objet, CDN, et plateforme de streaming gérée.
 2. **Séparer les domaines logiquement dans le code et les contrats**, puis physiquement uniquement lorsque les métriques et les besoins d'isolation le justifient.
@@ -90,7 +90,7 @@ Observabilité --> logs, métriques, traces, alertes
 
 ### 3.3 Domaines de données
 
-| Domaine | Modèles ShipShop concernés (liste indicative) | Source de vérité initiale | Cible de montée en charge |
+| Domaine | Modèles Kwetu Shop concernés (liste indicative) | Source de vérité initiale | Cible de montée en charge |
 |---|---|---|---|
 | Identity/Core | User, Session, Account, Verification, Organization, Member, Invitation | Core PostgreSQL | HA + réplicas de lecture contrôlés |
 | Finance | Wallet, WalletTransaction, MoneyMovement, PaymentAudit, IdempotentOperation, Withdrawal, PlatformTreasury, PlatformFee | Core PostgreSQL | cluster isolé, partitionnement ciblé, ledger auditable |
@@ -106,7 +106,7 @@ Les modèles exacts, les relations, les contraintes uniques et les requêtes doi
 
 ### 4.1 Options PostgreSQL et SQL distribué
 
-| Option | Avantages | Limites / risques pour ShipShop | Position |
+| Option | Avantages | Limites / risques pour Kwetu Shop | Position |
 |---|---|---|---|
 | PostgreSQL managé classique + read replicas + partitions natives | compatibilité PostgreSQL/Prisma élevée, migration progressive, opérations familières | les réplicas ne répartissent pas les écritures; le partitionnement seul ne distribue pas le cluster sur plusieurs nœuds | **Socle initial recommandé** |
 | PostgreSQL managé avec Citus / clusters élastiques | sharding par clé, co-localisation, SQL PostgreSQL, ajout de workers et rééquilibrage | contraintes uniques et FK liées à la clé de distribution; requêtes cross-shard plus coûteuses; compatibilité des migrations/ORM à valider | **Premier candidat pour les domaines distribuables** |
@@ -138,7 +138,7 @@ Noter chaque option sur 5, avec pondération :
 | Exploitabilité, observabilité, compétences disponibles | 5 % |
 | Disponibilité réseau/région et conformité | 5 % |
 
-**Seuil de décision :** aucun choix ne passe en production sur la seule base d'une fiche marketing. Il faut un POC reproduisant les requêtes et transactions ShipShop.
+**Seuil de décision :** aucun choix ne passe en production sur la seule base d'une fiche marketing. Il faut un POC reproduisant les requêtes et transactions Kwetu Shop.
 
 ## 5. Stratégie de distribution des données
 
@@ -188,7 +188,7 @@ Noter chaque option sur 5, avec pondération :
 
 Citus impose des règles de distribution : les clés primaires et contraintes d'unicité des tables distribuées doivent inclure la colonne de distribution; les FK entre tables distribuées exigent notamment une co-localisation compatible et l'inclusion de la clé de distribution. Voir [documentation Citus sur DDL et co-localisation](https://citus-doc.readthedocs.io/en/latest/develop/reference_ddl.html).
 
-Points déjà identifiés dans le schéma ShipShop à revalider :
+Points déjà identifiés dans le schéma Kwetu Shop à revalider :
 - `CreatorGift.clientIdempotencyKey` : unicité globale incompatible avec un simple shard par `liveId` si la contrainte doit rester globale.
 - `Ticket.code` : unicité globale à préserver même si `Ticket` est distribué par `eventId`.
 - `ShipPointLedger(orderId, reason)` : ne pas choisir `shopId` sans examiner l'unicité et les opérations de ledger.

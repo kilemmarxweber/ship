@@ -144,7 +144,7 @@ export type Courier = {
   hasAccount: boolean;
   /**
    * Compte créé par une organisation (mot de passe provisoire) : par son
-   * partenaire, par ShipShop, ou null (compte personnel). Absent : ancien serveur.
+   * partenaire, par Kwetu Shop, ou null (compte personnel). Absent : ancien serveur.
    */
   accountCreatedBy?: "partner" | "platform" | null;
   zone: string | null;
@@ -350,7 +350,7 @@ export const partnersApi = {
       partner: PartnerDetail;
       zones: ZoneRef[];
       role: "platform" | "partner";
-      /** owner | manager ; null pour l'équipe ShipShop (absent : ancien serveur). */
+      /** owner | manager ; null pour l'équipe Kwetu Shop (absent : ancien serveur). */
       memberRole?: "owner" | "manager" | null;
     }>(`/api/partners/${enc(id)}`),
   update: (id: string, input: PartnerInfoInput) =>

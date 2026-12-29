@@ -195,7 +195,7 @@ export function OnboardFlow({
           </Text>
           <Text style={[styles.lead, styles.ageText]}>
             Il faut avoir {sellerAge.minAge} ans dans ton pays pour vendre sur
-            ShipShop. Ton compte reste actif : tu peux acheter, suivre des
+            Kwetu Shop. Ton compte reste actif : tu peux acheter, suivre des
             boutiques et commander.
           </Text>
         </View>

@@ -102,7 +102,7 @@ function useAdd() {
   return { busy, run, create };
 }
 
-/** Équipe ShipShop : ouvre une ville. Position et province viennent de la recherche. */
+/** Équipe Kwetu Shop : ouvre une ville. Position et province viennent de la recherche. */
 export function AddCity({
   country,
   search,
@@ -217,7 +217,7 @@ const COUNTRY_FIELDS = [
   ["dialCode", "Indicatif (ex. +241)"],
 ] as const;
 
-/** Équipe ShipShop : ajoute un pays absent de la liste. */
+/** Équipe Kwetu Shop : ajoute un pays absent de la liste. */
 export function AddCountry({ onAdded }: { onAdded: (iso2: string) => void }) {
   const c = useColors();
   const styles = useStyles();

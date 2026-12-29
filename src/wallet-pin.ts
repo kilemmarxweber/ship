@@ -12,9 +12,10 @@ export type PinStatus = {
   lockedUntil?: string | null;
   attemptsLeft?: number;
   pendingResetAt?: string | null;
-  /** Un nouveau code attend la validation d'un admin ShipShop. */
+  /** Un nouveau code attend la validation d'un admin Kwetu Shop. */
   reviewPending?: boolean;
   withdrawHoldUntil?: string | null;
+  withdrawBlocked?: boolean;
 };
 
 export type PinDevice = {

@@ -714,7 +714,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   async function shareLive() {
     try {
       await Share.share({
-        message: `${live?.user?.name ?? "Créateur"} est en live — ${live?.title ?? "ShipShop"}\n${apiOrigin()}/live/${liveId}`,
+        message: `${live?.user?.name ?? "Créateur"} est en live — ${live?.title ?? "Kwetu Shop"}\n${apiOrigin()}/live/${liveId}`,
       });
     } catch {
       /* cancelled */

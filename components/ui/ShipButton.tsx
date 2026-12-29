@@ -51,7 +51,7 @@ type Props = {
 };
 
 /**
- * CTA ShipShop — capsule orange (texte noir) comme « Publie ton ShipNeed ».
+ * CTA Kwetu Shop — capsule orange (texte noir) comme « Publie ton ShipNeed ».
  * Variantes : green (confiance), ink (pills noires ShipCard), ghost.
  */
 export function ShipButton({

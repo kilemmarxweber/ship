@@ -1,6 +1,6 @@
 /**
  * Espace partenaire : les responsables d'une société de livraison gèrent
- * leurs livreurs ; l'équipe ShipShop crée et gère tous les partenaires.
+ * leurs livreurs ; l'équipe Kwetu Shop crée et gère tous les partenaires.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
@@ -71,7 +71,7 @@ export function PartnerSpaceScreen({ onSettings, tab }: { onSettings?: () => voi
         emptyTitle={role === "none" ? "Aucun partenaire" : "Aucun partenaire pour l’instant"}
         emptyBody={
           role === "none"
-            ? "Votre compte ne gère aucune société de livraison. L’équipe ShipShop ouvre l’accès aux partenaires."
+            ? "Votre compte ne gère aucune société de livraison. L’équipe Kwetu Shop ouvre l’accès aux partenaires."
             : undefined
         }
         headerExtra={

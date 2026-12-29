@@ -27,7 +27,7 @@ export function useGps() {
       setOutcome(
         code === "permission"
           ? {
-              text: "Autorisez l’accès à la position pour ShipShop.",
+              text: "Autorisez l’accès à la position pour Kwetu Shop.",
               failed: true,
               settings: () => void openAppPermissionSettings(),
             }

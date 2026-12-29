@@ -69,7 +69,7 @@ export function PinResetCancelScreen() {
         ? ([
             "keypad",
             "Annuler le nouveau code PIN ?",
-            `${review || !at ? "Un nouveau code PIN attend la validation de l’équipe ShipShop." : `Un nouveau code PIN sera actif le ${pinDate(at)}.`} Si tu n’as rien demandé, annule : ton code actuel reste valable.`,
+            `${review || !at ? "Un nouveau code PIN attend la validation de l’équipe Kwetu Shop." : `Un nouveau code PIN sera actif le ${pinDate(at)}.`} Si tu n’as rien demandé, annule : ton code actuel reste valable.`,
           ] as const)
         : ([
             "shield-checkmark",

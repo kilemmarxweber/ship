@@ -9,9 +9,9 @@ utilisateur choisit un mannequin, sélectionne un vêtement à partir d'une
 photo (vêtement seul ou porté), visualise un rendu IA 2D et, lorsque
 l'asset 3D existe, tourne autour d'un mannequin habillé à 360°.
 
-## Mapping ShipShop (état actuel)
+## Mapping Kwetu Shop (état actuel)
 
-Dans le dépôt **ShipShop** (Expo), un sous-ensemble du plan est déjà
+Dans le dépôt **Kwetu Shop** (Expo), un sous-ensemble du plan est déjà
 branché sur les filtres produits CREATE AI :
 
 - **Avatars 2D locaux** : `assets/mannequins/` + catalogue
@@ -23,7 +23,7 @@ branché sur les filtres produits CREATE AI :
 - **UI** : `ProductFiltersScreen` — mannequin nu → Essayer → porter →
   Valider ; détection `flat-lay` / `model`.
 
-**Pas encore dans ShipShop** : monorepo, migrations Supabase, API
+**Pas encore dans Kwetu Shop** : monorepo, migrations Supabase, API
 `POST /api/v1/tryons` hébergée, FASHN / FastAPI GPU, viewer GLB 3D
 (phases 1, 4, 5, 6 du plan). Les types de session sont prêts pour
 brancher `provider: "hosted"` plus tard.

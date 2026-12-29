@@ -27,7 +27,7 @@ export type PressableScaleProps = Omit<PressableProps, "style" | "children"> & {
 
 /**
  * Pressable avec scale léger + ressort, sur le thread UI.
- * Brique de base de tous les boutons et cartes animés ShipShop.
+ * Brique de base de tous les boutons et cartes animés Kwetu Shop.
  */
 export function PressableScale({
   children,

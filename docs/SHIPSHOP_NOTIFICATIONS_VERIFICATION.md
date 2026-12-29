@@ -1,4 +1,4 @@
-# ShipShop — Vérification des alertes et notifications
+# Kwetu Shop — Vérification des alertes et notifications
 
 Date : 2026-12-04 · App : `ShipShop/` (Expo SDK 58) · Serveur : `shop/` (Next.js, Prisma)
 

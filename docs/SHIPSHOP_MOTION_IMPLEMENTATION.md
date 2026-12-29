@@ -1,4 +1,4 @@
-# ShipShop — Implémentation du motion system
+# Kwetu Shop — Implémentation du motion system
 
 ## 1. Architecture
 

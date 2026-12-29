@@ -1,6 +1,6 @@
 # Plan — Mega prompt de nettoyage du code mort & des répétitions
 
-> Projet : ShipShop (Expo SDK 58 / React Native 0.88 / React 19 / expo-router / TypeScript strict)
+> Projet : Kwetu Shop (Expo SDK 58 / React Native 0.88 / React 19 / expo-router / TypeScript strict)
 > Date : 2026-11-08
 > Objectif : supprimer le code inutilisable et la duplication inutile **sans changer le comportement**, avec preuve et garde-fous à chaque étape.
 
@@ -405,7 +405,7 @@ pendant une vague : `git checkout -- <fichiers du lot>` avant tout autre essai.
 ## 9. Prompt court de reprise (par vague)
 
 ```text
-Contexte : ShipShop, Expo SDK 58, routes dans app/, logique dans src/, composants dans components/.
+Contexte : Kwetu Shop, Expo SDK 58, routes dans app/, logique dans src/, composants dans components/.
 Applique le protocole docs/PLAN-NETTOYAGE-CODE.md (R1–R12, preuves P1–P3).
 Vague : <V1|V2|V3|V4|V5>. Périmètre : <liste>.
 Livrables : diff minimal, gates tsc+lint verts, commit atomique, mise à jour du journal.

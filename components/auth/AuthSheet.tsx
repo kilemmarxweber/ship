@@ -37,6 +37,8 @@ import {
 import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
 import { Modal } from "@/components/ui/Modal";
 import { ApiError, authRequest } from "@/src/api";
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
+import { clearCode, noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { authErrorCode, authErrorText, isAccountTaken } from "@/src/auth-errors";
 import {
   birthDateIso,
@@ -71,7 +73,7 @@ const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
   { value: "pt", label: "Português", code: "PT" },
 ];
 
-const LOGO = require("@/assets/images/shipshop-logo.png");
+const LOGO = require("@/assets/images/kwetu-shop-logo.png");
 
 /** Boutons réseaux aux couleurs de chaque marque (même rendu clair/sombre). */
 const SOCIALS: {
@@ -178,6 +180,7 @@ function AuthSheetContent({
   /** Attente avant « Renvoyer le code » : le serveur limite les demandes. */
   const [resendIn, setResendIn] = useState(0);
   const [code, setCode] = useState("");
+  const otp = useCodeCountdown("password-reset");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [via, setVia] = useState<"phone" | "email">(passwordFor?.email ? "email" : "phone");
   // Indicatif : pays choisi, sinon le pays de la position vérifiée.
@@ -300,6 +303,8 @@ function AuthSheetContent({
           : t("authResetSent"),
         "success",
       );
+      noteCodeSent("password-reset", result.data);
+      setCode("");
       setStep("code");
       setResendIn(45);
     } catch (cause) {
@@ -342,6 +347,7 @@ function AuthSheetContent({
       setCode("");
       setStep("auth");
       setMode("in");
+      clearCode("password-reset");
       // Le serveur a fermé toutes les sessions : celle du compte ouvert aussi.
       if (passwordFor) await logout();
       showToast(t("authResetDone"), "success");
@@ -575,7 +581,7 @@ function AuthSheetContent({
                   minimumFontScale={0.75}
                 >
                   {/* Inscription : le grand titre est dans le formulaire. */}
-                  <Text style={{ color: c.primary }}>Ship</Text>
+                  <Text style={{ color: c.primary }}>Kwetu </Text>
                   <Text style={{ color: c.emerald }}>Shop</Text>
                 </Text>
               </View>
@@ -590,7 +596,7 @@ function AuthSheetContent({
                 />
                 <View style={styles.brandText}>
                   <Text style={styles.wordmark} numberOfLines={1}>
-                    <Text style={{ color: c.primary }}>Ship</Text>
+                    <Text style={{ color: c.primary }}>Kwetu </Text>
                     <Text style={{ color: c.emerald }}>Shop</Text>
                   </Text>
                 </View>
@@ -1007,6 +1013,9 @@ function AuthSheetContent({
                   />
                 </View>
               ) : null}
+              {step === "code" ? (
+                <CodeCountdown codeKey="password-reset" valid={t("authCodeValidFor")} expired={t("authCodeExpired")} />
+              ) : null}
 
               {step === "forgot" ? null : (
                 <View style={[styles.field, tight && styles.fieldTight, box]}>
@@ -1084,7 +1093,7 @@ function AuthSheetContent({
                 style={({ pressed }) => [
                   styles.primary,
                   tight && styles.primaryTight,
-                  (pressed || pending) && styles.dim,
+                  (pressed || pending || (step === "code" && otp.expired)) && styles.dim,
                 ]}
                 onPress={() =>
                   void (step === "forgot"
@@ -1093,7 +1102,7 @@ function AuthSheetContent({
                       ? confirmReset()
                       : submit())
                 }
-                disabled={pending}
+                disabled={pending || (step === "code" && otp.expired)}
                 accessibilityRole="button"
               >
                 {pending ? (

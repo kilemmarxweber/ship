@@ -193,7 +193,7 @@ function UnderageNotice({ minAge }: { minAge: number }) {
       <Ionicons name="bag-handle-outline" size={28} color={colors.emerald} />
       <Text style={styles.statusTitle}>Vendre est réservé aux majeurs</Text>
       <Text style={[styles.lead, { textAlign: "center" }]}>
-        Il faut avoir {minAge} ans dans ton pays pour vendre sur ShipShop. Tu
+        Il faut avoir {minAge} ans dans ton pays pour vendre sur Kwetu Shop. Tu
         peux continuer à acheter. Une erreur sur ta date de naissance ?
         Corrige-la dans Profil › Modifier le profil : elle sera comparée à ta
         pièce d’identité.

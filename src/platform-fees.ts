@@ -47,7 +47,7 @@ export function netShipshopPct(feePct: number, cinetPct: number) {
 export const REVENUE_SOURCE_LABELS: Record<string, string> = {
   deposit: "Versement",
   withdrawal: "Retrait",
-  transferExternal: "Transfert hors ShipShop",
+  transferExternal: "Transfert hors Kwetu Shop",
   transferInternal: "Transfert interne",
   sale: "Achat",
   shipping: "Livraison",

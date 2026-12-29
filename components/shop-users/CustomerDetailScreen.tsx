@@ -93,7 +93,7 @@ export function CustomerDetailScreen() {
             <SectionTitle label="Contact" />
             <Card>
               <ContactRows phone={customer.phone} email={customer.email} />
-              <InfoRow icon="calendar" label="Inscrit sur ShipShop" value={formatDay(customer.joinedAt)} />
+              <InfoRow icon="calendar" label="Inscrit sur Kwetu Shop" value={formatDay(customer.joinedAt)} />
               <InfoRow icon="time" label="Dernière activité" value={formatAgo(customer.lastActivityAt)} />
             </Card>
 
@@ -150,7 +150,7 @@ export function CustomerDetailScreen() {
             <SectionTitle label="Notes internes" />
             <Card>
               <Text style={[local.muted, { color: c.textMuted }]}>
-                Visibles par vous et l’équipe ShipShop uniquement, jamais par le client.
+                Visibles par vous et l’équipe Kwetu Shop uniquement, jamais par le client.
               </Text>
               <TextInput
                 value={draft}

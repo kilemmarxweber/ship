@@ -81,7 +81,7 @@ export function QrCard({
           accessibilityLabel="QR de remise du colis"
           center={
             <View style={styles.dot}>
-              <Text style={styles.dotText}>S</Text>
+              <Text style={styles.dotText}>K</Text>
             </View>
           }
         />
@@ -116,7 +116,7 @@ export function QrCard({
       <View style={styles.warn}>
         <MaterialCommunityIcons name="alert-circle-outline" size={16} color={BRAND.orange} />
         <Text style={[styles.warnText, { color: c.text }]}>
-          Montre ce code seulement en face à face. ShipShop ne te le demandera jamais par
+          Montre ce code seulement en face à face. Kwetu Shop ne te le demandera jamais par
           message ou par appel.
         </Text>
       </View>

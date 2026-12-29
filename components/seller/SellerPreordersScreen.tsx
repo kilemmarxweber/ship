@@ -714,11 +714,11 @@ export function SellerPreordersScreen() {
   const access = !dash
     ? null
     : !dash.featureEnabled
-      ? "La précommande n’est pas encore ouverte sur ShipShop. Tes précommandes payées continuent jusqu’à la remise."
+      ? "La précommande n’est pas encore ouverte sur Kwetu Shop. Tes précommandes payées continuent jusqu’à la remise."
       : shop && !shop.verified
         ? "Précommande réservée aux boutiques vérifiées : fais valider ton identité vendeur (KYC) pour en envoyer."
         : shop && !shop.canPreorder
-          ? "Boutique vérifiée : l’équipe ShipShop active la précommande pour les boutiques pilotes."
+          ? "Boutique vérifiée : l’équipe Kwetu Shop active la précommande pour les boutiques pilotes."
           : null;
 
   return (

@@ -135,7 +135,7 @@ export function UsersHomeScreen() {
             <View style={[local.note, { borderColor: HAIRLINE }]}>
               <Ionicons name="information-circle" size={18} color={c.textMuted} />
               <Text style={[local.noteText, { color: c.textMuted }]}>
-                Les livreurs sont gérés par l’équipe ShipShop et leurs partenaires de livraison. Vous consultez ici
+                Les livreurs sont gérés par l’équipe Kwetu Shop et leurs partenaires de livraison. Vous consultez ici
                 ceux qui travaillent pour votre boutique.
               </Text>
             </View>
@@ -151,7 +151,7 @@ export function UsersHomeScreen() {
         >
           <Ionicons name="briefcase" size={20} color={c.primary} />
           <Text style={[local.partnerText, { color: c.text }]}>
-            {partnerRole.data === "platform" ? "Partenaires de livraison (équipe ShipShop)" : "Mon espace partenaire"}
+            {partnerRole.data === "platform" ? "Partenaires de livraison (équipe Kwetu Shop)" : "Mon espace partenaire"}
           </Text>
           <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
         </Pressable>

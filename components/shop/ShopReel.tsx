@@ -116,7 +116,7 @@ export function ShopReel({
     const url = `${apiOrigin()}/product/${product.id}`;
     try {
       await Share.share({
-        message: `${product.title} sur ShipShop\n${url}`,
+        message: `${product.title} sur Kwetu Shop\n${url}`,
         url,
       });
     } catch {

@@ -1,11 +1,11 @@
-# Termes de référence — ShipShop Android et iOS
+# Termes de référence — Kwetu Shop Android et iOS
 
 Version 1.1 — 13 novembre 2026  
 (Module CIS fusionné depuis `docs/Plan_Mise_a_jour_PDR_TDR_CIS.md` v2.1 — **approuvé MOA** le 13 nov. 2026)
 
 ## 1. Objet
 
-Construire l’application native ShipShop pour Android et iOS. Elle reprend l’identité des deux maquettes de `docs/design/` et consomme le backend déjà en production de développement dans le dépôt web `shop` (Next.js 16, Prisma, Postgres).
+Construire l’application native Kwetu Shop pour Android et iOS. Elle reprend l’identité des deux maquettes de `docs/design/` et consomme le backend déjà en production de développement dans le dépôt web `shop` (Next.js 16, Prisma, Postgres).
 
 Le site n’est pas réécrit. L’application n’est pas une WebView du site.
 
@@ -13,7 +13,7 @@ Le module **Customer Intelligence System (CIS)** s’ajoute sur ce même socle (
 
 ## 2. Contexte
 
-ShipShop est une place de marché vidéo pour la RDC : fil vertical de produits, lives, commandes, portefeuille et mobile money (Orange, Airtel, M-Pesa) via CinetPay. Le backend, les comptes, le catalogue, les commandes, les paiements, la publicité et les API existent. L’application native est une nouvelle interface sur ce socle.
+Kwetu Shop est une place de marché vidéo pour la RDC : fil vertical de produits, lives, commandes, portefeuille et mobile money (Orange, Airtel, M-Pesa) via CinetPay. Le backend, les comptes, le catalogue, les commandes, les paiements, la publicité et les API existent. L’application native est une nouvelle interface sur ce socle.
 
 Services déjà branchés côté serveur, réutilisés tels quels :
 
@@ -51,7 +51,7 @@ Sanity Studio reste sur le web. L’admin mobile appelle `/api/admin/*`. Les éc
 - Serveur Express séparé, JWT « maison », ou dashboard Next.js parallèle pour le CIS.
 - Clés CinetPay, LiveKit, SMTP, Sanity ou IA dans le binaire ou le dépôt mobile.
 - Infrastructure de direct maison. Les lives passent par LiveKit, déjà intégré au serveur.
-- Espionnage SMS, WhatsApp, e-mail, Chrome ou apps tierces ; surveillance hors ShipShop.
+- Espionnage SMS, WhatsApp, e-mail, Chrome ou apps tierces ; surveillance hors Kwetu Shop.
 - Parité visuelle du site web actuel. La référence visuelle est `docs/design/`, pas les écrans Next.js.
 
 ## 6. Acteurs
@@ -60,7 +60,7 @@ Sanity Studio reste sur le web. L’admin mobile appelle `/api/admin/*`. Les éc
 - Vendeur : publie, répond, prépare les commandes, passe en direct et présente ses produits.
 - Livreur : exécute les courses qui lui sont assignées.
 - Admin plateforme : modère, suit le grand livre, pilote campagnes et livraison.
-- Serveur ShipShop : seule partie qui parle à CinetPay, LiveKit et Postgres.
+- Serveur Kwetu Shop : seule partie qui parle à CinetPay, LiveKit et Postgres.
 
 ## 7. Contraintes
 
@@ -74,7 +74,7 @@ Sanity Studio reste sur le web. L’admin mobile appelle `/api/admin/*`. Les éc
 ## 8. Architecture
 
 ```
-ShipShop (Expo, TypeScript)
+Kwetu Shop (Expo, TypeScript)
   Expo Router, expo-video, Reanimated, Gesture Handler
   FlashList, expo-image, TanStack Query, Zustand
         |  Authorization: Bearer
@@ -93,7 +93,7 @@ Stack imposée : React Native, TypeScript, Expo Router, expo-video, Reanimated, 
 2. L’écran Pour toi affiche le fil `GET /api/products?status=ACTIVE`, en pages, avec lecture de la vidéo visible, rail d’actions, carte prix et bouton Acheter.
 3. Glisser vers le haut charge le produit suivant. Une seule vidéo joue. La suivante est préparée.
 4. Like, commentaire, partage et suivi appellent les routes déjà existantes. Sans session, l’application demande une connexion et conserve le jeton.
-5. Le site web continue de se connecter par cookie. Les secrets CinetPay ne figurent pas dans `ShipShop`.
+5. Le site web continue de se connecter par cookie. Les secrets CinetPay ne figurent pas dans `Kwetu Shop`.
 6. Les modules suivants (recherche, panier, portefeuille, messages, live à trois états, espaces vendeur, livreur, admin) sont décrits au PDR et s’ajoutent sans changer de backend.
 
 ## 10. Phasage

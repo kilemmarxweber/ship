@@ -548,7 +548,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
             ) : null}
             {contactReview ? (
               <Text style={[styles.lead, { color: c.textMuted }]}>
-                En attente de validation par ShipShop :{" "}
+                En attente de validation par Kwetu Shop :{" "}
                 {[contactReview.email, contactReview.phone === null ? "numéro retiré" : contactReview.phone]
                   .filter(Boolean)
                   .join(", ")}
@@ -1219,7 +1219,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               </View>
             )}
             <Text style={[styles.footer, { color: c.textMuted }]}>
-              ShipShop
+              Kwetu Shop
             </Text>
           </>
         )}

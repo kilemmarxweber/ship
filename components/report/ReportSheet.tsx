@@ -80,7 +80,7 @@ function ReportBody({
       });
       close();
       showToast(
-        "Merci, ton signalement a été envoyé à l’équipe ShipShop.",
+        "Merci, ton signalement a été envoyé à l’équipe Kwetu Shop.",
         "success",
       );
     } catch (error) {

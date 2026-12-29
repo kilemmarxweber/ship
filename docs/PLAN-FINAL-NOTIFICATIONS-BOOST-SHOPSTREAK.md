@@ -1,4 +1,4 @@
-# ShipShop — Plan final de la mise à jour
+# Kwetu Shop — Plan final de la mise à jour
 
 ## Notifications intelligentes · Alertes de livraison · Boost 2.0 · ShopStreak · Recommandations
 
@@ -31,7 +31,7 @@ La stratégie : **étendre l'existant** (pas de second système), ajouter le pus
 ### 2.1 Architecture
 
 ```
-ShipShop (Expo SDK 58, RN 0.88, Expo Router, TanStack Query, Zustand, SQLite offline)
+Kwetu Shop (Expo SDK 58, RN 0.88, Expo Router, TanStack Query, Zustand, SQLite offline)
         |  Authorization: Bearer (Better Auth)
         v
 shop (Next.js 16, Prisma 7, Postgres 16)  — VPS, `next start`
@@ -74,7 +74,7 @@ shop (Next.js 16, Prisma 7, Postgres 16)  — VPS, `next start`
 | P6 | Alerte de proximité uniquement à 100 m : trop tard pour que le client descende | Moyenne | route location |
 | P7 | Compteurs `ShopBoost.impressions` / `clicks` : aucune écriture trouvée dans le code. Les statistiques boost sont probablement toujours à zéro | Moyenne (à confirmer) | `products/route.ts` |
 | P8 | Le classement `loadLeaderboard` récompense le **nombre d'interactions** : il pousse aux clics répétitifs, à l'inverse de l'objectif | Moyenne | `growth/missions.ts` |
-| P9 | Les templates par défaut disent « Chip Shop » au lieu de « ShipShop » | Faible | `messaging/templates.ts`, `MessagingConfig.brandPrefix` |
+| P9 | Les templates par défaut disent « Chip Shop » au lieu de « Kwetu Shop » | Faible | `messaging/templates.ts`, `MessagingConfig.brandPrefix` |
 | P10 | Deep links Android limités à `/product`, `/shop`, `/live` : `/orders`, `/messages` ne s'ouvrent pas depuis un lien https | Moyenne | `app.json` |
 | P11 | Pas de fuseau horaire sur `User` (la RDC a deux fuseaux : Kinshasa UTC+1, Lubumbashi UTC+2) | Faible | schéma |
 | P12 | Polling de 25 s permanent : coût batterie et données | Faible | `src/inbox.ts` |
@@ -314,7 +314,7 @@ Chaque phase se termine par : fichiers créés/modifiés, migrations, API, tests
 - `POST /api/courier/jobs/{orderId}/pickup`, paliers approche/arrivé/retard, migration `Order`.
 - Brancher tous les `notifyOrderEvent` existants sur `emitEvent` (les canaux WhatsApp/SMS/e-mail continuent de partir comme avant).
 - Écran livreur (étape « Colis récupéré »), frise de suivi côté acheteur.
-- Correction de la marque « Chip Shop » → « ShipShop » dans les templates par défaut (les templates personnalisés en base ne sont pas écrasés).
+- Correction de la marque « Chip Shop » → « Kwetu Shop » dans les templates par défaut (les templates personnalisés en base ne sont pas écrasés).
 
 **Critères** : scénario complet assigné → récupéré → en route → approche → arrivé → livré, une seule alerte par étape même si le GPS est envoyé 50 fois ; tentative de MAJ GPS par un autre compte = 403.
 
@@ -527,7 +527,7 @@ Migrations Prisma, `src/lib/notify/*`, worker, routes listées en § 9, module m
 | --- | --- | --- |
 | Clés APNs/FCM non configurées dans EAS | Aucun push en build | Étape 0 de la phase 1, vérifiée avant le code |
 | Worker arrêté sur le VPS | Notifications en retard | pm2 avec redémarrage auto, alerte Sentry si la file dépasse 5 min, route `tick` de secours |
-| Android des constructeurs (Tecno, Infinix, Xiaomi, très présents en RDC) tue les apps en arrière-plan | Push retardés | Les push FCM « haute priorité » passent quand même ; doc utilisateur pour exclure ShipShop de l'optimisation batterie |
+| Android des constructeurs (Tecno, Infinix, Xiaomi, très présents en RDC) tue les apps en arrière-plan | Push retardés | Les push FCM « haute priorité » passent quand même ; doc utilisateur pour exclure Kwetu Shop de l'optimisation batterie |
 | Position livreur seulement écran ouvert | Paliers « approche » manqués | Rappel au livreur ; phase de localisation en arrière-plan ensuite |
 | Fatigue de notification | Désinstallations | Limite quotidienne, regroupement, KPI de désactivation surveillé |
 | Fraude aux clics boost | Facturation contestée | Pas de CPC avant détection d'abus |

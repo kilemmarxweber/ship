@@ -84,7 +84,7 @@ export function CompanyWithdrawSheet({
       <FormSheet
         open
         title="Retirer"
-        message="L’opérateur envoie l’argent en dollars ou en francs congolais. Ce solde n’est dans aucune des deux devises : contactez l’équipe ShipShop."
+        message="L’opérateur envoie l’argent en dollars ou en francs congolais. Ce solde n’est dans aucune des deux devises : contactez l’équipe Kwetu Shop."
         submitLabel="Compris"
         onClose={onClose}
         onSubmit={onClose}

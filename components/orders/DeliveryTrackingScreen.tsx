@@ -88,7 +88,7 @@ export function DeliveryTrackingScreen({
   async function share() {
     if (!view) return;
     await Share.share({
-      message: `Ma commande ShipShop #${view.order.ref} chez ${view.shop.name} : ${view.stageLabel}.`,
+      message: `Ma commande Kwetu Shop #${view.order.ref} chez ${view.shop.name} : ${view.stageLabel}.`,
     }).catch(() => undefined);
   }
 
@@ -227,7 +227,7 @@ export function DeliveryTrackingScreen({
                   style={styles.contactBtn}
                   onPress={() => router.push(`/orders/${order.id}/chat` as Href)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Écrire à ${view.courier.name} dans ShipShop`}
+                  accessibilityLabel={`Écrire à ${view.courier.name} dans Kwetu Shop`}
                 >
                   <Ionicons name="chatbubble-ellipses" size={18} color={BRAND.greenDeep} />
                   <Text style={styles.contactText}>Écrire</Text>
@@ -240,7 +240,7 @@ export function DeliveryTrackingScreen({
                   if (phone) {
                     void openWhatsApp(
                       phone,
-                      `Bonjour, je vous écris au sujet de ma commande ShipShop « ${order.product.title} ».`,
+                      `Bonjour, je vous écris au sujet de ma commande Kwetu Shop « ${order.product.title} ».`,
                     );
                   }
                 }}

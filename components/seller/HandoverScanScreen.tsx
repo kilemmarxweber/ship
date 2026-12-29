@@ -177,7 +177,7 @@ export function HandoverScanScreen() {
               />
               <Text style={[styles.permissionText, { color: c.text }]}>
                 {blocked
-                  ? "La caméra est bloquée pour ShipShop. Active-la dans les réglages du téléphone."
+                  ? "La caméra est bloquée pour Kwetu Shop. Active-la dans les réglages du téléphone."
                   : "Autorise la caméra pour scanner le QR du client."}
               </Text>
               <ShipButton

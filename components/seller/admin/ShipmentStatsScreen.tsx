@@ -17,7 +17,7 @@ const dayText = (value: number | null) => (value == null ? "—" : `${number.for
 const when = (iso: string) =>
   new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Équipe ShipShop : statistiques des expéditions entre villes et pays. */
+/** Équipe Kwetu Shop : statistiques des expéditions entre villes et pays. */
 export function ShipmentStatsScreen() {
   const insets = useSafeAreaInsets();
   const c = useColors();

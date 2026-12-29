@@ -474,7 +474,7 @@ export default function CartScreen() {
       if (code === "permission") {
         Alert.alert(
           "Autorisation requise",
-          "ShipShop n’a pas encore l’accès à ta position. Autorise la localisation pour cette application.",
+          "Kwetu Shop n’a pas encore l’accès à ta position. Autorise la localisation pour cette application.",
           [
             { text: "Plus tard", style: "cancel" },
             {

@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
+import { clearCode, noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { PIN_LENGTH, PinPad } from "@/components/wallet/PinPad";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError } from "@/src/api";
@@ -65,6 +67,8 @@ export function PinFlow({
   useBackLevel(true, onClose, { busy });
   const [wait, setWait] = useState(0);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const otp = useCodeCountdown("pin");
+  const cooling = wait > 0 && !otp.expired;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -77,6 +81,8 @@ export function PinFlow({
     setError(null);
     try {
       const sent = await pinApi.sendCode(flow.type === "reset" ? "reset" : "create");
+      noteCodeSent("pin", sent);
+      setCode("");
       setWait(RESEND_S);
       setSentTo(sent.email ?? "ton téléphone");
     } catch (cause) {
@@ -117,9 +123,10 @@ export function PinFlow({
       else if (flow.type === "reset") changed = await pinApi.reset(pin, proof);
       else if (flow.type === "device") await pinApi.device(flow.id, flow.action, currentPin);
       else await pinApi.unfreeze(currentPin);
+      if (needsCode) clearCode("pin");
       showToast(
         changed.reviewPending
-          ? "Demande envoyée : l'équipe ShipShop doit la valider, car tes coordonnées ont changé il y a moins de 48 heures"
+          ? "Demande envoyée : l'équipe Kwetu Shop doit la valider, car tes coordonnées ont changé il y a moins de 48 heures"
           : flow.type === "reset"
           ? "Demande enregistrée : le nouveau code sera actif dans 24 heures"
           : flow.type === "unfreeze"
@@ -185,7 +192,7 @@ export function PinFlow({
       ? flow.type === "reset"
         ? `Pour te reconnaître, il faut ${needsPassword ? "ton mot de passe et " : ""}un code envoyé ${byEmail ? "par e-mail" : "sur ton téléphone"}. Le nouveau code PIN sera actif dans 24 heures.`
         : needsPassword
-          ? "Entre d'abord ton mot de passe ShipShop."
+          ? "Entre d'abord ton mot de passe Kwetu Shop."
           : `Demande un code ${byEmail ? "par e-mail" : "sur ton téléphone"}, puis entre-le.`
       : step === "current"
         ? flow.type === "change" ? "Ton code PIN actuel" : "Ton code PIN"
@@ -193,7 +200,8 @@ export function PinFlow({
           ? "Choisis un code de 4 chiffres"
           : "Entre le même code une deuxième fois";
 
-  const ready = (!needsPassword || password.length > 0) && (!needsCode || code.trim().length >= 4);
+  const ready =
+    (!needsPassword || password.length > 0) && (!needsCode || (code.trim().length >= 4 && !otp.expired));
   const input = [styles.input, { color: c.text, borderColor: c.fieldBorder, backgroundColor: c.fieldBg }];
 
   return (
@@ -236,11 +244,12 @@ export function PinFlow({
                   Code envoyé à {sentTo}. Pense à regarder les spams.
                 </Text>
               ) : null}
+              <CodeCountdown codeKey="pin" />
               <ShipButton
                 variant="ghost"
                 icon="mail"
                 label={
-                  wait > 0
+                  cooling
                     ? `Renvoyer le code dans ${wait} s`
                     : sentTo
                       ? "Renvoyer le code"
@@ -248,7 +257,7 @@ export function PinFlow({
                         ? "Recevoir le code par e-mail"
                         : "Recevoir le code"
                 }
-                disabled={busy || wait > 0}
+                disabled={busy || cooling}
                 onPress={() => void sendCode()}
               />
             </>

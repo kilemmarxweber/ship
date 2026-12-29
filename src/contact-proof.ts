@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api, ApiError } from "@/src/api";
+import { clearCode, noteCodeSent } from "@/src/code-expiry";
 import { friendlyError } from "@/src/errors";
 
 /**
@@ -32,7 +33,7 @@ export function useContactProof() {
     setSending(true);
     setError(null);
     try {
-      await api("/api/profile/security-code", { method: "POST" });
+      noteCodeSent("contact-change", await api("/api/profile/security-code", { method: "POST" }));
       setSent(true);
       setValue("");
       setWait(RESEND_S);
@@ -100,6 +101,7 @@ export function useContactProof() {
     /** Demande acceptée : un code ne sert qu'une fois. */
     accepted() {
       if (method !== "code") return;
+      clearCode("contact-change");
       setValue("");
       setSent(false);
     },

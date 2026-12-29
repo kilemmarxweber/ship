@@ -755,7 +755,7 @@ export const MusicStudio = forwardRef<
   const [suggestedKey, setSuggestedKey] = useState<string | null>(null);
   const [soundTab, setSoundTab] = useState<SoundTab>("Pour toi");
   const [popular, setPopular] = useState<LibrarySound[]>(() => readPopular());
-  /** Bibliothèque ShipShop (cache SQLite), base de « Pour toi ». */
+  /** Bibliothèque Kwetu Shop (cache SQLite), base de « Pour toi ». */
   const [library, setLibrary] = useState<LibraryTrack[]>(() => readLibrary());
   /** Catégorie lue sur la photo principale (Mode, Beauté…). */
   const [photoCat, setPhotoCat] = useState<string | null>(null);

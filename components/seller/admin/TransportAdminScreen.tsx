@@ -54,7 +54,7 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   return Math.round(12_742 * Math.asin(Math.sqrt(h)));
 }
 
-/** Équipe ShipShop : routes entre villes et pays, tarifs, transporteurs, partenaires à l'arrivée. */
+/** Équipe Kwetu Shop : routes entre villes et pays, tarifs, transporteurs, partenaires à l'arrivée. */
 export function TransportAdminScreen() {
   const insets = useSafeAreaInsets();
   const c = useColors();

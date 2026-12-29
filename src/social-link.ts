@@ -1,7 +1,7 @@
 import { api } from "@/src/api";
 import type { SocialProvider } from "@/src/social-auth";
 
-/** Connexion Google/Facebook dont l'e-mail a déjà un compte ShipShop. */
+/** Connexion Google/Facebook dont l'e-mail a déjà un compte Kwetu Shop. */
 export type SocialLinkStatus = {
   provider: Extract<SocialProvider, "google" | "facebook">;
   /** k•••@gmail.com */
@@ -30,7 +30,7 @@ export function fetchSocialLink(ticket: string) {
 }
 
 export function requestSocialLinkCode(ticket: string) {
-  return api<{ sent: boolean; emailHint: string; expiresInMinutes: number }>(
+  return api<{ sent: boolean; emailHint: string; expiresInSeconds: number }>(
     "/api/account/social-link/request",
     { method: "POST", body: JSON.stringify({ ticket }) },
   );

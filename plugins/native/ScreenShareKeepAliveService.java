@@ -17,7 +17,7 @@ import androidx.core.app.NotificationCompat;
 
 /**
  * Keeps the RN process alive while the MediaProjection system picker is open.
- * Without this, Android often kills ShipShop before onActivityResult (share crash).
+ * Without this, Android often kills Kwetu Shop before onActivityResult (share crash).
  * Type: camera|microphone|mediaPlayback (valid during live publish).
  */
 public class ScreenShareKeepAliveService extends Service {
@@ -56,7 +56,7 @@ public class ScreenShareKeepAliveService extends Service {
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
         NotificationChannel channel =
                 new NotificationChannel(
-                        CHANNEL_ID, "Live ShipShop", NotificationManager.IMPORTANCE_HIGH);
+                        CHANNEL_ID, "Live Kwetu Shop", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Maintient la diffusion écran hors de l’app");
         channel.enableVibration(false);
         channel.setShowBadge(false);

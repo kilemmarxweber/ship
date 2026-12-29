@@ -1,6 +1,6 @@
 # PLAN — Essayage IA par tranche d'âge (Mode & Beauté)
 
-> Objectif : le vendeur uploade **une seule photo produit**. ShipShop génère
+> Objectif : le vendeur uploade **une seule photo produit**. Kwetu Shop génère
 > automatiquement des photos réalistes de ce produit **porté** (mode) ou
 > **appliqué** (beauté) par des personnes de différentes tranches d'âge et
 > genres — homme, femme, enfant, jeune, adulte, senior — sans séance photo.
@@ -89,7 +89,7 @@ fichier `models.json` (id, tranche, genre, teint, pose, zones utiles).
 
 ## 4. L'algorithme de choix automatique (« Smart Match »)
 
-Quand le vendeur uploade un produit, ShipShop choisit seul les **4 meilleurs
+Quand le vendeur uploade un produit, Kwetu Shop choisit seul les **4 meilleurs
 modèles** (la colonne de droite de l'écran actuel) :
 
 ### Étape 1 — Comprendre le produit
@@ -144,7 +144,7 @@ score = 40 × tranche_correspond (mot-clé / taille)
 
 ## 5. Architecture technique
 
-### App Expo (`ShipShop`)
+### App Expo (`Kwetu Shop`)
 - `src/product-filters.ts` : nouvelles tranches (`bebe`, `ado`,
   `adulte_plus`) + chips.
 - `src/model-library.ts` : chargement de `models.json` + **Smart Match**

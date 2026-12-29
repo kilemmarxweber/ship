@@ -4,8 +4,9 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { FormSection } from "@/components/shop-users/form-parts";
-import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
+import { Card, EmptyState } from "@/components/shop-users/ui";
 import { FormInput } from "@/components/ui/FormInput";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
@@ -210,7 +211,7 @@ function DeclareForm({
           value={note}
           onChangeText={setNote}
         />
-        <ActionButton icon="alert-circle" label="Déclarer" disabled={busy || !orderId || note.trim().length < 3} onPress={confirm} />
+        <ShipButton label="Déclarer" busy={busy} disabled={!orderId || note.trim().length < 3} onPress={confirm} />
       </FormSection>
     </Card>
   );

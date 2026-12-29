@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
+import { Card, EmptyState } from "@/components/shop-users/ui";
 import { FormInput } from "@/components/ui/FormInput";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
@@ -201,7 +202,7 @@ function MissionItem({
             value={reason}
             onChangeText={setReason}
           />
-          <ActionButton icon="checkmark" label={verb} disabled={busy || !courierId || reason.trim().length < 3} onPress={() => void confirm()} />
+          <ShipButton label={verb} busy={busy} disabled={!courierId || reason.trim().length < 3} onPress={() => void confirm()} />
         </View>
       ) : null}
       <Pressable onPress={() => setOpen((on) => !on)} accessibilityRole="button" style={styles.toggle}>

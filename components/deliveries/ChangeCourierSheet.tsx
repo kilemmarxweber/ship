@@ -97,8 +97,20 @@ export function ChangeCourierSheet({
     <Modal visible={Boolean(orderId)} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose} accessibilityLabel="Fermer" />
       <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
-        <View style={styles.handle} />
-        <Text style={[styles.title, { color: c.text }]}>Changer de livreur</Text>
+        <View style={styles.head}>
+          <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+            Changer de livreur
+          </Text>
+          <Pressable
+            onPress={onClose}
+            disabled={Boolean(busy)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer"
+          >
+            <Ionicons name="close" size={22} color={c.text} />
+          </Pressable>
+        </View>
         <Text style={[styles.sub, { color: c.textMuted }]} numberOfLines={2}>
           {[
             title,
@@ -196,17 +208,10 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 16,
     gap: 10,
   },
-  handle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(127,127,140,0.4)",
-    marginBottom: 6,
-  },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   title: { fontSize: 19, fontWeight: "800" },
   sub: { fontSize: 13, lineHeight: 18 },
   note: { fontSize: 12, lineHeight: 17 },

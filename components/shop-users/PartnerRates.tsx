@@ -4,7 +4,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { AddCity, CityGroup } from "@/components/shop-users/city-groups";
 import { FieldPair, FormSection } from "@/components/shop-users/form-parts";
-import { ActionButton } from "@/components/shop-users/ui";
+import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
@@ -150,13 +150,7 @@ export function PartnerRates({ partnerId, homeCityId }: { partnerId: string; hom
           {problem}
         </Text>
       ) : null}
-      <ActionButton
-        icon="save"
-        label={busy ? "Enregistrement…" : "Enregistrer les tarifs"}
-        tone="blue"
-        disabled={busy || !changed}
-        onPress={() => void save()}
-      />
+      <ShipButton label="Enregistrer les tarifs" busy={busy} disabled={!changed} onPress={() => void save()} />
       <Text style={muted}>
         ShipShop prélève sa commission sur chaque course. Un nouveau tarif ne change que les prochains achats.
       </Text>

@@ -139,7 +139,7 @@ export function VerifiedShopHero({
         </>
       ) : (
         <Text style={styles.warn}>
-          Cette boutique n&apos;a pas encore été vérifiée par ShipShop. Restez
+          Cette boutique n&apos;a pas encore été vérifiée par Kwetu Shop. Restez
           prudent avant de payer.
         </Text>
       )}

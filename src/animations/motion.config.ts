@@ -10,7 +10,7 @@ import { create } from "zustand";
  * applicatif (tests, appareils très lents) et le retour tactile.
  */
 type MotionSettings = {
-  /** false : toutes les animations ShipShop deviennent instantanées. */
+  /** false : toutes les animations Kwetu Shop deviennent instantanées. */
   animations: boolean;
   /** Retour tactile discret sur les actions importantes. */
   haptics: boolean;

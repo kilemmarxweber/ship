@@ -5,7 +5,7 @@
  *
  * Règles (le serveur décide, l'app n'affiche que ce qu'il permet) :
  * - précommande réservée aux boutiques vérifiées (KYC vendeur approuvé)
- *   et activées par l'équipe ShipShop ;
+ *   et activées par l'équipe Kwetu Shop ;
  * - le produit est payé à l'avance ; la boutique vérifiée reçoit aussitôt le
  *   prix net (commission déduite) sur son portefeuille vendeur pour préparer
  *   la commande. Annulation ou produit indisponible : cette avance est reprise

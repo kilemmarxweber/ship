@@ -134,7 +134,7 @@ async function isoFromCoords(lat: number, lng: number) {
       /* repli serveur */
     }
   }
-  // Web (ou échec natif) : géocodage inverse ShipShop.
+  // Web (ou échec natif) : géocodage inverse Kwetu Shop.
   const data = await api<{ countryCode?: string }>(
     `/api/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
   );

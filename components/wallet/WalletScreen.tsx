@@ -1012,7 +1012,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
               </Pressable>
               <Text style={styles.footnote}>
                 {payoutTo === "other"
-                  ? "Transfert hors ShipShop — facturé comme un retrait."
+                  ? "Transfert hors Kwetu Shop — facturé comme un retrait."
                   : "Envoyé par CinetPay sur ton numéro, sans conversion."}
               </Text>
             </View>

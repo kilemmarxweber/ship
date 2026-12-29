@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ShipShop",
+    "name": "Kwetu Shop",
     "slug": "ShipShop",
     "version": "1.0.3",
     "runtimeVersion": {
@@ -18,9 +18,9 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "ShipShop utilise la caméra pour le live shopping, le KYC et le scan des billets à l’entrée.",
-        "NSMicrophoneUsageDescription": "ShipShop utilise le micro pour le son de ton live shopping.",
-        "NSPhotoLibraryUsageDescription": "ShipShop accède à tes photos et vidéos pour publier un article et le KYC.",
+        "NSCameraUsageDescription": "Kwetu Shop utilise la caméra pour le live shopping, le KYC et le scan des billets à l’entrée.",
+        "NSMicrophoneUsageDescription": "Kwetu Shop utilise le micro pour le son de ton live shopping.",
+        "NSPhotoLibraryUsageDescription": "Kwetu Shop accède à tes photos et vidéos pour publier un article et le KYC.",
         "UIBackgroundModes": ["audio", "location"]
       }
     },
@@ -43,7 +43,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "icon": "./assets/images/icon.png",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0A0F",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -119,8 +119,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "ShipShop utilise ta position pour livrer à l’adresse GPS.",
-          "locationAlwaysAndWhenInUsePermission": "Pendant une course, ShipShop partage ta position avec le client, même écran éteint. Le suivi s’arrête à la fin de la livraison.",
+          "locationWhenInUsePermission": "Kwetu Shop utilise ta position pour livrer à l’adresse GPS.",
+          "locationAlwaysAndWhenInUsePermission": "Pendant une course, Kwetu Shop partage ta position avec le client, même écran éteint. Le suivi s’arrête à la fin de la livraison.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true
@@ -129,9 +129,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "ShipShop accède à tes photos et vidéos pour publier un article.",
-          "cameraPermission": "ShipShop utilise la caméra pour publier un article et pour le KYC vendeur.",
-          "microphonePermission": "ShipShop utilise le micro pour tes vidéos et le son du live shopping."
+          "photosPermission": "Kwetu Shop accède à tes photos et vidéos pour publier un article.",
+          "cameraPermission": "Kwetu Shop utilise la caméra pour publier un article et pour le KYC vendeur.",
+          "microphonePermission": "Kwetu Shop utilise le micro pour tes vidéos et le son du live shopping."
         }
       ],
       [
@@ -147,7 +147,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ShipShop utilise la caméra pour scanner les billets à l’entrée, le live shopping et le KYC."
+          "cameraPermission": "Kwetu Shop utilise la caméra pour scanner les billets à l’entrée, le live shopping et le KYC."
         }
       ],
       "expo-document-picker",
@@ -164,7 +164,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "ShipShop utilise le micro pour le son de ton live shopping.",
+          "microphonePermission": "Kwetu Shop utilise le micro pour le son de ton live shopping.",
           "recordAudioAndroid": true
         }
       ],

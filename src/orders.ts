@@ -102,7 +102,7 @@ export type OrderDetail = {
   /** Colis envoyé vers une autre ville : remplace le livreur et le QR. */
   shipment?: OrderShipment | null;
   buyerId?: string;
-  /** Remboursement après remise décidé par l'équipe ShipShop. */
+  /** Remboursement après remise décidé par l'équipe Kwetu Shop. */
   supportRefund?: {
     status: string;
     refundCents: number;

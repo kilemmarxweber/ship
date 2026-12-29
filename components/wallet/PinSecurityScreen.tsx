@@ -213,7 +213,7 @@ function Overview({ data, busy, onCancelReset }: { data: PinStatus; busy: boolea
         <>
           <Text style={[styles.text, { color: c.textMuted }]}>
             {data.reviewPending
-              ? "Ton nouveau code attend la validation de l'équipe ShipShop : tes coordonnées ont changé il y a moins de 48 heures."
+              ? "Ton nouveau code attend la validation de l'équipe Kwetu Shop : tes coordonnées ont changé il y a moins de 48 heures."
               : `Un nouveau code sera actif le ${pinDate(data.pendingResetAt!)}.`}{" "}
             Si tu n’as rien demandé, annule et change ton mot de passe.
           </Text>

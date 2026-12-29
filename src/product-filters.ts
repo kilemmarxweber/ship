@@ -1,11 +1,11 @@
 /**
  * Catalogue CREATE AI — filtres produits / mannequins / makeup.
- * Couleurs : système ShipShop (vert, jaune, blanc) — plus de violet.
+ * Couleurs : système Kwetu Shop (vert, jaune, blanc) — plus de violet.
  * Mannequins / avatars : voir src/avatars.ts (bodyProfile calibré).
  */
 import { BRAND } from "@/src/theme";
 
-/** Couleurs système ShipShop : vert (sélection), jaune (infos), blanc. */
+/** Couleurs système Kwetu Shop : vert (sélection), jaune (infos), blanc. */
 export const CREATE_AI_ACCENT = BRAND.green;
 /** Texte / icône posé sur le vert ou le jaune (lisible). */
 export const CREATE_AI_ON_ACCENT = "#000000";

@@ -81,7 +81,7 @@ export function ExpansionAdminScreen() {
             paddingVertical: 24,
           }}
         >
-          Réservé à l’owner ShipShop.
+          Réservé à l’owner Kwetu Shop.
         </Text>
       ) : (
         (q.data?.waves ?? []).map((wave) => (

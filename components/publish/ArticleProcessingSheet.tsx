@@ -21,7 +21,7 @@ const R = (SIZE - STROKE) / 2;
 const C = 2 * Math.PI * R;
 
 /**
- * Loader « split » : anneau orange → vert (thème ShipShop 3 couleurs).
+ * Loader « split » : anneau orange → vert (thème Kwetu Shop 3 couleurs).
  */
 export function ArticleProcessingSheet({
   visible,

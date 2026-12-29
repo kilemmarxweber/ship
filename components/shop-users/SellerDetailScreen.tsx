@@ -40,7 +40,7 @@ export function SellerDetailScreen() {
           <SectionTitle label="Informations" />
           <Card>
             <ContactRows phone={seller.phone} email={seller.email} />
-            <InfoRow icon="calendar" label="Inscrit sur ShipShop" value={formatDay(seller.joinedAt)} />
+            <InfoRow icon="calendar" label="Inscrit sur Kwetu Shop" value={formatDay(seller.joinedAt)} />
             <InfoRow icon="storefront" label="Vendeur depuis" value={formatDay(seller.sellerSince)} />
           </Card>
           <SectionTitle label="Activité commerciale" />
@@ -63,8 +63,8 @@ export function SellerDetailScreen() {
           <ActionButton icon="pricetags" label="Voir les produits" tone="blue" onPress={() => router.push("/seller/products" as Href)} />
           <View style={local.note}>
             <Text style={[local.noteText, { color: c.textMuted }]}>
-              Le propriétaire ne peut pas être retiré de sa boutique, et son compte ShipShop n’est jamais supprimé depuis
-              cette page. Une équipe de vendeurs par boutique n’existe pas encore dans ShipShop.
+              Le propriétaire ne peut pas être retiré de sa boutique, et son compte Kwetu Shop n’est jamais supprimé depuis
+              cette page. Une équipe de vendeurs par boutique n’existe pas encore dans Kwetu Shop.
             </Text>
           </View>
         </>

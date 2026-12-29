@@ -1,7 +1,7 @@
-# Plan de sécurité — Authentification ShipShop
+# Plan de sécurité — Authentification Kwetu Shop
 
 **Chantier :** protection contre les attaques par force brute et sécurisation des connexions  
-**Périmètre :** backend Next.js, Better Auth, PostgreSQL et notifications ShipShop  
+**Périmètre :** backend Next.js, Better Auth, PostgreSQL et notifications Kwetu Shop  
 **Statut :** implémenté (backend `shop`) — rate-limit Better Auth DB + `LoginSecurity` PostgreSQL + alertes e-mail/notice ; tests `npm run test:unit`
 
 ## 1. Objectifs
@@ -67,7 +67,7 @@ Lorsqu'un seuil significatif est atteint, envoyer une notification à l'adresse 
 
 ### Exemple de notification
 
-**Objet : Alerte de sécurité — tentative de connexion à votre compte ShipShop**
+**Objet : Alerte de sécurité — tentative de connexion à votre compte Kwetu Shop**
 
 Nous avons détecté plusieurs tentatives de connexion avec un mot de passe incorrect sur votre compte.
 
@@ -78,7 +78,7 @@ Nous avons détecté plusieurs tentatives de connexion avec un mot de passe inco
 
 Par mesure de sécurité, les connexions par mot de passe ont été temporairement limitées.
 
-Si vous n'êtes pas à l'origine de ces tentatives, utilisez l'application ou le site officiel ShipShop pour changer votre mot de passe et vérifier la sécurité de votre compte. Ne communiquez jamais votre mot de passe ni vos codes de vérification.
+Si vous n'êtes pas à l'origine de ces tentatives, utilisez l'application ou le site officiel Kwetu Shop pour changer votre mot de passe et vérifier la sécurité de votre compte. Ne communiquez jamais votre mot de passe ni vos codes de vérification.
 
 ### Règles d'envoi
 
@@ -228,4 +228,4 @@ Le chantier est terminé lorsque :
 
 ---
 
-**Prochaine étape :** inspecter `src/lib/auth.ts`, les flux de notification et les mécanismes de limitation déjà présents, puis rédiger un correctif adapté au code réel de ShipShop.
+**Prochaine étape :** inspecter `src/lib/auth.ts`, les flux de notification et les mécanismes de limitation déjà présents, puis rédiger un correctif adapté au code réel de Kwetu Shop.

@@ -34,7 +34,7 @@ const RESEND_S = 45;
 /**
  * Compte ouvert avec un réseau qui n'a pas partagé l'e-mail (TikTok, Facebook
  * sans adresse) : relier un e-mail vérifié par code. Si l'e-mail a déjà un
- * compte ShipShop, le réseau y est rattaché et l'app bascule sur ce compte.
+ * compte Kwetu Shop, le réseau y est rattaché et l'app bascule sur ce compte.
  */
 export function EmailClaimSheet({
   open,
@@ -176,7 +176,7 @@ export function EmailClaimSheet({
               <Text style={[styles.sub, { color: c.textMuted }]}>
                 {step === "email"
                   ? `${network ? `${network} ne partage pas ton e-mail.` : "Ton compte n’a pas encore d’e-mail."} Relie-le pour retrouver ton compte, tes commandes et récupérer l’accès.`
-                  : `Code à 6 chiffres envoyé à ${email}. Si cet e-mail a déjà un compte ShipShop, ${network ?? "ce réseau"} y sera relié avec tes commandes.`}
+                  : `Code à 6 chiffres envoyé à ${email}. Si cet e-mail a déjà un compte Kwetu Shop, ${network ?? "ce réseau"} y sera relié avec tes commandes.`}
               </Text>
               {step === "code" ? (
                 <Text style={[styles.sub, { color: c.textMuted }]}>

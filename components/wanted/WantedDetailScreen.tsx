@@ -314,7 +314,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
       setOffer(null);
       if (paid.paymentRail === "OFF_PLATFORM") {
         showToast(
-          "Offre acceptée hors ShipShop — pas de remboursement.",
+          "Offre acceptée hors Kwetu Shop — pas de remboursement.",
           "info",
         );
         return;
@@ -764,7 +764,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           ))
         )}
         <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 8 }}>
-          Paiement ShipShop = traces, QR et remboursement possible.{" "}
+          Paiement Kwetu Shop = traces, QR et remboursement possible.{" "}
           {WANTED_NO_TRACE}
         </Text>
       </ScrollView>
@@ -803,7 +803,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
             {(
               [
                 ["PICKUP", "Je vais le chercher"],
-                ["DELIVERY", "Livreur ShipShop"],
+                ["DELIVERY", "Livreur Kwetu Shop"],
                 ["SELLER_DROP", "Le vendeur apporte"],
               ] as const
             ).map(([value, label]) => (
@@ -828,7 +828,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
               ]}
             >
               <Text style={{ color: c.text, fontWeight: "700" }}>
-                Payer sur ShipShop (QR + traces)
+                Payer sur Kwetu Shop (QR + traces)
               </Text>
             </Pressable>
             <Pressable
@@ -839,7 +839,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
               ]}
             >
               <Text style={{ color: c.text, fontWeight: "700" }}>
-                Hors ShipShop (espèces / direct)
+                Hors Kwetu Shop (espèces / direct)
               </Text>
             </Pressable>
             {rail === "OFF_PLATFORM" ? (

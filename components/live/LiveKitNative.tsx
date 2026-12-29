@@ -896,7 +896,7 @@ export function LiveKitRoomGate({
     const instance = room;
     return () => {
       // Keep the room while screen-sharing so viewers still see the phone
-      // after the host leaves ShipShop (FGS + MediaProjection).
+      // after the host leaves Kwetu Shop (FGS + MediaProjection).
       if (getActiveScreenShareLiveId()) return;
       void instance?.disconnect();
     };
@@ -1416,7 +1416,7 @@ function LiveScreenShareHostInner({ liveId }: { liveId?: string }) {
       }
       setBusy(true);
       try {
-        // Notification FGS obligatoire — sinon Android tue l’app hors ShipShop.
+        // Notification FGS obligatoire — sinon Android tue l’app hors Kwetu Shop.
         await requestNotificationPermission();
         try {
           await AudioSession.startAudioSession();

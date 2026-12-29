@@ -59,7 +59,7 @@ export function ReceiptSheet({
       >
         <View style={styles.top}>
           <View style={{ width: 44 }} />
-          <Text style={styles.brand}>ShipShop</Text>
+          <Text style={styles.brand}>Kwetu Shop</Text>
           <Pressable
             onPress={onClose}
             style={styles.close}
@@ -89,7 +89,7 @@ export function ReceiptSheet({
           <View style={styles.chip}>
             <MaterialCommunityIcons name="shield-check" size={16} color="#fff" />
             <Text style={styles.chipText}>
-              {confirmed ? `Paiement versé à ${data.shopName}` : "Paiement sécurisé par ShipShop"}
+              {confirmed ? `Paiement versé à ${data.shopName}` : "Paiement sécurisé par Kwetu Shop"}
             </Text>
           </View>
 
@@ -99,7 +99,7 @@ export function ReceiptSheet({
               <ReceiptView ref={receiptRef} data={data} image={image} />
               <ExportActions
                 viewRef={receiptRef}
-                fileName={`recu-shipshop-${data.ref}`}
+                fileName={`recu-kwetu-shop-${data.ref}`}
                 buildHtml={() => receiptHtml(data, image)}
               />
               <Pressable style={styles.whiteBtn} onPress={onClose} accessibilityRole="button">
@@ -197,7 +197,7 @@ function ReceiptView({
           <MaterialCommunityIcons name="check-bold" size={20} color={BRAND.green} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.receiptBrand}>SHIPSHOP</Text>
+          <Text style={styles.receiptBrand}>KWETU SHOP</Text>
           <Text style={styles.receiptTitle}>{receiptTitle(data)}</Text>
           <Text style={styles.receiptRef}>Commande #{data.ref}</Text>
         </View>

@@ -68,7 +68,7 @@ const LOCALE_TAGS: Record<UserLocale, string> = {
   pt: "pt-PT",
 };
 
-/** Couleurs de la conversation : vert ShipShop pour mes messages. */
+/** Couleurs de la conversation : vert Kwetu Shop pour mes messages. */
 function chatPalette(dark: boolean) {
   return dark
     ? {

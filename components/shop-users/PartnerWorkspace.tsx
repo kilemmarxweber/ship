@@ -1,7 +1,7 @@
 /**
  * Espace d'un responsable de société de livraison : les courses de ses
  * livreurs (en cours, livrées, par date), ses livreurs et les coordonnées de
- * la société. Le reste (statut, pièces légales) est géré par ShipShop.
+ * la société. Le reste (statut, pièces légales) est géré par Kwetu Shop.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -170,7 +170,7 @@ export function PartnerWorkspace({
             ))}
           </Card>
           <Text style={[styles.note, { color: c.textMuted }]}>
-            Pour ajouter un responsable ou arrêter le partenariat, contactez l’équipe ShipShop.
+            Pour ajouter un responsable ou arrêter le partenariat, contactez l’équipe Kwetu Shop.
           </Text>
         </>
       ) : null}

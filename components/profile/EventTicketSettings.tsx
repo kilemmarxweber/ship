@@ -475,7 +475,7 @@ export function EventTicketSettings() {
             Vente de billets
           </Text>
           <Text style={[styles.hint, { color: c.textMuted }]}>
-            Sur demande · commission ShipShop
+            Sur demande · commission Kwetu Shop
           </Text>
         </View>
       </View>
@@ -763,7 +763,7 @@ export function EventTicketSettings() {
           />
 
           <Text style={[styles.label, { color: c.text }]}>
-            Commission ShipShop
+            Commission Kwetu Shop
           </Text>
           <View style={styles.row}>
             {(
@@ -949,7 +949,7 @@ export function EventTicketSettings() {
                 {formatMoney(sales.platformRevenue, currency)}
               </Text>
               <Text style={[styles.kindMeta, { color: c.textMuted }]}>
-                Revenu ShipShop · GMV {formatMoney(sales.gmv, currency)} · dû{" "}
+                Revenu Kwetu Shop · GMV {formatMoney(sales.gmv, currency)} · dû{" "}
                 {formatMoney(sales.organizerDue, currency)} · {sales.sold}{" "}
                 billets
               </Text>

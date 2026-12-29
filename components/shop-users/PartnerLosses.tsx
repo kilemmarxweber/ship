@@ -110,10 +110,10 @@ export function PartnerLosses({ companyId }: { companyId: string }) {
       {debts.map((debt) => (
         <Card key={debt.currency} style={{ gap: 4 }}>
           <Text style={[styles.title, { color: c.text }]}>
-            Société suspendue : {formatMoney(debt.totalCents, debt.currency)} à payer à ShipShop pour reprendre
+            Société suspendue : {formatMoney(debt.totalCents, debt.currency)} à payer à Kwetu Shop pour reprendre
           </Text>
           <Text style={muted}>
-            {formatMoney(debt.principalCents, debt.currency)} avancés par ShipShop + amende de{" "}
+            {formatMoney(debt.principalCents, debt.currency)} avancés par Kwetu Shop + amende de{" "}
             {formatMoney(debt.penaltyCents, debt.currency)} (50 %).
           </Text>
         </Card>

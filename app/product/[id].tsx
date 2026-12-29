@@ -290,7 +290,7 @@ export default function PublishedProductScreen() {
     const url = `${apiOrigin()}/product/${product.id}`;
     try {
       await Share.share({
-        message: `${product.title} sur ShipShop\n${url}`,
+        message: `${product.title} sur Kwetu Shop\n${url}`,
         url,
       });
     } catch {
@@ -557,8 +557,8 @@ export default function PublishedProductScreen() {
               </View>
               <Text style={ui.hint}>
                 {sold > 0
-                  ? `${sold} déjà vendu${sold > 1 ? "s" : ""} · paiement protégé par ShipShop`
-                  : "Paiement protégé par ShipShop jusqu’à la réception"}
+                  ? `${sold} déjà vendu${sold > 1 ? "s" : ""} · paiement protégé par Kwetu Shop`
+                  : "Paiement protégé par Kwetu Shop jusqu’à la réception"}
               </Text>
             </View>
 

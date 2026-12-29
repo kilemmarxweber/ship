@@ -294,7 +294,7 @@ export function ShipConnectScreen() {
         ]}
       >
         <IconBackButton fallback="/profile" />
-        <Text style={[styles.title, { color: c.text }]}>ShipConnect</Text>
+        <Text style={[styles.title, { color: c.text }]}>Comptes connectés</Text>
         <View style={{ width: 40 }} />
       </View>
 

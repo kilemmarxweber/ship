@@ -5,7 +5,7 @@ import { SearchPicker } from "@/components/ui/SearchPicker";
 import { useCities, type CityChoice } from "@/src/cities";
 import type { ThemeColors } from "@/src/theme";
 
-/** Ville du référentiel ShipShop, tous pays confondus : champ + liste avec recherche. */
+/** Ville du référentiel Kwetu Shop, tous pays confondus : champ + liste avec recherche. */
 export function CityPicker({
   value,
   onChange,

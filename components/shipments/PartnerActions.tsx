@@ -60,7 +60,7 @@ export function PartnerActions({ shipment, busy, run }: { shipment: ShipmentDeta
         // Ancien serveur : la vérification du code n'existe pas encore.
         <Text style={text}>
           Le client peut venir le chercher. Avant de lui donner le colis, demandez-lui d’appuyer sur « J’ai reçu mon
-          colis » dans ShipShop, devant vous.
+          colis » dans Kwetu Shop, devant vous.
         </Text>
       ) : shipment.issue && shipment.role !== "SHOP" ? (
         <Notice tone="warning">{`Le client signale un problème. ${shipment.issue.note}`}</Notice>

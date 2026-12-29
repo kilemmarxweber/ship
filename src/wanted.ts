@@ -15,7 +15,7 @@ export const WANTED_FEED_KEY = ["wanted-feed"] as const;
 const WANTED_SINCE_KEY = "wantedChangesSince";
 
 export const WANTED_NO_TRACE =
-  "Sans paiement ShipShop, pas de preuve. Pas de trace = pas de remboursement en cas de problème.";
+  "Sans paiement Kwetu Shop, pas de preuve. Pas de trace = pas de remboursement en cas de problème.";
 
 export type WantedOffer = {
   id: string;

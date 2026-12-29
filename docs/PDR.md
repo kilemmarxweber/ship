@@ -1,4 +1,4 @@
-# Plan de réalisation — ShipShop Android et iOS
+# Plan de réalisation — Kwetu Shop Android et iOS
 
 Version 1.1 — 13 novembre 2026  
 (Annexe CIS fusionnée depuis `docs/Plan_Mise_a_jour_PDR_TDR_CIS.md` v2.1 — **approuvée MOA** le 13 nov. 2026)

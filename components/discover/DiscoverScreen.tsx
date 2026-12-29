@@ -732,7 +732,7 @@ export function DiscoverScreen() {
                     : [],
               );
               const cover = coverOf(urls);
-              const creator = item.creator?.name?.trim() || "ShipShop";
+              const creator = item.creator?.name?.trim() || "Kwetu Shop";
               const avatar = mediaUrl(item.creator?.image ?? undefined);
               return (
                 <Pressable

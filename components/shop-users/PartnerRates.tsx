@@ -152,7 +152,7 @@ export function PartnerRates({ partnerId, homeCityId }: { partnerId: string; hom
       ) : null}
       <ShipButton label="Enregistrer les tarifs" busy={busy} disabled={!changed} onPress={() => void save()} />
       <Text style={muted}>
-        ShipShop prélève sa commission sur chaque course. Un nouveau tarif ne change que les prochains achats.
+        Kwetu Shop prélève sa commission sur chaque course. Un nouveau tarif ne change que les prochains achats.
       </Text>
     </FormSection>
   );

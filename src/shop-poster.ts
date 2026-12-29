@@ -31,11 +31,11 @@ export const POSTER_SLOGAN = "« La créativité devient une opportunité. »";
 export const POSTER_STEPS = [
   { n: "1", label: "Ouvre la caméra", color: POSTER_COLORS.orange },
   { n: "2", label: "Vise le code", color: POSTER_COLORS.green },
-  { n: "3", label: "Commande sur ShipShop", color: POSTER_COLORS.orange },
+  { n: "3", label: "Commande sur Kwetu Shop", color: POSTER_COLORS.orange },
 ] as const;
 
 export function posterBadge(data: ShopPosterData) {
-  return data.verified ? "BOUTIQUE VÉRIFIÉE PAR SHIPSHOP" : "BOUTIQUE SUR SHIPSHOP";
+  return data.verified ? "BOUTIQUE VÉRIFIÉE PAR KWETU SHOP" : "BOUTIQUE SUR KWETU SHOP";
 }
 
 export function posterPitch(data: ShopPosterData) {
@@ -114,7 +114,7 @@ ${logo ? `<img class="logo" src="${logo}"/>` : ""}</div>
 <div class="body">
 <div class="intro"><div class="txt"><div class="title">Scanne-moi !</div><div class="pitch">${escapeHtml(posterPitch(data))}</div></div>
 ${mascot ? `<img class="mascot" src="${mascot}"/>` : ""}</div>
-<div class="qrwrap"><div class="qrbox">${qr}<div class="dot">S</div></div>
+<div class="qrwrap"><div class="qrbox">${qr}<div class="dot">K</div></div>
 <div class="url">${escapeHtml(posterShortUrl(data.url))}</div></div>
 <div class="steps">${steps}</div>
 </div>

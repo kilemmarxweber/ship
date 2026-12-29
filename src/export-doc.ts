@@ -20,7 +20,7 @@ export function safeFileName(value: string) {
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^\w.-]+/g, "-")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "shipshop"
+      .slice(0, 60) || "kwetu-shop"
   );
 }
 

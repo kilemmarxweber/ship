@@ -1,4 +1,4 @@
-# Plan de correction --- Rejeu des transferts ShipShop
+# Plan de correction --- Rejeu des transferts Kwetu Shop
 
 **Statut :** implémenté (backend `shop`) — comparaison centralisée, rejeu/`P2002` → 409, soldes contrepartie masqués ; tests unitaires inclus.
 

@@ -33,14 +33,14 @@ test.describe("Maquette IA Chat + Je cherche assets", () => {
       .catch(() => false);
     test.skip(!ok, "Expo web non joignable");
 
-    await expect(page.getByText("Assistant ShipShop").first()).toBeVisible({
+    await expect(page.getByText("Assistant Kwetu Shop").first()).toBeVisible({
       timeout: 45_000,
     });
     await expect(page.getByText("Bonjour !").first()).toBeVisible();
     await expect(
       page.getByText("Je suis votre assistant").first(),
     ).toBeVisible();
-    await expect(page.getByText(/ShipShop/).first()).toBeVisible();
+    await expect(page.getByText(/Kwetu Shop/).first()).toBeVisible();
     await expect(page.getByText(/meilleur/).first()).toBeVisible();
     await expect(page.getByText(/robes/).first()).toBeVisible();
     await expect(page.getByText(/trouver/).first()).toBeVisible();

@@ -238,7 +238,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
         />
         {["ARRIVED", "AT_PARTNER", "TO_DELIVER", "DELIVERING"].includes(status) ? (
           <Text style={muted}>
-            Le client confirme la réception dans ShipShop : tu es alors payé pour les articles.
+            Le client confirme la réception dans Kwetu Shop : tu es alors payé pour les articles.
           </Text>
         ) : null}
         {can("quote") ? (
@@ -290,7 +290,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
       {shipment.role === "SHOP" && shipment.freeRun && status !== "RECEIVED" && status !== "CANCELLED" ? (
         <Notice tone="success">
           {`Colis à renvoyer : il remplace un colis perdu ou abîmé. Ne demande rien au client ; ${
-            shipment.partner ? `${shipment.partner.name} refait la course à ses frais` : "vois le départ avec l’équipe ShipShop"
+            shipment.partner ? `${shipment.partner.name} refait la course à ses frais` : "vois le départ avec l’équipe Kwetu Shop"
           }.`}
         </Notice>
       ) : null}

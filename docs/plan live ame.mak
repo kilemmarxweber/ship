@@ -1,7 +1,7 @@
-# ShipShop LIVE HD — PDR & TDR
+# Kwetu Shop LIVE HD — PDR & TDR
 ## Product Design Requirements & Technical Design Requirements
 
-**Projet :** Intégration d'une fonctionnalité LIVE inspirée de TikTok LIVE dans ShipShop  
+**Projet :** Intégration d'une fonctionnalité LIVE inspirée de TikTok LIVE dans Kwetu Shop  
 **Application mobile :** React Native CLI (Bare Workflow) — Android  
 **Backend :** Node.js / Express  
 **Fonctionnalités principales :** Streaming vidéo HD, audio, interactions en direct, produits, cadeaux virtuels et filtres AR avec suivi du visage et de la tête.
@@ -12,7 +12,7 @@
 
 ## 1.1 Objectif
 
-Intégrer dans ShipShop un système de diffusion LIVE permettant à un utilisateur de diffuser une vidéo en direct, tandis que d'autres utilisateurs peuvent regarder, commenter, envoyer des likes, interagir avec le présentateur et consulter ou acheter les produits présentés.
+Intégrer dans Kwetu Shop un système de diffusion LIVE permettant à un utilisateur de diffuser une vidéo en direct, tandis que d'autres utilisateurs peuvent regarder, commenter, envoyer des likes, interagir avec le présentateur et consulter ou acheter les produits présentés.
 
 L'expérience doit être proche de TikTok LIVE, avec une attention particulière portée à :
 
@@ -21,7 +21,7 @@ L'expérience doit être proche de TikTok LIVE, avec une attention particulière
 - La continuité audio lors du branchement ou débranchement d'un casque.
 - Les filtres AR en temps réel.
 - Le suivi naturel des accessoires sur le visage et la tête.
-- L'intégration du commerce et des produits ShipShop.
+- L'intégration du commerce et des produits Kwetu Shop.
 
 ## 1.2 Périmètre fonctionnel
 
@@ -231,7 +231,7 @@ L'architecture recommandée repose sur quatre composants principaux :
 | Génération des jetons RTC | Agora AccessToken2 |
 | Traitement AR | Banuba, DeepAR ou MediaPipe |
 | Rendu AR | Pipeline GPU compatible Android |
-| Base de données | Base existante de ShipShop |
+| Base de données | Base existante de Kwetu Shop |
 | Stockage média | Solution de stockage existante ou compatible S3 |
 
 Le choix définitif du SDK AR doit être validé par un prototype sur les appareils Android ciblés.
@@ -239,7 +239,7 @@ Le choix définitif du SDK AR doit être validé par un prototype sur les appare
 ## 4.2 Architecture logique
 
 ```text
-                 APPLICATION SHIPSHOP
+                 APPLICATION KWETU SHOP
                          |
                  React Native / TS
                          |
@@ -263,7 +263,7 @@ Le choix définitif du SDK AR doit être validé par un prototype sur les appare
                 Spectateurs LIVE
 
 
-                   BACKEND SHIPSHOP
+                   BACKEND KWETU SHOP
                          |
                    Node.js / Express
                          |

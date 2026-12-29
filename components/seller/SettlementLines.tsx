@@ -11,7 +11,7 @@ export function SettlementLines({ settlement }: { settlement: Settlement }) {
   const money = (cents: number) => formatMoney(cents, settlement.currency);
   const rows: [string, string, boolean?][] = [
     ["Brut", money(settlement.grossCents)],
-    [`Commission ShipShop ${ratePct(settlement.feeBps)}`, `− ${money(settlement.commissionCents)}`],
+    [`Commission Kwetu Shop ${ratePct(settlement.feeBps)}`, `− ${money(settlement.commissionCents)}`],
     ...(settlement.creatorCents > 0
       ? ([["Commission créateur", `− ${money(settlement.creatorCents)}`]] as [string, string][])
       : []),

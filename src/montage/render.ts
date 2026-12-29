@@ -133,7 +133,7 @@ async function downloadVideo(url: string, title: string) {
   const remote = mediaUrl(url) ?? url;
   const dir = FileSystem.cacheDirectory;
   if (!dir) throw new Error("Stockage indisponible.");
-  const target = `${dir}${safeFileName(title || "shipshop")}-video.mp4`;
+  const target = `${dir}${safeFileName(title || "kwetu-shop")}-video.mp4`;
   const info = await FileSystem.getInfoAsync(target);
   if (info.exists) await FileSystem.deleteAsync(target, { idempotent: true });
   const file = await FileSystem.downloadAsync(remote, target);
@@ -162,7 +162,7 @@ export async function saveMontageVideo(url: string, title: string) {
   if (Platform.OS === "web") {
     const link = document.createElement("a");
     link.href = mediaUrl(url) ?? url;
-    link.download = `${safeFileName(title || "shipshop")}.mp4`;
+    link.download = `${safeFileName(title || "kwetu-shop")}.mp4`;
     document.body.appendChild(link);
     link.click();
     link.remove();

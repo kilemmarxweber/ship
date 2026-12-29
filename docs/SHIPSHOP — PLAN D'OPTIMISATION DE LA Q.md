@@ -1,4 +1,4 @@
-# SHIPSHOP — PLAN D'OPTIMISATION DE LA QUALITÉ LIVE VIDÉO
+# KWETU SHOP — PLAN D'OPTIMISATION DE LA QUALITÉ LIVE VIDÉO
 
 **Version corrigée :** 1.1 — alignée sur Expo + Next.js shop + LiveKit Cloud  
 **Statut :** source de vérité pour l’implémentation qualité image live.
@@ -7,11 +7,11 @@
 
 ## 1. Contexte réel du projet
 
-ShipShop est une place de marché vidéo (RDC) avec live shopping.
+Kwetu Shop est une place de marché vidéo (RDC) avec live shopping.
 
 | Couche             | Stack réel                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Application mobile | Expo 58 / React Native (`ShipShop`), écran live dans `components/live/`            |
+| Application mobile | Expo 58 / React Native (`Kwetu Shop`), écran live dans `components/live/`            |
 | Diffusion vidéo    | **LiveKit Cloud** (SFU) — ne pas remplacer                                         |
 | Backend / API      | Next.js 16 (`C:\Users\kilemmarxweber\Desktop\shop`) — routes `/api/growth/lives/*` |
 | Auth token SFU     | `GET                                                                               | POST /api/growth/lives/:id/sfu-token` → JWT LiveKit (`canPublish` host/guest) |
@@ -141,7 +141,7 @@ Scénarios Wi‑Fi / 4G / faible / instable / multi-viewers / téléphone mid-ra
 
 ## 7. Validation automatisée (lot livré)
 
-- `npx tsc --noEmit` OK sur ShipShop et shop
+- `npx tsc --noEmit` OK sur Kwetu Shop et shop
 - `npx eslint` OK sur les fichiers live qualité
 - Smoke `src/live-quality.test.ts` : profils, bitrates sous 6 Mbps, simulcast portrait, `adaptiveStream.pixelDensity = screen`
 - Route `sfu-token` non modifiée (métier inchangé)

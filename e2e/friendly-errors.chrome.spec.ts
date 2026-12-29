@@ -11,7 +11,7 @@ const TECHNICAL =
   /Network request failed|Failed to fetch|fetch failed|TypeError|SyntaxError|Unexpected token|JSON Parse|undefined is not|Cannot read propert|Internal Server Error|Bad Gateway|Service Unavailable|<!DOCTYPE|<html|\[object Object\]|status code \d{3}|ECONNREFUSED|ERR_[A-Z_]+/i;
 
 const FRIENDLY =
-  /hors connexion|Impossible de joindre ShipShop|en maintenance|problème temporaire|pas pu être chargées|Oups|Réessayer|You are offline|Está sem ligação/i;
+  /hors connexion|Impossible de joindre Kwetu Shop|en maintenance|problème temporaire|pas pu être chargées|Oups|Réessayer|You are offline|Está sem ligação/i;
 
 async function visibleText(page: Page) {
   return page.evaluate(() => document.body.innerText);

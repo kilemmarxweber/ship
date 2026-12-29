@@ -149,7 +149,7 @@ export function PreorderTracker({
         </View>
         <Text style={[styles.statusHint, { color: c.textMuted }]}>
           {refundPending
-            ? `Remboursement en attente : la boutique doit d'abord rendre l'avance reçue${dueDate ? `, au plus tard le ${dueDate}` : ""}. Tu seras remboursé en entier, automatiquement, sur ton portefeuille. Passé ce délai, la boutique est suspendue et le support ShipShop suit ton dossier.`
+            ? `Remboursement en attente : la boutique doit d'abord rendre l'avance reçue${dueDate ? `, au plus tard le ${dueDate}` : ""}. Tu seras remboursé en entier, automatiquement, sur ton portefeuille. Passé ce délai, la boutique est suspendue et le support Kwetu Shop suit ton dossier.`
             : info.hint}
         </Text>
         {!exit && step < 3 ? (

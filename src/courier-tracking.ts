@@ -226,7 +226,7 @@ export async function startCourierTracking(
     foregroundService: {
       notificationTitle: "Course en cours",
       notificationBody:
-        "ShipShop partage ta position avec le client jusqu’à la livraison.",
+        "Kwetu Shop partage ta position avec le client jusqu’à la livraison.",
       notificationColor: "#00D68F",
       killServiceOnDestroy: false,
     },

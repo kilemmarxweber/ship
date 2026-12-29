@@ -1,5 +1,5 @@
 /**
- * Bibliothèque de sons ShipShop sur le téléphone : créations ShipShop et
+ * Bibliothèque de sons Kwetu Shop sur le téléphone : créations Kwetu Shop et
  * sons libres vérifiés, déjà coupés à 1 min (départ au refrain).
  *
  * - liste gardée dans SQLite, relue au plus toutes les 10 min ;

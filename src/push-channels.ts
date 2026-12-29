@@ -5,7 +5,7 @@
  * Un canal est figé dès sa création : seuls son nom et sa description
  * changent ensuite. Deux conséquences :
  * - ids versionnés (`messages_v2`) : nouvelle version si l'importance change ;
- * - couper le son ou la vibration dans ShipShop = utiliser une variante du
+ * - couper le son ou la vibration dans Kwetu Shop = utiliser une variante du
  *   canal (`_snd` son seul, `_vib` vibration seule, `_off` silencieux). Seules
  *   les variantes utiles existent, les autres sont retirées.
  *

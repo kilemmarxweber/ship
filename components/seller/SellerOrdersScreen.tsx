@@ -393,7 +393,7 @@ export function SellerOrdersScreen() {
             ) : null}
             {awaitingClient ? (
               <Text style={{ color: "#FBBF24", fontSize: 11 }}>
-                Remis : le client doit confirmer dans ShipShop
+                Remis : le client doit confirmer dans Kwetu Shop
               </Text>
             ) : null}
             {o.loss ? (

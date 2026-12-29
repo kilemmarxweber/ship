@@ -3,6 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Tabs, useGlobalSearchParams, usePathname } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedTabIcon } from "@/components/motion/AnimatedTabIcon";
@@ -27,20 +36,35 @@ const LOGO_ORANGE = BRAND.orange;
 
 function PublishFab() {
   const { fab, cy, plus } = useTabBarMetrics();
+  const motion = useMotionEnabled();
+  // Même anneau que le « + » de l'écran Publier (ArticleStudio).
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    if (!motion) return;
+    pulse.set(0);
+    pulse.set(
+      withRepeat(
+        withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }),
+        -1,
+        false,
+      ),
+    );
+    return () => cancelAnimation(pulse);
+  }, [motion, pulse]);
+  const ring = useAnimatedStyle(() => ({
+    opacity: interpolate(pulse.get(), [0, 1], [0.55, 0]),
+    transform: [{ scale: interpolate(pulse.get(), [0, 1], [1, 1.45]) }],
+  }));
+  const size = { width: fab, height: fab, borderRadius: fab / 2 };
 
   return (
-    <View
-      style={[
-        styles.fab,
-        {
-          width: fab,
-          height: fab,
-          borderRadius: fab / 2,
-          marginTop: cy - fab / 2,
-        },
-      ]}
-    >
-      <Ionicons name="add" size={plus} color="#fff" />
+    <View style={{ marginTop: cy - fab / 2 }}>
+      {motion ? (
+        <Animated.View pointerEvents="none" style={[styles.fabRing, size, ring]} />
+      ) : null}
+      <View style={[styles.fab, size]}>
+        <Ionicons name="add" size={plus} color="#fff" />
+      </View>
     </View>
   );
 }
@@ -339,9 +363,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
     shadowColor: LOGO_ORANGE,
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.55,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
     elevation: 8,
+  },
+  fabRing: {
+    position: "absolute",
+    borderWidth: 2,
+    borderColor: LOGO_ORANGE,
   },
 });

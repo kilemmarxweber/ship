@@ -222,7 +222,9 @@ function Overview({ data, busy, onCancelReset }: { data: PinStatus; busy: boolea
       ) : null}
       {data.withdrawHoldUntil ? (
         <Text style={[styles.text, { color: c.textMuted }]}>
-          Retraits et transferts suspendus jusqu'au {pinDate(data.withdrawHoldUntil)} : ton numéro ou ton e-mail a changé.
+          {data.withdrawBlocked
+            ? "Retraits et transferts suspendus : le support vérifie le changement de ton numéro ou de ton e-mail."
+            : `Retraits et transferts suspendus jusqu'au ${pinDate(data.withdrawHoldUntil)} : ton numéro ou ton e-mail a changé.`}
         </Text>
       ) : null}
     </View>

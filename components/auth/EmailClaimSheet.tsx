@@ -13,8 +13,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ContactProofField } from "@/components/auth/ContactProofField";
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
 import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { clearCode, noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { useContactProof } from "@/src/contact-proof";
 import {
   claimErrorText,
@@ -62,6 +64,8 @@ export function EmailClaimSheet({
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
   const proof = useContactProof();
+  const otp = useCodeCountdown("email-claim");
+  const cooling = wait > 0 && !otp.expired;
   const resetProof = proof.reset;
 
   // Le mot de passe ne reste pas en mémoire une fois la fiche fermée.
@@ -93,7 +97,7 @@ export function EmailClaimSheet({
     setBusy(true);
     setError(null);
     try {
-      await requestEmailClaim(value, proof.body);
+      noteCodeSent("email-claim", await requestEmailClaim(value, proof.body));
       proof.accepted();
       setEmail(value);
       setCode("");
@@ -117,6 +121,7 @@ export function EmailClaimSheet({
     setError(null);
     try {
       const result = await confirmEmailClaim(code.trim());
+      clearCode("email-claim");
       if (result.status === "merged") {
         // Session sur le compte existant : tout se recharge avec ce jeton.
         await setToken(result.token);
@@ -224,6 +229,8 @@ export function EmailClaimSheet({
             />
           )}
 
+          {step === "code" ? <CodeCountdown codeKey="email-claim" /> : null}
+
           {step === "email" ? (
             <ContactProofField
               proof={proof}
@@ -244,7 +251,7 @@ export function EmailClaimSheet({
             icon={step === "email" ? "send" : "checkmark-circle"}
             variant="green"
             busy={busy}
-            disabled={busy}
+            disabled={busy || (step === "code" && otp.expired)}
             onPress={() => void (step === "email" ? send() : confirm())}
           />
 
@@ -265,16 +272,16 @@ export function EmailClaimSheet({
               <Pressable
                 style={styles.linkHit}
                 onPress={() => void send()}
-                disabled={busy || wait > 0}
+                disabled={busy || cooling}
                 accessibilityRole="button"
               >
                 <Text
                   style={[
                     styles.link,
-                    { color: wait > 0 ? c.textMuted : c.text },
+                    { color: cooling ? c.textMuted : c.text },
                   ]}
                 >
-                  {wait > 0 ? `Renvoyer dans ${wait} s` : "Renvoyer le code"}
+                  {cooling ? `Renvoyer dans ${wait} s` : "Renvoyer le code"}
                 </Text>
               </Pressable>
             </View>

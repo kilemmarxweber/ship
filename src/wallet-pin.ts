@@ -15,6 +15,7 @@ export type PinStatus = {
   /** Un nouveau code attend la validation d'un admin Kwetu Shop. */
   reviewPending?: boolean;
   withdrawHoldUntil?: string | null;
+  withdrawBlocked?: boolean;
 };
 
 export type PinDevice = {

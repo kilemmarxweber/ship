@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
+import { useCodeCountdown } from "@/src/code-expiry";
 import type { ContactProof } from "@/src/contact-proof";
 import { useColors } from "@/src/use-colors";
 
@@ -18,9 +20,11 @@ export function ContactProofField({
 }) {
   const c = useColors();
   const [show, setShow] = useState(false);
+  const otp = useCodeCountdown("contact-change");
   if (!proof.method) return null;
   const password = proof.method === "password";
-  const resendOff = proof.sending || proof.wait > 0;
+  const cooling = proof.wait > 0 && !otp.expired;
+  const resendOff = proof.sending || cooling;
 
   return (
     <View style={styles.wrap}>
@@ -68,6 +72,7 @@ export function ContactProofField({
           <Text style={[styles.error, { color: c.live }]}>{proof.error}</Text>
         </View>
       ) : null}
+      {password ? null : <CodeCountdown codeKey="contact-change" />}
       {password ? null : (
         // Pleine largeur : certains Android coupent le dernier mot d'un texte gras.
         <Pressable
@@ -79,7 +84,7 @@ export function ContactProofField({
           <Text style={[styles.link, { color: resendOff ? c.textMuted : c.text }]}>
             {proof.sending
               ? "Envoi…"
-              : proof.wait > 0
+              : cooling
                 ? `Renvoyer dans ${proof.wait} s`
                 : proof.sent
                   ? "Renvoyer le code"

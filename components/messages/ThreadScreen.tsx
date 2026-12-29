@@ -965,7 +965,7 @@ export function ThreadScreen({ id }: { id: string }) {
             onPress={() => setOfferOpen(true)}
             style={styles.offerBtn}
             accessibilityRole="button"
-            accessibilityLabel="Faire une offre ShipDeal"
+            accessibilityLabel="Faire une offre ShopDeal"
           >
             <Ionicons name="pricetag" size={14} color={BRAND.orange} />
             <Text style={styles.offerBtnText}>Faire une offre</Text>

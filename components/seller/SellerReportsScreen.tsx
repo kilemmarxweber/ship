@@ -567,7 +567,7 @@ export function SellerReportsScreen() {
                   ))
                 ) : (
                   <Text style={{ color: c.textMuted, fontSize: 11 }}>
-                    ShipNeeds reste gratuit — l’intention d’achat alimente le
+                    ShopNeeds reste gratuit — l’intention d’achat alimente le
                     reco.
                   </Text>
                 )}

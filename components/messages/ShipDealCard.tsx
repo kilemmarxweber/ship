@@ -94,7 +94,7 @@ export function ShipDealCard({
         <View style={styles.titleRow}>
           <Ionicons name={preorder ? "time" : "pricetag"} size={14} color={accent} />
           <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
-            {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
+            {preorder ? "Précommande ShopDeal" : "ShopDeal privé"}
           </Text>
         </View>
         <View style={[styles.badge, { backgroundColor: `${accent}26` }]}>

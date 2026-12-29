@@ -30,18 +30,18 @@ const DOCS = [
   },
   {
     slug: "lexique",
-    file: "06_Lexique_ShipShop.md",
+    file: "06_Lexique_Kwetu_Shop.md",
     title: "Lexique Kwetu Shop",
     label: "Lexique Kwetu Shop",
   },
   {
     slug: "shiprewards",
     file: "05_Politique_vendeur.md",
-    pick: "ShipRewards – ",
-    title: "Programme ShipRewards",
-    label: "Programme ShipRewards",
+    pick: "ShopRewards – ",
+    title: "Programme ShopRewards",
+    label: "Programme ShopRewards",
     intro:
-      "Baisse un prix avec l’outil Réduction : tu gagnes des ShipPoints, du ShipCash à la réception et une mise en avant gratuite. Un simple changement de prix ne compte pas.",
+      "Baisse un prix avec l’outil Réduction : tu gagnes des ShopPoints, du ShopCash à la réception et une mise en avant gratuite. Un simple changement de prix ne compte pas.",
   },
   {
     slug: "cgu",
@@ -107,7 +107,7 @@ function clean(text) {
     .trim()
     // Espaces insécables du français : « 5 000 », « 48 h », « 10 % », « : », « » ».
     .replace(/(\d) (?=\d{3}\b)/g, "$1\u00A0")
-    .replace(/(\d) (?=(?:%|\$|h\b|jours?\b|mois\b|ans?\b|heures?\b|minutes\b|CDF\b|USD\b|points?\b|ShipPoints\b))/g, "$1\u00A0")
+    .replace(/(\d) (?=(?:%|\$|h\b|jours?\b|mois\b|ans?\b|heures?\b|minutes\b|CDF\b|USD\b|points?\b|ShopPoints\b))/g, "$1\u00A0")
     .replace(/ ([:;?!»])/g, "\u00A0$1")
     .replace(/« /g, "«\u00A0");
 }

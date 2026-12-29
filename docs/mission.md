@@ -441,10 +441,10 @@ Connecter les données importées aux modules commerciaux existants.
 Un produit importé doit pouvoir :
 
 - Apparaître dans la boutique Kwetu Shop.
-- Être associé à une ShipCard.
+- Être associé à une ShopCard.
 - Être associé à une vidéo Ship It.
 - Être présenté dans une publication.
-- Être utilisé dans une demande ShipNeeds.
+- Être utilisé dans une demande ShopNeeds.
 - Être proposé par un créateur affilié.
 
 Un produit ne doit pas être publié automatiquement dans Kwetu Shop sans validation du vendeur, sauf si celui-ci a explicitement activé une règle d'importation et de publication automatique.
@@ -527,7 +527,7 @@ Créer les interfaces suivantes :
 
 1. Connexion sociale.
 2. Liaison des comptes.
-3. Centre ShipConnect.
+3. Centre ShopConnect.
 4. Liste des plateformes.
 5. Sélection des boutiques.
 6. Sélection des catalogues.
@@ -641,7 +641,7 @@ PHASE B : Architecture et plan de migration.
 
 PHASE C : Social Login.
 
-PHASE D : Centre ShipConnect.
+PHASE D : Centre ShopConnect.
 
 PHASE E : TikTok Display API et TikTok Shop.
 
@@ -653,7 +653,7 @@ PHASE H : Moteur universel d'importation.
 
 PHASE I : Synchronisation.
 
-PHASE J : Intégration Ship It et ShipCard.
+PHASE J : Intégration Ship It et ShopCard.
 
 PHASE K : Tests et sécurisation.
 
@@ -697,7 +697,7 @@ KWETU SHOP 3.0 doit permettre à un utilisateur de rejoindre Kwetu Shop avec son
 
 Un vendeur doit pouvoir connecter ses boutiques TikTok Shop et Facebook Business, sélectionner ses catalogues et importer ses produits dans Kwetu Shop.
 
-Ces produits doivent ensuite pouvoir être utilisés dans les boutiques, ShipCard, Ship It, ShipNeeds et les autres modules commerciaux existants.
+Ces produits doivent ensuite pouvoir être utilisés dans les boutiques, ShopCard, Ship It, ShopNeeds et les autres modules commerciaux existants.
 
 L'objectif est de faire de Kwetu Shop un réseau commercial multicanal où les vendeurs retrouvent leur catalogue existant sans ressaisir manuellement leurs produits.
 

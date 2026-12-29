@@ -31,7 +31,7 @@ export function ShipRewardsCard({ shopId }: { shopId: string }) {
       style={[styles.card, { backgroundColor: c.card, borderColor: HAIRLINE }]}
     >
       <View style={styles.head}>
-        <Text style={[styles.title, { color: c.text }]}>ShipRewards</Text>
+        <Text style={[styles.title, { color: c.text }]}>ShopRewards</Text>
         <Pressable
           onPress={() => router.push("/legal/shiprewards" as Href)}
           hitSlop={8}
@@ -47,14 +47,14 @@ export function ShipRewardsCard({ shopId }: { shopId: string }) {
           </Text>
         </View>
         <View style={styles.cell}>
-          <Text style={[styles.meta, { color: c.textMuted }]}>ShipPoints</Text>
+          <Text style={[styles.meta, { color: c.textMuted }]}>ShopPoints</Text>
           <Text style={[styles.value, { color: c.text }]}>
             {summary.pointsBalance}
           </Text>
         </View>
         <View style={styles.cell}>
           <Text style={[styles.meta, { color: c.textMuted }]}>
-            ShipCash (mois)
+            ShopCash (mois)
           </Text>
           <Text style={[styles.value, { color: c.text }]}>
             {formatMoney(summary.shipCashMonthCents)}

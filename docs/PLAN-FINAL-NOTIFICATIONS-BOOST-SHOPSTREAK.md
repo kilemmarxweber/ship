@@ -323,7 +323,7 @@ Chaque phase se termine par : fichiers créés/modifiés, migrations, API, tests
 - `MESSAGE_RECEIVED` émis à la création du message (pas à l'expéditeur).
 - Pas de push si le destinataire a la conversation ouverte : l'app signale la conversation active (`POST /api/conversations/{id}/presence`, TTL 30 s).
 - Regroupement : un push par conversation, mis à jour (« 3 nouveaux messages de {boutique} »), via `groupKey` et le `tag` Android / `threadId` iOS.
-- Négociation ShipDeal : créée, contre-offre, acceptée, refusée.
+- Négociation ShopDeal : créée, contre-offre, acceptée, refusée.
 - Réduction du polling : 25 s → 60 s quand le push est actif, rafraîchissement immédiat à la réception d'un push.
 
 **Critères** : messages simultanés sans doublon, aperçu masqué si désactivé, compteur de non-lus cohérent entre push, badge et inbox.

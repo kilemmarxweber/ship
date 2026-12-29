@@ -76,7 +76,7 @@ export function BoostDashboardScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <IconBackButton color={c.text} fallback={"/seller/products" as Href} />
-            <Text style={[styles.title, { color: c.text }]}>ShipBoost</Text>
+            <Text style={[styles.title, { color: c.text }]}>ShopBoost</Text>
             <Text style={[styles.lead, { color: c.textMuted }]}>
               Impressions visibles réelles (carte vue au moins 1 seconde), clients
               touchés et ventes attribuées. Les estimations ne sont jamais garanties.
@@ -143,7 +143,7 @@ export function BoostDashboardScreen() {
             ) : (
               <Text style={[styles.empty, { color: c.textMuted }]}>
                 {bucket === "active"
-                  ? "Aucune campagne en cours. Booste un article depuis « Mes produits » → Outils → ShipBoost."
+                  ? "Aucune campagne en cours. Booste un article depuis « Mes produits » → Outils → ShopBoost."
                   : bucket === "ended"
                     ? "Aucune campagne terminée pour l'instant."
                     : "Aucune campagne suspendue."}

@@ -7,8 +7,8 @@ L'objectif est de faire évoluer l'application vers un réseau social commercial
 Référence fonctionnelle : les trois images fournies présentant :
 
 1. Les quatre acteurs dans un seul réseau.
-2. ShipNeeds : l'acheteur publie son besoin et les vendeurs répondent.
-3. Ship It : acheter un produit directement depuis une vidéo grâce à une ShipCard.
+2. ShopNeeds : l'acheteur publie son besoin et les vendeurs répondent.
+3. Ship It : acheter un produit directement depuis une vidéo grâce à une ShopCard.
 
 ## RÈGLE ABSOLUE
 
@@ -90,7 +90,7 @@ Développer le commerce vidéo :
 - Publication de vidéos.
 - Association de plusieurs produits.
 - Vendeur identifié.
-- ShipCard intégrée.
+- ShopCard intégrée.
 - Bouton Ship It.
 - Discuter, Réserver et Acheter.
 - Gestion des disponibilités.
@@ -104,7 +104,7 @@ Créer un composant commercial universel réutilisable dans :
 - Publications.
 - Profils.
 - Boutiques.
-- ShipNeeds.
+- ShopNeeds.
 - Recommandations des créateurs.
 
 La carte doit afficher les informations produit, le prix, la disponibilité, le vendeur, la localisation et les actions commerciales.
@@ -175,15 +175,15 @@ Conserver l'identité visuelle Kwetu Shop — **3 couleurs de base uniquement** 
 Règles composants :
 
 - Boutons orange / verts : **texte noir** (contraste AA).
-- ShipCard blanche : fond `#FFFFFF`, pills noires à check blanc.
-- Cartes sombres (ShipNeed) : `#121212` + bordure légère.
+- ShopCard blanche : fond `#FFFFFF`, pills noires à check blanc.
+- Cartes sombres (ShopNeed) : `#121212` + bordure légère.
 - Composants réutilisables : `ShipButton`, `ShipCard`, `ShipTrustPill`.
 - Pas de rose / violet / glow hors palette.
 
 Autres :
 
 - Interface mobile-first, navigation intuitive, animations fluides.
-- Vidéos verticales + ShipCards cohérentes.
+- Vidéos verticales + ShopCards cohérentes.
 - Interfaces adaptées aux quatre acteurs.
 
 Utiliser les captures fournies comme références visuelles et fonctionnelles.
@@ -194,10 +194,10 @@ Tester :
 
 - Inscription des quatre acteurs.
 - Cumul des rôles.
-- Publication ShipNeeds.
+- Publication ShopNeeds.
 - Matching et réponses des vendeurs.
 - Vidéos Ship It.
-- Affichage des ShipCards.
+- Affichage des ShopCards.
 - Réservation et commande.
 - Calcul des commissions.
 - Publication musicale.

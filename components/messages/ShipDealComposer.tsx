@@ -180,7 +180,7 @@ export function ShipDealComposer({
             : {}),
         }),
       });
-      showToast(preorder ? "Précommande envoyée" : "ShipDeal envoyé", "success");
+      showToast(preorder ? "Précommande envoyée" : "ShopDeal envoyé", "success");
       onCreated?.();
       onClose();
     } catch (cause) {
@@ -430,7 +430,7 @@ export function ShipDealComposer({
 
           <View style={[styles.rules, { borderColor: HAIRLINE }]}>
             <Text style={[styles.rulesTitle, { color: c.text }]}>
-              {preorder ? "Consignes · précommande ShipDeal" : "Consignes · ShipDeal"}
+              {preorder ? "Consignes · précommande ShopDeal" : "Consignes · ShopDeal"}
             </Text>
             {RULES[mode].map((rule) => (
               <View key={rule} style={styles.ruleRow}>

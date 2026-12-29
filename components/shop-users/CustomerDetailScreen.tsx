@@ -102,7 +102,7 @@ export function CustomerDetailScreen() {
               <StatGrid
                 items={[
                   { label: "Commandes", value: customer.orderCount, tone: "orange" },
-                  { label: "Précommandes ShipDeal", value: customer.preorders },
+                  { label: "Précommandes ShopDeal", value: customer.preorders },
                   ...customer.spent.map((row) => ({
                     label: `Total des achats (${row.currency})`,
                     value: formatMoney(row.cents, row.currency),

@@ -52,7 +52,7 @@ function day(iso: string) {
 }
 
 /**
- * Après la remise : remboursement décidé par l'équipe ShipShop, sinon bouton
+ * Après la remise : remboursement décidé par l'équipe Kwetu Shop, sinon bouton
  * « Signaler un souci » (acheteur, 48 h). `light` : posé sur une carte claire
  * (suivi de livraison).
  */
@@ -122,7 +122,7 @@ export function OrderIssueBlock({
               ? `Rapporte l’article à ${order.shop?.name ?? "la boutique"}, dans son état d’origine, ou fais venir un livreur. La boutique confirmera l’avoir reçu.`
               : openIssue.returnState === "RECEIVED"
                 ? "La boutique a bien reçu l’article. Sa réponse arrive dans tes messages."
-                : "La boutique a reçu un message urgent. Garde l’article tant que son retour n’est pas accepté. L’équipe ShipShop peut accorder un remboursement."}
+                : "La boutique a reçu un message urgent. Garde l’article tant que son retour n’est pas accepté. L’équipe Kwetu Shop peut accorder un remboursement."}
           </Text>
         )}
         <PhotoRow photos={openIssue.photos} />
@@ -211,7 +211,7 @@ function RefundCard({
           ? isBuyer
             ? `La boutique doit d’abord rendre l’argent de la vente${before}. Tu seras remboursé automatiquement.`
             : `Il faut ${due} sur ton portefeuille${before}. Sinon, tes boutiques seront suspendues.`
-          : "Décision de l’équipe ShipShop après le signalement."}
+          : "Décision de l’équipe Kwetu Shop après le signalement."}
         {shipping}
       </Text>
     </View>
@@ -288,7 +288,7 @@ function IssueSheet({
             </Text>
             <Text style={[styles.cardText, { color: c.textMuted }]}>
               La boutique reçoit un message urgent. Si le souci est réel,
-              l’équipe ShipShop peut te rembourser l’article. Les frais de
+              l’équipe Kwetu Shop peut te rembourser l’article. Les frais de
               livraison sont rendus seulement si le livreur ne l’a jamais
               récupéré. Ne renvoie rien avant l’accord de la boutique : c’est
               elle qui te propose de rapporter l’article ou non. Si tu fais

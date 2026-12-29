@@ -22,7 +22,7 @@
 | 3 | Favoris (fil, fiche, feuille d'achat, ShopReel) | pop + particules ; mode avion → retour à l'état initial + toast d'erreur |
 | 4 | Ajout au sac (fiche) | chargement → « Ajouté » ; rebond de l'onglet Panier ; double tap = 1 seul ajout |
 | 5 | Achat immédiat (feuille d'achat) | bouton « Acheter » scale ; navigation vers le panier |
-| 6 | Négociation / ShipDeal | bulle animée à l'envoi |
+| 6 | Négociation / ShopDeal | bulle animée à l'envoi |
 | 7 | Notifications | badge Messages qui rebondit quand il augmente |
 | 8 | Messages | historique sans animation, nouveaux messages animés |
 | 9 | Commandes | squelette puis liste |

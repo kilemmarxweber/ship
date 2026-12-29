@@ -49,7 +49,7 @@ export function BoostReportScreen({ id }: { id: string }) {
     if (!detail || !r) return;
     setExporting(true);
     try {
-      await shareHtmlAsPdf(reportHtml(r), `shipboost-${r.identification.productTitle}`, "Rapport ShipBoost");
+      await shareHtmlAsPdf(reportHtml(r), `shipboost-${r.identification.productTitle}`, "Rapport ShopBoost");
     } catch (error) {
       if (!isCancel(error)) showToast(friendlyError(error), "error");
     } finally {
@@ -68,7 +68,7 @@ export function BoostReportScreen({ id }: { id: string }) {
       }}
     >
       <IconBackButton color={c.text} fallback={"/seller/boost" as Href} />
-      <Text style={[styles.title, { color: c.text }]}>Rapport ShipBoost</Text>
+      <Text style={[styles.title, { color: c.text }]}>Rapport ShopBoost</Text>
       {q.isLoading ? <ActivityIndicator color={c.primary} /> : null}
       {q.error ? (
         <Text style={[styles.lead, { color: c.textMuted }]}>{friendlyError(q.error)}</Text>
@@ -228,7 +228,7 @@ td{padding:5px 0;border-bottom:1px solid #eee}td.v{text-align:right;font-weight:
 .bar{height:10px;background:#eee;border-radius:5px;overflow:hidden;margin:8px 0}
 .fill{height:10px;background:#00C853}li{margin:4px 0}
 </style></head><body>
-<h1>Rapport ShipBoost — ${escapeHtml(r.identification.productTitle)}</h1>
+<h1>Rapport ShopBoost — ${escapeHtml(r.identification.productTitle)}</h1>
 <div class="muted">${escapeHtml(r.identification.shopName)} · ${escapeHtml(r.identification.zone)} ·
 ${escapeHtml(shortDate(r.identification.startsAt))} → ${escapeHtml(shortDate(r.identification.endedAt ?? r.identification.endsAt))}
 ${r.provisional ? " · <b>provisoire</b>" : ""}</div>

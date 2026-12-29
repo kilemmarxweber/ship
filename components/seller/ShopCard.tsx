@@ -140,7 +140,7 @@ export function ShopCard({
             {[
               shop.isActive === false ? "Hors ligne" : "",
               `${products} produit${products > 1 ? "s" : ""}`,
-              pro ? "ShipPro" : "",
+              pro ? "ShopPro" : "",
               showOwner ? shop.owner?.name : city,
             ]
               .filter(Boolean)
@@ -229,7 +229,7 @@ export function ShopCard({
           >
             <Ionicons name="star-outline" size={20} color={c.primary} />
             <View style={styles.texts}>
-              <Text style={[styles.proTitle, { color: c.text }]}>ShipPro</Text>
+              <Text style={[styles.proTitle, { color: c.text }]}>ShopPro</Text>
               <Text style={[styles.sub, { color: c.textMuted }]}>
                 {pro
                   ? `Actif jusqu’au ${new Date(shop.proUntil as string).toLocaleDateString("fr-FR")}`

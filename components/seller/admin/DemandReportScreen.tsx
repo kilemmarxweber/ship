@@ -148,7 +148,7 @@ const SORTS: { key: Sort; label: string; value: (p: ProductRow) => number }[] = 
   { key: "likes", label: "Plus aimés", value: (p) => p.likes },
   { key: "ordered", label: "Plus commandés", value: (p) => p.ordered },
   { key: "bought", label: "Plus achetés", value: (p) => p.bought },
-  { key: "shipdeal", label: "ShipDeal", value: (p) => p.deal.units },
+  { key: "shipdeal", label: "ShopDeal", value: (p) => p.deal.units },
 ];
 const OUTCOME: Record<BoostRow["outcome"], { label: string; tone: Tone }> = {
   reached: { label: "Objectif atteint", tone: "good" },
@@ -259,7 +259,7 @@ export function DemandReportScreen() {
             />
             <Kpi
               icon="pricetags"
-              label="Commandés · ShipDeal"
+              label="Commandés · ShopDeal"
               value={count(report.summary.dealUnits)}
               hint={`${report.summary.dealSharePct} % des unités${
                 report.summary.dealDiscountPct != null
@@ -271,7 +271,7 @@ export function DemandReportScreen() {
               icon="bag-check"
               label="Achetés (reçus)"
               value={count(report.summary.normalBoughtUnits + report.summary.dealBoughtUnits)}
-              hint={`normal ${count(report.summary.normalBoughtUnits)} · ShipDeal ${count(
+              hint={`normal ${count(report.summary.normalBoughtUnits)} · ShopDeal ${count(
                 report.summary.dealBoughtUnits,
               )}`}
             />
@@ -283,7 +283,7 @@ export function DemandReportScreen() {
                 <Line
                   key={m.currency}
                   label={`Prix normal ${formatMoney(m.normalCents, m.currency)}`}
-                  value={`ShipDeal ${formatMoney(m.dealCents, m.currency)}`}
+                  value={`ShopDeal ${formatMoney(m.dealCents, m.currency)}`}
                 />
               ))}
             </Card>
@@ -296,7 +296,7 @@ export function DemandReportScreen() {
                 {count(report.summary.likedNotOrdered)} produit
                 {report.summary.likedNotOrdered > 1 ? "s" : ""} aimé
                 {report.summary.likedNotOrdered > 1 ? "s" : ""} sur la période sans aucune
-                commande : demande à creuser (prix, stock, ShipDeal).
+                commande : demande à creuser (prix, stock, ShopDeal).
               </Text>
             </View>
           ) : null}
@@ -374,7 +374,7 @@ function ProductCard({ product: p, rank }: { product: ProductRow; rank: number }
       ) : null}
       {p.deal.units > 0 ? (
         <Line
-          label={`ShipDeal · ${count(p.deal.units)} u.${
+          label={`ShopDeal · ${count(p.deal.units)} u.${
             p.deal.discountPct != null ? ` · −${p.deal.discountPct} %` : ""
           }`}
           value={

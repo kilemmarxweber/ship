@@ -227,8 +227,8 @@ function ToolsBody({
           {(
             [
               ["promo", "Réduction", "pricetag"],
-              ["boost", "ShipBoost", "flash"],
-              ["creator", "ShipCreator", "people"],
+              ["boost", "ShopBoost", "flash"],
+              ["creator", "ShopCreator", "people"],
             ] as const
           ).map(([key, label, icon]) => {
             const on = tab === key;
@@ -427,7 +427,7 @@ function PromoTab({
   return (
     <>
       <Text style={[styles.body, { color: c.textMuted }]}>
-        Baisse ton prix et gagne des ShipPoints, du ShipCash (10 % de la remise,
+        Baisse ton prix et gagne des ShopPoints, du ShopCash (10 % de la remise,
         versé à la vente) et de la visibilité dans le fil.
       </Text>
 
@@ -485,7 +485,7 @@ function PromoTab({
         </Text>
         {tier ? (
           <Text style={[styles.body, { color: c.text }]}>
-            Palier {tier.name} : +{tier.points} ShipPoints
+            Palier {tier.name} : +{tier.points} ShopPoints
             {tier.boostHours ? ` · mise en avant ${tier.boostHours} h` : ""}
             {tier.name === "Standard"
               ? " · −1 pt de commission sur 10 ventes"
@@ -494,7 +494,7 @@ function PromoTab({
           </Text>
         ) : (
           <Text style={[styles.body, { color: c.textMuted }]}>
-            Moins de 5 % : réduction possible, mais sans récompense ShipRewards.
+            Moins de 5 % : réduction possible, mais sans récompense ShopRewards.
           </Text>
         )}
         {percent > FLAG_PERCENT ? (
@@ -518,7 +518,7 @@ function PromoTab({
         style={styles.link}
       >
         <Text style={[styles.linkText, { color: BRAND.greenDeep }]}>
-          Comment marche ShipRewards ?
+          Comment marche ShopRewards ?
         </Text>
       </Pressable>
     </>
@@ -603,7 +603,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
         {
           method: "POST",
           pin: {
-            title: "Payer ShipBoost",
+            title: "Payer ShopBoost",
             amounts: info ? [{ currency: info.currency, cents: total }] : [],
           },
           body: JSON.stringify({
@@ -617,8 +617,8 @@ function BoostTab({ product }: { product: ToolProduct }) {
       setDays(null);
       showToast(
         res.extended && !res.created
-          ? "ShipBoost prolongé"
-          : "ShipBoost activé",
+          ? "ShopBoost prolongé"
+          : "ShopBoost activé",
         "success",
       );
       await Promise.all([
@@ -643,7 +643,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
   if (!info) {
     return (
       <Text style={[styles.body, { color: c.textMuted }]}>
-        ShipBoost indisponible pour ce produit.
+        ShopBoost indisponible pour ce produit.
       </Text>
     );
   }
@@ -853,7 +853,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
       )}
       <ConfirmDialog
         open={confirm}
-        title="Confirmer le ShipBoost ?"
+        title="Confirmer le ShopBoost ?"
         message={
           pack
             ? `${packLabel(pack.days)} · ${targeted ? `${zones.length} zone(s)` : "toutes zones"} · ${formatMoney(total, info.currency)} débités de ton solde.`

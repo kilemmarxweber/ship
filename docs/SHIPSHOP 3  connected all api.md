@@ -231,7 +231,7 @@ Créer :
 
 - Écran de connexion sociale.
 - Écran de liaison des comptes.
-- Centre ShipConnect.
+- Centre ShopConnect.
 - Sélection des boutiques.
 - Sélection des catalogues.
 - Prévisualisation des produits.

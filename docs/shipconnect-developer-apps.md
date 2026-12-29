@@ -1,4 +1,4 @@
-# ShipConnect — Configuration des applications développeur
+# ShopConnect — Configuration des applications développeur
 
 Guide pour brancher Google, TikTok Login Kit et Meta (Facebook) sur Kwetu Shop.
 Les secrets restent **uniquement** dans le backend `shop` (`.env`). Jamais dans l’app Expo.
@@ -84,7 +84,7 @@ Permissions commerce (App Review requis) :
 - `catalog_management` / `business_management` selon le produit Meta
 - Instagram Business : `instagram_basic`, `instagram_manage_insights` (si demandés)
 
-Sans App Review : le centre ShipConnect affiche `PENDING_APPROVAL` pour Meta Catalog / Instagram Business — **aucun appel API catalogue**.
+Sans App Review : le centre ShopConnect affiche `PENDING_APPROVAL` pour Meta Catalog / Instagram Business — **aucun appel API catalogue**.
 
 ```env
 SHIPCONNECT_META_CATALOG_ENABLED=0

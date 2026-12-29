@@ -1876,7 +1876,7 @@ export function FeedScreen() {
                               <View style={styles.viewsRow}>
                                 <View
                                   style={styles.sponsoredPill}
-                                  accessibilityLabel="Article sponsorisé par le vendeur (ShipBoost)"
+                                  accessibilityLabel="Article sponsorisé par le vendeur (ShopBoost)"
                                 >
                                   <Text style={styles.sponsoredText} numberOfLines={1}>
                                     <Ionicons name="flash" size={10} color="#111" />
@@ -2558,7 +2558,7 @@ const styles = StyleSheet.create({
   },
   bellBadgeUrgent: { backgroundColor: "#f59e0b" },
   bellBadgeText: { color: "#fff", fontSize: 9, fontWeight: "800" },
-  logo: { width: 28, height: 28 },
+  logo: { width: 34, height: 34 },
   headerTabs: {
     flex: 1,
     flexDirection: "row",

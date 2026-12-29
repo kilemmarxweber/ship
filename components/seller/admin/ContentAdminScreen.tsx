@@ -314,7 +314,7 @@ export function ContentAdminScreen() {
             ]}
           >
             <Text style={[styles.section, { color: c.text }]}>
-              ShipAds (brouillons)
+              ShopAds (brouillons)
             </Text>
             <Pressable
               onPress={() => router.push("/shops/admin/campaigns" as Href)}

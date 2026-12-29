@@ -60,7 +60,7 @@ Une question ? L'assistant Kwetu Shop répond dans l'app.
 La créativité devient une opportunité.
 
 Il faut au moins 13 ans pour créer un compte, et 18 ans pour vendre. L'âge minimum est plus élevé dans certains pays.
-Kwetu Shop est édité par ShipShop SARL.
+Kwetu Shop est édité par Kwetu Shop SARL.
 ```
 
 **Notes de version**
@@ -108,7 +108,7 @@ CREATE
 Any questions? The Kwetu Shop assistant answers in the app.
 
 You must be at least 13 to create an account and 18 to sell. The minimum age is higher in some countries.
-Kwetu Shop is published by ShipShop SARL.
+Kwetu Shop is published by Kwetu Shop SARL.
 ```
 
 ```text play-notes-en
@@ -152,7 +152,7 @@ CRIAR
 • Publica vídeos, faz diretos e vende bilhetes para os teus concertos.
 
 Tens de ter pelo menos 13 anos para criar uma conta e 18 anos para vender. A idade mínima é mais alta em alguns países.
-Kwetu Shop é editada pela ShipShop SARL.
+Kwetu Shop é editada pela Kwetu Shop SARL.
 ```
 
 ```text play-notes-pt

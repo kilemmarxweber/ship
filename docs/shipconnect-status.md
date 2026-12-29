@@ -1,4 +1,4 @@
-# ShipConnect — Statut fonctionnalités
+# ShopConnect — Statut fonctionnalités
 
 Mis à jour avec l’implémentation KWETU SHOP 3.0 (dual-repo).
 

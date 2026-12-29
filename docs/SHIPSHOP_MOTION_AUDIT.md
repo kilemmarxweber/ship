@@ -24,7 +24,7 @@ Aucune bibliothèque d'animation en double. React Native `Animated` (ancien) : 1
 | Composant | Rôle | Pages |
 |---|---|---|
 | `components/discover/DiscoverCard.tsx` | **Carte produit principale** (mur Découvrir, bandeaux) | `DiscoverScreen` (grille FlashList + bandeaux horizontaux) |
-| `components/ui/ShipCard.tsx` | Carte générique (ShipNeed, offres) | 6 fichiers |
+| `components/ui/ShipCard.tsx` | Carte générique (ShopNeed, offres) | 6 fichiers |
 | `components/profile/CatalogListRow.tsx` | Ligne catalogue vendeur | Profil |
 | Tuiles internes de `ShopPublicScreen` / `ProfileScreen` | Grilles 3 colonnes | Boutique, profil |
 | `components/discover/DiscoverEventCard.tsx`, `growth/ChallengeCard.tsx`, `messages/ShipDealCard.tsx` | Cartes spécialisées | Découvrir, fil, messages |

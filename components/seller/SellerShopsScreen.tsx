@@ -166,13 +166,13 @@ export function SellerShopsScreen() {
       const res = await api<{ proUntil?: string }>(`/api/shops/${shop.slug}/pro`, {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        pin: { title: "Activer ShipPro", amounts: [{ currency: price.currency, cents: price.priceCents }] },
+        pin: { title: "Activer ShopPro", amounts: [{ currency: price.currency, cents: price.priceCents }] },
       });
       await clearPaymentIdempotencyKey(intent);
       showToast(
         res.proUntil
-          ? `ShipPro actif jusqu'au ${new Date(res.proUntil).toLocaleDateString("fr-FR")}`
-          : "ShipPro activé 30 jours",
+          ? `ShopPro actif jusqu'au ${new Date(res.proUntil).toLocaleDateString("fr-FR")}`
+          : "ShopPro activé 30 jours",
         "success",
       );
       await refresh();
@@ -181,7 +181,7 @@ export function SellerShopsScreen() {
       // Réseau coupé : on garde la clé, le serveur ne débitera pas deux fois.
       if (cause instanceof ApiError) await clearPaymentIdempotencyKey(intent);
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "ShipPro impossible",
+        cause instanceof Error ? friendlyError(cause) : "ShopPro impossible",
         "error",
       );
     } finally {
@@ -269,7 +269,7 @@ export function SellerShopsScreen() {
     { href: "/shops/shipments", label: "Expéditions" },
     { href: "/shops/shipdeals", label: "Précommandes" },
     { href: "/seller/reports", label: "Rapports" },
-    { href: "/seller/boost", label: "ShipBoost" },
+    { href: "/seller/boost", label: "ShopBoost" },
     { href: "/shops/contacts", label: "Contacts" },
     { href: "/shops/delivery", label: "Livraison" },
     { href: "/shops/users", label: "Utilisateurs" },
@@ -658,8 +658,8 @@ export function SellerShopsScreen() {
         open={Boolean(proConfirm)}
         title={
           proConfirm && isShopPro(proConfirm)
-            ? "Prolonger ShipPro de 30 jours ?"
-            : "Activer ShipPro ?"
+            ? "Prolonger ShopPro de 30 jours ?"
+            : "Activer ShopPro ?"
         }
         message={`10 $US (convertis dans la devise de ${proConfirm?.name ?? "la boutique"}) seront débités du portefeuille du propriétaire de la boutique.`}
         confirmLabel="Confirmer"

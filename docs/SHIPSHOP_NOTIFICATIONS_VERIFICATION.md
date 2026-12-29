@@ -7,7 +7,7 @@ Date : 2026-12-04 · App : `ShipShop/` (Expo SDK 58) · Serveur : `shop/` (Next.
 | # | Constat | Effet pour l'utilisateur |
 |---|---|---|
 | 1 | Un message du chat ne créait **aucune** notification | App fermée, le vendeur ou l'acheteur n'était jamais prévenu |
-| 2 | `createAppNotice` (cloche) n'envoyait pas de push : ShipDeal, offres « Recherché », alertes de sécurité, invitations live, lives des créateurs suivis | Visible seulement en ouvrant l'app |
+| 2 | `createAppNotice` (cloche) n'envoyait pas de push : ShopDeal, offres « Recherché », alertes de sécurité, invitations live, lives des créateurs suivis | Visible seulement en ouvrant l'app |
 | 3 | Aucune alerte « Nouvelle commande » au vendeur | Commande payée sans que la boutique le sache |
 | 4 | Le serveur envoie `/shops/orders` au vendeur, mais l'app refusait tout lien `/shops/…` | Tap sur la notification : rien ne s'ouvre |
 | 5 | `/shops/shipdeals`, `/auth/forgot-password`, `/discover`, `/(tabs)/…` n'existent pas dans l'app | Écran introuvable |
@@ -109,7 +109,7 @@ Les nouveautés passent par les systèmes de traduction existants. Aucun systèm
   - `src/lib/delivery/messages.ts` : les alertes de livraison n'existaient qu'en français ; l'anglais et le portugais sont ajoutés, avec le délai, la distance et le motif d'échec.
   - Le texte suit la langue de **chaque destinataire** (`User.locale`, via `normalizeUserLocale`) : client, vendeur, livreur.
   - Tests : `routing.test.ts` vérifie les 15 alertes × 3 langues, sans variable non remplacée.
-- **Pas encore traduit** : les textes de cloche écrits directement par les routes, en français, avant ce travail (ShipDeal, offres « Recherché », sécurité, lives).
+- **Pas encore traduit** : les textes de cloche écrits directement par les routes, en français, avant ce travail (ShopDeal, offres « Recherché », sécurité, lives).
 
 ## 5. À faire avant la mise en production
 1. **Appliquer la migration** sur la base du VPS (sauvegarde `pg_dump` d'abord) : `pnpm prisma migrate deploy`. La base locale a aussi 5 migrations anciennes marquées inachevées : à régler avant.

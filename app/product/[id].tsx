@@ -727,8 +727,8 @@ export default function PublishedProductScreen() {
                   {(
                     [
                       ["promo", "Réduction", "pricetag-outline"],
-                      ["boost", "ShipBoost", "flash-outline"],
-                      ["creator", "ShipCreator", "people-outline"],
+                      ["boost", "ShopBoost", "flash-outline"],
+                      ["creator", "ShopCreator", "people-outline"],
                     ] as const
                   ).map(([key, label, icon]) => (
                     <Pressable

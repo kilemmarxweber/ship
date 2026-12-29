@@ -126,7 +126,7 @@ export function LegalArticle({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Chercher un mot (ShipDeal, ShipCash…)"
+            placeholder="Chercher un mot (ShopDeal, ShopCash…)"
             placeholderTextColor={c.textMuted}
             style={[styles.searchInput, { color: c.text }]}
             autoCorrect={false}

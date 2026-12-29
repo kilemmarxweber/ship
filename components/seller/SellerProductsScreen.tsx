@@ -631,7 +631,7 @@ export function SellerProductsScreen() {
                             { backgroundColor: "rgba(0,200,83,0.14)" },
                           ]}
                           accessibilityRole="button"
-                          accessibilityLabel="Réduction, ShipBoost et ShipCreator"
+                          accessibilityLabel="Réduction, ShopBoost et ShopCreator"
                         >
                           <Ionicons name="rocket-outline" size={13} color={c.text} />
                           <Text style={[styles.chipText, { color: c.text }]}>

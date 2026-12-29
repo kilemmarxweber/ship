@@ -741,7 +741,7 @@ export function SellerPreordersScreen() {
       >
         <IconBackButton color={c.text} />
         <View>
-          <Text style={[styles.title, { color: c.text }]}>Précommandes ShipDeal</Text>
+          <Text style={[styles.title, { color: c.text }]}>Précommandes ShopDeal</Text>
           <Text style={[styles.lead, { color: c.textMuted }]}>
             Approvisionnement, réception, colis prêts et remise
           </Text>

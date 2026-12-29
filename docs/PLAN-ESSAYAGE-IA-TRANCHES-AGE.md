@@ -168,7 +168,7 @@ score = 40 × tranche_correspond (mot-clé / taille)
 - **Cache** : clé = `hash(image produit) + modelId + moteur + version` → le
   même essai n'est jamais payé deux fois.
 - **Quotas** : X générations / jour / vendeur (gratuites), au-delà
-  ShipRewards / abonnement.
+  ShopRewards / abonnement.
 
 ---
 

@@ -901,7 +901,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               />
               <Row
                 icon="rocket"
-                label="ShipBoost"
+                label="ShopBoost"
                 onPress={go("/seller/boost" as Href)}
               />
               <Row

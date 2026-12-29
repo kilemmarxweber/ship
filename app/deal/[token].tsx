@@ -194,7 +194,7 @@ export default function DealPayScreen() {
       <View style={styles.header}>
         <IconBackButton color={c.text} />
         <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
-          {preorder ? "Précommande ShipDeal" : "ShipDeal privé"}
+          {preorder ? "Précommande ShopDeal" : "ShopDeal privé"}
         </Text>
       </View>
       <ScrollView

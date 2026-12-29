@@ -116,7 +116,7 @@ export function ChallengesAdminScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [category, setCategory] = useState<(typeof categories)[number]>("Mode");
+  const [category, setCategory] = useState<(typeof categories)[number]>("Vêtements");
   const [city, setCity] = useState("Kinshasa");
   const [hours, setHours] = useState("24");
   const [focus, setFocus] = useState<Focus>("none");
@@ -210,7 +210,7 @@ export function ChallengesAdminScreen() {
     setEditingId(null);
     setTitle("");
     setBody("");
-    setCategory("Mode");
+    setCategory("Vêtements");
     setCity("Kinshasa");
     setHours("24");
     setFocus("none");
@@ -228,7 +228,7 @@ export function ChallengesAdminScreen() {
     setEditingId(row.id);
     setTitle(row.title);
     setBody(row.body);
-    setCategory((row.category as (typeof categories)[number]) || "Mode");
+    setCategory((row.category as (typeof categories)[number]) || "Vêtements");
     setCity(row.city || "Kinshasa");
     setHours("24");
     setEventId(row.eventId ?? row.event?.id ?? null);
@@ -260,7 +260,7 @@ export function ChallengesAdminScreen() {
   function fillFromCatalog(item: CatalogItem) {
     setTitle(item.title);
     setBody(item.body);
-    setCategory((item.category as (typeof categories)[number]) || "Mode");
+    setCategory((item.category as (typeof categories)[number]) || "Vêtements");
     setFocus("none");
     setProduct(null);
   }

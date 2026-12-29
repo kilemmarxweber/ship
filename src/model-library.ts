@@ -254,7 +254,7 @@ export function analyzeProduct(input: {
 
   let family: ProductFamily;
   if (/beaut|cosmet|maquill|coiffure|soin/.test(cat)) family = "beaute";
-  else if (/mode|vetement|habit|fashion|chaussure|accessoire/.test(cat)) family = "mode";
+  else if (/mode|vetement|habit|fashion|chaussure|accessoire|\bsacs?\b|bijou/.test(cat)) family = "mode";
   else if (beautyItem && !modeItem) family = "beaute";
   else if (modeItem) family = "mode";
   else family = "autre";

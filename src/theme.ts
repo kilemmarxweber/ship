@@ -114,7 +114,9 @@ export const radius = {
 
 export const categories = [
   "Tech",
-  "Mode",
+  "Vêtements",
+  "Chaussures",
+  "Sacs & bijoux",
   "Aliment",
   "Beauté",
   "Coiffure",
@@ -125,12 +127,27 @@ export const categories = [
   "Sport",
 ] as const;
 
+/** Nom affiché : « Beauté » couvre aussi parfum, lotion, pommade et savon. */
+export function categoryLabel(category: string) {
+  return category === "Beauté" ? "Beauté & soins" : category;
+}
+
+/**
+ * Catégories d'un filtre, comme le site (src/lib/categories.ts). « Mode » n'est
+ * plus proposée : ses anciens articles se retrouvent dans « Vêtements ».
+ */
+export function inCategory(category: string, filter: string) {
+  return category === filter || (filter === "Vêtements" && category === "Mode");
+}
+
 export const categoryLooks: Record<
   (typeof categories)[number],
   {
     icon:
       | "phone-portrait"
       | "shirt"
+      | "footsteps"
+      | "bag-handle"
       | "fast-food"
       | "sparkles"
       | "cut"
@@ -143,7 +160,9 @@ export const categoryLooks: Record<
   }
 > = {
   Tech: { icon: "phone-portrait", colors: [BRAND.green, BRAND.green] },
-  Mode: { icon: "shirt", colors: [BRAND.orange, BRAND.orange] },
+  Vêtements: { icon: "shirt", colors: [BRAND.orange, BRAND.orange] },
+  Chaussures: { icon: "footsteps", colors: [BRAND.greenDeep, BRAND.greenDeep] },
+  "Sacs & bijoux": { icon: "bag-handle", colors: [BRAND.orangeHot, BRAND.orangeHot] },
   Aliment: { icon: "fast-food", colors: [BRAND.orangeHot, BRAND.orangeHot] },
   Beauté: { icon: "sparkles", colors: [BRAND.green, BRAND.orange] },
   Coiffure: { icon: "cut", colors: [BRAND.orange, BRAND.orangeHot] },

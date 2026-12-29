@@ -25,13 +25,18 @@ import {
     openAppPermissionSettings,
     openDeviceLocationSettings,
 } from "@/src/geo";
-import { NO_CITY, reverseGeo, type CityChoice } from "@/src/cities";
-import { useGuardedClose } from "@/src/nav/back";
+import { NO_CITY, reverseGeo, searchKey, useCities, type CityChoice } from "@/src/cities";
+import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
-import { categories, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
+import { categories, categoryLabel, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
-import { WANTED_FEED_KEY } from "@/src/wanted";
+import {
+    WANTED_FEED_KEY,
+    WANTED_MARKET_KEY,
+    wantedDetailKey,
+    type WantedListItem,
+} from "@/src/wanted";
 import { friendlyError } from "@/src/errors";
 
 type Condition = "NEW_SHOP" | "USED" | "";
@@ -40,8 +45,9 @@ type Draft = {
   title: string;
   description: string;
   images: string[];
-  category: (typeof categories)[number];
+  category: string;
   budget: string;
+  quantity: string;
   condition: Condition;
   busy: boolean;
 };
@@ -54,25 +60,63 @@ function emptyDraft(): Draft {
     images: [],
     category: "Tech",
     budget: "",
+    quantity: "",
     condition: "",
     busy: false,
   };
 }
 
-export function WantedFlow({ onBack }: { onBack: () => void }) {
+/** Comme le serveur (WANTED_QUANTITY_MAX). */
+const QUANTITY_MAX = 999;
+
+function draftOf(edit: WantedListItem): Draft {
+  return {
+    key: edit.id,
+    title: edit.title,
+    description: edit.description ?? "",
+    images: edit.images,
+    category: edit.category,
+    budget: String(edit.budgetCents / 100),
+    quantity: edit.quantity ? String(edit.quantity) : "",
+    condition: edit.condition,
+    busy: false,
+  };
+}
+
+export function WantedFlow({
+  onBack,
+  edit,
+}: {
+  onBack: () => void;
+  /** Demande à corriger, tant qu'aucun vendeur n'a répondu. */
+  edit?: WantedListItem;
+}) {
   const c = useColors();
   const styles = useMemo(() => makeWantedStyles(c), [c]);
   const queryClient = useQueryClient();
-  const [products, setProducts] = useState<Draft[]>([emptyDraft()]);
-  const [city, setCity] = useState<CityChoice>(NO_CITY);
-  const [commune, setCommune] = useState("");
-  const [quartier, setQuartier] = useState("");
-  const [avenue, setAvenue] = useState("");
+  const [products, setProducts] = useState<Draft[]>([edit ? draftOf(edit) : emptyDraft()]);
+  const { data: geo } = useCities();
+  const [pickedCity, setCity] = useState<CityChoice | null>(null);
+  // La demande ne garde que le nom de la ville : on retrouve son identifiant.
+  const city: CityChoice =
+    pickedCity ??
+    (edit?.city
+      ? {
+          id: geo?.cities.find((row) => searchKey(row.name) === searchKey(edit.city!))?.id ?? null,
+          name: edit.city,
+        }
+      : NO_CITY);
+  const [commune, setCommune] = useState(edit?.commune ?? "");
+  const [quartier, setQuartier] = useState(edit?.quartier ?? "");
+  const [avenue, setAvenue] = useState(edit?.avenue ?? "");
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [step, setStep] = useState(0);
+  const changed = useChanged([products, pickedCity, commune, quartier, avenue], edit?.id ?? "");
   const leave = useGuardedClose(onBack, {
-    dirty: products.some((row) => row.title.trim() || row.description.trim() || row.images.length || row.budget),
+    dirty: edit
+      ? changed
+      : products.some((row) => row.title.trim() || row.description.trim() || row.images.length || row.budget),
     busy: loading,
   });
   const [lat, setLat] = useState<number | null>(null);
@@ -187,6 +231,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       images: string[];
       category: string;
       budgetCents: number;
+      quantity: number | null;
       condition: "NEW_SHOP" | "USED";
     }[] = [];
     for (let i = 0; i < products.length; i += 1) {
@@ -210,6 +255,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
         images: item.images,
         category: item.category,
         budgetCents,
+        quantity: Number(item.quantity) || null,
         condition: item.condition,
       });
     }
@@ -217,26 +263,39 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       showToast("Choisis ta ville", "error");
       return;
     }
+    const place = {
+      city: city.name,
+      commune: commune.trim() || null,
+      quartier: quartier.trim() || null,
+      avenue: avenue.trim() || null,
+    };
     setLoading(true);
     try {
+      if (edit) {
+        await api(`/api/wanted/${edit.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ...items[0], ...place }),
+        });
+        await queryClient.invalidateQueries({ queryKey: wantedDetailKey(edit.id) });
+        void queryClient.invalidateQueries({ queryKey: WANTED_FEED_KEY });
+        void queryClient.invalidateQueries({ queryKey: WANTED_MARKET_KEY });
+        showToast("Demande modifiée", "success");
+        onBack();
+        return;
+      }
       const data = await api<{
         request?: { id: string };
         requests?: { id: string }[];
       }>("/api/wanted", {
         method: "POST",
-        body: JSON.stringify({
-          items,
-          city: city.name,
-          commune: commune.trim() || null,
-          quartier: quartier.trim() || null,
-          avenue: avenue.trim() || null,
-        }),
+        body: JSON.stringify({ items, ...place }),
       });
       const first = data.request ?? data.requests?.[0];
       if (!first) {
         showToast("Publication impossible", "error");
         return;
       }
+      void queryClient.invalidateQueries({ queryKey: WANTED_MARKET_KEY });
       await queryClient.invalidateQueries({ queryKey: WANTED_FEED_KEY });
       const n = data.requests?.length ?? 1;
       const cover = items[0]?.images?.[0] ?? null;
@@ -263,7 +322,11 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       onBack();
     } catch (cause) {
       showToast(
-        cause instanceof Error ? friendlyError(cause) : "Publication impossible",
+        cause instanceof Error
+          ? friendlyError(cause)
+          : edit
+            ? "Modification impossible"
+            : "Publication impossible",
         "error",
       );
     } finally {
@@ -281,7 +344,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
       showsVerticalScrollIndicator={false}
     >
       <IconBackButton color={c.text} onPress={step > 0 ? () => setStep(step - 1) : leave} />
-      <Text style={styles.title}>Je cherche</Text>
+      <Text style={styles.title}>{edit ? "Modifier ma demande" : "Je cherche"}</Text>
       <View style={styles.steps}>
         {["Besoin", "Budget", "Lieu"].map((label, index) => (
           <View key={label} style={styles.stepItem}>
@@ -312,7 +375,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             placeholder="Ex. Robe wax taille M, iPhone 13…"
             placeholderTextColor={c.textMuted}
             style={styles.input}
-            autoFocus
+            autoFocus={!edit}
             autoCorrect={false}
             returnKeyType="next"
           />
@@ -354,7 +417,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
                     item.category === cat && styles.chipTextOn,
                   ]}
                 >
-                  {cat}
+                  {categoryLabel(cat)}
                 </Text>
               </Pressable>
             ))}
@@ -371,7 +434,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
               <Ionicons
                 name="storefront-outline"
                 size={18}
-                color={item.condition === "NEW_SHOP" ? "#04281c" : "#fff"}
+                color={item.condition === "NEW_SHOP" ? c.primaryForeground : c.text}
               />
               <Text
                 style={[
@@ -389,7 +452,7 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
               <Ionicons
                 name="refresh-outline"
                 size={18}
-                color={item.condition === "USED" ? "#04281c" : "#fff"}
+                color={item.condition === "USED" ? c.primaryForeground : c.text}
               />
               <Text
                 style={[
@@ -410,6 +473,21 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
             placeholder="Budget max (USD)"
             placeholderTextColor={c.textMuted}
             keyboardType="decimal-pad"
+            style={styles.input}
+          />
+          <Text style={styles.label}>Quantité (optionnel)</Text>
+          <TextInput
+            value={item.quantity}
+            onChangeText={(text) => {
+              const digits = text.replace(/\D/g, "").replace(/^0+/, "");
+              patch(item.key, {
+                quantity: Number(digits) > QUANTITY_MAX ? String(QUANTITY_MAX) : digits,
+              });
+            }}
+            placeholder="Ex. 2"
+            placeholderTextColor={c.textMuted}
+            keyboardType="number-pad"
+            accessibilityLabel="Quantité"
             style={styles.input}
           />
           <View style={styles.reassure}>
@@ -541,7 +619,13 @@ export function WantedFlow({ onBack }: { onBack: () => void }) {
           >
             {loading ? <ActivityIndicator color={c.primaryForeground} /> : null}
             <Text style={styles.ctaText}>
-              {loading ? "Publication…" : "Publier la demande"}
+              {edit
+                ? loading
+                  ? "Enregistrement…"
+                  : "Enregistrer"
+                : loading
+                  ? "Publication…"
+                  : "Publier la demande"}
             </Text>
           </Pressable>
         )}

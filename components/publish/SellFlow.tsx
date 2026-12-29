@@ -68,6 +68,7 @@ import {
 } from "@/src/soundtrack";
 import {
   categories,
+  categoryLabel,
   categoryLooks,
   colors,
   HAIRLINE,
@@ -354,7 +355,8 @@ export function SellFlow({
     const next: string[] = [];
     for (const name of [...categories, ...extraCategories]) {
       const trimmed = name.trim();
-      if (!trimmed || seen.has(trimmed.toLowerCase())) continue;
+      // « Mode » vient d'un ancien serveur : elle est maintenant séparée.
+      if (!trimmed || trimmed === "Mode" || seen.has(trimmed.toLowerCase())) continue;
       seen.add(trimmed.toLowerCase());
       next.push(trimmed);
     }
@@ -741,7 +743,7 @@ export function SellFlow({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.moreTitle}>
-                  Catégorie{category ? ` · ${category}` : ""}
+                  Catégorie{category ? ` · ${categoryLabel(category)}` : ""}
                 </Text>
                 <Text style={styles.moreSub}>
                   {category ? "Obligatoire" : "Obligatoire · aucune sélection"}
@@ -782,7 +784,7 @@ export function SellFlow({
                       >
                         <Ionicons name={look.icon} size={18} color="#fff" />
                       </View>
-                      <Text style={styles.catText}>{item}</Text>
+                      <Text style={styles.catText}>{categoryLabel(item)}</Text>
                       {on ? <View style={styles.catDot} /> : null}
                     </Pressable>
                   );
@@ -944,7 +946,7 @@ export function SellFlow({
                 {formatMoney(priceToCents(price), currency)} · stock {quantity}
               </Text>
               <Text style={styles.previewMeta}>
-                {category || "Catégorie requise"} · {shopCity} · {images.length}{" "}
+                {category ? categoryLabel(category) : "Catégorie requise"} · {shopCity} · {images.length}{" "}
                 média
                 {images.length > 1 ? "s" : ""}
                 {soundtrackId ? " · son" : ""}

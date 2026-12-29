@@ -1,4 +1,11 @@
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { api } from "@/src/api";
 import { kvGet, kvSet } from "@/src/offline/db";
@@ -47,10 +54,21 @@ export type WantedListItem = {
   budgetCents: number;
   currency?: string;
   condition: "NEW_SHOP" | "USED";
+  city?: string;
   commune?: string | null;
+  /** Rendus à l'auteur et au vendeur choisi seulement. */
+  quartier?: string | null;
+  avenue?: string | null;
   category: string;
+  quantity?: number | null;
   status?: string;
   isOwner?: boolean;
+  /** Auteur seulement : aucune offre reçue. */
+  canEdit?: boolean;
+  /** Demandes ouvertes, puis personnes intéressées, pour le même article. */
+  requestCount?: number;
+  interestCount?: number;
+  interested?: boolean;
   paymentRail?: string | null;
   fulfillmentIntent?: string | null;
   updatedAt?: string;
@@ -61,6 +79,128 @@ export type WantedListItem = {
 
 export function wantedIsOpen(request: Pick<WantedListItem, "status">) {
   return !request.status || request.status === "OPEN";
+}
+
+/** Carte du marché : ni nom, ni quartier, ni prix des offres. */
+export type MarketItem = {
+  id: string;
+  needId: string | null;
+  title: string;
+  description: string | null;
+  image: string | null;
+  category: string;
+  condition: "NEW_SHOP" | "USED";
+  quantity: number | null;
+  budgetCents: number;
+  budgetMinCents: number | null;
+  budgetMaxCents: number | null;
+  currency: string;
+  city: string;
+  commune: string | null;
+  createdAt: string;
+  requestCount: number;
+  interestCount: number;
+  offerCount: number;
+  interested: boolean;
+  mine: boolean;
+};
+
+export type MarketFilters = {
+  sort: "popular" | "recent";
+  category: string;
+  condition: "" | "NEW_SHOP" | "USED";
+  city: string;
+  /** Catégories vendues par mes boutiques. */
+  activity: boolean;
+};
+
+export const NO_FILTERS: MarketFilters = {
+  sort: "popular",
+  category: "",
+  condition: "",
+  city: "",
+  activity: false,
+};
+
+type MarketPage = { requests?: MarketItem[]; nextCursor?: string | null; seller?: boolean };
+export const WANTED_MARKET_KEY = ["wanted-market"] as const;
+const MARKET_PAGE = 8;
+
+export function useWantedMarket(filters: MarketFilters) {
+  const token = useSession((state) => state.token);
+  const query = useInfiniteQuery({
+    queryKey: [...WANTED_MARKET_KEY, token ?? "guest", filters],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ sort: filters.sort, limit: String(MARKET_PAGE) });
+      if (filters.category) params.set("category", filters.category);
+      if (filters.condition) params.set("condition", filters.condition);
+      if (filters.city) params.set("city", filters.city);
+      if (filters.activity && token) params.set("activity", "1");
+      if (pageParam) params.set("cursor", pageParam);
+      return api<MarketPage>(`/api/wanted?${params}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? null,
+    staleTime: 30_000,
+    // Une seule page à l'écran : elle suit le marché. Au-delà, rien ne bouge.
+    refetchInterval: (q) =>
+      onlineManager.isOnline() && (q.state.data?.pages.length ?? 0) <= 1 ? 60_000 : false,
+  });
+  const pages = query.data?.pages;
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return (pages ?? [])
+      .flatMap((page) => page.requests ?? [])
+      .filter((row) => !seen.has(row.id) && seen.add(row.id));
+  }, [pages]);
+  return { ...query, items, seller: pages?.[0]?.seller ?? false };
+}
+
+type InterestState = { interested: boolean; interestCount: number; requestCount: number };
+
+/** « Moi aussi » : affiché tout de suite, repris si le serveur refuse. */
+export async function setWantedInterest(
+  queryClient: ReturnType<typeof useQueryClient>,
+  item: Pick<MarketItem, "id" | "needId"> & InterestState,
+) {
+  const on = !item.interested;
+  const show = (next: InterestState) =>
+    queryClient.setQueriesData<InfiniteData<MarketPage>>(
+      { queryKey: WANTED_MARKET_KEY },
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            requests: page.requests?.map((row) =>
+              row.id === item.id || (item.needId && row.needId === item.needId)
+                ? { ...row, ...next }
+                : row,
+            ),
+          })),
+        },
+    );
+  show({
+    interested: on,
+    interestCount: Math.max(0, item.interestCount + (on ? 1 : -1)),
+    requestCount: item.requestCount,
+  });
+  try {
+    const { interested, interestCount, requestCount } = await api<InterestState>(
+      `/api/wanted/${item.id}/interest`,
+      { method: on ? "POST" : "DELETE" },
+    );
+    const state = { interested, interestCount, requestCount };
+    show(state);
+    return state;
+  } catch (cause) {
+    show({
+      interested: item.interested,
+      interestCount: item.interestCount,
+      requestCount: item.requestCount,
+    });
+    throw cause;
+  }
 }
 
 export function wantedOfferCount(
@@ -111,27 +251,10 @@ export function wantedDetailKey(id: string) {
   return ["wanted", id] as const;
 }
 
-function mergeWantedLists(
-  mine: WantedListItem[] | undefined,
-  published: WantedListItem[] | undefined,
-) {
-  const own = (mine ?? []).filter((row) => wantedIsOpen(row));
-  const seen = new Set(own.map((row) => row.id));
-  return [...own, ...(published ?? []).filter((row) => !seen.has(row.id))];
-}
-
+/** Mes demandes, tous statuts, avec leurs offres. */
 export async function fetchWantedFeed() {
-  const published = await api<{ requests?: WantedListItem[] }>("/api/wanted");
-  const token = useSession.getState().token;
-  if (!token) return { requests: published.requests ?? [] };
-  try {
-    const mine = await api<{ requests?: WantedListItem[] }>(
-      "/api/wanted?mine=1",
-    );
-    return { requests: mergeWantedLists(mine.requests, published.requests) };
-  } catch {
-    return { requests: published.requests ?? [] };
-  }
+  if (!useSession.getState().token) return { requests: [] };
+  return api<{ requests?: WantedListItem[] }>("/api/wanted?mine=1");
 }
 
 function toListItem(
@@ -156,8 +279,8 @@ export function patchWantedFeed(
       const list = current?.requests ?? [];
       const index = list.findIndex((row) => row.id === next.id);
       if (index < 0) {
-        if (next.buyer?.id) return { requests: [next, ...list] };
-        return current ?? { requests: [next] };
+        // Le cache ne garde que mes demandes.
+        return next.isOwner ? { requests: [next, ...list] } : current;
       }
       const copy = [...list];
       copy[index] = { ...copy[index], ...next };

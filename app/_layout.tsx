@@ -249,6 +249,7 @@ function RootLayout() {
           <Stack.Screen name="wallet" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="orders" />
           <Stack.Screen name="wanted/[id]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="wanted/[id]/edit" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="ai-chat" dangerouslySingular={sameRouteId} />
           {/* Détail produit : montée douce depuis la carte. */}
           <Stack.Screen

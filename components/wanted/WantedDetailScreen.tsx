@@ -26,7 +26,9 @@ import { Modal } from "@/components/ui/Modal";
 import { PlaceChips } from "@/components/ui/PlaceChips";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetReduce } from "@/components/ui/SheetReduce";
+import { WantedOfferForm } from "@/components/wanted/WantedOfferForm";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { askConfirm } from "@/src/confirm";
 import { NO_CITY, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
 import { useGuardedClose } from "@/src/nav/back";
 import { openReport } from "@/src/report";
@@ -46,13 +48,18 @@ import {
 import { useDeviceCountry } from "@/src/device-country";
 import { composePhone, splitPhone } from "@/src/phone";
 import { useSession } from "@/src/session";
-import { colors } from "@/src/theme";
+import { categoryLabel, colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import {
     reloadWantedRequest,
+    setWantedInterest,
     useWantedDetail,
+    WANTED_FEED_KEY,
+    WANTED_MARKET_KEY,
     WANTED_NO_TRACE,
+    wantedDetailKey,
+    wantedOfferCount,
     type WantedCheckoutResult,
     type WantedOffer,
 } from "@/src/wanted";
@@ -102,6 +109,8 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   );
 
   const [offer, setOffer] = useState<WantedOffer | null>(null);
+  const [replying, setReplying] = useState(false);
+  const [acting, setActing] = useState(false);
   const [offerSort, setOfferSort] = useState<OfferSort>("PRICE");
   const [intent, setIntent] = useState<Intent>("PICKUP");
   const [rail, setRail] = useState<Rail>("SHIPSHOP");
@@ -337,6 +346,56 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
     }
   }
 
+  /** « Moi aussi » ou clôture : un seul envoi à la fois, puis la fiche se relit. */
+  async function act(run: () => Promise<unknown>, done?: string) {
+    if (acting) return;
+    setActing(true);
+    try {
+      await run();
+      await queryClient.invalidateQueries({ queryKey: wantedDetailKey(requestId) });
+      if (done) showToast(done, "success");
+    } catch (cause) {
+      showToast(cause instanceof Error ? friendlyError(cause) : "Action impossible", "error");
+    } finally {
+      setActing(false);
+    }
+  }
+
+  function toggleInterest() {
+    if (!request) return;
+    if (!token) {
+      openAuth();
+      return;
+    }
+    void act(() =>
+      setWantedInterest(queryClient, {
+        id: request.id,
+        needId: null,
+        interested: Boolean(request.interested),
+        interestCount: request.interestCount ?? 0,
+        requestCount: request.requestCount ?? 0,
+      }),
+    );
+  }
+
+  async function closeRequest() {
+    const sure = await askConfirm({
+      title: "Clôturer cette demande ?",
+      message: "Elle disparaît du marché et les vendeurs ne peuvent plus répondre.",
+      confirmLabel: "Clôturer",
+      destructive: true,
+    });
+    if (!sure) return;
+    await act(async () => {
+      await api(`/api/wanted/${requestId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "CANCELLED" }),
+      });
+      void queryClient.invalidateQueries({ queryKey: WANTED_FEED_KEY });
+      void queryClient.invalidateQueries({ queryKey: WANTED_MARKET_KEY });
+    }, "Demande clôturée");
+  }
+
   async function messageSeller(row: WantedOffer) {
     if (!token) {
       openAuth();
@@ -400,6 +459,10 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
   }
 
   const offers = request.offers ?? [];
+  const offerCount = wantedOfferCount(request);
+  const isOpen = (request.status ?? "OPEN") === "OPEN";
+  const mine = isOwner ? undefined : offers.find((row) => row.mine);
+  const { requestCount = 0, interestCount = 0 } = request;
   const sortedOffers = [...offers].sort((a, b) => {
     if (offerSort === "PRICE") return a.priceCents - b.priceCents;
     if (offerSort === "CONDITION") {
@@ -466,20 +529,101 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
         <Text style={[styles.title, { color: c.text }]}>{request.title}</Text>
         <Text style={{ color: c.emerald, fontWeight: "800" }}>
           Budget {formatMoney(request.budgetCents, request.currency)}
+          {request.quantity ? ` · Quantité ${request.quantity}` : ""}
         </Text>
         <Text style={{ color: c.textMuted, fontSize: 13 }}>
           {request.condition === "USED" ? "Occasion" : "Neuf / magasin"}
-          {request.commune ? ` · ${request.commune}` : ""}
-          {request.buyer?.name ? ` · ${request.buyer.name}` : ""}
+          {` · ${categoryLabel(request.category)}`}
+          {request.commune || request.city
+            ? ` · ${[request.commune, request.city].filter(Boolean).join(", ")}`
+            : ""}
+          {request.buyer?.name && !isOwner ? ` · ${request.buyer.name}` : ""}
         </Text>
         {request.description ? (
           <Text style={{ color: c.text, fontSize: 14 }}>
             {request.description}
           </Text>
         ) : null}
+        {isOpen && requestCount > 0 ? (
+          <View style={styles.counts}>
+            <View style={styles.count}>
+              <Ionicons name="megaphone-outline" size={15} color="#FF5A1F" />
+              <Text style={[styles.countText, { color: c.text }]}>
+                {requestCount} demande{requestCount > 1 ? "s" : ""} pour cet article
+              </Text>
+            </View>
+            {interestCount > 0 ? (
+              <View style={styles.count}>
+                <Ionicons name="people-outline" size={15} color={c.textMuted} />
+                <Text style={[styles.countText, { color: c.textMuted }]}>
+                  {interestCount} intéressé{interestCount > 1 ? "s" : ""}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {isOpen ? (
+          <View style={styles.actions}>
+            {isOwner ? (
+              <>
+                {request.canEdit ? (
+                  <Pressable
+                    onPress={() => router.push(`/wanted/${request.id}/edit` as Href)}
+                    style={[styles.action, { borderColor: c.cardBorder, backgroundColor: c.card }]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="create-outline" size={16} color={c.text} />
+                    <Text style={[styles.actionText, { color: c.text }]}>Modifier</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => void closeRequest()}
+                  disabled={acting}
+                  style={[styles.action, { borderColor: c.cardBorder, backgroundColor: c.card }]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="close-circle-outline" size={16} color={c.text} />
+                  <Text style={[styles.actionText, { color: c.text }]}>Clôturer</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => (token ? setReplying(true) : openAuth())}
+                  style={[styles.action, { borderColor: c.primary, backgroundColor: c.primary }]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="pricetag-outline" size={16} color={c.primaryForeground} />
+                  <Text style={[styles.actionText, { color: c.primaryForeground }]}>
+                    {mine ? "Modifier mon offre" : "J’ai ça"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={toggleInterest}
+                  disabled={acting}
+                  style={[
+                    styles.action,
+                    { borderColor: request.interested ? c.primary : c.cardBorder, backgroundColor: c.card },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: Boolean(request.interested), disabled: acting }}
+                >
+                  <Ionicons
+                    name={request.interested ? "checkmark" : "add"}
+                    size={16}
+                    color={request.interested ? c.primary : c.text}
+                  />
+                  <Text style={[styles.actionText, { color: request.interested ? c.primary : c.text }]}>
+                    Moi aussi
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        ) : null}
         <View style={styles.sectionHead}>
           <Text style={[styles.section, { color: c.text }]}>
-            {offers.length} offre{offers.length > 1 ? "s" : ""}
+            {offerCount} offre{offerCount > 1 ? "s" : ""}
           </Text>
           {offers.length > 1 ? (
             <Text style={{ color: c.textMuted, fontSize: 12 }}>
@@ -516,8 +660,15 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
             ))}
           </View>
         ) : null}
+        {!isOwner && offerCount > 0 ? (
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>
+            Seul l’auteur de la demande voit les prix proposés.
+          </Text>
+        ) : null}
         {offers.length === 0 ? (
-          <Text style={{ color: c.textMuted }}>Pas encore d’offre.</Text>
+          offerCount > 0 ? null : (
+            <Text style={{ color: c.textMuted }}>Pas encore d’offre.</Text>
+          )
         ) : (
           sortedOffers.map((row) => (
             <View
@@ -540,7 +691,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
               <View style={styles.offerHead}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.offerName, { color: c.text }]}>
-                    {row.seller?.name ?? "Vendeur"}
+                    {row.mine ? "Mon offre" : (row.seller?.name ?? "Vendeur")}
                   </Text>
                   <Text style={{ color: c.textMuted, fontSize: 12 }}>
                     {row.shop?.name}
@@ -613,10 +764,21 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
           ))
         )}
         <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 8 }}>
-          Paiement ShipShop = traces, QR et remboursement possible. Commission 5
-          % à la remise, comme en boutique. {WANTED_NO_TRACE}
+          Paiement ShipShop = traces, QR et remboursement possible.{" "}
+          {WANTED_NO_TRACE}
         </Text>
       </ScrollView>
+
+      {!isOwner && token ? (
+        <WantedOfferForm
+          // Chaque ouverture repart de l'offre enregistrée.
+          key={String(replying)}
+          open={replying}
+          request={request}
+          mine={mine}
+          onClose={() => setReplying(false)}
+        />
+      ) : null}
 
       <Modal visible={Boolean(offer)} animationType="slide" transparent onRequestClose={closeOffer}>
         <View style={styles.modalFrame}>
@@ -871,6 +1033,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
+  counts: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 },
+  count: { flexDirection: "row", alignItems: "center", gap: 5 },
+  countText: { fontSize: 13, fontWeight: "700" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  action: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+  },
+  actionText: { fontSize: 13, fontWeight: "800" },
   sortRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   sortChip: {
     borderRadius: 999,

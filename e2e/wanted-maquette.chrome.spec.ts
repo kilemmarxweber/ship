@@ -34,6 +34,11 @@ test.describe("Maquette Je cherche", () => {
     await expect(page.getByText("Publier un besoin").first()).toBeVisible();
     await expect(page.getByText("Mes demandes").first()).toBeVisible();
     await expect(page.getByText("Offres reçues").first()).toBeVisible();
+    await expect(page.getByText("Les articles les plus recherchés")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Populaires" })).toBeVisible();
+    await page.getByRole("button", { name: "Récentes" }).click();
+    await expect(page.getByRole("button", { name: "Vêtements" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mode", exact: true })).toHaveCount(0);
   });
 
   test("parcours guidé et comparaison sont présents dans le code livré", () => {
@@ -59,7 +64,17 @@ test.describe("Maquette Je cherche", () => {
     expect(publish).toContain("Publier la demande");
     expect(detail).toContain('["PRICE", "Prix"]');
     expect(detail).toContain("Discuter avec le vendeur");
-    expect(home).toContain("Demandes des acheteurs");
-    expect(home).toContain("publicFilter");
+    const market = fs.readFileSync(
+      path.join(process.cwd(), "components", "wanted", "WantedMarket.tsx"),
+      "utf8",
+    );
+    expect(detail).toContain("J’ai ça");
+    // Le client ne voit jamais la commission de ShipShop.
+    expect(detail).not.toMatch(/commission/i);
+    expect(home).toContain("useWantedMarket");
+    expect(market).toContain("Les articles les plus recherchés");
+    // Demandes publiées et personnes intéressées restent deux nombres.
+    expect(market).toContain("item.requestCount");
+    expect(market).toContain("item.interestCount");
   });
 });

@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
+import { clearCode, noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { PIN_LENGTH, PinPad } from "@/components/wallet/PinPad";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { ApiError } from "@/src/api";
@@ -53,6 +55,8 @@ export function PinFlow({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  const otp = useCodeCountdown("pin");
+  const cooling = wait > 0 && !otp.expired;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -64,7 +68,8 @@ export function PinFlow({
     setBusy(true);
     setError(null);
     try {
-      await pinApi.sendCode(flow.type === "reset" ? "reset" : "create");
+      noteCodeSent("pin", await pinApi.sendCode(flow.type === "reset" ? "reset" : "create"));
+      setCode("");
       setWait(RESEND_S);
       showToast("Code envoyé", "success");
     } catch (cause) {
@@ -87,6 +92,7 @@ export function PinFlow({
       else if (flow.type === "reset") await pinApi.reset(pin, proof);
       else if (flow.type === "device") await pinApi.device(flow.id, flow.action, currentPin);
       else await pinApi.unfreeze(currentPin);
+      if (needsCode) clearCode("pin");
       showToast(
         flow.type === "reset"
           ? "Demande enregistrée : le nouveau code sera actif dans 24 heures"
@@ -160,7 +166,8 @@ export function PinFlow({
           ? "Choisis un code de 4 chiffres"
           : "Entre le même code une deuxième fois";
 
-  const ready = (!needsPassword || password.length > 0) && (!needsCode || code.trim().length >= 4);
+  const ready =
+    (!needsPassword || password.length > 0) && (!needsCode || (code.trim().length >= 4 && !otp.expired));
   const input = [styles.input, { color: c.text, borderColor: c.fieldBorder, backgroundColor: c.fieldBg }];
 
   return (
@@ -193,9 +200,10 @@ export function PinFlow({
                 autoComplete="one-time-code"
                 style={input}
               />
-              <Pressable hitSlop={8} disabled={busy || wait > 0} onPress={() => void sendCode()}>
-                <Text style={[styles.link, { color: wait > 0 ? c.textMuted : c.text }]}>
-                  {wait > 0 ? `Renvoyer le code dans ${wait} s` : "Envoyer le code"}
+              <CodeCountdown codeKey="pin" />
+              <Pressable hitSlop={8} disabled={busy || cooling} onPress={() => void sendCode()}>
+                <Text style={[styles.link, { color: cooling ? c.textMuted : c.text }]}>
+                  {cooling ? `Renvoyer le code dans ${wait} s` : "Envoyer le code"}
                 </Text>
               </Pressable>
             </>

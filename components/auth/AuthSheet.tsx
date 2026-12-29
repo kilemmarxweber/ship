@@ -37,6 +37,8 @@ import {
 } from "@/components/auth/SignUpForm";
 import { SocialLinkSheet } from "@/components/auth/SocialLinkSheet";
 import { ApiError, authRequest } from "@/src/api";
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
+import { clearCode, noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { authErrorCode, authErrorText, isAccountTaken } from "@/src/auth-errors";
 import {
   birthDateIso,
@@ -172,6 +174,7 @@ function AuthSheetContent({
   const [mode, setMode] = useState<"in" | "up">("in");
   const [step, setStep] = useState<"auth" | "forgot" | "code">("auth");
   const [code, setCode] = useState("");
+  const otp = useCodeCountdown("password-reset");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [via, setVia] = useState<"phone" | "email">("phone");
   // Indicatif : pays choisi, sinon le pays de la position vérifiée.
@@ -273,6 +276,8 @@ function AuthSheetContent({
           : t("authResetSent"),
         "success",
       );
+      noteCodeSent("password-reset", result.data);
+      setCode("");
       setStep("code");
     } catch (cause) {
       showToast(
@@ -314,6 +319,7 @@ function AuthSheetContent({
       setCode("");
       setStep("auth");
       setMode("in");
+      clearCode("password-reset");
       showToast(t("authResetDone"), "success");
     } catch (cause) {
       showToast(
@@ -973,6 +979,19 @@ function AuthSheetContent({
                   />
                 </View>
               ) : null}
+              {step === "code" ? (
+                <>
+                  <CodeCountdown codeKey="password-reset" valid={t("authCodeValidFor")} expired={t("authCodeExpired")} />
+                  <Pressable
+                    onPress={() => void requestReset()}
+                    disabled={pending}
+                    style={styles.forgotHit}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.forgotText, { color: c.emerald }]}>{t("authResendCode")}</Text>
+                  </Pressable>
+                </>
+              ) : null}
 
               {step === "forgot" ? null : (
                 <View style={[styles.field, tight && styles.fieldTight, box]}>
@@ -1035,7 +1054,7 @@ function AuthSheetContent({
                 style={({ pressed }) => [
                   styles.primary,
                   tight && styles.primaryTight,
-                  (pressed || pending) && styles.dim,
+                  (pressed || pending || (step === "code" && otp.expired)) && styles.dim,
                 ]}
                 onPress={() =>
                   void (step === "forgot"
@@ -1044,7 +1063,7 @@ function AuthSheetContent({
                       ? confirmReset()
                       : submit())
                 }
-                disabled={pending}
+                disabled={pending || (step === "code" && otp.expired)}
                 accessibilityRole="button"
               >
                 {pending ? (

@@ -11,6 +11,7 @@ export type PinStatus = {
   attemptsLeft?: number;
   pendingResetAt?: string | null;
   withdrawHoldUntil?: string | null;
+  withdrawBlocked?: boolean;
 };
 
 export type PinDevice = {

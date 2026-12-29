@@ -14,7 +14,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CodeCountdown } from "@/components/ui/CodeCountdown";
 import { ShipButton } from "@/components/ui/ShipButton";
+import { noteCodeSent, useCodeCountdown } from "@/src/code-expiry";
 import { claimErrorText } from "@/src/email-claim";
 import { useSession } from "@/src/session";
 import type { SocialLinkTicket } from "@/src/social-auth";
@@ -54,6 +56,7 @@ export function SocialLinkSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const otp = useCodeCountdown("social-link");
 
   const status = useQuery({
     queryKey: ["social-link", link.ticket],
@@ -70,6 +73,7 @@ export function SocialLinkSheet({
     try {
       const res = await requestSocialLinkCode(link.ticket);
       setSentTo(res.emailHint);
+      noteCodeSent("social-link", res);
       setCode("");
       setStep("code");
     } catch (cause) {
@@ -244,9 +248,16 @@ export function SocialLinkSheet({
                 icon="checkmark-circle"
                 variant="green"
                 busy={busy}
-                disabled={busy}
+                disabled={busy || (step === "code" && otp.expired)}
                 onPress={submit}
               />
+              {step === "code" ? (
+                // Le lien s'éteint avec le code : il faut alors se reconnecter.
+                <CodeCountdown
+                  codeKey="social-link"
+                  expired={`Code expiré : reconnecte-toi avec ${label} pour en recevoir un nouveau.`}
+                />
+              ) : null}
             </>
           )}
 

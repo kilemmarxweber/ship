@@ -30,7 +30,7 @@ export function fetchSocialLink(ticket: string) {
 }
 
 export function requestSocialLinkCode(ticket: string) {
-  return api<{ sent: boolean; emailHint: string; expiresInMinutes: number }>(
+  return api<{ sent: boolean; emailHint: string; expiresInSeconds: number }>(
     "/api/account/social-link/request",
     { method: "POST", body: JSON.stringify({ ticket }) },
   );

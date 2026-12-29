@@ -95,13 +95,13 @@ const EMPTY_CAPTURE_MODES: {
 }[] = [
   { id: "video-60", label: "60s" },
   { id: "video-30", label: "30s" },
-  { id: "video-15", label: "15s" },
   { id: "upload", label: "+" },
+  { id: "video-15", label: "15s" },
   { id: "photo", label: "camera" },
 ];
 
 const EMPTY_MODE_W = 78;
-/** Départ centré sur + upload (60s → 30s → 15s → + → photo). */
+/** Départ centré sur + upload, deux choix de chaque côté (60s → 30s → + → 15s → photo). */
 const EMPTY_START_INDEX = EMPTY_CAPTURE_MODES.findIndex(
   (m) => m.id === "upload",
 );
@@ -117,16 +117,23 @@ const CHIP_CAPTION: Record<EmptyCaptureMode, string> = {
 /** Taille au centre ; les autres reviennent à ~58 px (même pour le +). */
 const CHIP_SIZE = 74;
 const CHIP_IDLE_SCALE = 58 / CHIP_SIZE;
+/** Éléments du bord : encore un peu plus petits. */
+const CHIP_EDGE_SCALE = 0.9;
 const CHIP_IDLE_BG = "rgba(255,255,255,0.1)";
 const CHIP_IDLE_BORDER = "rgba(255,255,255,0.28)";
 
+/** Petit écran : on resserre la bande pour voir les cinq choix en entier. */
+function chipWidth(stripW: number) {
+  const edge =
+    EMPTY_MODE_W * 2 + (CHIP_SIZE * CHIP_IDLE_SCALE * CHIP_EDGE_SCALE) / 2;
+  const fit = Math.min(1, (stripW / 2 - 6) / edge);
+  return Math.max(48, Math.floor(EMPTY_MODE_W * fit));
+}
+
 /** 0 = au centre (choisi), 1 = sur le côté. */
-function chipDistance(scrollX: number, index: number) {
+function chipDistance(scrollX: number, index: number, itemW: number) {
   "worklet";
-  return Math.min(
-    1,
-    Math.abs(scrollX - index * EMPTY_MODE_W) / (EMPTY_MODE_W * 0.6),
-  );
+  return Math.min(1, Math.abs(scrollX - index * itemW) / (itemW * 0.6));
 }
 
 function ChipContent({
@@ -161,6 +168,7 @@ function ChipContent({
 function EmptyCaptureChip({
   item,
   index,
+  itemW,
   scrollX,
   pulse,
   busy,
@@ -168,6 +176,7 @@ function EmptyCaptureChip({
 }: {
   item: (typeof EMPTY_CAPTURE_MODES)[number];
   index: number;
+  itemW: number;
   scrollX: SharedValue<number>;
   pulse: SharedValue<number>;
   busy: boolean;
@@ -179,17 +188,18 @@ function EmptyCaptureChip({
   const idleBorder = light ? c.fieldBorder : CHIP_IDLE_BORDER;
   // Choisi (au centre) : grand + orange. Sinon : petit, verre sombre.
   const disk = useAnimatedStyle(() => {
-    const t = chipDistance(scrollX.get(), index);
-    const far = Math.abs(scrollX.get() - index * EMPTY_MODE_W);
+    const t = chipDistance(scrollX.get(), index, itemW);
+    const far = Math.abs(scrollX.get() - index * itemW);
     return {
       transform: [
         {
           scale:
+            (itemW / EMPTY_MODE_W) *
             interpolate(t, [0, 1], [1, CHIP_IDLE_SCALE]) *
             interpolate(
               far,
-              [EMPTY_MODE_W, EMPTY_MODE_W * 2],
-              [1, 0.9],
+              [itemW, itemW * 2],
+              [1, CHIP_EDGE_SCALE],
               Extrapolation.CLAMP,
             ),
         },
@@ -207,27 +217,32 @@ function EmptyCaptureChip({
       shadowOpacity: interpolate(t, [0, 1], [0.55, 0]),
       opacity: interpolate(
         far,
-        [0, EMPTY_MODE_W, EMPTY_MODE_W * 2],
+        [0, itemW, itemW * 2],
         [1, 0.9, 0.6],
         Extrapolation.CLAMP,
       ),
     };
   });
   const activeInk = useAnimatedStyle(() => ({
-    opacity: 1 - chipDistance(scrollX.get(), index),
+    opacity: 1 - chipDistance(scrollX.get(), index, itemW),
   }));
   const idleInk = useAnimatedStyle(() => ({
-    opacity: chipDistance(scrollX.get(), index),
+    opacity: chipDistance(scrollX.get(), index, itemW),
   }));
   const ring = useAnimatedStyle(() => {
-    const on = 1 - chipDistance(scrollX.get(), index);
+    const on = 1 - chipDistance(scrollX.get(), index, itemW);
     return {
       opacity: interpolate(pulse.get(), [0, 1], [0.55, 0]) * on,
-      transform: [{ scale: interpolate(pulse.get(), [0, 1], [1, 1.45]) }],
+      transform: [
+        {
+          scale:
+            (itemW / EMPTY_MODE_W) * interpolate(pulse.get(), [0, 1], [1, 1.45]),
+        },
+      ],
     };
   });
   const caption = useAnimatedStyle(() => {
-    const t = chipDistance(scrollX.get(), index);
+    const t = chipDistance(scrollX.get(), index, itemW);
     return {
       opacity: 1 - t,
       transform: [{ translateY: interpolate(t, [0, 1], [0, 6]) }],
@@ -237,7 +252,7 @@ function EmptyCaptureChip({
   return (
     <Pressable
       onPress={onPress}
-      style={styles.emptyModeItem}
+      style={[styles.emptyModeItem, { width: itemW }]}
       accessibilityRole="button"
       accessibilityLabel={
         item.id === "upload"
@@ -285,7 +300,8 @@ function EmptyCaptureStrip({
   const pulse = useSharedValue(0);
   // Largeur réelle de la bande : l'élément choisi reste pile au centre.
   const [stripW, setStripW] = useState(Dimensions.get("window").width);
-  const pad = Math.max(0, (stripW - EMPTY_MODE_W) / 2);
+  const itemW = chipWidth(stripW);
+  const pad = Math.max(0, (stripW - itemW) / 2);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Pas d'ouverture auto juste après un tap ou un recentrage programmé. */
   const quietUntil = useRef(0);
@@ -311,17 +327,18 @@ function EmptyCaptureStrip({
   }, [pulse]);
 
   function scrollToIndex(index: number, animated: boolean) {
-    listRef.current?.scrollToOffset({ offset: index * EMPTY_MODE_W, animated });
+    listRef.current?.scrollToOffset({ offset: index * itemW, animated });
   }
 
   useEffect(() => {
     quietUntil.current = Date.now() + 600;
     const t = setTimeout(() => {
-      scrollToIndex(EMPTY_START_INDEX, false);
-      scrollX.set(EMPTY_START_INDEX * EMPTY_MODE_W);
+      const offset = EMPTY_START_INDEX * itemW;
+      listRef.current?.scrollToOffset({ offset, animated: false });
+      scrollX.set(offset);
     }, 30);
     return () => clearTimeout(t);
-  }, [scrollX, pad]);
+  }, [scrollX, pad, itemW]);
 
   useEffect(
     () => () => {
@@ -340,9 +357,9 @@ function EmptyCaptureStrip({
     settleTimer.current = setTimeout(() => {
       const index = Math.max(
         0,
-        Math.min(EMPTY_CAPTURE_MODES.length - 1, Math.round(x / EMPTY_MODE_W)),
+        Math.min(EMPTY_CAPTURE_MODES.length - 1, Math.round(x / itemW)),
       );
-      if (Math.abs(x - index * EMPTY_MODE_W) > 1) scrollToIndex(index, true);
+      if (Math.abs(x - index * itemW) > 1) scrollToIndex(index, true);
       if (index !== PHOTO_INDEX || Date.now() < quietUntil.current) return;
       quietUntil.current = Date.now() + 1200;
       onSelectRef.current("photo");
@@ -368,7 +385,7 @@ function EmptyCaptureStrip({
         data={EMPTY_CAPTURE_MODES}
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
-        snapToInterval={EMPTY_MODE_W}
+        snapToInterval={itemW}
         decelerationRate="fast"
         disableIntervalMomentum
         bounces={false}
@@ -377,14 +394,15 @@ function EmptyCaptureStrip({
         onScroll={onScroll}
         scrollEventThrottle={16}
         getItemLayout={(_, index) => ({
-          length: EMPTY_MODE_W,
-          offset: EMPTY_MODE_W * index,
+          length: itemW,
+          offset: itemW * index,
           index,
         })}
         renderItem={({ item, index }) => (
           <EmptyCaptureChip
             item={item}
             index={index}
+            itemW={itemW}
             scrollX={scrollX}
             pulse={pulse}
             busy={busy}
@@ -1919,7 +1937,6 @@ const styles = StyleSheet.create({
   stripWrap: { width: "100%", alignItems: "center" },
   modeScroll: { flexGrow: 0, width: "100%", height: 124 },
   emptyModeItem: {
-    width: EMPTY_MODE_W,
     height: 124,
     alignItems: "center",
     justifyContent: "center",

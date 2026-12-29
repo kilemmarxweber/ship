@@ -102,7 +102,24 @@ export type CustomerDetail = Omit<Customer, "orders"> & {
 
 export type PartnerRef = { id: string; name: string; logoUrl: string | null; status: PartnerStatus };
 
-export type ZoneRef = { id: string; commune: string };
+/** `cityId` range les communes par ville (absent : ancien serveur). */
+export type ZoneRef = { id: string; commune: string; cityId?: string };
+
+/** Adresse détaillée, pour la modifier ; `lat`/`lng` : position relevée, sinon null. */
+export type Place = {
+  city: { id: string; name: string } | null;
+  commune: string | null;
+  quartier: string | null;
+  avenue: string | null;
+  parcelle: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type PlaceInput = Partial<
+  Record<"cityId" | "commune" | "quartier" | "avenue" | "parcelle", string | null> &
+    Record<"lat" | "lng", number | null>
+>;
 
 /**
  * Identifiants d'un compte créé par l'organisation : montrés une seule fois,
@@ -171,7 +188,11 @@ export type CourierDetail = Courier & {
   postnom: string | null;
   /** Absents : ancien serveur. */
   vehicleType?: VehicleType | null;
+  /** Tous ses moyens de transport, le principal d'abord. */
+  vehicleTypes?: VehicleType[];
   maxWeightGrams?: number | null;
+  /** Absente aussi dans la vue boutique. */
+  place?: Place;
   suspendedReason: string | null;
   ongoing: DeliveryRow[];
   history: DeliveryRow[];
@@ -206,6 +227,9 @@ export type PartnerDetail = Omit<Partner, "couriers"> & {
   couriers: Courier[];
   rccm: string | null;
   idnat: string | null;
+  /** Absents : ancien serveur ; `place` : vue gestion seulement. */
+  vehicleTypes?: VehicleType[];
+  place?: Place;
   availableCouriers: number;
   members: PartnerMember[];
   activity: ActivityStats;
@@ -275,19 +299,25 @@ export type PartnerInfoInput = Partial<{
   contactName: string | null;
   phone: string | null;
   email: string | null;
-  address: string | null;
   coverage: string | null;
-}>;
+  vehicleTypes: VehicleType[];
+  /** Ancien serveur : adresse en une ligne. */
+  address: string | null;
+}> &
+  PlaceInput;
 
-export type CourierInput = {
+export type CourierInput = PlaceInput & {
   firstName: string;
   lastName: string;
   postnom?: string | null;
   phone: string;
   email?: string | null;
-  address: string;
   /** Une ou plusieurs zones ; la première est la zone principale. */
   zoneIds: string[];
+  /** Un ou plusieurs moyens de transport ; le premier est le principal. */
+  vehicleTypes?: VehicleType[];
+  /** Ancien serveur : adresse en une ligne et un seul moyen. */
+  address?: string;
   vehicleType?: VehicleType | null;
   maxWeightGrams?: number | null;
 };
@@ -308,7 +338,8 @@ export function courierZones(courier: Pick<Courier, "zones" | "zone" | "zoneId">
 
 export const partnersApi = {
   list: (filters: ListFilters, page: number) =>
-    api<Page<Partner> & { role: PartnerRole }>(`/api/partners?${listQuery(filters, page)}`),
+    // `detailed` : le serveur accepte l'adresse détaillée et les moyens de transport.
+    api<Page<Partner> & { role: PartnerRole; detailed?: boolean }>(`/api/partners?${listQuery(filters, page)}`),
   create: (input: PartnerInfoInput & { legalName: string; managerPhone?: string }) =>
     api<{ partner: { id: string; name: string } }>("/api/partners", {
       method: "POST",

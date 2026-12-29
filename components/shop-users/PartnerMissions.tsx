@@ -1,9 +1,10 @@
 /** Missions de la société : affecter, transférer ou séparer, comme sur le web. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
+import { FormInput } from "@/components/ui/FormInput";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
@@ -194,14 +195,11 @@ function MissionItem({
               />
             ))}
           </View>
-          <TextInput
+          <FormInput
+            label="Motif du changement *"
+            maxLength={300}
             value={reason}
             onChangeText={setReason}
-            placeholder="Motif (obligatoire)"
-            placeholderTextColor={c.textMuted}
-            maxLength={300}
-            accessibilityLabel="Motif du changement"
-            style={{ color: c.text, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 12, minHeight: 44, paddingHorizontal: 12 }}
           />
           <ActionButton icon="checkmark" label={verb} disabled={busy || !courierId || reason.trim().length < 3} onPress={() => void confirm()} />
         </View>

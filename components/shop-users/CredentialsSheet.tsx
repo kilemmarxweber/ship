@@ -57,7 +57,6 @@ export function CredentialsSheet({
       title={shown.kind === "created" ? "Compte du livreur créé" : "Nouveau mot de passe provisoire"}
       message={`Transmettez ces identifiants à ${shown.name}. Ce mot de passe ne sera plus affiché ; il devra le changer à sa première connexion.`}
       submitLabel="Partager"
-      cancelLabel="Fermer"
       onClose={onClose}
       onSubmit={() => void share()}
     >

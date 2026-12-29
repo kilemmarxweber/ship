@@ -43,6 +43,7 @@ import {
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { vehicleText } from "@/src/vehicle";
 
 type StatusAction = "suspend" | "reactivate" | "end";
 
@@ -212,6 +213,9 @@ export function PartnerDetailScreen({
                   <InfoRow icon="person" label="Responsable" value={partner.contactName} />
                   <ContactRows phone={partner.phone} email={partner.email} />
                   <InfoRow icon="location" label="Adresse" value={partner.address} />
+                  {partner.vehicleTypes ? (
+                    <InfoRow icon="bicycle" label="Moyens de transport" value={vehicleText(partner.vehicleTypes)} />
+                  ) : null}
                   <InfoRow icon="map" label="Zone de couverture" value={partner.coverage} />
                   <InfoRow icon="calendar" label="Date de partenariat" value={formatDay(partner.joinedAt)} />
                   <InfoRow
@@ -308,7 +312,7 @@ export function PartnerDetailScreen({
                 {manage ? (
                   <>
                     <SectionTitle label="Tarifs de livraison" />
-                    <PartnerRates partnerId={partner.id} />
+                    <PartnerRates partnerId={partner.id} homeCityId={partner.place?.city?.id} />
                   </>
                 ) : null}
 
@@ -334,6 +338,7 @@ export function PartnerDetailScreen({
                 open
                 initial={partner}
                 legal={role === "platform"}
+                detailed={Boolean(partner.place)}
                 busy={busy}
                 onClose={() => setEditing(false)}
                 onSubmit={(input) =>
@@ -348,8 +353,9 @@ export function PartnerDetailScreen({
                 open
                 title="Ajouter un livreur"
                 submitLabel="Ajouter"
-                creating
                 zones={zones}
+                city={partner.place?.city}
+                detailed={Boolean(partner.place)}
                 busy={busy}
                 onClose={() => setAdding(false)}
                 onSubmit={(input) => void addCourier(input)}

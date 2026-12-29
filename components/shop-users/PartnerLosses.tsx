@@ -1,9 +1,11 @@
 /** Colis perdus ou abîmés de la société : déclarer, suivre, céder le remplacement. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { FormSection } from "@/components/shop-users/form-parts";
 import { ActionButton, Card, EmptyState } from "@/components/shop-users/ui";
+import { FormInput } from "@/components/ui/FormInput";
 import { api } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
 import { friendlyError } from "@/src/errors";
@@ -179,33 +181,37 @@ function DeclareForm({
   }
 
   return (
-    <Card style={{ gap: 8 }}>
-      <Text style={[styles.title, { color: c.text }]}>Déclarer un colis perdu ou abîmé</Text>
-      <Text style={muted}>Quel colis ?</Text>
-      <View style={styles.wrap} accessibilityRole="radiogroup">
-        {orders.map((order) => (
-          <Chip
-            key={order.id}
-            label={[order.title, order.courier, order.commune].filter(Boolean).join(" · ")}
-            on={orderId === order.id}
-            onPress={() => setOrderId(order.id)}
-          />
-        ))}
-      </View>
-      <View style={styles.wrap} accessibilityRole="radiogroup">
-        <Chip label="Perdu" on={type === "LOST"} onPress={() => setType("LOST")} />
-        <Chip label="Abîmé" on={type === "DAMAGED"} onPress={() => setType("DAMAGED")} />
-      </View>
-      <TextInput
-        value={note}
-        onChangeText={setNote}
-        placeholder="Ce qui s'est passé"
-        placeholderTextColor={c.textMuted}
-        maxLength={500}
-        accessibilityLabel="Ce qui s'est passé"
-        style={{ color: c.text, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 12, minHeight: 44, paddingHorizontal: 12 }}
-      />
-      <ActionButton icon="alert-circle" label="Déclarer" disabled={busy || !orderId || note.trim().length < 3} onPress={confirm} />
+    <Card>
+      <FormSection
+        title="Déclarer un colis perdu ou abîmé"
+        hint="Le remplacement ou le remboursement est à la charge de la société."
+      >
+        <Text style={muted}>Quel colis ?</Text>
+        <View style={styles.wrap} accessibilityRole="radiogroup">
+          {orders.map((order) => (
+            <Chip
+              key={order.id}
+              label={[order.title, order.courier, order.commune].filter(Boolean).join(" · ")}
+              on={orderId === order.id}
+              onPress={() => setOrderId(order.id)}
+            />
+          ))}
+        </View>
+        <Text style={muted}>Que s’est-il passé ?</Text>
+        <View style={styles.wrap} accessibilityRole="radiogroup">
+          <Chip label="Perdu" on={type === "LOST"} onPress={() => setType("LOST")} />
+          <Chip label="Abîmé" on={type === "DAMAGED"} onPress={() => setType("DAMAGED")} />
+        </View>
+        <FormInput
+          label="Détails *"
+          placeholder="Où, quand et comment"
+          maxLength={500}
+          multiline
+          value={note}
+          onChangeText={setNote}
+        />
+        <ActionButton icon="alert-circle" label="Déclarer" disabled={busy || !orderId || note.trim().length < 3} onPress={confirm} />
+      </FormSection>
     </Card>
   );
 }

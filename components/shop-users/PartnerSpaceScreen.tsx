@@ -91,8 +91,8 @@ export function PartnerSpaceScreen({ onSettings, tab }: { onSettings?: () => voi
       {creating ? (
         <PartnerInfoSheet
           open
-          create
           legal
+          detailed={Boolean(roleQ.data?.detailed)}
           busy={busy}
           onClose={() => setCreating(false)}
           onSubmit={(input) => {

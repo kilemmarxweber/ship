@@ -429,10 +429,11 @@ function AccessDetail({ id }: { id: string }) {
               {addingCourier ? (
                 <CourierFormSheet
                   open
-                  creating
                   title="Ajouter un livreur"
                   submitLabel="Ajouter"
                   zones={zones}
+                  city={partner.place?.city}
+                  detailed={Boolean(partner.place)}
                   busy={busy}
                   onClose={() => setAddingCourier(false)}
                   onSubmit={(input) => void addCourier(input)}

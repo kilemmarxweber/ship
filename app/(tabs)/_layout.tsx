@@ -1,20 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { Tabs, useGlobalSearchParams, usePathname } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, {
-    Easing,
-    interpolate,
-    interpolateColor,
-    useAnimatedStyle,
-    useSharedValue,
-    withDelay,
-    withRepeat,
-    withSequence,
-    withTiming,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedTabIcon } from "@/components/motion/AnimatedTabIcon";
@@ -39,59 +27,11 @@ const LOGO_ORANGE = BRAND.orange;
 
 function PublishFab() {
   const { fab, cy, plus } = useTabBarMetrics();
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    progress.value = withRepeat(
-      withSequence(
-        withDelay(
-          1400,
-          withTiming(1, { duration: 520, easing: Easing.inOut(Easing.cubic) }),
-        ),
-        withDelay(
-          900,
-          withTiming(0, { duration: 520, easing: Easing.inOut(Easing.cubic) }),
-        ),
-      ),
-      -1,
-      false,
-    );
-  }, [progress]);
-
-  const fabStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      progress.value,
-      [0, 1],
-      ["#FFFFFF", LOGO_ORANGE],
-    ),
-    borderColor: interpolateColor(
-      progress.value,
-      [0, 1],
-      [LOGO_ORANGE, "#FFFFFF"],
-    ),
-  }));
-
-  const foxStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 0.55, 1], [1, 0.2, 0]),
-    transform: [
-      { scale: interpolate(progress.value, [0, 1], [1, 0.35]) },
-      { rotate: `${interpolate(progress.value, [0, 1], [0, 90])}deg` },
-    ],
-  }));
-
-  const plusStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 0.45, 1], [0, 0.35, 1]),
-    transform: [
-      { scale: interpolate(progress.value, [0, 1], [0.35, 1]) },
-      { rotate: `${interpolate(progress.value, [0, 1], [-80, 0])}deg` },
-    ],
-  }));
 
   return (
-    <Animated.View
+    <View
       style={[
         styles.fab,
-        fabStyle,
         {
           width: fab,
           height: fab,
@@ -100,21 +40,8 @@ function PublishFab() {
         },
       ]}
     >
-      <Animated.View style={[styles.fabLayer, foxStyle]}>
-        <Image
-          source={require("@/assets/images/fox-emoji.jpg")}
-          style={{
-            width: fab - 4,
-            height: fab - 4,
-            borderRadius: (fab - 4) / 2,
-          }}
-          contentFit="cover"
-        />
-      </Animated.View>
-      <Animated.View style={[styles.fabLayer, plusStyle]} pointerEvents="none">
-        <Ionicons name="add" size={plus} color="#fff" />
-      </Animated.View>
-    </Animated.View>
+      <Ionicons name="add" size={plus} color="#fff" />
+    </View>
   );
 }
 
@@ -405,9 +332,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   fab: {
-    backgroundColor: "#fff",
+    backgroundColor: LOGO_ORANGE,
     borderWidth: 2,
-    borderColor: LOGO_ORANGE,
+    borderColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -416,10 +343,5 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
-  },
-  fabLayer: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

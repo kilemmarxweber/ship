@@ -1,10 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import type { Href } from "expo-router";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Platform,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -18,7 +21,8 @@ import { ParcelMap } from "@/components/orders/ParcelMap";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { MediaStrip } from "@/components/publish/MediaStrip";
-import { api } from "@/src/api";
+import { useWantedTheme } from "@/components/wanted/wanted-theme";
+import { api, mediaUrl } from "@/src/api";
 import {
     geoErrorCode,
     getDeviceCoords,
@@ -28,7 +32,7 @@ import {
 import { NO_CITY, reverseGeo, searchKey, useCities, type CityChoice } from "@/src/cities";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
-import { categories, categoryLabel, colors, HAIRLINE, type ThemeColors } from "@/src/theme";
+import { categories, categoryLabel } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import {
@@ -51,6 +55,17 @@ type Draft = {
   condition: Condition;
   busy: boolean;
 };
+
+const STEPS = ["Besoin", "Budget", "Lieu"];
+const STEP_INFO = [
+  { icon: "create-outline", text: "Article et photos" },
+  { icon: "pricetags-outline", text: "État et prix" },
+  { icon: "location-outline", text: "Ville et commune" },
+] as const;
+const CONDITIONS = [
+  { value: "NEW_SHOP", icon: "storefront-outline", title: "Neuf", text: "En magasin" },
+  { value: "USED", icon: "refresh-outline", title: "Occasion", text: "Déjà utilisé" },
+] as const;
 
 function emptyDraft(): Draft {
   return {
@@ -92,7 +107,8 @@ export function WantedFlow({
   edit?: WantedListItem;
 }) {
   const c = useColors();
-  const styles = useMemo(() => makeWantedStyles(c), [c]);
+  const { T } = useWantedTheme();
+  const styles = useMemo(() => makeWantedStyles(T), [T]);
   const queryClient = useQueryClient();
   const [products, setProducts] = useState<Draft[]>([edit ? draftOf(edit) : emptyDraft()]);
   const { data: geo } = useCities();
@@ -112,6 +128,7 @@ export function WantedFlow({
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [step, setStep] = useState(0);
+  const [focus, setFocus] = useState("");
   const changed = useChanged([products, pickedCity, commune, quartier, avenue], edit?.id ?? "");
   const leave = useGuardedClose(onBack, {
     dirty: edit
@@ -336,6 +353,14 @@ export function WantedFlow({
 
   const item = products[0] ?? emptyDraft();
 
+  // Le champ en cours de saisie est entouré d'orange.
+  const watch = (name: string) => ({
+    onFocus: () => setFocus(name),
+    onBlur: () => setFocus((current) => (current === name ? "" : current)),
+  });
+  const place = [commune.trim(), city.name].filter(Boolean).join(", ");
+  const cover = item.images[0];
+
   return (
     <ScrollView
       ref={scrollRef}
@@ -343,44 +368,72 @@ export function WantedFlow({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <IconBackButton color={c.text} onPress={step > 0 ? () => setStep(step - 1) : leave} />
-      <Text style={styles.title}>{edit ? "Modifier ma demande" : "Je cherche"}</Text>
-      <View style={styles.steps}>
-        {["Besoin", "Budget", "Lieu"].map((label, index) => (
-          <View key={label} style={styles.stepItem}>
-            <View style={[styles.stepDot, index <= step && styles.stepDotOn]}>
-              <Text style={[styles.stepNumber, index <= step && styles.stepNumberOn]}>
-                {index + 1}
-              </Text>
-            </View>
-            <Text style={[styles.stepLabel, index <= step && styles.stepLabelOn]}>
-              {label}
-            </Text>
-          </View>
-        ))}
+      <View style={styles.header}>
+        <IconBackButton color={T.text} onPress={step > 0 ? () => setStep(step - 1) : leave} />
+        <Text style={styles.title}>{edit ? "Modifier ma demande" : "Je cherche"}</Text>
+        <View style={styles.headerSpace} />
       </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${((step + 1) / 3) * 100}%` }]} />
+
+      <View style={styles.stepper}>
+        {STEPS.map((label, index) => {
+          const current = index === step;
+          const done = index < step;
+          return (
+            <Pressable
+              key={label}
+              style={styles.stepItem}
+              disabled={!done}
+              onPress={() => setStep(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Étape ${index + 1} : ${label}`}
+              accessibilityState={{ selected: current, disabled: !done }}
+            >
+              <View style={[styles.stepIcon, current && styles.stepIconOn]}>
+                <Ionicons
+                  name={STEP_INFO[index].icon}
+                  size={18}
+                  color={current ? "#fff" : T.orange}
+                />
+                <View style={[styles.stepNum, done && styles.stepNumDone]}>
+                  {done ? (
+                    <Ionicons name="checkmark" size={11} color="#04281c" />
+                  ) : (
+                    <Text style={styles.stepNumText}>{index + 1}</Text>
+                  )}
+                </View>
+              </View>
+              <Text style={[styles.stepTitle, !current && !done && styles.stepTitleOff]}>
+                {label}
+              </Text>
+              <Text style={styles.stepText} numberOfLines={2}>
+                {STEP_INFO[index].text}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {step === 0 ? (
         <Animated.View entering={FadeInDown.springify()} style={styles.card}>
           <Text style={styles.cardTitle}>Que recherches-tu ?</Text>
-          <Text style={styles.lead}>
-            Un titre précis et une photo aident les vendeurs à répondre vite.
-          </Text>
-          <TextInput
-            value={item.title}
-            onChangeText={(title) => patch(item.key, { title })}
-            placeholder="Ex. Robe wax taille M, iPhone 13…"
-            placeholderTextColor={c.textMuted}
-            style={styles.input}
-            autoFocus={!edit}
-            autoCorrect={false}
-            returnKeyType="next"
-          />
-          <Text style={styles.label}>Photos (optionnel)</Text>
+          <View style={[styles.field, focus === "title" && styles.focused]}>
+            <Ionicons name="search" size={18} color={T.orange} />
+            <TextInput
+              value={item.title}
+              onChangeText={(title) => patch(item.key, { title })}
+              placeholder="Ex. Robe wax taille M, iPhone 13…"
+              placeholderTextColor={T.muted}
+              style={styles.fieldInput}
+              autoFocus={!edit}
+              {...watch("title")}
+              autoCorrect={false}
+              returnKeyType="next"
+              onSubmitEditing={nextStep}
+            />
+          </View>
+          <Text style={styles.label}>Photos (facultatif)</Text>
           <MediaStrip
+            compact
             urls={item.images}
             onChange={(images) => patch(item.key, { images })}
             max={8}
@@ -388,15 +441,19 @@ export function WantedFlow({
             busy={item.busy}
             setBusy={(busy) => patch(item.key, { busy })}
           />
-          <Text style={styles.label}>Détails (optionnel)</Text>
+          <Text style={styles.label}>Détails (facultatif)</Text>
           <TextInput
             value={item.description}
             onChangeText={(description) => patch(item.key, { description })}
-            placeholder="Modèle, couleur, taille ou détails utiles…"
-            placeholderTextColor={c.textMuted}
-            style={[styles.input, styles.area]}
+            placeholder="Modèle, couleur, taille…"
+            placeholderTextColor={T.muted}
+            style={[styles.input, styles.area, focus === "details" && styles.focused]}
             multiline
+            {...watch("details")}
           />
+          <Text style={styles.hint}>
+            Un titre précis et une photo aident les vendeurs à répondre vite.
+          </Text>
         </Animated.View>
       ) : null}
 
@@ -405,77 +462,60 @@ export function WantedFlow({
           <Text style={styles.cardTitle}>Budget et préférences</Text>
           <Text style={styles.label}>Catégorie</Text>
           <View style={styles.rowWrap}>
-            {categories.map((cat) => (
-              <Pressable
-                key={cat}
-                onPress={() => patch(item.key, { category: cat })}
-                style={[styles.chip, item.category === cat && styles.chipOn]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    item.category === cat && styles.chipTextOn,
-                  ]}
+            {categories.map((cat) => {
+              const on = item.category === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => patch(item.key, { category: cat })}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.chip, on && styles.selected]}
                 >
-                  {categoryLabel(cat)}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{categoryLabel(cat)}</Text>
+                </Pressable>
+              );
+            })}
           </View>
           <Text style={styles.label}>État souhaité</Text>
-          <View style={styles.condRow}>
-            <Pressable
-              onPress={() => patch(item.key, { condition: "NEW_SHOP" })}
-              style={[
-                styles.cond,
-                item.condition === "NEW_SHOP" && styles.condOn,
-              ]}
-            >
-              <Ionicons
-                name="storefront-outline"
-                size={18}
-                color={item.condition === "NEW_SHOP" ? c.primaryForeground : c.text}
-              />
-              <Text
-                style={[
-                  styles.condText,
-                  item.condition === "NEW_SHOP" && styles.condTextOn,
-                ]}
-              >
-                Neuf / magasin
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => patch(item.key, { condition: "USED" })}
-              style={[styles.cond, item.condition === "USED" && styles.condOn]}
-            >
-              <Ionicons
-                name="refresh-outline"
-                size={18}
-                color={item.condition === "USED" ? c.primaryForeground : c.text}
-              />
-              <Text
-                style={[
-                  styles.condText,
-                  item.condition === "USED" && styles.condTextOn,
-                ]}
-              >
-                Occasion
-              </Text>
-            </Pressable>
+          <View style={styles.pair}>
+            {CONDITIONS.map((choice) => {
+              const on = item.condition === choice.value;
+              return (
+                <Pressable
+                  key={choice.value}
+                  onPress={() => patch(item.key, { condition: choice.value })}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.cond, on && styles.selected]}
+                >
+                  <Ionicons name={choice.icon} size={20} color={on ? T.orange : T.muted} />
+                  <View style={styles.fill}>
+                    <Text style={styles.condTitle}>{choice.title}</Text>
+                    <Text style={styles.condText}>{choice.text}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
           <Text style={styles.label}>Ton budget maximum</Text>
-          <TextInput
-            value={item.budget}
-            onChangeText={(budget) =>
-              patch(item.key, { budget: sanitizePriceInput(budget) })
-            }
-            placeholder="Budget max (USD)"
-            placeholderTextColor={c.textMuted}
-            keyboardType="decimal-pad"
-            style={styles.input}
-          />
-          <Text style={styles.label}>Quantité (optionnel)</Text>
+          <View style={[styles.field, focus === "budget" && styles.focused]}>
+            <Text style={styles.currency}>$</Text>
+            <TextInput
+              value={item.budget}
+              onChangeText={(budget) =>
+                patch(item.key, { budget: sanitizePriceInput(budget) })
+              }
+              placeholder="Budget max"
+              placeholderTextColor={T.muted}
+              keyboardType="decimal-pad"
+              {...watch("budget")}
+              accessibilityLabel="Budget maximum en dollars"
+              style={[styles.fieldInput, styles.budget]}
+            />
+            <Text style={styles.unit}>USD</Text>
+          </View>
+          <Text style={styles.label}>Quantité (facultatif)</Text>
           <TextInput
             value={item.quantity}
             onChangeText={(text) => {
@@ -485,13 +525,14 @@ export function WantedFlow({
               });
             }}
             placeholder="Ex. 2"
-            placeholderTextColor={c.textMuted}
+            placeholderTextColor={T.muted}
             keyboardType="number-pad"
             accessibilityLabel="Quantité"
-            style={styles.input}
+            style={[styles.input, focus === "quantity" && styles.focused]}
+            {...watch("quantity")}
           />
           <View style={styles.reassure}>
-            <Ionicons name="shield-checkmark" size={16} color={c.primary} />
+            <Ionicons name="shield-checkmark" size={16} color={T.activeFg} />
             <Text style={styles.reassureText}>
               Les vendeurs voient ton besoin et ton budget. Ton numéro n’est
               partagé qu’avec le vendeur dont tu acceptes l’offre, pour la
@@ -503,23 +544,19 @@ export function WantedFlow({
 
       {step === 2 ? (
         <Animated.View entering={FadeInDown.springify()} style={styles.card}>
-          <View style={styles.cardHead}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Où recevoir les offres ?</Text>
-              <Text style={styles.lead}>
-                La ville et la commune suffisent. Le GPS reste facultatif.
-              </Text>
-            </View>
-          </View>
+          <Text style={styles.cardTitle}>Où recevoir les offres ?</Text>
+          <Text style={styles.hint}>
+            La ville et la commune suffisent. Le GPS reste facultatif.
+          </Text>
           <Pressable
             style={styles.gpsBtn}
             onPress={() => void captureGps()}
             disabled={locating}
           >
             {locating ? (
-              <ActivityIndicator color={c.primaryForeground} />
+              <ActivityIndicator color={T.orange} />
             ) : (
-              <Ionicons name="locate" size={18} color={c.primaryForeground} />
+              <Ionicons name="locate" size={18} color={T.orange} />
             )}
             <Text style={styles.gpsText} numberOfLines={1}>
               {locating ? "Localisation…" : "Utiliser ma position"}
@@ -538,7 +575,7 @@ export function WantedFlow({
                     : "Tu es ici"
                 }
               />
-              <Text style={styles.pointMeta}>
+              <Text style={styles.hint}>
                 Position enregistrée
                 {accuracyM != null
                   ? ` · précision ~${Math.round(accuracyM)} m`
@@ -548,7 +585,7 @@ export function WantedFlow({
           ) : null}
 
           <CityPicker
-            palette={c}
+            palette={{ ...c, fieldBg: T.cardSoft, fieldBorder: T.border }}
             value={city}
             onChange={(next) => {
               setCity(next);
@@ -561,267 +598,266 @@ export function WantedFlow({
             value={commune}
             onChangeText={setCommune}
             placeholder="Commune"
-            placeholderTextColor={c.textMuted}
-            style={styles.input}
+            placeholderTextColor={T.muted}
+            style={[styles.input, focus === "commune" && styles.focused]}
+            {...watch("commune")}
           />
-          <TextInput
-            value={quartier}
-            onChangeText={setQuartier}
-            placeholder="Quartier (facultatif)"
-            placeholderTextColor={c.textMuted}
-            style={styles.input}
-          />
-          <TextInput
-            value={avenue}
-            onChangeText={setAvenue}
-            placeholder="Avenue (facultatif)"
-            placeholderTextColor={c.textMuted}
-            style={styles.input}
-          />
-
-          <View style={styles.summary}>
-            <View style={styles.summaryIcon}>
-              <Ionicons name="search" size={20} color={c.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.summaryTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={styles.summaryMeta}>
-                {item.condition === "USED" ? "Occasion" : "Neuf / magasin"} ·
-                max {item.budget || "—"} USD
-              </Text>
-            </View>
+          <View style={styles.pair}>
+            <TextInput
+              value={quartier}
+              onChangeText={setQuartier}
+              placeholder="Quartier"
+              placeholderTextColor={T.muted}
+              style={[styles.input, styles.fill, focus === "quartier" && styles.focused]}
+              {...watch("quartier")}
+            />
+            <TextInput
+              value={avenue}
+              onChangeText={setAvenue}
+              placeholder="Avenue"
+              placeholderTextColor={T.muted}
+              style={[styles.input, styles.fill, focus === "avenue" && styles.focused]}
+              {...watch("avenue")}
+            />
           </View>
+          <Text style={styles.hint}>Quartier et avenue sont facultatifs.</Text>
         </Animated.View>
       ) : null}
 
-      <View style={styles.navRow}>
-        {step > 0 ? (
-          <Pressable
-            accessibilityLabel="Retour"
-            style={[styles.secondaryCta, styles.iconCta]}
-            onPress={() => setStep(step - 1)}
-          >
-            <Ionicons name="chevron-back" size={22} color={c.text} />
-          </Pressable>
-        ) : null}
-        {step < 2 ? (
-          <Pressable style={styles.cta} onPress={nextStep}>
-            <Text style={styles.ctaText}>Continuer</Text>
-            <Ionicons name="arrow-forward" size={17} color={c.primaryForeground} />
-          </Pressable>
-        ) : (
-          <Pressable
-            style={[styles.cta, loading && { opacity: 0.7 }]}
-            disabled={loading}
-            onPress={() => void submit()}
-          >
-            {loading ? <ActivityIndicator color={c.primaryForeground} /> : null}
-            <Text style={styles.ctaText}>
-              {edit
+      {step === 2 ? (
+        <View style={styles.summary}>
+          {cover ? (
+            <Image
+              source={{ uri: mediaUrl(cover) ?? cover }}
+              style={styles.summaryCover}
+              contentFit="cover"
+            />
+          ) : (
+            <View style={[styles.summaryCover, styles.summaryIcon]}>
+              <Ionicons name="search" size={20} color={T.orange} />
+            </View>
+          )}
+          <View style={styles.fill}>
+            <Text style={styles.summaryTitle} numberOfLines={1}>
+              {item.title}
+            </Text>
+            <Text style={styles.summaryMeta} numberOfLines={1}>
+              {item.condition === "USED" ? "Occasion" : "Neuf / magasin"} · max{" "}
+              {item.budget || "—"} USD · {categoryLabel(item.category)}
+              {item.quantity ? ` · Qté ${item.quantity}` : ""}
+            </Text>
+            <Text style={styles.summaryMeta} numberOfLines={1}>
+              {place || "Lieu à préciser"}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable
+        style={[styles.footer, loading && { opacity: 0.7 }]}
+        disabled={loading}
+        onPress={step < 2 ? nextStep : () => void submit()}
+        accessibilityRole="button"
+      >
+        <LinearGradient
+          colors={["#FF6A1F", "#E64A12"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.cta}
+        >
+          {loading ? <ActivityIndicator color="#fff" /> : null}
+          <Text style={styles.ctaText}>
+            {step < 2
+              ? "Continuer"
+              : edit
                 ? loading
                   ? "Enregistrement…"
                   : "Enregistrer"
                 : loading
                   ? "Publication…"
                   : "Publier la demande"}
-            </Text>
-          </Pressable>
-        )}
-      </View>
+          </Text>
+          {step < 2 ? <Ionicons name="arrow-forward" size={18} color="#fff" /> : null}
+        </LinearGradient>
+      </Pressable>
     </ScrollView>
   );
 }
 
-function makeWantedStyles(c: ThemeColors = colors) {
+// Web : le cadre du navigateur doublait la bordure orange du champ.
+const NO_OUTLINE = Platform.select({
+  web: { outlineStyle: "solid" as const, outlineWidth: 0 },
+  default: {},
+});
+
+function makeWantedStyles(T: ReturnType<typeof useWantedTheme>["T"]) {
   return StyleSheet.create({
-    wrap: { gap: 12, paddingBottom: 28 },
-    progressTrack: {
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: "rgba(255,255,255,0.08)",
-      overflow: "hidden",
-      marginTop: -4,
-    },
-    progressFill: { height: 4, borderRadius: 2, backgroundColor: c.primary },
-    reassure: {
+    wrap: { flexGrow: 1, gap: 12, paddingBottom: 4 },
+    fill: { flex: 1, minWidth: 0 },
+    header: { flexDirection: "row", alignItems: "center", marginTop: -6 },
+    title: { flex: 1, color: T.text, fontSize: 18, fontWeight: "800", textAlign: "center" },
+    headerSpace: { width: 34 },
+    stepper: {
       flexDirection: "row",
       gap: 8,
-      alignItems: "flex-start",
-      padding: 10,
-      borderRadius: 12,
-      backgroundColor: "rgba(255,255,255,0.05)",
+      backgroundColor: T.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: T.border,
+      padding: 12,
     },
-    reassureText: { flex: 1, color: c.textMuted, fontSize: 12, lineHeight: 17 },
-    back: {
-      alignSelf: "flex-start",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingRight: 16,
-      overflow: "visible",
-    },
-    backText: {
-      color: c.text,
-      fontWeight: "700",
-      includeFontPadding: false,
-      paddingRight: 12,
-      flexShrink: 0,
-    },
-    title: { color: c.text, fontSize: 26, fontWeight: "800" },
-    lead: { color: c.textMuted, lineHeight: 20 },
-    steps: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: 4,
-    },
-    stepItem: { flex: 1, alignItems: "center", gap: 5 },
-    stepDot: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
+    stepItem: { flex: 1, alignItems: "center", gap: 3 },
+    stepIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: "rgba(255,90,31,0.14)",
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
+      marginBottom: 2,
     },
-    stepDotOn: { backgroundColor: c.primary, borderColor: c.primary },
-    stepNumber: { color: c.textMuted, fontSize: 12, fontWeight: "800" },
-    stepNumberOn: { color: c.primaryForeground },
-    stepLabel: { color: c.textMuted, fontSize: 11, fontWeight: "700" },
-    stepLabelOn: { color: c.text },
+    stepIconOn: { backgroundColor: T.orange },
+    stepNum: {
+      position: "absolute",
+      top: -3,
+      right: -3,
+      width: 17,
+      height: 17,
+      borderRadius: 9,
+      backgroundColor: T.orange,
+      borderWidth: 1.5,
+      borderColor: T.card,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepNumDone: { backgroundColor: "#00D6A5" },
+    stepNumText: { color: "#fff", fontSize: 9, fontWeight: "900" },
+    stepTitle: { color: T.text, fontSize: 12.5, fontWeight: "800", textAlign: "center" },
+    stepTitleOff: { color: T.muted },
+    stepText: { color: T.muted, fontSize: 11, lineHeight: 14, textAlign: "center" },
     card: {
-      backgroundColor: c.card,
-      borderRadius: 20,
+      backgroundColor: T.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: T.border,
       padding: 14,
       gap: 10,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
     },
-    cardHead: {
+    cardTitle: { color: T.text, fontSize: 17, fontWeight: "800" },
+    label: { color: T.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
+    hint: { color: T.muted, fontSize: 12, lineHeight: 17 },
+    field: {
       flexDirection: "row",
-      justifyContent: "space-between",
       alignItems: "center",
+      gap: 10,
+      minHeight: 52,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      paddingHorizontal: 14,
     },
-    cardTitle: { color: c.text, fontWeight: "800" },
-    remove: { flexDirection: "row", alignItems: "center", gap: 4 },
-    removeText: { color: c.live, fontSize: 12, fontWeight: "700" },
+    fieldInput: {
+      flex: 1,
+      minWidth: 0,
+      color: T.text,
+      fontSize: 15,
+      fontWeight: "600",
+      paddingVertical: 12,
+      ...NO_OUTLINE,
+    },
+    currency: { color: T.orange, fontSize: 22, fontWeight: "800" },
+    budget: { fontSize: 22, fontWeight: "800" },
+    unit: { color: T.muted, fontSize: 12, fontWeight: "800" },
     input: {
-      backgroundColor: c.card,
-      borderRadius: 14,
-      color: c.text,
+      minHeight: 48,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      color: T.text,
       paddingHorizontal: 14,
       paddingVertical: 12,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
+      ...NO_OUTLINE,
     },
+    focused: { borderColor: T.orange },
     area: { minHeight: 72, textAlignVertical: "top" },
     rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: 999,
-      backgroundColor: c.card,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
+      backgroundColor: T.cardSoft,
+      borderWidth: 1,
+      borderColor: T.border,
     },
-    chipOn: { backgroundColor: c.primary, borderColor: c.primary },
-    chipText: { color: c.text, fontWeight: "800", fontSize: 12 },
-    chipTextOn: { color: c.primaryForeground },
-    condRow: { flexDirection: "row", gap: 8 },
+    chipText: { color: T.muted, fontWeight: "700", fontSize: 12 },
+    chipTextOn: { color: T.text, fontWeight: "800" },
+    selected: { backgroundColor: "rgba(255,90,31,0.16)", borderColor: T.orange },
+    pair: { flexDirection: "row", gap: 8 },
     cond: {
       flex: 1,
-      borderRadius: 16,
-      padding: 12,
-      gap: 6,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
-    },
-    condOn: {
-      backgroundColor: c.primary,
-      borderColor: c.primary,
-    },
-    condText: { color: c.text, fontWeight: "800", fontSize: 13 },
-    condTextOn: { color: c.primaryForeground },
-    actionRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
-    gpsBtn: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      minHeight: 48,
-      borderRadius: 16,
-      backgroundColor: c.primary,
-      paddingHorizontal: 10,
-    },
-    gpsText: { color: c.primaryForeground, fontWeight: "800", flexShrink: 0 },
-    add: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      minHeight: 48,
-      borderRadius: 16,
-      paddingHorizontal: 10,
-      borderWidth: 1,
-      borderColor: `${c.primary}55`,
-    },
-    addText: { color: c.primary, fontWeight: "700", flexShrink: 0 },
-    pointBox: { gap: 8 },
-    pointMeta: {
-      color: c.textMuted,
-      fontSize: 12,
-      fontWeight: "700",
-      lineHeight: 18,
-    },
-    label: { color: c.textMuted, fontWeight: "700", fontSize: 12 },
-    summary: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
       borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
       padding: 12,
-      backgroundColor: c.background,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
     },
-    summaryIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: `${c.primary}18`,
-    },
-    summaryTitle: { color: c.text, fontSize: 14, fontWeight: "800" },
-    summaryMeta: { color: c.textMuted, fontSize: 12, marginTop: 2 },
-    navRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    cta: {
-      flex: 1,
-      minHeight: 50,
+    condTitle: { color: T.text, fontSize: 13.5, fontWeight: "800" },
+    condText: { color: T.muted, fontSize: 11 },
+    reassure: {
       flexDirection: "row",
+      gap: 8,
+      alignItems: "flex-start",
+      padding: 10,
+      borderRadius: 14,
+      backgroundColor: T.activeBg,
+    },
+    reassureText: { flex: 1, color: T.text, fontSize: 12, lineHeight: 17 },
+    gpsBtn: {
+      flexDirection: "row",
+      alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      backgroundColor: c.primary,
-      borderRadius: 16,
-      alignItems: "center",
-    },
-    ctaText: { color: c.primaryForeground, fontWeight: "800" },
-    iconCta: { width: 44, minWidth: 44, paddingHorizontal: 0 },
-    secondaryCta: {
-      minHeight: 50,
-      minWidth: 104,
-      alignItems: "center",
-      justifyContent: "center",
+      minHeight: 48,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: HAIRLINE,
+      borderColor: T.orange,
+      backgroundColor: "rgba(255,90,31,0.14)",
+      paddingHorizontal: 10,
     },
+    gpsText: { color: T.text, fontWeight: "800", flexShrink: 0 },
+    pointBox: { gap: 8 },
+    summary: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: T.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: T.border,
+      padding: 12,
+    },
+    summaryCover: { width: 56, height: 56, borderRadius: 14 },
+    summaryIcon: {
+      backgroundColor: "rgba(255,90,31,0.14)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    summaryTitle: { color: T.text, fontSize: 14.5, fontWeight: "800" },
+    summaryMeta: { color: T.muted, fontSize: 12, marginTop: 2 },
+    footer: { marginTop: "auto" },
+    cta: {
+      minHeight: 52,
+      borderRadius: 999,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    ctaText: { color: "#fff", fontSize: 16, fontWeight: "800" },
   });
 }

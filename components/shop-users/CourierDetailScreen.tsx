@@ -46,6 +46,7 @@ import {
 } from "@/src/shop-users";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { vehicleText } from "@/src/vehicle";
 
 type Pending = {
   title: string;
@@ -246,6 +247,9 @@ export function CourierDetailScreen() {
                 label={courierZones(courier).length > 1 ? "Zones de livraison" : "Zone de livraison"}
                 value={courierZones(courier).map((zone) => zone.commune).join(", ") || null}
               />
+              {courier.vehicleTypes ? (
+                <InfoRow icon="bicycle" label="Moyens de transport" value={vehicleText(courier.vehicleTypes)} />
+              ) : null}
               {manage ? <InfoRow icon="home" label="Adresse" value={courier.address} /> : null}
               {role === "partner" ? (
                 <InfoRow icon="key" label="Compte ShipShop" value={accountLabel(courier, role)} />
@@ -404,17 +408,8 @@ export function CourierDetailScreen() {
                 submitLabel="Enregistrer"
                 busy={busy}
                 zones={zonesQ.data?.zones ?? []}
-                initial={{
-                  firstName: courier.firstName ?? courier.name.split(" ")[0] ?? "",
-                  lastName: courier.lastName ?? courier.name.split(" ").slice(1).join(" "),
-                  postnom: courier.postnom ?? "",
-                  phone: courier.phone,
-                  email: courier.email ?? "",
-                  address: courier.address ?? "",
-                  zoneIds: courierZones(courier).map((zone) => zone.id),
-                  vehicleType: courier.vehicleType ?? null,
-                  maxWeightKg: courier.maxWeightGrams ? String(courier.maxWeightGrams / 1000) : "",
-                }}
+                initial={courier}
+                detailed={Boolean(courier.place)}
                 onClose={() => setEditing(false)}
                 onSubmit={(input) => void saveEdit(input)}
               />

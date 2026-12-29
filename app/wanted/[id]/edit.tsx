@@ -4,15 +4,15 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WantedFlow } from "@/components/publish/WantedFlow";
+import { useWantedTheme } from "@/components/wanted/wanted-theme";
 import { api } from "@/src/api";
 import { safeBack } from "@/src/nav";
 import { useRequireSession } from "@/src/require-session";
-import { useColors } from "@/src/use-colors";
 import type { WantedListItem } from "@/src/wanted";
 
 /** Même adresse que le site : /wanted/:id/edit. */
 export default function WantedEditRoute() {
-  const c = useColors();
+  const { T } = useWantedTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -34,7 +34,7 @@ export default function WantedEditRoute() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.flex, { backgroundColor: c.background }]}
+      style={[styles.flex, { backgroundColor: T.bg }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View
@@ -44,7 +44,7 @@ export default function WantedEditRoute() {
           <WantedFlow edit={data.request} onBack={() => safeBack(detail)} />
         ) : (
           <View style={styles.center}>
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator color={T.orange} />
           </View>
         )}
       </View>
@@ -54,6 +54,6 @@ export default function WantedEditRoute() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  wrap: { paddingHorizontal: 20 },
+  wrap: { paddingHorizontal: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

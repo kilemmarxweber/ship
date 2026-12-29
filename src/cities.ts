@@ -56,6 +56,12 @@ export function useCommunes(cityId: string | null) {
   return data?.communes ?? NO_COMMUNES;
 }
 
+/** Ville par son nom ; rien si deux villes le portent. */
+export function cityNamed(cities: City[], name: string) {
+  const hits = cities.filter((city) => foldText(city.name) === foldText(name));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
 /** « La Gombe » = « Gombe », « Ngiri-Ngiri » = « Ngiri Ngiri ». */
 export function placeKey(text: string) {
   return foldText(text)

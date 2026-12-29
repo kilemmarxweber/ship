@@ -10,22 +10,29 @@ export function CityPicker({
   value,
   onChange,
   palette,
+  placeholder = "Choisir la ville",
+  only,
 }: {
   value: CityChoice;
   onChange: (city: CityChoice) => void;
   palette?: ThemeColors;
+  /** Texte du champ vide. */
+  placeholder?: string;
+  /** Seulement ces villes ; absent : toutes. */
+  only?: string[];
 }) {
   const { data, isError, isFetching, refetch } = useCities();
   const options = useMemo(() => {
     const countries = new Map(data?.countries.map((c) => [c.iso2, c.name]));
-    return (data?.cities ?? []).map((city) => ({
+    const cities = (data?.cities ?? []).filter((city) => !only || only.includes(city.id));
+    return cities.map((city) => ({
       id: city.id,
       label: city.name,
       hint: [city.provinceName === city.name ? "" : city.provinceName, countries.get(city.countryIso)]
         .filter(Boolean)
         .join(" · "),
     }));
-  }, [data]);
+  }, [data, only]);
   const nameOf = (id: string) => data?.cities.find((city) => city.id === id)?.name ?? "";
   const unknown = Boolean(value.name) && !value.id && Boolean(data);
 
@@ -38,7 +45,7 @@ export function CityPicker({
         selectedId={value.id}
         // Identifiant connu avant que la liste soit chargée : le nom suit.
         label={value.name || (value.id ? nameOf(value.id) : "")}
-        placeholder="Choisir la ville"
+        placeholder={placeholder}
         searchPlaceholder="Ville, province ou pays"
         empty="Aucune ville trouvée"
         loading={isFetching}

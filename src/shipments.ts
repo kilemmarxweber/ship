@@ -134,6 +134,16 @@ export type ShipmentStatus =
   | "RECEIVED"
   | "CANCELLED";
 
+/** Ce que le client peut signaler au point de retrait, avant de confirmer la réception. */
+export const ISSUE_TYPES = {
+  DAMAGED: "Abîmé ou incomplet",
+  MISSING: "Introuvable au point de retrait",
+  NOT_AS_ORDERED: "Non conforme à ma commande",
+} as const;
+export type IssueType = keyof typeof ISSUE_TYPES;
+export const ISSUE_WISHES = { REFUND: "Remboursement", EXCHANGE: "Échange" } as const;
+export type IssueWish = keyof typeof ISSUE_WISHES;
+
 /** Un admin n'est que le client de ses propres achats : il ne pèse pas son colis, il ne fixe pas son prix. */
 export const OWN_PURCHASE =
   "C’est ton achat : la boutique pèse le colis et fixe le prix du transport. Tu suis tout dans ta commande.";
@@ -207,6 +217,8 @@ export type ShipmentAction =
   | "cancel_delivery"
   | "assign_courier"
   | "problem"
+  | "check_code"
+  | "report_issue"
   | "receive"
   | "refund";
 
@@ -322,6 +334,14 @@ export type ShipmentView = {
   }[];
   /** Actions permises à ce compte, à cette étape. */
   actions: ShipmentAction[];
+  /** Code à montrer au point de retrait, pour le client seul. Absent : ancien serveur. */
+  pickupCode?: { code: string; qrPayload: string } | null;
+  /** Le partenaire a vérifié ce code : reste la confirmation du client. */
+  codeChecked?: boolean;
+  /** Problème signalé par le client au retrait, pas encore réglé. */
+  issue?: { note: string; createdAt: string } | null;
+  /** Nouvel envoi qui remplace un colis perdu ou abîmé : aucun transport à payer. */
+  freeRun?: boolean;
   /** Envoi groupé avec d'autres boutiques. Null : seul. */
   group?: {
     leadId: string | null;

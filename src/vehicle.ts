@@ -10,3 +10,10 @@ export const VEHICLE_LABEL: Record<VehicleType, string> = {
   CAMIONNETTE: "Camionnette",
   CAMION: "Camion",
 };
+
+/** 40 t, comme côté serveur. */
+export const MAX_WEIGHT_GRAMS = 40_000_000;
+
+/** « Moto, Voiture » ; null s'il n'y en a aucun. */
+export const vehicleText = (types: readonly VehicleType[]) =>
+  types.map((type) => VEHICLE_LABEL[type]).filter(Boolean).join(", ") || null;

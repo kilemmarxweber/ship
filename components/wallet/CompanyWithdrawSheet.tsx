@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { Field, FormSheet } from "@/components/shop-users/PartnerForms";
+import { FormSheet } from "@/components/shop-users/PartnerForms";
 import { Chips } from "@/components/shop-users/ui";
+import { FormInput } from "@/components/ui/FormInput";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { withdrawCompany, type CompanyWallet, type Money } from "@/src/company-wallet";
 import { friendlyError } from "@/src/errors";
@@ -110,7 +111,7 @@ export function CompanyWithdrawSheet({
           onChange={setCurrency}
         />
       ) : null}
-      <Field label="Somme à retirer" value={amount} onChangeText={setAmount} placeholder="0" keyboardType="decimal-pad" />
+      <FormInput label="Somme à retirer" value={amount} onChangeText={setAmount} placeholder="0" keyboardType="decimal-pad" />
       <Text style={[styles.hint, { color: problem ? "#EF4444" : c.textMuted }]}>
         {problem ??
           (cents > 0

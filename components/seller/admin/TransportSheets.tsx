@@ -3,15 +3,16 @@ import { useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DepotFields, parsePosition, type Depot } from "@/components/seller/admin/DepotFields";
 import { LabeledInput } from "@/components/shipments/parts";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { Modal } from "@/components/ui/Modal";
 import { PhoneField } from "@/components/ui/PhoneField";
+import { PlaceFields } from "@/components/ui/PlaceFields";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { NO_CITY, useCities, type CityChoice } from "@/src/cities";
 import { formatMoney } from "@/src/format";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
+import { parsePosition, type PlaceDraft } from "@/src/people-place";
 import { isValidContactPhone } from "@/src/phone";
 import { MODE_LABEL, TRANSPORT_MODES, type TransportMode } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
@@ -539,7 +540,7 @@ export function PartnerSheet({
   const c = useColors();
   const { busy, error, setError, submit } = useSubmit(sheet);
   const [companyId, setCompanyId] = useState(partner?.companyId ?? "");
-  const [depot, setDepot] = useState<Depot>(() => ({
+  const [depot, setDepot] = useState<PlaceDraft>(() => ({
     city: partner ? { id: partner.city.id, name: partner.city.name } : NO_CITY,
     commune: partner?.commune ?? "",
     quartier: partner?.quartier ?? "",
@@ -619,7 +620,14 @@ export function PartnerSheet({
         <Note>Adresse actuelle : {partner.address}. Indiquez la commune pour la remplacer par une adresse détaillée.</Note>
       ) : null}
       <Text style={[styles.label, { color: c.text }]}>Point de retrait : le client y vient, les livreurs en partent.</Text>
-      <DepotFields value={depot} onChange={setDepot} cityLocked={Boolean(partner)} />
+      <PlaceFields
+        value={depot}
+        onChange={setDepot}
+        cityLabel="Ville d’arrivée"
+        cityLocked={Boolean(partner)}
+        pinLabel="Point de retrait"
+        coordinates
+      />
       <View style={{ gap: 6 }}>
         <Text style={[styles.label, { color: c.textMuted }]}>Téléphone du point de retrait (vide : celui de la société)</Text>
         <PhoneField value={phone} onChange={setPhone} palette={c} />

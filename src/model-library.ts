@@ -253,7 +253,7 @@ export function analyzeProduct(input: {
   const modeItem = MODE_WORDS.find(([, re]) => re.test(text))?.[0] ?? null;
 
   let family: ProductFamily;
-  if (/beaut|cosmet|maquill|coiffure|soin/.test(cat)) family = "beaute";
+  if (/beaut|cosmet|maquill|coiffure|soin|parfum|savon|lotion/.test(cat)) family = "beaute";
   else if (/mode|vetement|habit|fashion|chaussure|accessoire|\bsacs?\b|bijou/.test(cat)) family = "mode";
   else if (beautyItem && !modeItem) family = "beaute";
   else if (modeItem) family = "mode";

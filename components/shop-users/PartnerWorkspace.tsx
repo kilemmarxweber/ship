@@ -30,6 +30,7 @@ import { ALL_DAYS, type DayFilter } from "@/src/day-filter";
 import { PARTNER_STATUS_LABEL, plural, screenHref, type PartnerDetail } from "@/src/shop-users";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import { vehicleText } from "@/src/vehicle";
 
 type Tab = "ongoing" | "delivered" | "parcels" | "couriers" | "rates" | "company";
 
@@ -143,7 +144,7 @@ export function PartnerWorkspace({
         </>
       ) : null}
 
-      {tab === "rates" ? <PartnerRates partnerId={partner.id} /> : null}
+      {tab === "rates" ? <PartnerRates partnerId={partner.id} homeCityId={partner.place?.city?.id} /> : null}
 
       {tab === "company" ? (
         <>
@@ -151,6 +152,9 @@ export function PartnerWorkspace({
             <InfoRow icon="person" label="Responsable" value={partner.contactName} />
             <ContactRows phone={partner.phone} email={partner.email} />
             <InfoRow icon="location" label="Adresse" value={partner.address} />
+            {partner.vehicleTypes ? (
+              <InfoRow icon="bicycle" label="Moyens de transport" value={vehicleText(partner.vehicleTypes)} />
+            ) : null}
             <InfoRow icon="map" label="Zone de couverture" value={partner.coverage} />
           </Card>
           <ActionButton icon="create" label="Modifier les informations" tone="blue" onPress={onEdit} />

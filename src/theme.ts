@@ -119,6 +119,9 @@ export const categories = [
   "Sacs & bijoux",
   "Aliment",
   "Beauté",
+  "Parfum",
+  "Savon",
+  "Lotion",
   "Coiffure",
   "Maison",
   "Gaming",
@@ -127,7 +130,17 @@ export const categories = [
   "Sport",
 ] as const;
 
-/** Nom affiché : « Beauté » couvre aussi parfum, lotion, pommade et savon. */
+/** Choix à part de « Beauté & soins », comme le site. */
+const CARE = ["Parfum", "Savon", "Lotion"];
+
+/** Rangement du choix de catégorie : la mode et la beauté se détaillent. */
+export const CATEGORY_GROUPS = [
+  { title: "Mode", items: ["Vêtements", "Chaussures", "Sacs & bijoux"] },
+  { title: "Beauté", items: ["Parfum", "Savon", "Lotion", "Beauté", "Coiffure"] },
+  { title: "Maison et autres", items: ["Tech", "Maison", "Aliment", "Auto", "Gaming", "Livres", "Sport"] },
+];
+
+/** Nom affiché : « Beauté » garde la pommade, le maquillage et le reste. */
 export function categoryLabel(category: string) {
   return category === "Beauté" ? "Beauté & soins" : category;
 }
@@ -137,7 +150,11 @@ export function categoryLabel(category: string) {
  * plus proposée : ses anciens articles se retrouvent dans « Vêtements ».
  */
 export function inCategory(category: string, filter: string) {
-  return category === filter || (filter === "Vêtements" && category === "Mode");
+  return (
+    category === filter ||
+    (filter === "Vêtements" && category === "Mode") ||
+    (filter === "Beauté" && CARE.includes(category))
+  );
 }
 
 export const categoryLooks: Record<
@@ -150,6 +167,9 @@ export const categoryLooks: Record<
       | "bag-handle"
       | "fast-food"
       | "sparkles"
+      | "flask"
+      | "cube"
+      | "water"
       | "cut"
       | "home"
       | "game-controller"
@@ -165,6 +185,9 @@ export const categoryLooks: Record<
   "Sacs & bijoux": { icon: "bag-handle", colors: [BRAND.orangeHot, BRAND.orangeHot] },
   Aliment: { icon: "fast-food", colors: [BRAND.orangeHot, BRAND.orangeHot] },
   Beauté: { icon: "sparkles", colors: [BRAND.green, BRAND.orange] },
+  Parfum: { icon: "flask", colors: [BRAND.orangeHot, BRAND.orange] },
+  Savon: { icon: "cube", colors: [BRAND.greenDeep, BRAND.greenDeep] },
+  Lotion: { icon: "water", colors: [BRAND.orange, BRAND.orange] },
   Coiffure: { icon: "cut", colors: [BRAND.orange, BRAND.orangeHot] },
   Maison: { icon: "home", colors: [BRAND.greenDeep, BRAND.green] },
   Gaming: { icon: "game-controller", colors: [BRAND.orange, BRAND.green] },

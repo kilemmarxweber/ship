@@ -79,6 +79,7 @@ export function MediaStrip({
   setBusy,
   category = "divers",
   shopLogoUrl,
+  compact = false,
 }: {
   urls: string[];
   onChange: (next: string[]) => void;
@@ -89,6 +90,8 @@ export function MediaStrip({
   setBusy: (value: boolean) => void;
   category?: string;
   shopLogoUrl?: string | null;
+  /** Formulaire court : petites vignettes, sans bouton de montage. */
+  compact?: boolean;
 }) {
   const c = useColors();
   const t = useT();
@@ -403,13 +406,15 @@ export function MediaStrip({
       : total > 1
         ? `Envoi ${Math.min(done, total)}/${total}`
         : "Analyse + envoi…";
+  // Compact et encore vide : une ligne pleine largeur ; ensuite, des carrés.
+  const wide = compact && !urls.length && phase !== "uploading";
 
   return (
     <View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
+        contentContainerStyle={[styles.row, compact && styles.rowCompact]}
         pointerEvents={locked ? "none" : "auto"}
       >
         <Pressable
@@ -418,6 +423,11 @@ export function MediaStrip({
             {
               borderColor: HAIRLINE,
               backgroundColor: c.card,
+            },
+            compact && (wide ? styles.addWide : styles.addSmall),
+            compact && {
+              borderColor: `${c.primary}77`,
+              backgroundColor: `${c.primary}12`,
             },
             locked && {
               borderColor: `${c.primary}88`,
@@ -434,21 +444,36 @@ export function MediaStrip({
           {locked ? (
             <ActivityIndicator color={c.primary} />
           ) : (
-            <Ionicons name="images-outline" size={24} color={c.text} />
+            <Ionicons
+              name="images-outline"
+              size={compact ? 22 : 24}
+              color={compact ? c.primary : c.text}
+            />
           )}
-          <Text style={[styles.addText, { color: c.text }]}>
-            {locked ? "Chargement…" : replace ? "Remplacer" : addLabel}
-          </Text>
-          {locked ? null : (
-            <Text style={[styles.addHint, { color: c.muted }]}>
-              {browseLabel}
-            </Text>
+          {compact && !wide ? null : (
+            <View style={wide ? styles.addWideText : styles.addStack}>
+              <Text style={[styles.addText, { color: c.text }]}>
+                {locked
+                  ? "Chargement…"
+                  : replace
+                    ? "Remplacer"
+                    : wide && kind === "images"
+                      ? "Ajouter des photos"
+                      : addLabel}
+              </Text>
+              {locked ? null : (
+                <Text style={[styles.addHint, { color: c.muted }]}>
+                  {wide ? `Jusqu’à ${max}` : browseLabel}
+                </Text>
+              )}
+            </View>
           )}
         </Pressable>
         {phase === "uploading" ? (
           <View
             style={[
               styles.pending,
+              compact && styles.small,
               {
                 backgroundColor: `${c.primary}14`,
                 borderColor: `${c.primary}55`,
@@ -467,7 +492,7 @@ export function MediaStrip({
           return (
             <Pressable
               key={url}
-              style={styles.thumbWrap}
+              style={[styles.thumbWrap, compact && styles.small]}
               onPress={() => {
                 if (meta) setPreview(meta);
                 else
@@ -484,7 +509,7 @@ export function MediaStrip({
             >
               <Image
                 source={{ uri: mediaUrl(url) ?? url }}
-                style={styles.thumb}
+                style={[styles.thumb, compact && styles.small]}
                 contentFit="cover"
               />
               {isVideoUrl(url) ? (
@@ -498,11 +523,11 @@ export function MediaStrip({
                 </View>
               ) : null}
               {meta?.warning ? (
-                <View style={styles.warnDot}>
+                <View style={[styles.warnDot, compact && styles.warnDotSmall]}>
                   <Ionicons name="warning" size={10} color="#04281c" />
                 </View>
               ) : null}
-              {meta && meta.width > 0 ? (
+              {!compact && meta && meta.width > 0 ? (
                 <View style={styles.ratioTag}>
                   <Text style={styles.ratioText}>
                     {formatRatio(meta.ratio)}
@@ -539,7 +564,7 @@ export function MediaStrip({
         </View>
       ) : null}
 
-      {variant === "product" ? (
+      {variant === "product" && !compact ? (
         <Pressable
           style={[
             styles.montageButton,
@@ -740,6 +765,22 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   thumbWrap: { width: 92, height: 112 },
+  rowCompact: { flexGrow: 1, paddingVertical: 0 },
+  small: { width: 72, height: 72, borderRadius: 14 },
+  addSmall: { width: 72, height: 72, borderRadius: 14, paddingHorizontal: 0 },
+  addWide: {
+    flex: 1,
+    width: "auto",
+    height: 60,
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  addStack: { alignItems: "center", gap: 6 },
+  // Petite vignette : l'alerte descend pour ne pas couvrir le numéro.
+  warnDotSmall: { top: "auto", right: "auto", left: 6, bottom: 6 },
+  addWideText: { alignItems: "flex-start", gap: 2 },
   thumb: { width: 92, height: 112, borderRadius: 16, backgroundColor: "#222" },
   play: {
     position: "absolute",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ParcelBack } from "@/components/shipments/ParcelBack";
+import { PickupCheck } from "@/components/shipments/PickupCheck";
 import { CallButton, Notice, Radio } from "@/components/shipments/parts";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { formatMoney } from "@/src/format";
@@ -47,11 +48,22 @@ export function PartnerActions({ shipment, busy, run }: { shipment: ShipmentDeta
         </View>
       ) : null}
 
-      {status === "AT_PARTNER" && shipment.role !== "SHOP" ? (
+      {shipment.freeRun && shipment.role === "PARTNER" && !["RECEIVED", "CANCELLED"].includes(status) ? (
+        <Notice tone="warning">
+          Course à refaire sans frais : ce colis remplace celui qui a été perdu ou abîmé.
+        </Notice>
+      ) : null}
+
+      {can("check_code") ? (
+        <PickupCheck shipment={shipment} />
+      ) : status === "AT_PARTNER" && shipment.role !== "SHOP" ? (
+        // Ancien serveur : la vérification du code n'existe pas encore.
         <Text style={text}>
           Le client peut venir le chercher. Avant de lui donner le colis, demandez-lui d’appuyer sur « J’ai reçu mon
           colis » dans ShipShop, devant vous.
         </Text>
+      ) : shipment.issue && shipment.role !== "SHOP" ? (
+        <Notice tone="warning">{`Le client signale un problème. ${shipment.issue.note}`}</Notice>
       ) : null}
 
       {picking ? (

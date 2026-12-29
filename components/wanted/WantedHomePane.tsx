@@ -122,6 +122,14 @@ export function WantedHomePane({
   const mine = items.filter(
     (row) => row.isOwner || (myId && row.buyer?.id === myId),
   );
+  // Publiées, offres reçues, demandes où un vendeur a été retenu.
+  const counts = token
+    ? [
+        mine.length,
+        mine.reduce((total, row) => total + wantedOfferCount(row), 0),
+        mine.filter((row) => row.status === "MATCHED").length,
+      ]
+    : null;
   const offerRows: OfferRow[] = mine.flatMap((req) =>
     (req.offers ?? [])
       .filter((o) => o.status !== "DECLINED")
@@ -258,22 +266,26 @@ export function WantedHomePane({
         </Pressable>
       </LinearGradient>
 
-      {mine.length === 0 ? (
-        <View style={styles.howRow}>
-          {HOW_IT_WORKS.map((step, index) => (
+      <View style={styles.howRow}>
+        {HOW_IT_WORKS.map((step, index) => {
+          // Visiteur : numéro de l'étape. Connecté : son compteur réel.
+          const badge = counts ? counts[index] : index + 1;
+          return (
             <View key={step.title} style={styles.howStep}>
               <View style={styles.howIcon}>
                 <Ionicons name={step.icon} size={18} color={T.orange} />
                 <View style={styles.howNum}>
-                  <Text style={styles.howNumText}>{index + 1}</Text>
+                  <Text style={styles.howNumText} testID={`wanted-count-${index}`}>
+                    {badge > 99 ? "99+" : badge}
+                  </Text>
                 </View>
               </View>
               <Text style={styles.howTitle}>{step.title}</Text>
               <Text style={styles.howText}>{step.text}</Text>
             </View>
-          ))}
-        </View>
-      ) : null}
+          );
+        })}
+      </View>
 
       {/* Mes demandes */}
       <View style={styles.sectionRow}>

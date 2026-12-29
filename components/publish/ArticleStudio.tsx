@@ -61,6 +61,8 @@ import { useBackLevel } from "@/src/nav/back";
 import { askConfirm } from "@/src/confirm";
 import { DEFAULT_VIDEO_MIX, isVideoOnlyMedia, type VideoMixSettings } from "@/src/video-mix";
 import { useVideoFill } from "@/components/media/useVideoFill";
+import { SellSteps } from "@/components/publish/SellKit";
+import { useWantedTheme } from "@/components/wanted/wanted-theme";
 import { buildMontage } from "@/src/montage/build";
 import type { VideoChoice, VideoPlan } from "@/src/montage/choice";
 import { defaultDurationMs } from "@/src/montage/templates";
@@ -571,6 +573,9 @@ export function ArticleStudio({
   // Clair : fond clair, boutons blancs et encre foncée (lisibles sur une photo).
   const light = c === lightColors;
   const ink = light ? c.text : "#FFFFFF";
+  const { T } = useWantedTheme();
+  /** Rien à retoucher : ni outils, ni son, ni modèles. */
+  const empty = images.length === 0;
   const musicRef = useRef<MusicStudioHandle>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
@@ -1062,9 +1067,30 @@ export function ArticleStudio({
         ? "Son sélectionné"
         : "Ajouter un son");
 
+  const undoPill = removed ? (
+    <View style={[styles.undoPill, light && lightChrome.surface]}>
+      <Text style={[styles.undoText, light && { color: c.text }]}>Média retiré</Text>
+      <Pressable
+        onPress={undoRemove}
+        style={styles.undoBtn}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="Annuler le retrait"
+      >
+        <Text style={styles.undoBtnText}>Annuler</Text>
+      </Pressable>
+    </View>
+  ) : null;
+
   return (
     <View style={[styles.root, light && { backgroundColor: c.background }]}>
-      <View style={[styles.canvas, light && { backgroundColor: c.background }]}>
+      <View
+        style={[
+          styles.canvas,
+          light && { backgroundColor: c.background },
+          empty && { backgroundColor: T.bg },
+        ]}
+      >
         {activeUri ? (
           previewSpec ? (
             <Pressable
@@ -1120,259 +1146,284 @@ export function ArticleStudio({
               onError={() => setLoadedUrl(null)}
             />
           )
-        ) : (
-          <View style={styles.empty}>
-            <Text style={[styles.emptyTitle, light && { color: c.text }]}>Ajoute des photos ou vidéos</Text>
-            <EmptyCaptureStrip
-              busy={mediaBusy}
-              onSelect={(mode) => void captureMedia(mode)}
-            />
-          </View>
-        )}
+        ) : null}
       </View>
 
-      <View
-        pointerEvents="box-none"
-        style={[styles.overlay, { paddingTop: insets.top + 4 }]}
-      >
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={onBack}
-            hitSlop={10}
-            style={[styles.iconHit, light && lightChrome.round]}
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={28} color={ink} />
-          </Pressable>
+      {empty ? (
+        <ScrollView
+          contentContainerStyle={[
+            styles.startWrap,
+            { paddingTop: insets.top + 4, paddingBottom: bottomPad },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.startHeader}>
+            <Pressable
+              onPress={onBack}
+              hitSlop={10}
+              style={styles.iconHit}
+              accessibilityRole="button"
+              accessibilityLabel="Retour"
+            >
+              <Ionicons name="chevron-back" size={24} color={T.text} />
+            </Pressable>
+            <Text style={[styles.startHeaderTitle, { color: T.text }]}>Vendre un article</Text>
+            <Pressable
+              onPress={() => setShopOpen((v) => !v)}
+              hitSlop={10}
+              style={styles.iconHit}
+              accessibilityRole="button"
+              accessibilityLabel="Boutique"
+              accessibilityState={{ expanded: shopOpen }}
+            >
+              <Ionicons name="storefront-outline" size={20} color={T.text} />
+            </Pressable>
+          </View>
 
-          <Pressable
-            style={[styles.musicPill, light && lightChrome.surface]}
-            onPress={() => setMusicOpen(true)}
-            accessibilityLabel="Choisir un son"
-          >
-            <Ionicons name="musical-notes" size={14} color={ink} />
-            <Text style={[styles.musicText, light && { color: c.text }]} numberOfLines={1}>
-              {musicLabel}
+          <SellSteps step={1} />
+
+          <View style={[styles.startCard, { backgroundColor: T.card, borderColor: T.border }]}>
+            <View style={styles.startIcon}>
+              <Ionicons name="images-outline" size={30} color={T.orange} />
+            </View>
+            <Text style={[styles.startTitle, { color: T.text }]}>Ajoute des photos ou vidéos</Text>
+            <Text style={[styles.startHint, { color: T.muted }]}>
+              Jusqu’à 12. Les filtres, le texte et le son arrivent ensuite.
             </Text>
-            {soundtrackId ? (
-              <Pressable
-                onPress={() =>
-                  void askConfirm({ title: "Retirer le son ?", confirmLabel: "Retirer" }).then((sure) => {
-                    if (sure) clearSound();
-                  })
-                }
-                hitSlop={8}
-                accessibilityLabel="Retirer le son"
-              >
-                <Ionicons name="close" size={14} color={ink} />
-              </Pressable>
-            ) : null}
-          </Pressable>
+            <EmptyCaptureStrip busy={mediaBusy} onSelect={(mode) => void captureMedia(mode)} />
+          </View>
 
-          <Pressable
-            onPress={() => setShopOpen((v) => !v)}
-            hitSlop={10}
-            style={[styles.iconHit, light && lightChrome.round]}
-            accessibilityLabel="Boutique"
-            accessibilityState={{ expanded: shopOpen }}
-          >
-            <Ionicons name="settings-outline" size={22} color={ink} />
-          </Pressable>
-        </View>
+          {undoPill}
+        </ScrollView>
+      ) : (
+        <View
+          pointerEvents="box-none"
+          style={[styles.overlay, { paddingTop: insets.top + 4 }]}
+        >
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={onBack}
+              hitSlop={10}
+              style={[styles.iconHit, light && lightChrome.round]}
+              accessibilityLabel="Retour"
+            >
+              <Ionicons name="chevron-back" size={28} color={ink} />
+            </Pressable>
 
-        <View style={styles.rightRail}>
-          {TOOLS.map((tool) => {
-            const on =
-              activeTool === tool.id ||
-              (tool.id === "frames" && activeTool === "layout");
-            return (
-              <Pressable
-                key={tool.id}
-                onPress={() => onTool(tool.id)}
-                style={({ pressed }) => [
-                  styles.toolBtn,
-                  light && lightChrome.surface,
-                  on && styles.toolBtnOn,
-                  pressed && styles.toolBtnPressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={tool.label}
-                accessibilityState={{ selected: on }}
-                hitSlop={4}
-              >
-                <Ionicons name={tool.icon} size={20} color={on ? "#FFFFFF" : ink} />
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={[styles.bottom, { paddingBottom: bottomPad }]}>
-          {templatesOpen ? (
-            <ArticleTemplatePanel
-              visible
-              selectedId={video?.templateId ?? null}
-              durationMs={video?.durationMs ?? defaultDurationMs(images.length)}
-              imageCount={images.length}
-              previewUrl={activeUrl}
-              onSelect={pickTemplate}
-              onDuration={pickDuration}
-              onNone={noTemplate}
-              onClose={() => setTemplatesOpen(false)}
-            />
-          ) : (
-            <>
-              {removed ? (
-                <View style={[styles.undoPill, light && lightChrome.surface]}>
-                  <Text style={[styles.undoText, light && { color: c.text }]}>Média retiré</Text>
-                  <Pressable
-                    onPress={undoRemove}
-                    style={styles.undoBtn}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel="Annuler le retrait"
-                  >
-                    <Text style={styles.undoBtnText}>Annuler</Text>
-                  </Pressable>
-                </View>
+            <Pressable
+              style={[styles.musicPill, light && lightChrome.surface]}
+              onPress={() => setMusicOpen(true)}
+              accessibilityLabel="Choisir un son"
+            >
+              <Ionicons name="musical-notes" size={14} color={ink} />
+              <Text style={[styles.musicText, light && { color: c.text }]} numberOfLines={1}>
+                {musicLabel}
+              </Text>
+              {soundtrackId ? (
+                <Pressable
+                  onPress={() =>
+                    void askConfirm({ title: "Retirer le son ?", confirmLabel: "Retirer" }).then((sure) => {
+                      if (sure) clearSound();
+                    })
+                  }
+                  hitSlop={8}
+                  accessibilityLabel="Retirer le son"
+                >
+                  <Ionicons name="close" size={14} color={ink} />
+                </Pressable>
               ) : null}
-              <Pressable
-                onPress={() => setTemplatesOpen(true)}
-                style={styles.chevronDown}
-                hitSlop={8}
-                accessibilityLabel="Modèles"
-              >
-                <Ionicons name="chevron-down" size={18} color={ink} />
-              </Pressable>
+            </Pressable>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.thumbs}
-              >
+            <Pressable
+              onPress={() => setShopOpen((v) => !v)}
+              hitSlop={10}
+              style={[styles.iconHit, light && lightChrome.round]}
+              accessibilityLabel="Boutique"
+              accessibilityState={{ expanded: shopOpen }}
+            >
+              <Ionicons name="settings-outline" size={22} color={ink} />
+            </Pressable>
+          </View>
+
+          <View style={styles.rightRail}>
+            {TOOLS.map((tool) => {
+              const on =
+                activeTool === tool.id ||
+                (tool.id === "frames" && activeTool === "layout");
+              return (
+                <Pressable
+                  key={tool.id}
+                  onPress={() => onTool(tool.id)}
+                  style={({ pressed }) => [
+                    styles.toolBtn,
+                    light && lightChrome.surface,
+                    on && styles.toolBtnOn,
+                    pressed && styles.toolBtnPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={tool.label}
+                  accessibilityState={{ selected: on }}
+                  hitSlop={4}
+                >
+                  <Ionicons name={tool.icon} size={20} color={on ? "#FFFFFF" : ink} />
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={[styles.bottom, { paddingBottom: bottomPad }]}>
+            {templatesOpen ? (
+              <ArticleTemplatePanel
+                visible
+                selectedId={video?.templateId ?? null}
+                durationMs={video?.durationMs ?? defaultDurationMs(images.length)}
+                imageCount={images.length}
+                previewUrl={activeUrl}
+                onSelect={pickTemplate}
+                onDuration={pickDuration}
+                onNone={noTemplate}
+                onClose={() => setTemplatesOpen(false)}
+              />
+            ) : (
+              <>
+                {undoPill}
                 <Pressable
                   onPress={() => setTemplatesOpen(true)}
-                  style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
-                  accessibilityLabel="Grille modèles"
+                  style={styles.chevronDown}
+                  hitSlop={8}
+                  accessibilityLabel="Modèles"
                 >
-                  <Ionicons
-                    name="grid-outline"
-                    size={22}
-                    color={light ? c.textMuted : "rgba(255,255,255,0.55)"}
-                  />
+                  <Ionicons name="chevron-down" size={18} color={ink} />
                 </Pressable>
 
-                {images.map((url, index) => {
-                  const uri = mediaUrl(url) ?? url;
-                  const on = index === safeIndex;
-                  return (
-                    <Pressable
-                      key={`${url}-${index}`}
-                      onPress={() => setActiveIndex(index)}
-                      style={[styles.thumb, on && styles.thumbOn, on && light && { borderColor: c.text }]}
-                    >
-                      <Image
-                        source={{ uri }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                      />
-                      {isVideoUrl(url) ? (
-                        <View style={styles.vidBadge}>
-                          <Ionicons name="play" size={10} color="#fff" />
-                        </View>
-                      ) : null}
-                      {!mediaBusy ? (
-                        <Pressable
-                          onPress={() =>
-                            void askConfirm({ title: "Retirer ce média ?", confirmLabel: "Retirer" }).then(
-                              (sure) => {
-                                if (sure) removeMedia(index);
-                              },
-                            )
-                          }
-                          hitSlop={6}
-                          style={styles.thumbRemove}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Retirer le média ${index + 1}`}
-                        >
-                          <Ionicons name="close" size={12} color="#FFFFFF" />
-                        </Pressable>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-
-                {images.length < 12 ? (
-                  <Pressable
-                    onPress={() => void captureMedia("upload")}
-                    style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
-                    accessibilityLabel="Ajouter un média"
-                  >
-                    {mediaBusy ? (
-                      <ActivityIndicator color={BRAND.orange} />
-                    ) : (
-                      <Ionicons name="add" size={26} color={BRAND.orange} />
-                    )}
-                  </Pressable>
-                ) : null}
-              </ScrollView>
-            </>
-          )}
-
-          {images.length > 0 || mediaBusy ? (
-          <View style={styles.actions}>
-            <ShipButton
-              label="Ma story"
-              variant="ghost"
-              disabled={!shopId}
-              onPress={onStory}
-              style={[
-                styles.storyBtn,
-                styles.storyBtnSurface,
-                light && lightChrome.surface,
-              ]}
-              accessibilityLabel="Ma story"
-            >
-              {shopLogoUrl ? (
-                <Image
-                  source={{ uri: mediaUrl(shopLogoUrl) ?? shopLogoUrl }}
-                  style={[styles.avatar, { borderColor: BRAND.orange }]}
-                  contentFit="cover"
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.avatar,
-                    styles.avatarFallback,
-                    { borderColor: BRAND.orange },
-                  ]}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.thumbs}
                 >
-                  <Ionicons name="person" size={12} color={ink} />
-                </View>
-              )}
-              <Text
-                style={[styles.storyText, light && { color: c.text }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-              >
-                Ma story
-              </Text>
-            </ShipButton>
+                  <Pressable
+                    onPress={() => setTemplatesOpen(true)}
+                    style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
+                    accessibilityLabel="Grille modèles"
+                  >
+                    <Ionicons
+                      name="grid-outline"
+                      size={22}
+                      color={light ? c.textMuted : "rgba(255,255,255,0.55)"}
+                    />
+                  </Pressable>
 
-            <ShipButton
-              label={mediaBusy ? "Upload…" : "Suivant"}
-              variant="orange"
-              icon="flash"
-              busy={mediaBusy}
-              disabled={!canContinue}
-              onPress={onNext}
-              style={styles.nextBtn}
-              accessibilityLabel="Suivant"
-            />
+                  {images.map((url, index) => {
+                    const uri = mediaUrl(url) ?? url;
+                    const on = index === safeIndex;
+                    return (
+                      <Pressable
+                        key={`${url}-${index}`}
+                        onPress={() => setActiveIndex(index)}
+                        style={[styles.thumb, on && styles.thumbOn, on && light && { borderColor: c.text }]}
+                      >
+                        <Image
+                          source={{ uri }}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                        />
+                        {isVideoUrl(url) ? (
+                          <View style={styles.vidBadge}>
+                            <Ionicons name="play" size={10} color="#fff" />
+                          </View>
+                        ) : null}
+                        {!mediaBusy ? (
+                          <Pressable
+                            onPress={() =>
+                              void askConfirm({ title: "Retirer ce média ?", confirmLabel: "Retirer" }).then(
+                                (sure) => {
+                                  if (sure) removeMedia(index);
+                                },
+                              )
+                            }
+                            hitSlop={6}
+                            style={styles.thumbRemove}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Retirer le média ${index + 1}`}
+                          >
+                            <Ionicons name="close" size={12} color="#FFFFFF" />
+                          </Pressable>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+
+                  {images.length < 12 ? (
+                    <Pressable
+                      onPress={() => void captureMedia("upload")}
+                      style={[styles.thumbSlot, light && { backgroundColor: "#FFFFFF" }]}
+                      accessibilityLabel="Ajouter un média"
+                    >
+                      {mediaBusy ? (
+                        <ActivityIndicator color={BRAND.orange} />
+                      ) : (
+                        <Ionicons name="add" size={26} color={BRAND.orange} />
+                      )}
+                    </Pressable>
+                  ) : null}
+                </ScrollView>
+              </>
+            )}
+
+            <View style={styles.actions}>
+              <ShipButton
+                label="Ma story"
+                variant="ghost"
+                disabled={!shopId}
+                onPress={onStory}
+                style={[
+                  styles.storyBtn,
+                  styles.storyBtnSurface,
+                  light && lightChrome.surface,
+                ]}
+                accessibilityLabel="Ma story"
+              >
+                {shopLogoUrl ? (
+                  <Image
+                    source={{ uri: mediaUrl(shopLogoUrl) ?? shopLogoUrl }}
+                    style={[styles.avatar, { borderColor: BRAND.orange }]}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.avatar,
+                      styles.avatarFallback,
+                      { borderColor: BRAND.orange },
+                    ]}
+                  >
+                    <Ionicons name="person" size={12} color={ink} />
+                  </View>
+                )}
+                <Text
+                  style={[styles.storyText, light && { color: c.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
+                  Ma story
+                </Text>
+              </ShipButton>
+
+              <ShipButton
+                label={mediaBusy ? "Upload…" : "Suivant"}
+                variant="orange"
+                icon="flash"
+                busy={mediaBusy}
+                disabled={!canContinue}
+                onPress={onNext}
+                style={styles.nextBtn}
+                accessibilityLabel="Suivant"
+              />
+            </View>
           </View>
-          ) : null}
         </View>
-      </View>
+      )}
 
       {shopOpen ? (
         <>
@@ -1865,14 +1916,6 @@ const styles = StyleSheet.create({
     maxHeight: 48,
     paddingVertical: 0,
   },
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 120,
-  },
   stripWrap: { width: "100%", alignItems: "center" },
   modeScroll: { flexGrow: 0, width: "100%", height: 124 },
   emptyModeItem: {
@@ -1942,11 +1985,27 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND.orange,
     marginTop: 2,
   },
-  emptyTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "800",
-    textAlign: "center",
-    marginBottom: 4,
+  startWrap: { flexGrow: 1, gap: 12, paddingHorizontal: 16 },
+  startHeader: { flexDirection: "row", alignItems: "center" },
+  startHeaderTitle: { flex: 1, fontSize: 18, fontWeight: "800", textAlign: "center" },
+  startCard: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingVertical: 24,
+    overflow: "hidden",
   },
+  startIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,90,31,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  startTitle: { fontSize: 18, fontWeight: "800", textAlign: "center", paddingHorizontal: 16 },
+  startHint: { fontSize: 13, lineHeight: 18, textAlign: "center", paddingHorizontal: 24 },
 });

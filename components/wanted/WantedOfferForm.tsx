@@ -6,7 +6,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 
 import { ShopPicker, type ShopPickerShop } from "@/components/profile/ShopPicker";
 import { MediaStrip } from "@/components/publish/MediaStrip";
-import { Field, FormSheet } from "@/components/shop-users/PartnerForms";
+import { FormSheet } from "@/components/shop-users/PartnerForms";
+import { FormInput } from "@/components/ui/FormInput";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { api, ApiError } from "@/src/api";
 import { reverseGeo } from "@/src/cities";
@@ -150,7 +151,6 @@ export function WantedOfferForm({
         title="J’ai ça"
         message="Cette demande concerne un article neuf : il faut une boutique pour y répondre."
         submitLabel="Créer ma boutique"
-        cancelLabel="Fermer"
         onClose={onClose}
         onSubmit={() => {
           onClose();
@@ -187,10 +187,10 @@ export function WantedOfferForm({
           Pas besoin de boutique pour proposer une occasion.
         </Text>
       )}
-      <Field
+      <FormInput
         label={`Ton prix (${request.currency ?? "USD"})`}
         value={price}
-        onChangeText={(text) => setPrice(sanitizePriceInput(text))}
+        onChangeText={(text: string) => setPrice(sanitizePriceInput(text))}
         placeholder="Ex. 45"
         keyboardType="decimal-pad"
       />
@@ -214,10 +214,10 @@ export function WantedOfferForm({
           category={request.category}
         />
       </View>
-      <Field
+      <FormInput
         label="Message (facultatif)"
         value={message}
-        onChangeText={(text) => setMessage(text.slice(0, 1000))}
+        onChangeText={(text: string) => setMessage(text.slice(0, 1000))}
         placeholder="État, délai, précisions…"
         multiline
       />
@@ -232,9 +232,9 @@ export function WantedOfferForm({
           {point ? "Position enregistrée" : "Utiliser ma position"}
         </Text>
       </Pressable>
-      <Field label="Commune" value={commune} onChangeText={setCommune} />
-      <Field label="Quartier (facultatif)" value={quartier} onChangeText={setQuartier} />
-      <Field label="Avenue (facultatif)" value={avenue} onChangeText={setAvenue} />
+      <FormInput label="Commune" value={commune} onChangeText={setCommune} />
+      <FormInput label="Quartier (facultatif)" value={quartier} onChangeText={setQuartier} />
+      <FormInput label="Avenue (facultatif)" value={avenue} onChangeText={setAvenue} />
     </FormSheet>
   );
 }

@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,13 +18,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
+import { CategoryPicker } from "@/components/publish/CategoryPicker";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { MyStorySheet } from "@/components/publish/MyStorySheet";
 import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
+import { SellCta, SellSteps } from "@/components/publish/SellKit";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
-import { ShipButton } from "@/components/ui/ShipButton";
-import { api, isVideoUrl } from "@/src/api";
+import { useWantedTheme } from "@/components/wanted/wanted-theme";
+import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { goBack, useGuardedClose, usePageBack } from "@/src/nav/back";
 import {
   cancelDraftMix,
@@ -66,18 +69,10 @@ import {
   normalizeMotions,
   type LocalSoundtrackClip,
 } from "@/src/soundtrack";
-import {
-  categories,
-  categoryLabel,
-  categoryLooks,
-  colors,
-  HAIRLINE,
-  type ThemeColors,
-} from "@/src/theme";
+import { categories, categoryLabel } from "@/src/theme";
 import { useCities } from "@/src/cities";
 import { showToast } from "@/src/toast";
 import type { FeedPage, Product } from "@/src/types";
-import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
 
 export type SellShop = {
@@ -102,9 +97,10 @@ export function SellFlow({
   onBack: () => void;
   onNeedShop: () => void;
 }) {
-  const c = useColors();
+  const { T } = useWantedTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => makeSellStyles(c), [c]);
+  const styles = useMemo(() => makeSellStyles(T), [T]);
+  const [focus, setFocus] = useState("");
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
   const [step, setStep] = useState(1);
@@ -121,7 +117,6 @@ export function SellFlow({
   );
   const [quantity, setQuantity] = useState("1");
   const [category, setCategory] = useState("");
-  const [categoryOpen, setCategoryOpen] = useState(false);
   const [extraCategories, setExtraCategories] = useState<string[]>([]);
   const categoryTouched = useRef(false);
   const [description, setDescription] = useState("");
@@ -422,7 +417,6 @@ export function SellFlow({
     }
     if (!category.trim()) {
       setStep(2);
-      setCategoryOpen(true);
       showToast("Choisis une catégorie", "error");
       return;
     }
@@ -542,7 +536,6 @@ export function SellFlow({
       setQuantity("1");
       categoryTouched.current = false;
       setCategory("");
-      setCategoryOpen(false);
       setDescription("");
       setPickedColors([]);
       setPickedSizes([]);
@@ -637,382 +630,362 @@ export function SellFlow({
     );
   }
 
+  const cover = images.find((url) => !isVideoUrl(url));
+  const coverUri = cover ? (mediaUrl(cover) ?? cover) : null;
+  const sizes = sizeGroups(category, pickedSizes);
+  const picked = pickedColors.length + pickedSizes.length;
+  /** Contour orange sur le champ en cours de saisie. */
+  const watch = (name: string) => ({
+    onFocus: () => setFocus(name),
+    onBlur: () => setFocus((current) => (current === name ? "" : current)),
+  });
+
+  function stepQuantity(delta: number) {
+    const next = (Number.parseInt(quantity, 10) || 0) + delta;
+    setQuantity(String(Math.max(1, Math.min(100_000, next))));
+  }
+
+  function continueToPublish() {
+    if (title.trim().length < 2) {
+      showToast("Indique un titre", "error");
+      return;
+    }
+    if (!price) {
+      showToast("Indique un prix", "error");
+      return;
+    }
+    if (!category) {
+      showToast("Choisis une catégorie", "error");
+      return;
+    }
+    const invalid = measuresError(measures);
+    if (invalid) {
+      showToast(invalid, "error");
+      return;
+    }
+    setStep(3);
+  }
+
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.background }}
+      style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
       <ScrollView
-        style={{ flex: 1, backgroundColor: c.background }}
+        key={step}
+        style={styles.screen}
         contentContainerStyle={[
           styles.wrap,
-          {
-            paddingTop: insets.top + 12,
-            paddingBottom: insets.bottom + 112,
-            paddingHorizontal: 20,
-          },
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 112 },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
       >
-        <IconBackButton
-          color={c.text}
-          accessibilityLabel="Étape précédente"
-          onPress={() => setStep((value) => value - 1)}
-        />
-
-        <View style={styles.bars}>
-          {[1, 2, 3].map((n) => (
-            <View
-              key={n}
-              style={[
-                styles.bar,
-                n < step && styles.barDone,
-                n === step && styles.barNow,
-              ]}
-            />
-          ))}
+        <View style={styles.header}>
+          <IconBackButton
+            color={T.text}
+            accessibilityLabel="Étape précédente"
+            onPress={() => setStep((value) => value - 1)}
+          />
+          <Text style={styles.headerTitle}>Vendre un article</Text>
+          <View style={styles.headerSpace} />
         </View>
-        <Text style={styles.kicker}>
-          {step === 2 ? "Prix · 2/3" : "Poster · 3/3"}
-        </Text>
-        <Text style={styles.title}>
-          {step === 2 ? "Prix & détails" : "Poster"}
-        </Text>
+
+        <SellSteps step={step === 3 ? 3 : 2} disabled={busy} onStep={setStep} />
 
         {step === 2 ? (
-          <Animated.View
-            entering={FadeInRight.springify()}
-            style={styles.block}
-          >
-            <Text style={styles.label}>Titre</Text>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Nom d’article ou produit"
-              placeholderTextColor={c.textMuted}
-              style={styles.input}
-            />
-            <View style={styles.priceLine}>
-              <TextInput
-                value={price}
-                onChangeText={(value) => setPrice(sanitizePriceInput(value))}
-                keyboardType="decimal-pad"
-                placeholder="Prix"
-                placeholderTextColor={c.textMuted}
-                style={[styles.input, styles.priceInput, styles.priceField]}
-              />
-              {APP_CURRENCIES.map((item) => (
+          <Animated.View entering={FadeInRight.springify()} style={styles.block}>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Ton article</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.thumbs}
+              >
+                {images.map((url, index) => (
+                  <View key={`${url}-${index}`} style={styles.thumb}>
+                    {isVideoUrl(url) ? (
+                      <Ionicons name="play" size={18} color={T.orange} />
+                    ) : (
+                      <Image
+                        source={{ uri: mediaUrl(url) ?? url }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                      />
+                    )}
+                  </View>
+                ))}
                 <Pressable
-                  key={item}
-                  onPress={() => {
-                    if (item === currency) return;
-                    setCurrency(item);
-                    setPrice("");
-                  }}
-                  style={[styles.curChip, currency === item && styles.chipOn]}
+                  onPress={() => setStep(1)}
+                  style={[styles.thumb, styles.thumbEdit]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Modifier les photos"
                 >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      currency === item && styles.chipTextOn,
-                    ]}
-                  >
-                    {item}
-                  </Text>
+                  <Ionicons name="create-outline" size={18} color={T.orange} />
+                  <Text style={styles.thumbEditText}>Modifier</Text>
                 </Pressable>
-              ))}
-              <TextInput
-                value={quantity}
-                onChangeText={setQuantity}
-                keyboardType="number-pad"
-                placeholder="Qté"
-                placeholderTextColor={c.textMuted}
-                style={[styles.input, styles.qtyField]}
-              />
-            </View>
+              </ScrollView>
 
-            <Pressable
-              onPress={() => setCategoryOpen((value) => !value)}
-              style={[styles.more, category ? styles.moreOn : null]}
-            >
-              <View style={styles.moreIcon}>
-                <Ionicons name="grid" size={18} color={c.primary} />
+              <Text style={styles.label}>Titre</Text>
+              <View style={[styles.field, focus === "title" && styles.focused]}>
+                <Ionicons name="pricetag-outline" size={18} color={T.orange} />
+                <TextInput
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="Nom d’article ou produit"
+                  placeholderTextColor={T.muted}
+                  accessibilityLabel="Titre"
+                  style={styles.fieldInput}
+                  {...watch("title")}
+                />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.moreTitle}>
-                  Catégorie{category ? ` · ${categoryLabel(category)}` : ""}
-                </Text>
-                <Text style={styles.moreSub}>
-                  {category ? "Obligatoire" : "Obligatoire · aucune sélection"}
-                </Text>
-              </View>
-              <Ionicons
-                name={categoryOpen ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={c.textMuted}
-              />
-            </Pressable>
 
-            {categoryOpen ? (
-              <View style={styles.catGrid}>
-                {categoryOptions.map((item) => {
-                  const look =
-                    item in categoryLooks
-                      ? categoryLooks[item as (typeof categories)[number]]
-                      : {
-                          icon: "pricetag" as const,
-                          colors: ["#8E8E93", "#8E8E93"] as [string, string],
-                        };
-                  const on = category === item;
+              <Text style={styles.label}>Prix</Text>
+              <View style={[styles.field, styles.priceBox, focus === "price" && styles.focused]}>
+                <TextInput
+                  value={price}
+                  onChangeText={(value) => setPrice(sanitizePriceInput(value))}
+                  keyboardType="decimal-pad"
+                  placeholder="Prix"
+                  placeholderTextColor={T.muted}
+                  accessibilityLabel="Prix"
+                  style={[styles.fieldInput, styles.price]}
+                  {...watch("price")}
+                />
+                {APP_CURRENCIES.map((item) => {
+                  const on = currency === item;
                   return (
                     <Pressable
                       key={item}
                       onPress={() => {
-                        categoryTouched.current = true;
-                        setCategory(item);
+                        if (on) return;
+                        setCurrency(item);
+                        setPrice("");
                       }}
-                      style={[styles.cat, on && styles.catOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      style={[styles.currency, on && styles.currencyOn]}
                     >
-                      <View
-                        style={[
-                          styles.catIcon,
-                          { backgroundColor: look.colors[0] },
-                        ]}
-                      >
-                        <Ionicons name={look.icon} size={18} color="#fff" />
-                      </View>
-                      <Text style={styles.catText}>{categoryLabel(item)}</Text>
-                      {on ? <View style={styles.catDot} /> : null}
+                      <Text style={[styles.currencyText, on && styles.currencyTextOn]}>{item}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-            ) : null}
 
-            <Pressable
-              onPress={() => setOptionsOpen((value) => !value)}
-              style={[
-                styles.more,
-                (pickedColors.length > 0 || pickedSizes.length > 0) &&
-                  styles.moreOn,
-              ]}
-            >
-              <View style={styles.moreIcon}>
-                <Ionicons name="color-palette" size={18} color="#FFB067" />
+              <View style={styles.quantityLine}>
+                <Text style={[styles.label, styles.fill]}>Quantité en stock</Text>
+                <Pressable
+                  onPress={() => stepQuantity(-1)}
+                  style={styles.round}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retirer un exemplaire"
+                >
+                  <Ionicons name="remove" size={18} color={T.text} />
+                </Pressable>
+                <TextInput
+                  value={quantity}
+                  onChangeText={setQuantity}
+                  keyboardType="number-pad"
+                  placeholder="Qté"
+                  placeholderTextColor={T.muted}
+                  accessibilityLabel="Quantité"
+                  style={[styles.quantity, focus === "quantity" && styles.focused]}
+                  {...watch("quantity")}
+                />
+                <Pressable
+                  onPress={() => stepQuantity(1)}
+                  style={styles.round}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajouter un exemplaire"
+                >
+                  <Ionicons name="add" size={18} color={T.text} />
+                </Pressable>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.moreTitle}>
-                  Plus d’options
-                  {pickedColors.length + pickedSizes.length > 0
-                    ? ` · ${pickedColors.length + pickedSizes.length}`
-                    : ""}
-                </Text>
-                <Text style={styles.moreSub}>Couleurs, tailles</Text>
-              </View>
-              <Ionicons
-                name={optionsOpen ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={c.textMuted}
-              />
-            </Pressable>
+            </View>
 
-            {optionsOpen ? (
-              <View style={styles.options}>
-                <Text style={styles.label}>Couleurs</Text>
-                <View style={styles.rowWrap}>
-                  {PRESET_COLORS.map((item) => {
-                    const on = pickedColors.includes(item.name);
-                    return (
-                      <Pressable
-                        key={item.name}
-                        onPress={() =>
-                          toggle(pickedColors, item.name, setPickedColors)
-                        }
-                        style={[styles.swatchWrap, on && styles.swatchWrapOn]}
-                      >
-                        <ColorSwatch name={item.hex} size={28} />
-                        <Text style={styles.swatchName}>{item.name}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Text style={styles.label}>Tailles vêtements</Text>
-                <View style={styles.rowWrap}>
-                  {CLOTHING_SIZES.map((item) => (
-                    <Pressable
-                      key={item}
-                      onPress={() => toggle(pickedSizes, item, setPickedSizes)}
-                      style={[
-                        styles.chip,
-                        pickedSizes.includes(item) && styles.chipOn,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          pickedSizes.includes(item) && styles.chipTextOn,
-                        ]}
-                      >
-                        {item}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <Text style={styles.label}>Pointures</Text>
-                <View style={styles.rowWrap}>
-                  {SHOE_SIZES.map((item) => (
-                    <Pressable
-                      key={item}
-                      onPress={() => toggle(pickedSizes, item, setPickedSizes)}
-                      style={[
-                        styles.chip,
-                        pickedSizes.includes(item) && styles.chipOn,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          pickedSizes.includes(item) && styles.chipTextOn,
-                        ]}
-                      >
-                        {item}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <Text style={styles.location}>
-                  Localisation boutique · {shopCity}
+            <View style={styles.card}>
+              <View style={styles.cardHead}>
+                <Text style={[styles.cardTitle, styles.fill]}>Catégorie</Text>
+                <Text style={[styles.badge, category ? styles.badgeDone : null]}>
+                  {category ? categoryLabel(category) : "Obligatoire"}
                 </Text>
               </View>
-            ) : null}
-
-            <View style={styles.measures}>
-              <ProductMeasuresFields
-                value={measures}
-                onChange={(changed) =>
-                  setMeasures((prev) => ({ ...prev, ...changed }))
-                }
+              <CategoryPicker
+                options={categoryOptions}
+                value={category}
+                onChange={(next) => {
+                  categoryTouched.current = true;
+                  setCategory(next);
+                }}
               />
             </View>
 
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Confort, style et élégance"
-              placeholderTextColor={c.textMuted}
-              style={[styles.input, styles.area]}
-              multiline
-              textAlignVertical="top"
-            />
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Détails (facultatif)</Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Confort, style et élégance"
+                placeholderTextColor={T.muted}
+                accessibilityLabel="Description"
+                style={[styles.area, focus === "details" && styles.focused]}
+                multiline
+                textAlignVertical="top"
+                {...watch("details")}
+              />
 
-            <ShipButton
-              label="Suivant"
-              variant="orange"
-              icon="arrow-forward"
-              disabled={!price || title.trim().length < 2}
-              onPress={() => {
-                if (!category) {
-                  setCategoryOpen(true);
-                  showToast("Choisis une catégorie", "error");
-                  return;
-                }
-                const invalid = measuresError(measures);
-                if (invalid) {
-                  showToast(invalid, "error");
-                  return;
-                }
-                setStep(3);
-              }}
-              style={styles.step3Publish}
-            />
+              <Pressable
+                onPress={() => setOptionsOpen((value) => !value)}
+                style={[styles.more, picked > 0 && styles.moreOn]}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: optionsOpen }}
+              >
+                <Ionicons name="color-palette" size={20} color={T.orange} />
+                <Text style={[styles.moreTitle, styles.fill]}>
+                  {sizes.clothing || sizes.shoes ? "Couleurs et tailles" : "Couleurs"}
+                  {picked > 0 ? ` · ${picked}` : ""}
+                </Text>
+                <Ionicons
+                  name={optionsOpen ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={T.muted}
+                />
+              </Pressable>
+
+              {optionsOpen ? (
+                <View style={styles.options}>
+                  {sizes.clothing || sizes.shoes ? <Text style={styles.label}>Couleurs</Text> : null}
+                  <View style={styles.rowWrap}>
+                    {PRESET_COLORS.map((item) => {
+                      const on = pickedColors.includes(item.name);
+                      return (
+                        <Pressable
+                          key={item.name}
+                          onPress={() => toggle(pickedColors, item.name, setPickedColors)}
+                          style={[styles.swatch, on && styles.selected]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: on }}
+                        >
+                          <ColorSwatch name={item.hex} size={28} />
+                          <Text style={styles.swatchName}>{item.name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {[
+                    { label: "Tailles vêtements", list: CLOTHING_SIZES, shown: sizes.clothing },
+                    { label: "Pointures", list: SHOE_SIZES, shown: sizes.shoes },
+                  ]
+                    .filter((group) => group.shown)
+                    .map((group) => (
+                      <View key={group.label} style={styles.options}>
+                        <Text style={styles.label}>{group.label}</Text>
+                        <View style={styles.rowWrap}>
+                          {group.list.map((item) => {
+                            const on = pickedSizes.includes(item);
+                            return (
+                              <Pressable
+                                key={item}
+                                onPress={() => toggle(pickedSizes, item, setPickedSizes)}
+                                style={[styles.chip, on && styles.selected]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: on }}
+                              >
+                                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                                  {item}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ))}
+                </View>
+              ) : null}
+
+              <ProductMeasuresFields
+                value={measures}
+                onChange={(changed) => setMeasures((prev) => ({ ...prev, ...changed }))}
+              />
+            </View>
+
+            <SellCta label="Continuer" icon="arrow-forward" onPress={continueToPublish} />
           </Animated.View>
         ) : null}
 
         {step === 3 ? (
-          <Animated.View
-            entering={FadeInRight.springify()}
-            style={styles.block}
-          >
-            <View style={styles.preview}>
-              <Text style={styles.previewShop}>{shop?.name}</Text>
-              <Text style={styles.previewTitle}>
-                {title.trim() || "Sans titre"}
-              </Text>
-              <Text style={styles.previewPrice}>
-                {formatMoney(priceToCents(price), currency)} · stock {quantity}
-              </Text>
-              <Text style={styles.previewMeta}>
-                {category ? categoryLabel(category) : "Catégorie requise"} · {shopCity} · {images.length}{" "}
-                média
-                {images.length > 1 ? "s" : ""}
-                {soundtrackId ? " · son" : ""}
-              </Text>
-              {pickedColors.length > 0 ? (
+          <Animated.View entering={FadeInRight.springify()} style={styles.block}>
+            <View style={[styles.card, styles.preview]}>
+              {coverUri ? (
+                <Image source={{ uri: coverUri }} style={styles.cover} contentFit="contain" />
+              ) : null}
+              <View style={styles.previewBody}>
+                <Text style={styles.previewShop}>{shop?.name}</Text>
+                <Text style={styles.previewTitle}>{title.trim() || "Sans titre"}</Text>
+                <Text style={styles.previewPrice}>
+                  {formatMoney(priceToCents(price), currency)}
+                </Text>
                 <View style={styles.rowWrap}>
-                  {pickedColors.map((name) => (
-                    <ColorSwatch
-                      key={name}
-                      name={
-                        PRESET_COLORS.find((item) => item.name === name)?.hex ??
-                        name
-                      }
-                      size={18}
-                    />
+                  {[
+                    category ? categoryLabel(category) : "Catégorie requise",
+                    `Stock ${quantity}`,
+                    shopCity,
+                    `${images.length} média${images.length > 1 ? "s" : ""}`,
+                    ...(soundtrackId ? ["Avec son"] : []),
+                  ].map((tag) => (
+                    <Text key={tag} style={styles.tag}>
+                      {tag}
+                    </Text>
                   ))}
                 </View>
-              ) : null}
-              {pickedSizes.length > 0 ? (
-                <Text style={styles.previewMeta}>
-                  Tailles : {pickedSizes.join(", ")}
-                </Text>
-              ) : null}
-              {formatMeasures(measures) ? (
-                <Text style={styles.previewMeta}>
-                  Poids et dimensions : {formatMeasures(measures)}
-                </Text>
-              ) : null}
-              {description.trim() ? (
-                <Text style={styles.previewDesc}>{description.trim()}</Text>
-              ) : null}
+                {pickedColors.length > 0 ? (
+                  <View style={styles.rowWrap}>
+                    {pickedColors.map((name) => (
+                      <ColorSwatch
+                        key={name}
+                        name={PRESET_COLORS.find((item) => item.name === name)?.hex ?? name}
+                        size={18}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+                {pickedSizes.length > 0 ? (
+                  <Text style={styles.previewMeta}>Tailles : {pickedSizes.join(", ")}</Text>
+                ) : null}
+                {formatMeasures(measures) ? (
+                  <Text style={styles.previewMeta}>
+                    Poids et dimensions : {formatMeasures(measures)}
+                  </Text>
+                ) : null}
+                {description.trim() ? (
+                  <Text style={styles.previewDesc}>{description.trim()}</Text>
+                ) : null}
+              </View>
             </View>
-            <View style={styles.escrow}>
-              <Text style={styles.escrowText}>
-                Tu vends en vidéo. L’argent de l’acheteur est bloqué jusqu’à la
-                réception.
+            <View style={styles.reassure}>
+              <Ionicons name="shield-checkmark" size={16} color={T.activeFg} />
+              <Text style={styles.reassureText}>
+                Tu vends en vidéo. L’argent de l’acheteur est bloqué jusqu’à la réception.
               </Text>
             </View>
-            <View style={styles.step3Actions}>
-              <ShipButton
-                label="Retour"
-                variant="ghost"
-                icon="chevron-back"
-                disabled={busy}
-                onPress={() => setStep(2)}
-                style={styles.step3Side}
-                accessibilityLabel="Retour"
-              />
-              <ShipButton
-                label="Brouillon"
-                variant="ghost"
-                icon="document-outline"
-                disabled={busy}
-                onPress={() => void save("DRAFT")}
-                style={styles.step3Side}
-              />
-            </View>
-            <ShipButton
+            <SellCta
               label={busy ? "Publication…" : "Publier maintenant"}
-              variant="orange"
               icon="rocket-outline"
               busy={busy}
-              disabled={busy}
               onPress={() => void save("ACTIVE")}
-              style={styles.step3Publish}
             />
+            <Pressable
+              onPress={() => void save("DRAFT")}
+              disabled={busy}
+              style={[styles.draft, busy && styles.off]}
+              accessibilityRole="button"
+              accessibilityLabel="Enregistrer en brouillon"
+            >
+              <Ionicons name="document-outline" size={18} color={T.text} />
+              <Text style={styles.draftText}>Enregistrer en brouillon</Text>
+            </Pressable>
           </Animated.View>
         ) : null}
 
@@ -1027,217 +1000,209 @@ export function SellFlow({
   );
 }
 
-function makeSellStyles(c: ThemeColors = colors) {
+/** Tailles utiles à la catégorie ; une taille déjà cochée reste visible. */
+function sizeGroups(category: string, picked: string[]) {
+  const none = ["Tech", "Aliment", "Beauté", "Parfum", "Savon", "Lotion", "Coiffure", "Livres", "Gaming"];
+  const unsized = none.includes(category);
+  return {
+    clothing:
+      (!unsized && category !== "Chaussures") || picked.some((s) => CLOTHING_SIZES.includes(s as never)),
+    shoes:
+      (!unsized && category !== "Vêtements") || picked.some((s) => SHOE_SIZES.includes(s as never)),
+  };
+}
+
+const NO_OUTLINE = Platform.select({
+  web: { outlineStyle: "solid" as const, outlineWidth: 0 },
+  default: {},
+});
+
+function makeSellStyles(T: ReturnType<typeof useWantedTheme>["T"]) {
   return StyleSheet.create({
-    wrap: { gap: 12, paddingBottom: 28 },
-    back: {
-      alignSelf: "flex-start",
+    screen: { flex: 1, backgroundColor: T.bg },
+    wrap: { gap: 12, paddingHorizontal: 16 },
+    fill: { flex: 1, minWidth: 0 },
+    header: { flexDirection: "row", alignItems: "center" },
+    headerTitle: {
+      flex: 1,
+      color: T.text,
+      fontSize: 18,
+      fontWeight: "800",
+      textAlign: "center",
+    },
+    headerSpace: { width: 34 },
+    block: { gap: 12 },
+    card: {
+      backgroundColor: T.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: T.border,
+      padding: 14,
+      gap: 10,
+    },
+    cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cardTitle: { color: T.text, fontSize: 17, fontWeight: "800" },
+    badge: { color: T.orange, fontSize: 12, fontWeight: "800" },
+    badgeDone: { color: T.activeFg },
+    label: { color: T.muted, fontSize: 12, fontWeight: "700" },
+    thumbs: { gap: 8 },
+    thumb: {
+      width: 64,
+      height: 64,
+      borderRadius: 14,
+      overflow: "hidden",
+      backgroundColor: T.cardSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    thumbEdit: { borderWidth: 1, borderColor: T.orange, borderStyle: "dashed", gap: 2 },
+    thumbEditText: { color: T.text, fontSize: 10, fontWeight: "800" },
+    field: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      paddingRight: 16,
-      overflow: "visible",
+      gap: 10,
+      minHeight: 52,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      paddingHorizontal: 14,
     },
-    backText: {
-      color: c.text,
-      fontWeight: "700",
-      includeFontPadding: false,
-      paddingRight: 12,
-      flexShrink: 0,
-    },
-    bars: { flexDirection: "row", gap: 6 },
-    bar: {
+    fieldInput: {
       flex: 1,
-      height: 4,
+      minWidth: 0,
+      color: T.text,
+      fontSize: 15,
+      fontWeight: "600",
+      paddingVertical: 12,
+      ...NO_OUTLINE,
+    },
+    focused: { borderColor: T.orange },
+    priceBox: { gap: 6, paddingRight: 8 },
+    price: { fontSize: 22, fontWeight: "800" },
+    currency: {
+      minWidth: 48,
+      height: 36,
+      paddingHorizontal: 10,
       borderRadius: 999,
-      backgroundColor: HAIRLINE,
+      alignItems: "center",
+      justifyContent: "center",
     },
-    barDone: { backgroundColor: c.primary },
-    barNow: { backgroundColor: c.primary },
-    kicker: {
-      color: c.textMuted,
-      fontSize: 10,
-      fontWeight: "800",
-      letterSpacing: 1.4,
-      textTransform: "uppercase",
+    currencyOn: { backgroundColor: T.orange },
+    currencyText: { color: T.muted, fontSize: 12, fontWeight: "800" },
+    currencyTextOn: { color: "#fff" },
+    quantityLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    round: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: T.cardSoft,
+      borderWidth: 1,
+      borderColor: T.border,
+      alignItems: "center",
+      justifyContent: "center",
     },
-    title: { color: c.text, fontSize: 26, fontWeight: "800" },
-    block: { gap: 10 },
-    label: { color: c.textMuted, fontWeight: "700", fontSize: 12 },
-    input: {
-      backgroundColor: c.card,
+    quantity: {
+      width: 64,
+      height: 40,
       borderRadius: 14,
-      color: c.text,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      color: T.text,
+      fontSize: 16,
+      fontWeight: "800",
+      textAlign: "center",
+      paddingVertical: 0,
+      ...NO_OUTLINE,
+    },
+    area: {
+      minHeight: 84,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      color: T.text,
       paddingHorizontal: 14,
       paddingVertical: 12,
+      ...NO_OUTLINE,
     },
-    area: { minHeight: 90, textAlignVertical: "top" },
-    priceLine: {
+    more: {
       flexDirection: "row",
-      alignItems: "stretch",
-      gap: 6,
-      height: 48,
+      alignItems: "center",
+      gap: 10,
+      minHeight: 48,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.cardSoft,
+      paddingHorizontal: 14,
     },
-    priceInput: { fontSize: 16, fontWeight: "800" },
-    priceField: {
-      flex: 1,
-      minWidth: 72,
-      height: 48,
-      paddingVertical: 0,
-      textAlignVertical: "center",
-    },
-    qtyField: {
-      width: 64,
-      height: 48,
-      paddingHorizontal: 8,
-      paddingVertical: 0,
-      textAlign: "center",
-      textAlignVertical: "center",
-    },
+    moreOn: { borderColor: T.orange },
+    moreTitle: { color: T.text, fontSize: 13.5, fontWeight: "800" },
+    options: { gap: 8 },
     rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: 999,
-      backgroundColor: c.card,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
-    },
-    curChip: {
-      height: 48,
-      minWidth: 48,
-      paddingHorizontal: 8,
-      borderRadius: 14,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: c.card,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: HAIRLINE,
-    },
-    chipOn: { backgroundColor: c.primary, borderColor: c.primary },
-    chipText: { color: c.text, fontWeight: "800", fontSize: 12 },
-    chipTextOn: { color: c.primaryForeground },
-    catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    cat: {
-      width: "48%",
-      flexGrow: 1,
-      flexBasis: "46%",
-      borderRadius: 18,
-      padding: 12,
-      gap: 8,
-      backgroundColor: c.card,
+      backgroundColor: T.cardSoft,
       borderWidth: 1,
-      borderColor: HAIRLINE,
+      borderColor: T.border,
     },
-    catOn: {
-      borderColor: `${c.primary}88`,
-      backgroundColor: `${c.primary}22`,
-    },
-    catIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    catText: { color: c.text, fontWeight: "800", fontSize: 13 },
-    catDot: {
-      position: "absolute",
-      top: 10,
-      right: 10,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: c.primary,
-    },
-    more: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      borderRadius: 18,
-      padding: 12,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
-    },
-    moreOn: {
-      borderColor: `${c.primary}66`,
-      backgroundColor: `${c.primary}14`,
-    },
-    moreIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 14,
-      backgroundColor: `${c.primary}22`,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    moreTitle: { color: c.text, fontWeight: "800" },
-    moreSub: { color: c.textMuted, fontSize: 12, marginTop: 2 },
-    options: { gap: 10 },
-    measures: {
-      borderRadius: 18,
-      padding: 14,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: HAIRLINE,
-    },
-    swatchWrap: {
+    chipText: { color: T.muted, fontWeight: "700", fontSize: 12 },
+    chipTextOn: { color: T.text, fontWeight: "800" },
+    selected: { backgroundColor: "rgba(255,90,31,0.16)", borderColor: T.orange },
+    swatch: {
       width: 72,
       alignItems: "center",
       gap: 6,
       padding: 8,
       borderRadius: 16,
-      backgroundColor: c.card,
+      backgroundColor: T.cardSoft,
       borderWidth: 1,
-      borderColor: "transparent",
+      borderColor: T.border,
     },
-    swatchWrapOn: {
-      borderColor: c.primary,
-      backgroundColor: `${c.primary}22`,
+    swatchName: { color: T.text, fontSize: 10, fontWeight: "700" },
+    preview: { padding: 0, gap: 0, overflow: "hidden" },
+    cover: { width: "100%", height: 300, backgroundColor: T.cardSoft },
+    previewBody: { padding: 14, gap: 8 },
+    previewShop: { color: T.activeFg, fontWeight: "700", fontSize: 12 },
+    previewTitle: { color: T.text, fontWeight: "800", fontSize: 20 },
+    previewPrice: { color: T.orange, fontWeight: "800", fontSize: 24 },
+    tag: {
+      color: T.text,
+      fontSize: 11.5,
+      fontWeight: "700",
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: T.cardSoft,
+      overflow: "hidden",
     },
-    swatchName: { color: c.text, fontSize: 10, fontWeight: "700" },
-    location: { color: c.textMuted, fontSize: 12 },
-    preview: {
-      backgroundColor: c.card,
-      borderRadius: 20,
-      padding: 16,
-      gap: 6,
-    },
-    previewShop: { color: c.emerald, fontWeight: "700", fontSize: 12 },
-    previewTitle: { color: c.text, fontWeight: "800", fontSize: 20 },
-    previewPrice: { color: c.emerald, fontWeight: "800", fontSize: 22 },
-    previewMeta: { color: c.textMuted },
-    previewDesc: { color: c.text, marginTop: 4 },
-    escrow: {
-      borderRadius: 14,
+    previewMeta: { color: T.muted, fontSize: 12.5 },
+    previewDesc: { color: T.text, lineHeight: 20 },
+    reassure: {
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "flex-start",
       padding: 12,
-      backgroundColor: `${c.emerald}22`,
-      borderWidth: 1,
-      borderColor: `${c.emerald}44`,
+      borderRadius: 14,
+      backgroundColor: T.activeBg,
     },
-    escrowText: { color: c.emerald, fontSize: 12, lineHeight: 18 },
-    step3Actions: {
+    reassureText: { flex: 1, color: T.text, fontSize: 12, lineHeight: 17 },
+    draft: {
+      minHeight: 50,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: T.border,
+      backgroundColor: T.card,
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      marginTop: 4,
+      justifyContent: "center",
+      gap: 8,
     },
-    step3Side: {
-      flex: 1,
-      height: 48,
-      minHeight: 48,
-      maxHeight: 48,
-      paddingVertical: 0,
-    },
-    step3Publish: {
-      height: 48,
-      minHeight: 48,
-      maxHeight: 48,
-      paddingVertical: 0,
-      marginTop: 2,
-    },
+    draftText: { color: T.text, fontSize: 14, fontWeight: "800" },
+    off: { opacity: 0.45 },
   });
 }

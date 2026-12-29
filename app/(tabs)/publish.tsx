@@ -20,6 +20,7 @@ import { ChoiceCard } from "@/components/publish/ChoiceCard";
 import { OnboardFlow } from "@/components/publish/OnboardFlow";
 import { SellFlow, type SellShop } from "@/components/publish/SellFlow";
 import { WantedFlow } from "@/components/publish/WantedFlow";
+import { useWantedTheme } from "@/components/wanted/wanted-theme";
 import { api } from "@/src/api";
 import { useRequireSession } from "@/src/require-session";
 import { useColors } from "@/src/use-colors";
@@ -27,6 +28,7 @@ import { noShopReason, usePartnerAccount, useWorkAccount } from "@/src/work-acco
 
 export default function PublishScreen() {
   const c = useColors();
+  const { T } = useWantedTheme();
   const insets = useSafeAreaInsets();
   const { token, allowed } = useRequireSession();
   const params = useLocalSearchParams<{ mode?: string; shopId?: string }>();
@@ -50,6 +52,12 @@ export default function PublishScreen() {
 
   function goChooser() {
     router.replace("/publish");
+  }
+
+  /** « Je cherche » : Retour ramène aux demandes, pas au choix « publier ». */
+  function goWanted() {
+    router.setParams({ mode: "" });
+    router.replace({ pathname: "/", params: { feed: "search" } });
   }
 
   /** « Publier un article » sans boutique : formulaire de création. */
@@ -79,7 +87,7 @@ export default function PublishScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.flex, { backgroundColor: c.background }]}
+      style={[styles.flex, { backgroundColor: mode === "wanted" ? T.bg : c.background }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View
@@ -92,6 +100,8 @@ export default function PublishScreen() {
               ? Math.max(insets.bottom, 16) + 16
               : insets.bottom + 88,
           },
+          // « Je cherche » : même fond et mêmes marges que son panneau.
+          mode === "wanted" && { backgroundColor: T.bg, paddingHorizontal: 16 },
         ]}
       >
         {!allowed ? (
@@ -99,7 +109,7 @@ export default function PublishScreen() {
             <ActivityIndicator color={c.primary} />
           </View>
         ) : mode === "wanted" ? (
-          <WantedFlow onBack={goChooser} />
+          <WantedFlow onBack={goWanted} />
         ) : mode === "sell" && shops.isLoading ? (
           <View style={styles.center}>
             <ActivityIndicator color={c.primary} />

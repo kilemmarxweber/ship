@@ -49,7 +49,7 @@ export function BoostProgressCard({
     >
       {!compact ? (
         <View style={styles.head}>
-          <View style={[styles.thumb, { backgroundColor: c.muted }]}>
+          <View style={[styles.thumb, { backgroundColor: HAIRLINE }]}>
             {image ? (
               <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
@@ -86,7 +86,7 @@ export function BoostProgressCard({
           {Math.round(pct)} %
         </Text>
       </View>
-      <View style={[styles.track, { backgroundColor: c.muted }]}>
+      <View style={[styles.track, { backgroundColor: HAIRLINE }]}>
         {!ended && projected > pct ? (
           <View style={[styles.projected, { width: `${projected}%`, backgroundColor: `${tone}40` }]} />
         ) : null}

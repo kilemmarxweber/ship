@@ -9,6 +9,8 @@ import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Platform,
+    Pressable,
+    ScrollView,
     StyleSheet,
     Text,
     View,
@@ -16,6 +18,7 @@ import {
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PendingBusinessCard, type WaitingShop } from "@/components/business/PendingBusinessCard";
 import { ChoiceCard } from "@/components/publish/ChoiceCard";
 import { OnboardFlow } from "@/components/publish/OnboardFlow";
 import { SellFlow, type SellShop } from "@/components/publish/SellFlow";
@@ -39,10 +42,13 @@ export default function PublishScreen() {
   const shops = useQuery({
     queryKey: ["my-shops", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: SellShop[]; mainShopId?: string | null }>("/api/shops?mine=1"),
+    queryFn: () =>
+      api<{ shops?: SellShop[]; pendingShops?: WaitingShop[]; mainShopId?: string | null }>("/api/shops?mine=1"),
   });
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;
+  /** Business en attente de vérification : rien à publier tant qu'il n'est pas validé. */
+  const waiting = shops.data?.pendingShops ?? [];
   /** Livreur sans boutique : il achète, il ne vend pas. */
   const { work } = useWorkAccount();
   const buyerOnly = !hasShop && noShopReason(work) !== null;
@@ -117,6 +123,26 @@ export default function PublishScreen() {
               Chargement de tes boutiques…
             </Text>
           </View>
+        ) : mode === "sell" && !hasShop && waiting.length ? (
+          <ScrollView contentContainerStyle={styles.waiting} showsVerticalScrollIndicator={false}>
+            <Text style={[styles.title, { color: c.text }]}>Ton Business est en vérification</Text>
+            <Text style={[styles.text, { color: c.textMuted, textAlign: "left" }]}>
+              Tu pourras publier tes articles dès que l’équipe Kwetu Shop l’aura validé.
+            </Text>
+            {waiting.map((shop) => (
+              <PendingBusinessCard key={shop.id} shop={shop} onChanged={() => void shops.refetch()} />
+            ))}
+            <Pressable
+              onPress={() => router.push("/shops/new" as Href)}
+              style={[styles.waitingButton, { borderColor: c.primary }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.waitingButtonText, { color: c.primary }]}>Créer un autre Business</Text>
+            </Pressable>
+            <Pressable onPress={goChooser} style={styles.waitingBack} accessibilityRole="button">
+              <Text style={[styles.waitingButtonText, { color: c.textMuted }]}>Retour</Text>
+            </Pressable>
+          </ScrollView>
         ) : mode === "sell" && !hasShop ? (
           <OnboardFlow
             onBack={goChooser}
@@ -174,6 +200,10 @@ const styles = StyleSheet.create({
   },
   center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 },
   chooser: { gap: 14, marginTop: 8 },
+  waiting: { gap: 14, paddingBottom: 24 },
+  waitingButton: { minHeight: 50, borderRadius: 16, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  waitingBack: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  waitingButtonText: { alignSelf: "stretch", textAlign: "center", fontWeight: "800" },
   hero: { gap: 8, marginBottom: 4 },
   kicker: {
     fontWeight: "800",

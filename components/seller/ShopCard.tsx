@@ -4,6 +4,7 @@ import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { businessSummary, ShopBusinessEditor } from "@/components/business/ShopBusinessEditor";
 import { LogoPicker } from "@/components/seller/LogoPicker";
 import { ShopIdentityEditor, type ShopIdentity } from "@/components/seller/ShopIdentityEditor";
 import { ShopLocationEditor, type ShopLocation } from "@/components/seller/ShopLocationEditor";
@@ -11,6 +12,7 @@ import { ShopRateEditor } from "@/components/seller/ShopRateEditor";
 import { ShopSocialEditor, socialSummary } from "@/components/seller/ShopSocialEditor";
 import { Drawer } from "@/components/ui/Drawer";
 import { api, mediaUrl } from "@/src/api";
+import { STATUS_LOOK, type ShopBusiness } from "@/src/business";
 import { useCities } from "@/src/cities";
 import { DEFAULT_FX_CDF } from "@/src/product-options";
 import type { ShopSocialLinks } from "@/src/shop-social";
@@ -20,7 +22,8 @@ import { useColors } from "@/src/use-colors";
 
 export type Shop = ShopIdentity &
   ShopLocation &
-  ShopSocialLinks & {
+  ShopSocialLinks &
+  ShopBusiness & {
     id: string;
     currency?: string;
     fxCdfPerUsd?: number;
@@ -31,7 +34,7 @@ export type Shop = ShopIdentity &
   };
 
 type ViewNode = ComponentRef<typeof View>;
-type Section = "identity" | "place" | "rate" | "social";
+type Section = "identity" | "business" | "place" | "rate" | "social";
 
 export function isShopPro(shop: Shop) {
   return shop.proUntil != null && new Date(shop.proUntil) > new Date();
@@ -67,6 +70,7 @@ export function ShopCard({
   const [section, setSection] = useState<{ key: Section; open: boolean } | null>(null);
   const row = useRef<ViewNode>(null);
   const identityHead = useRef<ViewNode>(null);
+  const businessHead = useRef<ViewNode>(null);
   const placeHead = useRef<ViewNode>(null);
   const rateHead = useRef<ViewNode>(null);
   const socialHead = useRef<ViewNode>(null);
@@ -77,7 +81,7 @@ export function ShopCard({
   }, [open]);
   useEffect(() => {
     if (!section) return;
-    const heads = { identity: identityHead, place: placeHead, rate: rateHead, social: socialHead };
+    const heads = { identity: identityHead, business: businessHead, place: placeHead, rate: rateHead, social: socialHead };
     onReveal(heads[section.key].current, section.open);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seulement quand un tiroir bouge
   }, [section]);
@@ -138,7 +142,11 @@ export function ShopCard({
           </Text>
           <Text style={[styles.sub, { color: c.textMuted }]} numberOfLines={1}>
             {[
-              shop.isActive === false ? "Hors ligne" : "",
+              shop.businessStatus && shop.businessStatus !== "ACTIVE"
+                ? STATUS_LOOK[shop.businessStatus].label
+                : shop.isActive === false
+                  ? "Hors ligne"
+                  : "",
               `${products} produit${products > 1 ? "s" : ""}`,
               pro ? "ShopPro" : "",
               showOwner ? shop.owner?.name : city,
@@ -181,6 +189,19 @@ export function ShopCard({
               key={JSON.stringify([shop.name, shop.contactPhone, shop.contactEmail])}
               shop={shop}
               onSaved={savedIn("identity")}
+            />
+          </Drawer>
+          <Drawer
+            icon="briefcase-outline"
+            title="Type et vitrine"
+            hint={businessSummary(shop)}
+            headRef={businessHead}
+            {...drawer("business")}
+          >
+            <ShopBusinessEditor
+              key={JSON.stringify([shop.businessType?.id, shop.businessInfo, shop.mainCategories, shop.coverUrl])}
+              shop={shop}
+              onSaved={savedIn("business")}
             />
           </Drawer>
           <Drawer

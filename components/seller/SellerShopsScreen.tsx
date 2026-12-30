@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PendingBusinessCard, type WaitingShop } from "@/components/business/PendingBusinessCard";
 import { isShopPro, ShopCard, type Shop } from "@/components/seller/ShopCard";
 import { canResetPassword } from "@/components/seller/admin/shared";
 import { Drawer } from "@/components/ui/Drawer";
@@ -51,6 +52,7 @@ type OrgMember = {
 };
 
 const EMPTY_SHOPS: Shop[] = [];
+const EMPTY_PENDING: WaitingShop[] = [];
 const EMPTY_MEMBERS: OrgMember[] = [];
 
 export function SellerShopsScreen() {
@@ -88,6 +90,7 @@ export function SellerShopsScreen() {
     queryFn: async () => {
       const mine = await api<{
         shops?: Shop[];
+        pendingShops?: WaitingShop[];
         isPlatformOwner?: boolean;
       }>("/api/shops?mine=1");
       let members: OrgMember[] = [];
@@ -108,6 +111,7 @@ export function SellerShopsScreen() {
       }
       return {
         shops: mine.shops ?? [],
+        pendingShops: mine.pendingShops ?? [],
         isOwner: isPlatform,
         isOrgOwner,
         members,
@@ -116,6 +120,7 @@ export function SellerShopsScreen() {
   });
 
   const shops = shopsQ.data?.shops ?? EMPTY_SHOPS;
+  const pendingShops = shopsQ.data?.pendingShops ?? EMPTY_PENDING;
   const isOwner = Boolean(shopsQ.data?.isOwner);
   const isOrgOwner = Boolean(shopsQ.data?.isOrgOwner);
   const members = shopsQ.data?.members ?? EMPTY_MEMBERS;
@@ -390,6 +395,14 @@ export function SellerShopsScreen() {
                 </Pressable>
               </View>
 
+              {pendingShops.length ? (
+                <View style={{ gap: 8 }}>
+                  {pendingShops.map((shop) => (
+                    <PendingBusinessCard key={shop.id} shop={shop} onChanged={refresh} />
+                  ))}
+                </View>
+              ) : null}
+
               {shops.length > 1 ? (
                 <SearchField
                   value={query}
@@ -420,7 +433,7 @@ export function SellerShopsScreen() {
                 remaining={pagedShops.remaining}
                 onMore={pagedShops.more}
               />
-              {visible.length === 0 ? (
+              {visible.length === 0 && !(shops.length === 0 && pendingShops.length) ? (
                 <Text
                   style={{
                     color: c.textMuted,

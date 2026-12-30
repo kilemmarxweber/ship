@@ -71,6 +71,8 @@ export async function pickMediaLibrary(opts: {
   kind: PickKind;
   limit: number;
   crop?: boolean;
+  /** Format du recadrage (carré par défaut ; 16:9 pour une couverture). */
+  aspect?: [number, number];
   /** Secondes (60 par défaut ; 600 pour une vidéo longue d'article). */
   videoMaxDuration?: number;
 }) {
@@ -89,7 +91,7 @@ export async function pickMediaLibrary(opts: {
     videoMaxDuration: opts.videoMaxDuration ?? 60,
     orderedSelection: multiple,
     allowsEditing: crop && !multiple,
-    aspect: crop ? [1, 1] : undefined,
+    aspect: crop ? (opts.aspect ?? [1, 1]) : undefined,
     // Android : le sélecteur système permet de parcourir Fichiers, pas seulement la galerie.
     ...(Platform.OS === "android" ? { legacy: true as const } : {}),
   });

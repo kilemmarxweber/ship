@@ -36,7 +36,8 @@ import {
   REVEAL_VIEWABILITY,
   useScrollReveal,
 } from "@/src/animations/useScrollReveal";
-import { api, apiOrigin } from "@/src/api";
+import { api, apiOrigin, mediaUrl } from "@/src/api";
+import type { ShopBusiness } from "@/src/business";
 import { trackCisEvent } from "@/src/cis/events";
 import { compactCount, formatMoney } from "@/src/format";
 import { matchOpenLive } from "@/src/live";
@@ -54,7 +55,8 @@ import { useColors } from "@/src/use-colors";
 import { useWallPrefetch } from "@/src/use-wall-prefetch";
 import { usePartnerAccount } from "@/src/work-account";
 
-type ShopDetail = ShopCard & {
+type ShopDetail = ShopCard &
+  Pick<ShopBusiness, "coverUrl" | "businessType" | "businessInfo"> & {
   description?: string | null;
   productsCount?: number;
   followersCount?: number;
@@ -691,6 +693,14 @@ ${shopUrl}`,
           }
           ListHeaderComponent={
             <>
+              {shop.coverUrl ? (
+                <Image
+                  source={{ uri: mediaUrl(shop.coverUrl) ?? undefined }}
+                  style={ui.shopCover}
+                  contentFit="cover"
+                  accessibilityLabel={`Couverture de ${shop.name}`}
+                />
+              ) : null}
               <VerifiedShopHero
                 name={shop.name}
                 logoUrl={shop.logoUrl}
@@ -701,6 +711,16 @@ ${shopUrl}`,
               <View style={[ui.headerBlock, { borderBottomColor: HAIRLINE }]}>
                 <View style={ui.brandRow}>
                   <View style={ui.brandCopy}>
+                    {shop.businessType ? (
+                      <Text style={[ui.businessType, { color: c.text }]} numberOfLines={2}>
+                        {[
+                          shop.businessType.label,
+                          Array.isArray(shop.businessInfo?.service) ? shop.businessInfo.service.join(", ") : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    ) : null}
                     <Text
                       style={[ui.meta, { color: c.textMuted }]}
                       numberOfLines={2}
@@ -1071,6 +1091,8 @@ ${shopUrl}`,
 
 const ui = StyleSheet.create({
   root: { flex: 1 },
+  shopCover: { alignSelf: "stretch", aspectRatio: 16 / 9, backgroundColor: "rgba(127,127,140,0.14)" },
+  businessType: { alignSelf: "stretch", fontSize: 13, fontWeight: "800", marginBottom: 2 },
   head: {
     paddingHorizontal: 12,
     paddingBottom: 8,

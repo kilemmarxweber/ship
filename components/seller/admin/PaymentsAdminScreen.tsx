@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ExportBar } from "@/components/reports/ExportBar";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
@@ -236,6 +237,10 @@ export function PaymentsAdminScreen() {
               );
             })}
           </ScrollView>
+
+          {tab === "operations" ? (
+            <ExportBar report="payments" query={`period=all&group=${group}&q=${encodeURIComponent(search)}`} />
+          ) : null}
 
           {tab === "movements" && stats ? (
             <View style={styles.grid}>

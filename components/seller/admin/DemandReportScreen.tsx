@@ -13,16 +13,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DateFilter } from "@/components/deliveries/DateFilter";
+import { ExportBar } from "@/components/reports/ExportBar";
 import { IconBackButton } from "@/components/ui/IconBackButton";
-import { api, mediaUrl } from "@/src/api";
+import { mediaUrl } from "@/src/api";
+import { isOneDay, REPORT_DAYS, reportQuery, type DayFilter } from "@/src/day-filter";
 import { formatMoney } from "@/src/format";
+import { loadReport } from "@/src/report-data";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { usePaged } from "@/src/use-paged";
 import { useColors } from "@/src/use-colors";
 
 /** Réponse de GET /api/admin/demand-report (serveur : src/lib/demand-report). */
-type Period = "7d" | "30d" | "90d" | "all";
 type Money = { currency: string; normalCents: number; dealCents: number };
 type ProductRow = {
   id: string;
@@ -132,12 +135,6 @@ type IconName = ComponentProps<typeof Ionicons>["name"];
 type Sort = "likes" | "ordered" | "bought" | "shipdeal";
 type Tab = "products" | "boosts" | "campaigns" | "challenges";
 
-const PERIODS: { key: Period; label: string }[] = [
-  { key: "7d", label: "7 jours" },
-  { key: "30d", label: "30 jours" },
-  { key: "90d", label: "90 jours" },
-  { key: "all", label: "Tout" },
-];
 const TABS: { key: Tab; label: string }[] = [
   { key: "products", label: "Produits" },
   { key: "boosts", label: "Boosts" },
@@ -186,14 +183,15 @@ export function DemandReportScreen() {
   const c = useColors();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [period, setPeriod] = useState<Period>("30d");
+  const [filter, setFilter] = useState<DayFilter>({ key: "30d" });
+  const query = reportQuery(filter);
   const [tab, setTab] = useState<Tab>("products");
   const [sort, setSort] = useState<Sort>("ordered");
 
   const q = useQuery({
-    queryKey: ["demand-report", token ?? "guest", period],
+    queryKey: ["demand-report", token ?? "guest", query],
     enabled: Boolean(token),
-    queryFn: () => api<Report>(`/api/admin/demand-report?period=${period}`),
+    queryFn: () => loadReport<Report>("/api/admin/demand-report", query),
     retry: false,
   });
 
@@ -204,7 +202,7 @@ export function DemandReportScreen() {
       .filter((p) => value(p) > 0)
       .sort((a, b) => value(b) - value(a) || b.ordered - a.ordered);
   }, [report?.products, sort]);
-  const products = usePaged(sorted, `${period}-${sort}-${sorted.length}`, 10);
+  const products = usePaged(sorted, `${query}-${sort}-${sorted.length}`, 10);
 
   return (
     <ScrollView
@@ -234,7 +232,8 @@ export function DemandReportScreen() {
         </Text>
       </View>
 
-      <Chips items={PERIODS} value={period} onChange={setPeriod} />
+      <DateFilter wrap keys={REPORT_DAYS} value={filter} onChange={setFilter} />
+      {token && report ? <ExportBar report="demand" query={query} /> : null}
       <Chips items={TABS} value={tab} onChange={setTab} />
 
       {!token ? (
@@ -245,7 +244,7 @@ export function DemandReportScreen() {
         <ActivityIndicator color={c.primary} style={{ marginTop: 24 }} />
       ) : q.isError || !report ? (
         <Text style={[styles.empty, { color: c.textMuted }]}>
-          Rapport réservé au propriétaire de la plateforme, ou serveur indisponible.
+          {q.error?.message ?? "Rapport indisponible."}
         </Text>
       ) : tab === "products" ? (
         <>
@@ -316,7 +315,8 @@ export function DemandReportScreen() {
           <Chips items={SORTS} value={sort} onChange={setSort} />
           {sorted.length === 0 ? (
             <Text style={[styles.empty, { color: c.textMuted }]}>
-              Aucun produit sur {report.periodLabel.toLowerCase()} pour ce classement.
+              Aucun produit {isOneDay(filter) ? "le" : "sur"} {report.periodLabel.toLowerCase()} pour
+              ce classement.
             </Text>
           ) : (
             products.visible.map((p, index) => (

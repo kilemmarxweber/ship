@@ -153,33 +153,38 @@ export function Chips<T extends string>({
   options,
   value,
   onChange,
+  wrap = false,
 }: {
   options: readonly { key: T; label: string }[];
   value: T;
   onChange: (key: T) => void;
+  /** Passe à la ligne au lieu de défiler : tout est visible d'un coup. */
+  wrap?: boolean;
 }) {
   const c = useColors();
+  const chips = options.map((option) => {
+    const on = option.key === value;
+    return (
+      <Pressable
+        key={option.key}
+        onPress={() => onChange(option.key)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        style={[
+          styles.chip,
+          on ? { backgroundColor: c.primary } : { backgroundColor: "rgba(127,127,140,0.14)" },
+        ]}
+      >
+        <Text style={[styles.chipText, { color: on ? c.primaryForeground : c.textMuted }]}>
+          {option.label}
+        </Text>
+      </Pressable>
+    );
+  });
+  if (wrap) return <View style={[styles.chips, styles.wrap]}>{chips}</View>;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {options.map((option) => {
-        const on = option.key === value;
-        return (
-          <Pressable
-            key={option.key}
-            onPress={() => onChange(option.key)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            style={[
-              styles.chip,
-              on ? { backgroundColor: c.primary } : { backgroundColor: "rgba(127,127,140,0.14)" },
-            ]}
-          >
-            <Text style={[styles.chipText, { color: on ? c.primaryForeground : c.textMuted }]}>
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {chips}
     </ScrollView>
   );
 }
@@ -326,6 +331,7 @@ export const styles = StyleSheet.create({
   statValue: { fontSize: 20, fontWeight: "800" },
   statLabel: { fontSize: 12, fontWeight: "600", lineHeight: 16 },
   chips: { gap: 6, paddingRight: 8 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", paddingRight: 0 },
   chip: { borderRadius: 999, paddingHorizontal: 12, minHeight: 34, justifyContent: "center" },
   chipText: { fontSize: 12, fontWeight: "700" },
   personCard: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },

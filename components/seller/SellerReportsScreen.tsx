@@ -15,12 +15,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DateFilter } from "@/components/deliveries/DateFilter";
+import { ExportBar } from "@/components/reports/ExportBar";
 import { ShopPicker } from "@/components/profile/ShopPicker";
 import { StackedBars, STATUS_HUES } from "@/components/reports/StackedBars";
 import { PagedMore } from "@/components/ui/PagedMore";
-import { api, mediaUrl } from "@/src/api";
+import { mediaUrl } from "@/src/api";
+import { isByMonth, isOneDay, REPORT_DAYS, reportQuery, type DayFilter } from "@/src/day-filter";
 import { formatMoney } from "@/src/format";
 import { statusLabel } from "@/src/orders";
+import { loadReport } from "@/src/report-data";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -28,7 +32,6 @@ import { usePaged } from "@/src/use-paged";
 import { statusWord } from "@/src/status-words";
 import { groupAmounts, REVENUE_GROUPS, REVENUE_SOURCE_LABELS } from "@/src/platform-fees";
 
-type Period = "7d" | "30d" | "90d" | "all";
 type Tab = "overview" | "products" | "attention";
 
 type ReportProduct = {
@@ -170,13 +173,6 @@ const EMPTY_FEES: PlatformFees["fees"] = [];
 const EMPTY_ORDERS: AttentionOrder[] = [];
 const EMPTY_ISSUES: Report["attention"]["openIssues"] = [];
 
-const PERIODS: { key: Period; label: string }[] = [
-  { key: "7d", label: "7 jours" },
-  { key: "30d", label: "30 jours" },
-  { key: "90d", label: "90 jours" },
-  { key: "all", label: "Tout" },
-];
-
 function SalesChart({ series }: { series: Report["series"] }) {
   return (
     <StackedBars
@@ -202,7 +198,9 @@ export function SellerReportsScreen() {
   const c = useColors();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [period, setPeriod] = useState<Period>("30d");
+  const [filter, setFilter] = useState<DayFilter>({ key: "30d" });
+  const period = reportQuery(filter);
+  const oneDay = isOneDay(filter);
   const [shopId, setShopId] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
 
@@ -210,9 +208,8 @@ export function SellerReportsScreen() {
     queryKey: ["seller-reports", token ?? "guest", period, shopId],
     enabled: Boolean(token),
     queryFn: () => {
-      const q = new URLSearchParams({ period });
-      if (shopId) q.set("shopId", shopId);
-      return api<Report>(`/api/reports?${q}`);
+      const shop = shopId ? `&shopId=${encodeURIComponent(shopId)}` : "";
+      return loadReport<Report>("/api/reports", `${period}${shop}`);
     },
   });
   const report = reportQ.data;
@@ -222,21 +219,25 @@ export function SellerReportsScreen() {
     queryKey: ["platform-fees", token ?? "guest", period],
     enabled: Boolean(token && isOwner),
     queryFn: () =>
-      api<PlatformFees>(`/api/reports/platform-fees?period=${period}`),
+      loadReport<PlatformFees>("/api/reports/platform-fees", period),
   });
 
   const weekdayMax = Math.max(
     1,
     ...(report?.weekdayHeat.map((d) => d.revenueCents) ?? [1]),
   );
-  const hourBusy = useMemo(() => {
+  // Les 24 heures dans l'ordre (0 h → 23 h), même celles sans achat :
+  // deux lignes de 12 (matin, puis après-midi et soir).
+  const hourRows = useMemo(() => {
     const hours = report?.hourHeat ?? [];
     const max = Math.max(1, ...hours.map((h) => h.orders));
-    return hours
-      .filter((h) => h.orders > 0)
-      .slice(0, 24)
-      .map((h) => ({ ...h, intensity: h.orders / max }));
+    const all = Array.from({ length: 24 }, (_, hour) => {
+      const orders = hours.find((h) => h.hour === hour)?.orders ?? 0;
+      return { hour, orders, intensity: orders / max };
+    });
+    return [all.slice(0, 12), all.slice(12)];
   }, [report]);
+  const hasHourSales = hourRows.some((row) => row.some((h) => h.orders > 0));
 
   const products = report?.products ?? EMPTY_PRODUCTS;
   const vendors = report?.vendors ?? EMPTY_VENDORS;
@@ -295,39 +296,25 @@ export function SellerReportsScreen() {
         </Pressable>
       ) : (
         <>
-          <View style={styles.tabs}>
-            {PERIODS.map((item) => {
-              const on = period === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => setPeriod(item.key)}
-                  style={[
-                    styles.chip,
-                    on
-                      ? { backgroundColor: c.primary }
-                      : { backgroundColor: "rgba(127,127,140,0.14)" },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: on ? c.primaryForeground : c.textMuted,
-                      fontWeight: "700",
-                      fontSize: 12,
-                    }}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <DateFilter wrap keys={REPORT_DAYS} value={filter} onChange={setFilter} />
+          {oneDay ? (
+            <Text style={[styles.meta, { color: c.textMuted }]}>
+              Commandes passées ce jour-là, dans leur état actuel. Le stock et les soldes sont
+              ceux de maintenant.
+            </Text>
+          ) : null}
           <ShopPicker
             shops={report?.shops ?? []}
             value={shopId}
             allLabel={isOwner ? "Toutes boutiques" : "Toutes mes boutiques"}
             onChange={setShopId}
           />
+          {report ? (
+            <ExportBar
+              report="seller"
+              query={shopId ? `${period}&shopId=${encodeURIComponent(shopId)}` : period}
+            />
+          ) : null}
 
           {reportQ.isLoading || !report ? (
             <View style={{ paddingVertical: 32 }}>
@@ -335,7 +322,7 @@ export function SellerReportsScreen() {
                 <ActivityIndicator color={c.primary} />
               ) : (
                 <Text style={{ color: c.textMuted, textAlign: "center" }}>
-                  Aucune donnée
+                  {reportQ.error?.message ?? "Aucune donnée"}
                 </Text>
               )}
             </View>
@@ -537,7 +524,9 @@ export function SellerReportsScreen() {
                 )}
               </View>
 
-              {report.insights.peakWeekday || report.insights.peakHour ? (
+              {(oneDay
+                ? report.insights.peakHourCents > 0
+                : report.insights.peakWeekday || report.insights.peakHour) ? (
                 <View
                   style={[
                     styles.card,
@@ -553,12 +542,16 @@ export function SellerReportsScreen() {
                   <Text
                     style={{ color: c.textMuted, fontSize: 12, marginTop: 4 }}
                   >
-                    Meilleur jour :{" "}
-                    <Text style={{ color: c.text, fontWeight: "700" }}>
-                      {report.insights.peakWeekday ?? "—"}
-                    </Text>{" "}
-                    ({formatMoney(report.insights.peakWeekdayCents)}) · Heure
-                    forte :{" "}
+                    {oneDay ? null : (
+                      <>
+                        Meilleur jour :{" "}
+                        <Text style={{ color: c.text, fontWeight: "700" }}>
+                          {report.insights.peakWeekday ?? "—"}
+                        </Text>{" "}
+                        ({formatMoney(report.insights.peakWeekdayCents)}) ·{" "}
+                      </>
+                    )}
+                    Heure forte :{" "}
                     <Text style={{ color: c.text, fontWeight: "700" }}>
                       {report.insights.peakHour ?? "—"}
                     </Text>{" "}
@@ -621,63 +614,66 @@ export function SellerReportsScreen() {
                       Situation des ventes
                     </Text>
                     <Text style={[styles.meta, { color: c.textMuted }]}>
-                      {report.periodLabel} · {period === "all" ? "par mois" : "par jour"} · en dollars
+                      {report.periodLabel} · {oneDay ? "par heure" : isByMonth(filter) ? "par mois" : "par jour"} · en dollars
                     </Text>
                     <SalesChart series={report.series} />
                   </View>
-                  <View
-                    style={[
-                      styles.card,
-                      { backgroundColor: c.card, borderColor: HAIRLINE },
-                    ]}
-                  >
-                    <Text style={[styles.section, { color: c.text }]}>
-                      Par jour de la semaine
-                    </Text>
-                    <View style={{ gap: 10, marginTop: 10 }}>
-                      {report.weekdayHeat.map((d) => {
-                        const pct = Math.round(
-                          (d.revenueCents / weekdayMax) * 100,
-                        );
-                        return (
-                          <View key={d.day} style={{ gap: 4 }}>
-                            <View style={styles.barHead}>
-                              <Text
-                                style={{
-                                  color: c.text,
-                                  fontWeight: "700",
-                                  fontSize: 11,
-                                }}
-                              >
-                                {d.day} · {d.orders} cmd
-                              </Text>
-                              <Text
-                                style={{ color: c.textMuted, fontSize: 11 }}
-                              >
-                                {formatMoney(d.revenueCents)}
-                              </Text>
-                            </View>
-                            <View
-                              style={[
-                                styles.barTrack,
-                                { backgroundColor: "rgba(127,127,140,0.16)" },
-                              ]}
-                            >
+                  {/* Un seul jour : le graphique ci-dessus est déjà heure par heure. */}
+                  {oneDay ? null : (
+                    <View
+                      style={[
+                        styles.card,
+                        { backgroundColor: c.card, borderColor: HAIRLINE },
+                      ]}
+                    >
+                      <Text style={[styles.section, { color: c.text }]}>
+                        Par jour de la semaine
+                      </Text>
+                      <View style={{ gap: 10, marginTop: 10 }}>
+                        {report.weekdayHeat.map((d) => {
+                          const pct = Math.round(
+                            (d.revenueCents / weekdayMax) * 100,
+                          );
+                          return (
+                            <View key={d.day} style={{ gap: 4 }}>
+                              <View style={styles.barHead}>
+                                <Text
+                                  style={{
+                                    color: c.text,
+                                    fontWeight: "700",
+                                    fontSize: 11,
+                                  }}
+                                >
+                                  {d.day} · {d.orders} cmd
+                                </Text>
+                                <Text
+                                  style={{ color: c.textMuted, fontSize: 11 }}
+                                >
+                                  {formatMoney(d.revenueCents)}
+                                </Text>
+                              </View>
                               <View
-                                style={{
-                                  width: `${pct}%`,
-                                  height: 8,
-                                  borderRadius: 99,
-                                  backgroundColor: c.primary,
-                                }}
-                              />
+                                style={[
+                                  styles.barTrack,
+                                  { backgroundColor: "rgba(127,127,140,0.16)" },
+                                ]}
+                              >
+                                <View
+                                  style={{
+                                    width: `${pct}%`,
+                                    height: 8,
+                                    borderRadius: 99,
+                                    backgroundColor: c.primary,
+                                  }}
+                                />
+                              </View>
                             </View>
-                          </View>
-                        );
-                      })}
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
-                  {hourBusy.length > 0 ? (
+                  )}
+                  {!oneDay && hasHourSales ? (
                     <View
                       style={[
                         styles.card,
@@ -687,24 +683,63 @@ export function SellerReportsScreen() {
                       <Text style={[styles.section, { color: c.text }]}>
                         Heures d’achat
                       </Text>
-                      <View style={styles.hours}>
-                        {hourBusy.map((h) => (
-                          <View key={h.hour} style={styles.hourCell}>
+                      <Text style={[styles.hoursHint, { color: c.textMuted }]}>
+                        Ventes terminées par heure, de 0 h à 23 h (heure de ton
+                        téléphone). Plus c’est foncé, plus il y a d’achats.
+                      </Text>
+                      {hourRows.map((row) => (
+                        <View key={row[0]!.hour} style={styles.hours}>
+                          {row.map((h) => (
                             <View
-                              style={{
-                                height: 28,
-                                width: "100%",
-                                borderRadius: 4,
-                                backgroundColor: c.primary,
-                                opacity: 0.15 + h.intensity * 0.85,
-                              }}
-                            />
-                            <Text style={{ color: c.textMuted, fontSize: 8 }}>
-                              {h.hour}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
+                              key={h.hour}
+                              style={styles.hourCell}
+                              accessible
+                              accessibilityLabel={`${h.hour} h : ${h.orders} achat${h.orders > 1 ? "s" : ""}`}
+                            >
+                              <View
+                                style={[
+                                  styles.hourBox,
+                                  { backgroundColor: HAIRLINE },
+                                ]}
+                              >
+                                {h.orders > 0 ? (
+                                  <View
+                                    style={[
+                                      StyleSheet.absoluteFill,
+                                      {
+                                        backgroundColor: c.primary,
+                                        opacity: 0.2 + h.intensity * 0.8,
+                                      },
+                                    ]}
+                                  />
+                                ) : null}
+                                {h.orders > 0 ? (
+                                  <Text
+                                    style={[
+                                      styles.hourCount,
+                                      {
+                                        color:
+                                          h.intensity > 0.5
+                                            ? c.primaryForeground
+                                            : c.text,
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {h.orders}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              <Text
+                                style={[styles.hourLabel, { color: c.textMuted }]}
+                                numberOfLines={1}
+                              >
+                                {h.hour}h
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ))}
                     </View>
                   ) : null}
                   {vendors.length > 0 ? (
@@ -1162,13 +1197,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, fontWeight: "800" },
   lead: { fontSize: 12, marginTop: 4, lineHeight: 18 },
-  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    minHeight: 36,
-    justifyContent: "center",
-  },
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   kpi: {
     width: "48%",
@@ -1223,8 +1251,22 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     flexDirection: "row",
   },
-  hours: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 8 },
-  hourCell: { width: "11%", alignItems: "center", gap: 4 },
+  hoursHint: { fontSize: 11, lineHeight: 15, marginTop: 2 },
+  hours: { flexDirection: "row", gap: 3, marginTop: 8 },
+  hourCell: { flex: 1, minWidth: 0, gap: 3 },
+  hourBox: {
+    height: 26,
+    borderRadius: 5,
+    overflow: "hidden",
+    justifyContent: "center",
+  },
+  hourCount: {
+    alignSelf: "stretch",
+    textAlign: "center",
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  hourLabel: { alignSelf: "stretch", textAlign: "center", fontSize: 9 },
   vendor: {
     flexDirection: "row",
     alignItems: "center",

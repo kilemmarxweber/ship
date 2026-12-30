@@ -18,6 +18,7 @@ import {
   when,
   type TransactionRow,
 } from "@/components/seller/admin/TransactionDetailSheet";
+import { ExportBar } from "@/components/reports/ExportBar";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
@@ -190,6 +191,13 @@ export function TransactionsAdminScreen() {
             {shops.length ? (
               <ShopPicker shops={shops} value={shopId} onChange={setShopId} allLabel="Toutes les boutiques" />
             ) : null}
+
+            {query.isError ? null : (
+              <ExportBar
+                report="transactions"
+                query={new URLSearchParams({ type, state, period, ...(shopId ? { shopId } : {}) }).toString()}
+              />
+            )}
 
             {query.isError ? (
               <Text style={[styles.empty, { color: c.textMuted }]}>Réservé à l’équipe Kwetu Shop.</Text>

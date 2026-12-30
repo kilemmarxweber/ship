@@ -13,15 +13,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DateFilter } from "@/components/deliveries/DateFilter";
+import { ExportBar } from "@/components/reports/ExportBar";
 import { StackedBars } from "@/components/reports/StackedBars";
-import { api } from "@/src/api";
+import { REPORT_DAYS, reportQuery, type DayFilter } from "@/src/day-filter";
 import { formatMoney } from "@/src/format";
 import { groupAmounts, REVENUE_GROUPS, REVENUE_SOURCE_LABELS } from "@/src/platform-fees";
+import { loadReport } from "@/src/report-data";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
-
-type Period = "7d" | "30d" | "90d" | "all";
 
 type SourceRow = {
   source: string;
@@ -33,7 +34,6 @@ type SourceRow = {
 };
 
 type RevenuePayload = {
-  bucket?: "day" | "month" | "year";
   totals?: {
     grossFeeUsdCents: number;
     cinetPayCostUsdCents: number;
@@ -53,13 +53,6 @@ type RevenuePayload = {
   }[];
   error?: string;
 };
-
-const PERIODS: { key: Period; label: string }[] = [
-  { key: "7d", label: "7 jours" },
-  { key: "30d", label: "30 jours" },
-  { key: "90d", label: "90 jours" },
-  { key: "all", label: "Tout" },
-];
 
 function Kpi({
   label,
@@ -89,12 +82,13 @@ export function PlatformRevenueScreen() {
   const c = useColors();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [period, setPeriod] = useState<Period>("30d");
+  const [filter, setFilter] = useState<DayFilter>({ key: "30d" });
+  const query = reportQuery(filter);
 
   const q = useQuery({
-    queryKey: ["platform-revenue", token ?? "guest", period],
+    queryKey: ["platform-revenue", token ?? "guest", query],
     enabled: Boolean(token),
-    queryFn: () => api<RevenuePayload>(`/api/reports/platform-fees?period=${period}`),
+    queryFn: () => loadReport<RevenuePayload>("/api/reports/platform-fees", query),
     retry: false,
   });
 
@@ -134,34 +128,8 @@ export function PlatformRevenueScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.tabs}>
-        {PERIODS.map((item) => {
-          const on = period === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setPeriod(item.key)}
-              style={[
-                styles.tab,
-                {
-                  backgroundColor: on ? c.primary : c.card,
-                  borderColor: HAIRLINE,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: on ? c.primaryForeground : c.text,
-                  fontWeight: "700",
-                  fontSize: 13,
-                }}
-              >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <DateFilter wrap keys={REPORT_DAYS} value={filter} onChange={setFilter} />
+      {token && q.data ? <ExportBar report="platform" query={query} /> : null}
 
       {!token ? (
         <Pressable
@@ -176,7 +144,7 @@ export function PlatformRevenueScreen() {
         <ActivityIndicator color={c.primary} />
       ) : q.isError ? (
         <Text style={{ color: c.textMuted, textAlign: "center", padding: 24 }}>
-          Accès refusé ou API indisponible.
+          {q.error.message}
         </Text>
       ) : (
         <>
@@ -289,14 +257,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 8,
-  },
-  tabs: { flexDirection: "row", gap: 8 },
-  tab: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
   },
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   kpi: {

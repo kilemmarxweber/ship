@@ -1,9 +1,10 @@
-/** Filtre par date : raccourcis, et un calendrier pour un jour précis. */
+/** Filtre par date : raccourcis, un calendrier pour un jour et un pour une période. */
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { dayWord, RangeSheet } from "@/components/reports/RangeSheet";
 import { Chips } from "@/components/shop-users/ui";
 import { Modal } from "@/components/ui/Modal";
 import { dayFromIso, dayIso, type DayFilter, type DayKey } from "@/src/day-filter";
@@ -11,34 +12,72 @@ import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
 const WEEK = ["L", "M", "M", "J", "V", "S", "D"];
+const LABELS: Record<Exclude<DayKey, "day" | "range">, string> = {
+  all: "Tout",
+  today: "Aujourd’hui",
+  yesterday: "Hier",
+  "7d": "7 jours",
+  "30d": "30 jours",
+  "90d": "90 jours",
+};
+const DEFAULT_KEYS: readonly DayKey[] = ["all", "today", "yesterday", "7d", "30d", "day"];
+
+/** « 1 déc. – 15 déc. » ; avec les années si ce n'est pas celle en cours. */
+function rangeLabel(from: string, to: string) {
+  const year = String(new Date().getFullYear());
+  const word = (iso: string) =>
+    from.startsWith(year) && to.startsWith(year)
+      ? dayFromIso(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })
+      : dayWord(iso);
+  return from === to ? word(from) : `${word(from)} – ${word(to)}`;
+}
 
 export function DateFilter({
   value,
   onChange,
+  keys = DEFAULT_KEYS,
+  wrap,
 }: {
   value: DayFilter;
   onChange: (next: DayFilter) => void;
+  keys?: readonly DayKey[];
+  wrap?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const range =
+    value.key === "range" && value.from && value.to ? rangeLabel(value.from, value.to) : "Période";
   const picked =
     value.key === "day" && value.day
       ? dayFromIso(value.day).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
       : "Autre date";
-  const options: { key: DayKey; label: string }[] = [
-    { key: "all", label: "Tout" },
-    { key: "today", label: "Aujourd’hui" },
-    { key: "yesterday", label: "Hier" },
-    { key: "7d", label: "7 jours" },
-    { key: "30d", label: "30 jours" },
-    { key: "day", label: picked },
-  ];
+  const options = keys.map((key) => ({
+    key,
+    label: key === "day" ? picked : key === "range" ? range : LABELS[key],
+  }));
   return (
     <>
       <Chips
+        wrap={wrap}
         options={options}
         value={value.key}
-        onChange={(key) => (key === "day" ? setOpen(true) : onChange({ key }))}
+        onChange={(key) => {
+          if (key === "day") setOpen(true);
+          else if (key === "range") setRangeOpen(true);
+          else onChange({ key });
+        }}
       />
+      {rangeOpen ? (
+        <RangeSheet
+          from={value.key === "range" ? value.from : undefined}
+          to={value.key === "range" ? value.to : undefined}
+          onClose={() => setRangeOpen(false)}
+          onPick={(from, to) => {
+            setRangeOpen(false);
+            onChange({ key: "range", from, to });
+          }}
+        />
+      ) : null}
       {open ? (
         <DayPicker
           value={value.key === "day" ? value.day : undefined}

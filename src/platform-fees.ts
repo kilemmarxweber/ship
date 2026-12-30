@@ -44,15 +44,35 @@ export function netShipshopPct(feePct: number, cinetPct: number) {
   return Math.max(0, feePct - cinetPct);
 }
 
+/** Familles du graphique, comme sur le site : sept au plus. */
+export const REVENUE_GROUPS: { label: string; sources: string[] }[] = [
+  { label: "Commissions sur ventes", sources: ["sale"] },
+  { label: "Livraisons", sources: ["shipping"] },
+  { label: "Recharges et retraits", sources: ["deposit", "withdrawal", "transferExternal", "transferInternal"] },
+  { label: "ShopBoost et ShopPro", sources: ["boost", "pro"] },
+  { label: "Publicité", sources: ["ads"] },
+  { label: "Cadeaux et billets", sources: ["gift", "ticket"] },
+  { label: "Autres", sources: ["challenges", "other"] },
+];
+
+export function groupAmounts(netBySource: Partial<Record<string, number>>) {
+  return REVENUE_GROUPS.map((group) =>
+    group.sources.reduce((sum, source) => sum + (netBySource[source] ?? 0), 0),
+  );
+}
+
 export const REVENUE_SOURCE_LABELS: Record<string, string> = {
-  deposit: "Versement",
-  withdrawal: "Retrait",
-  transferExternal: "Transfert hors Kwetu Shop",
-  transferInternal: "Transfert interne",
-  sale: "Achat",
-  shipping: "Livraison",
+  deposit: "Recharges",
+  withdrawal: "Retraits",
+  transferExternal: "Envois mobile money",
+  transferInternal: "Envois entre comptes",
+  sale: "Commissions sur ventes",
+  shipping: "Livraisons",
   ticket: "Billets",
-  ads: "Pubs",
-  challenges: "Challenges",
+  boost: "ShopBoost",
+  pro: "Abonnements ShopPro",
+  gift: "Cadeaux",
+  ads: "Publicité",
+  challenges: "Défis",
   other: "Autres",
 };

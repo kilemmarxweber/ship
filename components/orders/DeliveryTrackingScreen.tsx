@@ -17,6 +17,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CancelRequestCard } from "@/components/orders/CancelRequestCard";
 import { ComplaintBlock } from "@/components/orders/ComplaintBlock";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { QrCard } from "@/components/orders/QrCard";
@@ -280,6 +281,8 @@ export function DeliveryTrackingScreen({
           ) : null}
           {handedOver ? <OrderIssueBlock order={order} light /> : null}
           <ComplaintBlock orderId={order.id} buyerId={order.buyerId} light />
+          {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+          <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} light />
 
           {(showQrFirst || details) && qrPayload && !handedOver && needsQr ? (
             <View

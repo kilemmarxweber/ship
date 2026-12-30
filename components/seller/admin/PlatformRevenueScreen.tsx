@@ -13,14 +13,15 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { StackedBars } from "@/components/reports/StackedBars";
 import { api } from "@/src/api";
 import { formatMoney } from "@/src/format";
-import { REVENUE_SOURCE_LABELS } from "@/src/platform-fees";
+import { groupAmounts, REVENUE_GROUPS, REVENUE_SOURCE_LABELS } from "@/src/platform-fees";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 
-type Bucket = "day" | "month" | "year";
+type Period = "7d" | "30d" | "90d" | "all";
 
 type SourceRow = {
   source: string;
@@ -32,7 +33,7 @@ type SourceRow = {
 };
 
 type RevenuePayload = {
-  bucket?: Bucket;
+  bucket?: "day" | "month" | "year";
   totals?: {
     grossFeeUsdCents: number;
     cinetPayCostUsdCents: number;
@@ -48,14 +49,16 @@ type RevenuePayload = {
     shipshopNetUsdCents: number;
     providerCostUsdCents: number;
     partnerShareUsdCents: number;
+    netBySource?: Partial<Record<string, number>>;
   }[];
   error?: string;
 };
 
-const BUCKETS: { key: Bucket; label: string }[] = [
-  { key: "day", label: "Jour" },
-  { key: "month", label: "Mois" },
-  { key: "year", label: "Année" },
+const PERIODS: { key: Period; label: string }[] = [
+  { key: "7d", label: "7 jours" },
+  { key: "30d", label: "30 jours" },
+  { key: "90d", label: "90 jours" },
+  { key: "all", label: "Tout" },
 ];
 
 function Kpi({
@@ -86,20 +89,19 @@ export function PlatformRevenueScreen() {
   const c = useColors();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
-  const [bucket, setBucket] = useState<Bucket>("month");
+  const [period, setPeriod] = useState<Period>("30d");
 
   const q = useQuery({
-    queryKey: ["platform-revenue", token ?? "guest", bucket],
+    queryKey: ["platform-revenue", token ?? "guest", period],
     enabled: Boolean(token),
-    queryFn: () =>
-      api<RevenuePayload>(
-        `/api/reports/platform-fees?bucket=${bucket}&period=all`,
-      ),
+    queryFn: () => api<RevenuePayload>(`/api/reports/platform-fees?period=${period}`),
     retry: false,
   });
 
   const totals = q.data?.totals;
-  const sources = q.data?.bySource ?? [];
+  // Les sources sans gain sur la période n'encombrent pas la liste.
+  const sources = (q.data?.bySource ?? []).filter((row) => row.shipshopNetUsdCents > 0 || row.grossUsdCents > 0);
+  const series = q.data?.series ?? [];
 
   return (
     <ScrollView
@@ -133,12 +135,12 @@ export function PlatformRevenueScreen() {
       </View>
 
       <View style={styles.tabs}>
-        {BUCKETS.map((item) => {
-          const on = bucket === item.key;
+        {PERIODS.map((item) => {
+          const on = period === item.key;
           return (
             <Pressable
               key={item.key}
-              onPress={() => setBucket(item.key)}
+              onPress={() => setPeriod(item.key)}
               style={[
                 styles.tab,
                 {
@@ -208,6 +210,22 @@ export function PlatformRevenueScreen() {
           <View
             style={[styles.card, { backgroundColor: c.card, borderColor: HAIRLINE }]}
           >
+            <Text style={[styles.section, { color: c.text }]}>Revenus par source</Text>
+            <StackedBars
+              empty="Aucun gain sur la période"
+              format={(value) => formatMoney(value, "USD")}
+              series={REVENUE_GROUPS.map((group) => ({ label: group.label }))}
+              data={series.map((point) => ({
+                key: point.key,
+                label: point.label,
+                values: groupAmounts(point.netBySource ?? {}),
+              }))}
+            />
+          </View>
+
+          <View
+            style={[styles.card, { backgroundColor: c.card, borderColor: HAIRLINE }]}
+          >
             <Text style={[styles.section, { color: c.text }]}>
               Par source
             </Text>
@@ -234,15 +252,15 @@ export function PlatformRevenueScreen() {
             ))}
           </View>
 
-          {(q.data?.series?.length ?? 0) > 0 ? (
+          {series.some((point) => point.shipshopNetUsdCents > 0) ? (
             <View
               style={[
                 styles.card,
                 { backgroundColor: c.card, borderColor: HAIRLINE },
               ]}
             >
-              <Text style={[styles.section, { color: c.text }]}>Série</Text>
-              {q.data?.series?.map((point) => (
+              <Text style={[styles.section, { color: c.text }]}>Détail par date</Text>
+              {series.filter((point) => point.shipshopNetUsdCents > 0).reverse().map((point) => (
                 <View key={point.key} style={styles.sourceRow}>
                   <Text style={{ color: c.text, flex: 1 }}>{point.label}</Text>
                   <Text style={{ color: c.emerald, fontWeight: "700" }}>

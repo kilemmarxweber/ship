@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DeliveryTrackingScreen } from "@/components/orders/DeliveryTrackingScreen";
+import { CancelRequestCard } from "@/components/orders/CancelRequestCard";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { PICKUP_STEPS, QrCard } from "@/components/orders/QrCard";
 import { orderRefreshMs, othersToHandOver, qrStillNeeded } from "@/src/order-live";
@@ -320,6 +321,9 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
       ) : null}
 
       {handedOver ? <OrderIssueBlock order={order} light={colors === lightColors} /> : null}
+
+      {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+      <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} />
 
       {order.checkoutId ? (
         <Pressable

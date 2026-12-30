@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CancelRequestCard } from "@/components/orders/CancelRequestCard";
 import { OrderIssueBlock } from "@/components/orders/OrderIssueBlock";
 import { Panel } from "@/components/shipments/parts";
 import { ShipmentCard } from "@/components/shipments/ShipmentCard";
@@ -93,6 +94,8 @@ export function ShipmentOrderScreen({
           <ShipButton label="Voir et télécharger le reçu" icon="receipt" variant="ghost" onPress={onOpenReceipt} />
         ) : null}
         {received ? <OrderIssueBlock order={order} light={light} /> : null}
+        {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+        <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} />
       </ScrollView>
   );
 }

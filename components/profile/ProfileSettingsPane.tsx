@@ -200,6 +200,7 @@ const ADMIN_LINKS: [Href, string, IconName][] = [
   ["/shops/admin/products" as Href, "Modération produits", "shield"],
   ["/shops/admin/users" as Href, "Tous les utilisateurs", "people"],
   ["/shops/admin/vendors" as Href, "Vendeurs & clients", "people-circle"],
+  ["/shops/admin/transactions" as Href, "Suivi des transactions", "swap-horizontal"],
   ["/shops/admin/ledger" as Href, "Paiements", "cash"],
   ["/shops/admin/revenue" as Href, "Bénéfices plateforme", "trending-up"],
   ["/shops/admin/fee-settings" as Href, "Frais & pourcentages", "options"],

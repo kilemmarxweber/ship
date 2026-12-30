@@ -13,6 +13,7 @@ import { PlatformRevenueScreen } from "@/components/seller/admin/PlatformRevenue
 import { ProductsAdminScreen } from "@/components/seller/admin/ProductsAdminScreen";
 import { SecurityReviewsScreen } from "@/components/seller/admin/SecurityReviewsScreen";
 import { ShipmentStatsScreen } from "@/components/seller/admin/ShipmentStatsScreen";
+import { TransactionsAdminScreen } from "@/components/seller/admin/TransactionsAdminScreen";
 import { TransportAdminScreen } from "@/components/seller/admin/TransportAdminScreen";
 import { UsersAdminScreen } from "@/components/seller/admin/UsersAdminScreen";
 import { VendorsAdminScreen } from "@/components/seller/admin/VendorsAdminScreen";
@@ -38,6 +39,7 @@ export default function ShopAdminRoute() {
   if (page === "transport") return <TransportAdminScreen />;
   if (page === "security") return <SecurityReviewsScreen />;
   if (page === "shipments") return <ShipmentStatsScreen />;
+  if (page === "transactions") return <TransactionsAdminScreen />;
 
   return <SellerAdminScreen />;
 }

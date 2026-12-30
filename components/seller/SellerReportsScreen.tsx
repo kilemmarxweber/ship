@@ -14,15 +14,9 @@ import {
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, {
-    Defs,
-    LinearGradient,
-    Path,
-    Polyline,
-    Stop,
-} from "react-native-svg";
 
 import { ShopPicker } from "@/components/profile/ShopPicker";
+import { StackedBars, STATUS_HUES } from "@/components/reports/StackedBars";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
@@ -32,6 +26,7 @@ import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { statusWord } from "@/src/status-words";
+import { groupAmounts, REVENUE_GROUPS, REVENUE_SOURCE_LABELS } from "@/src/platform-fees";
 
 type Period = "7d" | "30d" | "90d" | "all";
 type Tab = "overview" | "products" | "attention";
@@ -89,6 +84,8 @@ type Report = {
     label: string;
     revenueCents: number;
     orders: number;
+    pendingCents?: number;
+    lostCents?: number;
   }[];
   weekdayHeat: { day: string; revenueCents: number; orders: number }[];
   hourHeat: {
@@ -155,10 +152,13 @@ type PlatformFees = {
     cinetPayCostUsdCents: number;
     partnerShareUsdCents: number;
   };
+  bySource?: { source: string; shipshopNetUsdCents: number; count: number }[];
+  series?: { key: string; label: string; netBySource?: Partial<Record<string, number>> }[];
   fees: {
     id: string;
     kind: string;
     amountUsdCents: number;
+    createdAt: string;
     shopName: string | null;
     courierName: string | null;
   }[];
@@ -177,51 +177,23 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: "all", label: "Tout" },
 ];
 
-function LineChart({
-  series,
-  color,
-}: {
-  series: Report["series"];
-  color: string;
-}) {
-  const w = 320;
-  const h = 120;
-  const pad = 8;
-  if (series.length === 0) {
-    return (
-      <Text
-        style={{
-          color: "rgba(127,127,140,1)",
-          textAlign: "center",
-          paddingVertical: 24,
-          fontSize: 12,
-        }}
-      >
-        Pas encore de ventes sur la période
-      </Text>
-    );
-  }
-  const max = Math.max(1, ...series.map((row) => row.revenueCents));
-  const points = series.map((row, i) => {
-    const x =
-      pad +
-      (series.length <= 1 ? w / 2 : (i / (series.length - 1)) * (w - pad * 2));
-    const y = h - pad - (row.revenueCents / max) * (h - pad * 2);
-    return { x, y };
-  });
-  const line = points.map((p) => `${p.x},${p.y}`).join(" ");
-  const area = `M ${pad},${h - pad} L ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${w - pad},${h - pad} Z`;
+function SalesChart({ series }: { series: Report["series"] }) {
   return (
-    <Svg viewBox={`0 0 ${w} ${h}`} width="100%" height={140}>
-      <Defs>
-        <LinearGradient id="revFill" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0%" stopColor={color} stopOpacity={0.35} />
-          <Stop offset="100%" stopColor={color} stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Path d={area} fill="url(#revFill)" />
-      <Polyline points={line} fill="none" stroke={color} strokeWidth={2} />
-    </Svg>
+    <StackedBars
+      empty="Pas encore de ventes sur la période"
+      format={(value) => formatMoney(value, "USD")}
+      series={[
+        { label: "Remises", color: STATUS_HUES.done },
+        { label: "En cours", color: STATUS_HUES.pending },
+        { label: "Annulées ou remboursées", color: STATUS_HUES.lost },
+      ]}
+      data={series.map((row) => ({
+        key: row.date,
+        label: row.label,
+        values: [row.revenueCents, row.pendingCents ?? 0, row.lostCents ?? 0],
+        note: row.orders > 0 ? `${row.orders} cmd remise${row.orders > 1 ? "s" : ""}` : undefined,
+      }))}
+    />
   );
 }
 
@@ -436,51 +408,43 @@ export function SellerReportsScreen() {
                         fontSize: 12,
                       }}
                     >
-                      Rapport complet jour / mois / année →
+                      Rapport complet des revenus →
                     </Text>
                   </Pressable>
-                  <View style={styles.kpiGrid}>
-                    <Text style={[styles.meta, { color: c.textMuted }]}>
-                      Commission ventes × {platformQ.data.summary.saleCount}
-                      {"\n"}
-                      <Text style={[styles.strong, { color: c.text }]}>
-                        {formatMoney(
-                          platformQ.data.summary.saleUsdCents,
-                          "USD",
-                        )}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.meta, { color: c.textMuted }]}>
-                      Livraisons (part SS) ×{" "}
-                      {platformQ.data.summary.shippingCount}
-                      {"\n"}
-                      <Text style={[styles.strong, { color: c.text }]}>
-                        {formatMoney(
-                          platformQ.data.summary.shippingUsdCents,
-                          "USD",
-                        )}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.meta, { color: c.textMuted }]}>
-                      Retraits / versements{"\n"}
-                      <Text style={[styles.strong, { color: c.text }]}>
-                        {formatMoney(
-                          (platformQ.data.summary.withdrawalUsdCents ?? 0) +
-                            (platformQ.data.summary.depositUsdCents ?? 0),
-                          "USD",
-                        )}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.meta, { color: c.textMuted }]}>
-                      Net Kwetu Shop{"\n"}
-                      <Text style={[styles.strong, { color: c.emerald }]}>
-                        {formatMoney(
-                          platformQ.data.totals?.netUsdCents ??
-                            platformQ.data.summary.totalUsdCents,
-                          "USD",
-                        )}
-                      </Text>
-                    </Text>
+                  <Text style={[styles.meta, { color: c.textMuted }]}>
+                    Net Kwetu Shop sur la période ({report.periodLabel})
+                  </Text>
+                  <Text style={[styles.netTotal, { color: c.emerald }]}>
+                    {formatMoney(
+                      platformQ.data.totals?.netUsdCents ??
+                        platformQ.data.summary.totalUsdCents,
+                      "USD",
+                    )}
+                  </Text>
+                  <StackedBars
+                    empty="Aucun gain sur la période"
+                    format={(value) => formatMoney(value, "USD")}
+                    series={REVENUE_GROUPS.map((group) => ({ label: group.label }))}
+                    data={(platformQ.data.series ?? []).map((point) => ({
+                      key: point.key,
+                      label: point.label,
+                      values: groupAmounts(point.netBySource ?? {}),
+                    }))}
+                  />
+                  <View style={{ marginTop: 8 }}>
+                    {(platformQ.data.bySource ?? [])
+                      .filter((row) => row.shipshopNetUsdCents > 0)
+                      .sort((a, b) => b.shipshopNetUsdCents - a.shipshopNetUsdCents)
+                      .map((row) => (
+                        <View key={row.source} style={[styles.sourceLine, { borderTopColor: HAIRLINE }]}>
+                          <Text style={[styles.sourceName, { color: c.text }]}>
+                            {REVENUE_SOURCE_LABELS[row.source] ?? row.source} × {row.count}
+                          </Text>
+                          <Text style={[styles.strong, { color: c.text }]}>
+                            {formatMoney(row.shipshopNetUsdCents, "USD")}
+                          </Text>
+                        </View>
+                      ))}
                   </View>
                   <View style={{ gap: 6, marginTop: 8 }}>
                     {pagedFees.visible.map((fee) => (
@@ -489,7 +453,7 @@ export function SellerReportsScreen() {
                         style={{ color: c.textMuted, fontSize: 11 }}
                       >
                         {statusWord("fee", fee.kind)} · {formatMoney(fee.amountUsdCents, "USD")} ·{" "}
-                        {fee.shopName ?? fee.courierName ?? "—"}
+                        {fee.shopName ?? fee.courierName ?? new Date(fee.createdAt).toLocaleDateString("fr-FR")}
                       </Text>
                     ))}
                     <PagedMore
@@ -654,12 +618,12 @@ export function SellerReportsScreen() {
                     ]}
                   >
                     <Text style={[styles.section, { color: c.text }]}>
-                      Évolution du CA remis
+                      Situation des ventes
                     </Text>
                     <Text style={[styles.meta, { color: c.textMuted }]}>
-                      {report.periodLabel}
+                      {report.periodLabel} · {period === "all" ? "par mois" : "par jour"} · en dollars
                     </Text>
-                    <LineChart series={report.series} color={c.primary} />
+                    <SalesChart series={report.series} />
                   </View>
                   <View
                     style={[
@@ -1221,6 +1185,15 @@ const styles = StyleSheet.create({
   section: { fontSize: 13, fontWeight: "800" },
   meta: { fontSize: 11 },
   strong: { fontWeight: "800" },
+  netTotal: { fontSize: 24, fontWeight: "800", includeFontPadding: false, paddingRight: 4 },
+  sourceLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingVertical: 6,
+    borderTopWidth: 1,
+  },
+  sourceName: { flex: 1, fontSize: 12 },
   funnel: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   tabBar: {
     flexDirection: "row",

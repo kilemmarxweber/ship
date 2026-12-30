@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChangeCourierSheet } from "@/components/deliveries/ChangeCourierSheet";
+import { CancelRequestCard } from "@/components/orders/CancelRequestCard";
 import { ShopPicker, type ShopPickerShop } from "@/components/profile/ShopPicker";
 import { HandoverSteps, useHandover } from "@/components/seller/HandoverSteps";
 import {
@@ -582,6 +583,10 @@ export function SellerOrdersScreen() {
             </Pressable>
           ) : null}
         </View>
+        {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+        {!canCancel && o.status !== "CANCELLED" && o.status !== "REFUNDED" ? (
+          <CancelRequestCard orderId={o.id} lazy={!withCourier} />
+        ) : null}
       </View>
     );
   }

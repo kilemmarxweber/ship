@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MediaStrip } from "@/components/publish/MediaStrip";
+import { AdPayments, type AdPaymentRow } from "@/components/seller/admin/AdPayments";
 import {
     AdminProductPicker,
     type AdminProductHit,
@@ -56,6 +57,8 @@ type Campaign = {
   ctaUrl?: string | null;
   productId?: string | null;
   category?: string | null;
+  receivedCents?: number;
+  payments?: AdPaymentRow[];
 };
 
 type DestMode = "product" | "link" | "discover";
@@ -524,6 +527,7 @@ export function PartnerCampaignsScreen() {
                       { backgroundColor: c.card, borderColor: HAIRLINE },
                     ]}
                   >
+                    <View style={styles.libRow}>
                     <StoryPreview
                       title={row.title}
                       body={row.body ?? ""}
@@ -616,6 +620,13 @@ export function PartnerCampaignsScreen() {
                         ) : null}
                       </View>
                     </View>
+                    </View>
+                    <AdPayments
+                      campaignId={row.id}
+                      receivedCents={row.receivedCents ?? 0}
+                      payments={row.payments ?? []}
+                      onChange={() => queryClient.invalidateQueries({ queryKey: ["admin-campaigns"] })}
+                    />
                   </View>
                 );
               })}
@@ -721,9 +732,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     padding: 10,
-    flexDirection: "row",
-    gap: 12,
   },
+  libRow: { flexDirection: "row", gap: 12 },
   primary: {
     borderRadius: 14,
     minHeight: 48,

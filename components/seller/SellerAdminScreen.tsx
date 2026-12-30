@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api } from "@/src/api";
-import { formatMoney } from "@/src/format";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -28,10 +27,6 @@ const PAGES = {
   vendors: {
     title: "Vendeurs & clients",
     path: "/api/admin/vendors",
-  },
-  ledger: {
-    title: "Ledger paiements",
-    path: "/api/admin/ledger?limit=100",
   },
   attention: {
     title: "KPI attention",
@@ -90,27 +85,6 @@ function rowsFromPayload(page: PageKey, data: Record<string, unknown>) {
       id: v.id,
       title: v.name ?? "Utilisateur",
       meta: `${v.email ?? ""}${v.shopsCount != null ? ` · ${v.shopsCount} shops` : ""}`,
-    }));
-  }
-  if (page === "ledger") {
-    const entries =
-      (data.entries as {
-        id: string;
-        kind?: string;
-        amountUsdCents?: number;
-        shopName?: string | null;
-      }[]) ??
-      (data.rows as {
-        id: string;
-        kind?: string;
-        amountUsdCents?: number;
-        shopName?: string | null;
-      }[]) ??
-      [];
-    return entries.map((e) => ({
-      id: e.id,
-      title: e.kind ?? "Mouvement",
-      meta: `${formatMoney(e.amountUsdCents ?? 0, "USD")} · ${e.shopName ?? "—"}`,
     }));
   }
   if (page === "attention") {

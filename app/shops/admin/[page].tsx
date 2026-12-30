@@ -8,6 +8,7 @@ import { ExpansionAdminScreen } from "@/components/seller/admin/ExpansionAdminSc
 import { FeeSettingsScreen } from "@/components/seller/admin/FeeSettingsScreen";
 import { ModerationAdminScreen } from "@/components/seller/admin/ModerationAdminScreen";
 import { PartnerCampaignsScreen } from "@/components/seller/admin/PartnerCampaignsScreen";
+import { PaymentsAdminScreen } from "@/components/seller/admin/PaymentsAdminScreen";
 import { PlatformRevenueScreen } from "@/components/seller/admin/PlatformRevenueScreen";
 import { ProductsAdminScreen } from "@/components/seller/admin/ProductsAdminScreen";
 import { SecurityReviewsScreen } from "@/components/seller/admin/SecurityReviewsScreen";
@@ -31,6 +32,7 @@ export default function ShopAdminRoute() {
   if (page === "products") return <ProductsAdminScreen />;
   if (page === "users") return <UsersAdminScreen />;
   if (page === "vendors") return <VendorsAdminScreen />;
+  if (page === "ledger") return <PaymentsAdminScreen />;
   if (page === "revenue") return <PlatformRevenueScreen />;
   if (page === "fee-settings") return <FeeSettingsScreen />;
   if (page === "transport") return <TransportAdminScreen />;

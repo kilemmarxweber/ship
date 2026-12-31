@@ -18,7 +18,7 @@ export function myShopsQuery<T = MyShopsAnswer>(token: string | null | undefined
     staleTime: 45_000,
     queryFn: async (): Promise<T> => {
       const data = await api<T>(`/api/shops?mine=1&light=1${team ? "&team=1" : ""}`);
-      rememberMyShops(token, data as MyShopsAnswer);
+      rememberMyShops(token, data as MyShopsAnswer, { team });
       return data;
     },
   };

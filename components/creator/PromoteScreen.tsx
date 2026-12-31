@@ -81,7 +81,7 @@ export function PromoteScreen() {
         {!token ? <MButton m={m} label="Se connecter pour commencer" onPress={openAuth} /> : null}
 
         {categories.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsBar} contentContainerStyle={styles.chips}>
             {["", ...categories].map((id) => {
               const on = active === id;
               return (
@@ -193,6 +193,8 @@ const styles = StyleSheet.create({
   small: { fontSize: 12, lineHeight: 17 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: "center" },
   pillText: { fontSize: 13, fontWeight: "600", textAlign: "center", paddingHorizontal: 2 },
+  // Sans cela, la barre horizontale prend la hauteur libre de la page.
+  chipsBar: { flexGrow: 0 },
   chips: { flexDirection: "row", gap: 8, flexGrow: 1 },
   chip: { flexGrow: 1, minWidth: 80, height: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, justifyContent: "center" },
   chipText: { alignSelf: "stretch", fontSize: 13, fontWeight: "600", textAlign: "center" },

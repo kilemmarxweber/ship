@@ -54,6 +54,30 @@ export async function onWifi() {
   }
 }
 
+/** Suit le passage Wi-Fi / câble ↔ données mobiles. Renvoie l'arrêt. */
+export function watchWifi(onChange: (wifi: boolean) => void) {
+  let stopped = false;
+  let remove: (() => void) | undefined;
+  void import("expo-network")
+    .then(async (Network) => {
+      const read = (type?: unknown) =>
+        onChange(
+          type === Network.NetworkStateType.WIFI ||
+            type === Network.NetworkStateType.ETHERNET,
+        );
+      const { type } = await Network.getNetworkStateAsync();
+      if (stopped) return;
+      read(type);
+      const sub = Network.addNetworkStateListener((state) => read(state.type));
+      remove = () => sub.remove();
+    })
+    .catch(() => undefined);
+  return () => {
+    stopped = true;
+    remove?.();
+  };
+}
+
 export async function watchNetwork(onChange: (online: boolean) => void) {
   try {
     const Network = await import("expo-network");

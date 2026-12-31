@@ -110,8 +110,8 @@ export function SellerShopsScreen() {
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : "") +
           (search ? `&q=${encodeURIComponent(search)}` : ""),
       );
-      // Une recherche ne rend que les Business trouvés : pas « les miens ».
-      if (!search) rememberMyShops(token, mine);
+      // Les miens ne sont qu'en première page, hors recherche : ailleurs on les effacerait.
+      if (!search && !pageParam) rememberMyShops(token, mine);
       return mine;
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,

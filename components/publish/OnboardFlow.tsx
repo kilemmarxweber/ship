@@ -354,7 +354,6 @@ function BusinessWizard({
         queryClient.invalidateQueries({ queryKey: ["seller-shops-page"] }),
         queryClient.invalidateQueries({ queryKey: ["me"] }),
       ]);
-      await queryClient.refetchQueries({ queryKey: ["my-shops", token ?? "guest"] });
       showToast(
         created.pending ? "Business envoyé : l’équipe Kwetu Shop vérifie tes documents" : "Business créé",
         "success",

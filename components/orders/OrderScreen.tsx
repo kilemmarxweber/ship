@@ -1,5 +1,7 @@
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
+import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
+import { OrderLotsText } from "@/components/orders/OrderLotsText";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -260,6 +262,8 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
           {variantLabel(order) ? (
             <Text style={styles.shop} numberOfLines={1}>{variantLabel(order)}</Text>
           ) : null}
+          <OrderOptionsText options={order.selectedOptions} buyerNote={order.buyerNote} />
+          <OrderLotsText lots={order.lots} />
           <Text style={styles.shop}>@{order.shop.name}</Text>
           <Text style={styles.price}>{formatMoney(total)}</Text>
           <Text style={styles.meta}>

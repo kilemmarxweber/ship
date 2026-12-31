@@ -25,6 +25,9 @@ import { MyStorySheet } from "@/components/publish/MyStorySheet";
 import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { SellCta, SellSteps } from "@/components/publish/SellKit";
 import { SizeOptions } from "@/components/publish/SizeOptions";
+import { VariantEditor } from "@/components/publish/VariantEditor";
+import { OptionGroupsEditor } from "@/components/publish/OptionGroupsEditor";
+import { optionDraftIssue, optionDraftPayload, type OptionGroupDraft } from "@/src/options";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { useWantedTheme } from "@/components/wanted/wanted-theme";
@@ -39,6 +42,13 @@ import {
   type VideoMixSettings,
 } from "@/src/video-mix";
 import { formatMoney } from "@/src/format";
+import {
+  variantIssue,
+  variantPayload,
+  variantRows,
+  variantTotals,
+  type VariantEdits,
+} from "@/src/variants";
 import { buildMontage, legacyMotions } from "@/src/montage/build";
 import { resolveVideo, type VideoChoice } from "@/src/montage/choice";
 import {
@@ -134,6 +144,11 @@ export function SellFlow({
   const [pickedColors, setPickedColors] = useState<string[]>([]);
   const [pickedSizes, setPickedSizes] = useState<string[]>([]);
   const [measures, setMeasures] = useState<ProductMeasures>({});
+  /** Prix, stock et référence par couleur × taille (interrupteur « selon la variante »). */
+  const [variantsOn, setVariantsOn] = useState(false);
+  const [variantEdits, setVariantEdits] = useState<VariantEdits>({});
+  /** Accompagnements, suppléments… choisis par le client avant d'acheter. */
+  const [optionDrafts, setOptionDrafts] = useState<OptionGroupDraft[]>([]);
   /** Caractéristiques selon la catégorie (marque, RAM…), saisies telles quelles. */
   const [attrDraft, setAttrDraft] = useState<AttributeDraft>({});
   const { byCategory } = useCategorySchemas();
@@ -245,7 +260,12 @@ export function SellFlow({
   // une courte pause de frappe). La publication reprend cette passe si rien
   // n'a changé : la vidéo est alors prête tout de suite ou presque.
   const titleNow = title.trim();
-  const priceCentsNow = priceToCents(price);
+  // Variantes : une ligne par couleur × taille ; nouvelle ligne = prix saisi plus haut.
+  const vRows = variantRows(pickedColors, pickedSizes, variantEdits, { price });
+  const useVariants = variantsOn && vRows.length > 0;
+  const vTotals = variantTotals(vRows);
+  const optionGroupCount = optionDraftPayload(optionDrafts).length;
+  const priceCentsNow = useVariants ? vTotals.minCents : priceToCents(price);
   useEffect(() => {
     if (step < 2 || !video || !shopId || !startedRender) return;
     if (titleNow.length < 2 || priceCentsNow < 100) return;
@@ -414,7 +434,10 @@ export function SellFlow({
   }
 
   async function save(status: "DRAFT" | "ACTIVE") {
-    const priceCents = priceToCents(price);
+    const rowsNow = useVariants ? vRows : [];
+    const optionPayload = optionDraftPayload(optionDrafts);
+    // Avec variantes : le serveur garde le plus petit prix et la somme des stocks.
+    const priceCents = rowsNow.length ? variantTotals(rowsNow).minCents : priceToCents(price);
     if (mediaBusy) {
       showToast("Patiente : upload média en cours", "error");
       return;
@@ -444,6 +467,12 @@ export function SellFlow({
     if (attrProblem) {
       setStep(2);
       showToast(attrProblem, "error");
+      return;
+    }
+    const variantProblem = rowsNow.length ? variantIssue(rowsNow, currency) : null;
+    if (variantProblem) {
+      setStep(2);
+      showToast(variantProblem, "error");
       return;
     }
     setBusy(true);
@@ -489,7 +518,11 @@ export function SellFlow({
           description: description.trim() || undefined,
           priceCents,
           currency,
-          quantity: Math.max(1, Number.parseInt(quantity, 10) || 1),
+          quantity: rowsNow.length
+            ? Math.max(1, variantTotals(rowsNow).stock)
+            : Math.max(1, Number.parseInt(quantity, 10) || 1),
+          ...(rowsNow.length ? { variants: variantPayload(rowsNow) } : {}),
+          ...(optionPayload.length ? { optionGroups: optionPayload } : {}),
           category,
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           colors: pickedColors,
@@ -563,6 +596,9 @@ export function SellFlow({
       setDescription("");
       setPickedColors([]);
       setPickedSizes([]);
+      setVariantsOn(false);
+      setVariantEdits({});
+      setOptionDrafts([]);
       setMeasures({});
       setAttrDraft({});
       setOptionsOpen(false);
@@ -589,7 +625,12 @@ export function SellFlow({
       }
     } catch (cause) {
       // Caractéristique refusée par le serveur : retour à l'étape où on la corrige.
-      if (cause instanceof ApiError && cause.body.code === "ATTRIBUTES_INVALID") setStep(2);
+      if (
+        cause instanceof ApiError &&
+        ["ATTRIBUTES_INVALID", "VARIANTS_INVALID", "VARIANT_STOCK"].includes(String(cause.body.code))
+      ) {
+        setStep(2);
+      }
       showToast(
         cause instanceof Error
           ? friendlyError(cause)
@@ -701,8 +742,18 @@ export function SellFlow({
       showToast("Indique un titre", "error");
       return;
     }
-    if (!price) {
+    if (!price && !useVariants) {
       showToast("Indique un prix", "error");
+      return;
+    }
+    const variantProblem = useVariants ? variantIssue(vRows, currency) : null;
+    if (variantProblem) {
+      showToast(variantProblem, "error");
+      return;
+    }
+    const optionProblem = optionDraftIssue(optionDrafts);
+    if (optionProblem) {
+      showToast(optionProblem, "error");
       return;
     }
     if (!category) {
@@ -797,7 +848,7 @@ export function SellFlow({
                 />
               </View>
 
-              <Text style={styles.label}>Prix</Text>
+              <Text style={styles.label}>{useVariants ? "Prix de départ des variantes" : "Prix"}</Text>
               <View style={[styles.field, styles.priceBox, focus === "price" && styles.focused]}>
                 <TextInput
                   value={price}
@@ -829,6 +880,11 @@ export function SellFlow({
                 })}
               </View>
 
+              {useVariants ? (
+                <Text style={styles.label}>
+                  Stock total : {vTotals.stock} (réglé variante par variante)
+                </Text>
+              ) : (
               <View style={styles.quantityLine}>
                 <Text style={[styles.label, styles.fill]}>Quantité en stock</Text>
                 <Pressable
@@ -858,6 +914,7 @@ export function SellFlow({
                   <Ionicons name="add" size={18} color={T.text} />
                 </Pressable>
               </View>
+              )}
             </View>
 
             <View style={styles.card}>
@@ -997,6 +1054,19 @@ export function SellFlow({
                 </View>
               ) : null}
 
+              {vRows.length ? (
+                <VariantEditor
+                  enabled={variantsOn}
+                  onToggle={setVariantsOn}
+                  rows={vRows}
+                  onChange={setVariantEdits}
+                  currency={currency}
+                  look={look}
+                />
+              ) : null}
+
+              <OptionGroupsEditor value={optionDrafts} onChange={setOptionDrafts} currency={currency} look={look} />
+
               <ProductMeasuresFields
                 value={measures}
                 onChange={(changed) => setMeasures((prev) => ({ ...prev, ...changed }))}
@@ -1017,12 +1087,18 @@ export function SellFlow({
                 <Text style={styles.previewShop}>{shop?.name}</Text>
                 <Text style={styles.previewTitle}>{title.trim() || "Sans titre"}</Text>
                 <Text style={styles.previewPrice}>
-                  {formatMoney(priceToCents(price), currency)}
+                  {useVariants && vTotals.minCents !== vTotals.maxCents
+                    ? `À partir de ${formatMoney(vTotals.minCents, currency)}`
+                    : formatMoney(priceCentsNow, currency)}
                 </Text>
                 <View style={styles.rowWrap}>
                   {[
                     category ? categoryLabel(category) : "Catégorie requise",
-                    `Stock ${quantity}`,
+                    `Stock ${useVariants ? vTotals.stock : quantity}`,
+                    ...(useVariants ? [`${vRows.length} variantes`] : []),
+                    ...(optionGroupCount
+                      ? [`${optionGroupCount} groupe${optionGroupCount > 1 ? "s" : ""} d’options`]
+                      : []),
                     shopCity,
                     `${images.length} média${images.length > 1 ? "s" : ""}`,
                     ...(soundtrackId ? ["Avec son"] : []),
@@ -1101,7 +1177,7 @@ export function SellFlow({
 
 /** Tailles utiles à la catégorie ; une taille déjà cochée reste visible. */
 function sizeGroups(category: string, picked: string[]) {
-  const none = ["Tech", "Aliment", "Beauté", "Parfum", "Savon", "Lotion", "Coiffure", "Livres", "Gaming"];
+  const none = ["Tech", "Aliment", "Beauté", "Parfum", "Savon", "Lotion", "Coiffure", "Santé", "Livres", "Gaming"];
   const unsized = none.includes(category);
   return {
     clothing:

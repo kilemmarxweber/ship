@@ -285,6 +285,9 @@ function RootLayout() {
           <Stack.Screen name="shops/shipdeals" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/kyc" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/messaging" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/team" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/lots" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/invitations" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/admin/[page]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="creator" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/index" dangerouslySingular={sameRouteId} />

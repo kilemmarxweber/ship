@@ -30,6 +30,7 @@ import { useRequireSession } from "@/src/require-session";
 import { myShopKinds, rememberMyShops } from "@/src/shop-kind";
 import { loadingMyShop } from "@/src/shop-words";
 import { useColors } from "@/src/use-colors";
+import { shopCan, type ShopTeamAccess } from "@/src/shop-roles";
 import { noShopReason, usePartnerAccount, useWorkAccount } from "@/src/work-account";
 import { myShopsQuery } from "@/src/my-shops";
 
@@ -44,8 +45,14 @@ export default function PublishScreen() {
     typeof params.shopId === "string" ? params.shopId : undefined;
 
   const shops = useQuery({
-    ...myShopsQuery<{ shops?: SellShop[]; pendingShops?: WaitingShop[]; mainShopId?: string | null }>(token),
+    // Avec les boutiques d'équipe où le rôle permet de publier.
+    ...myShopsQuery<{
+      shops?: (SellShop & ShopTeamAccess)[];
+      pendingShops?: WaitingShop[];
+      mainShopId?: string | null;
+    }>(token, { team: true }),
     enabled: Boolean(token),
+    select: (data) => ({ ...data, shops: (data.shops ?? []).filter((shop) => shopCan(shop, "catalog.write")) }),
   });
   useEffect(() => rememberMyShops(token, shops.data), [token, shops.data]);
   const shopList = shops.data?.shops ?? [];

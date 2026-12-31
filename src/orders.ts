@@ -1,6 +1,7 @@
 import { orderStep, type OrderStep } from "@/src/order-step";
 import type { WeightEstimate } from "@/src/product-measures";
 import { SHIPMENT_SHORT_LABEL, type OrderShipment, type ShipmentRef } from "@/src/shipments";
+import type { OrderLotLine } from "@/src/lots";
 
 export { isTransitStepActive } from "@/src/order-step";
 
@@ -56,6 +57,11 @@ export type DeliveryEvent = {
 export type OrderDetail = {
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Accompagnements, suppléments (figés à l'achat) et instructions du client. */
+  selectedOptions?: unknown;
+  buyerNote?: string | null;
+  /** Lots vendus (numéro, péremption) : traçabilité. */
+  lots?: OrderLotLine[];
   id: string;
   status: string;
   escrowReleasedAt?: string | null;

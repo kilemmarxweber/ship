@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReelVideo } from "@/components/feed/ReelVideo";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
+import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
@@ -44,10 +45,19 @@ import { usePrefs } from "@/src/prefs";
 import { toggleProductFavorite } from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { productInStock, productStock, stockLabel } from "@/src/stock";
+import { expiryLabel } from "@/src/lots";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
+import {
+  findVariant,
+  firstVariant,
+  optionInStock,
+  variantKey,
+  type ProductVariant,
+} from "@/src/variants";
 import { friendlyError } from "@/src/errors";
+import { optionsState, parseOptionGroups, type ProductOptionGroup } from "@/src/options";
 import { translate } from "@/src/i18n";
 import { usePartnerAccount } from "@/src/work-account";
 
@@ -132,6 +142,24 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const [color, setColor] = useState<string | null>(product?.colors[0] ?? null);
   const [qty, setQty] = useState(initialStock > 0 ? 1 : 0);
   const [stock, setStock] = useState(initialStock);
+  /** Variantes lues sur la fiche (le fil ne les envoie pas). */
+  const [variants, setVariants] = useState<ProductVariant[]>(product?.variants ?? []);
+  const variant = findVariant(variants, color, size);
+  // Article à variantes : prix et stock de la variante choisie.
+  const left = variants.length ? Math.max(0, stock > 0 ? (variant?.quantity ?? 0) : 0) : stock;
+  // Suivi par lot : péremption de l'unité qui sera remise.
+  const [expiries, setExpiries] = useState<Record<string, string>>({});
+  const expiry = expiryLabel(expiries[variants.length ? (variant?.variantKey ?? "-") : ""]);
+  /** Options lues sur la fiche (le fil ne les envoie pas) et choix du client. */
+  const [optionGroups, setOptionGroups] = useState<ProductOptionGroup[]>([]);
+  const [optionIds, setOptionIds] = useState<string[]>([]);
+  const [buyerNote, setBuyerNote] = useState("");
+  const options = optionsState(optionGroups, optionIds);
+  // Le supplément des options s'ajoute au prix de l'article (ou de la variante).
+  const basePrice = variant?.priceCents ?? product?.priceCents ?? 0;
+  const baseCompareAt = variant ? variant.compareAtCents : (product?.compareAtCents ?? null);
+  const shownPrice = basePrice + options.optionsCents;
+  const shownCompareAt = baseCompareAt != null && options.optionsCents ? baseCompareAt + options.optionsCents : baseCompareAt;
   const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
@@ -162,12 +190,25 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         likesCount?: number;
         favoritedByMe?: boolean;
         own?: boolean;
+        variants?: ProductVariant[];
+        optionGroups?: unknown;
+        expiries?: Record<string, string>;
       };
     }>(`/api/products/${product.id}`)
       .then((data) => {
         if (!data.product) return;
         const next = productStock(data.product);
         setStock(next);
+        const list = data.product.variants ?? [];
+        setVariants(list);
+        setOptionGroups(parseOptionGroups(data.product.optionGroups));
+        setExpiries(data.product.expiries ?? {});
+        // La première variante en stock est proposée.
+        const pick = firstVariant(list);
+        if (pick) {
+          setColor(pick.optionColor);
+          setSize(pick.optionSize);
+        }
         setSoldCount(data.product.soldCount ?? 0);
         setOwn(data.product.own === true);
         if (typeof data.product.likedByMe === "boolean") {
@@ -193,18 +234,28 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       openAuth();
       return false;
     }
-    if (!productInStock({ ...product, quantity: stock }) || qty < 1) {
+    if (!productInStock({ ...product, quantity: left }) || qty < 1) {
       showToast(translate("productOutOfStock"), "error");
+      return false;
+    }
+    if (options.problem) {
+      showToast(options.problem, "warning");
       return false;
     }
     try {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
       );
+      // Sans variantes : un seul stock ; sinon, celui de la variante choisie.
+      const lineKey = variantKey(color, size);
       const already = cached.items
-        .filter((item) => item.productId === product.id)
+        .filter(
+          (item) =>
+            item.productId === product.id &&
+            (!variants.length || variantKey(item.optionColor, item.optionSize) === lineKey),
+        )
         .reduce((sum, item) => sum + item.quantity, 0);
-      const room = Math.max(0, stock - already);
+      const room = Math.max(0, left - already);
       const addQty = Math.min(qty, room);
       if (addQty < 1) {
         showToast(
@@ -219,9 +270,14 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         productId: product.id,
         quantity: addQty,
         increment: true,
-        product,
+        product: variant
+          ? { ...product, priceCents: variant.priceCents, compareAtCents: variant.compareAtCents, quantity: variant.quantity }
+          : product,
         optionColor: color,
         optionSize: size,
+        optionIds,
+        optionsCents: options.optionsCents,
+        ...(buyerNote.trim() ? { buyerNote: buyerNote.trim() } : {}),
       });
       onAdded();
       return true;
@@ -453,7 +509,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
 
   const busy = pending || buying || chatting || reserving;
   const close = useGuardedClose(onClose, { busy: pending || buying || reserving });
-  const outOfStock = stock <= 0;
+  const outOfStock = left <= 0;
   const hasColors = Boolean(product?.colors?.length);
   const hasSizes = Boolean(product?.sizes?.length);
 
@@ -643,14 +699,13 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                 { color: c.emerald },
               ]}
             >
-              {product ? formatMoney(product.priceCents, product.currency) : ""}
+              {product ? formatMoney(shownPrice, product.currency) : ""}
             </Text>
           </View>
 
-          {product?.compareAtCents &&
-          product.compareAtCents > product.priceCents ? (
+          {product && shownCompareAt && shownCompareAt > shownPrice ? (
             <Text style={[styles.compare, { color: c.textMuted }]}>
-              {formatMoney(product.compareAtCents, product.currency)}
+              {formatMoney(shownCompareAt, product.currency)}
             </Text>
           ) : null}
 
@@ -666,18 +721,28 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   <View style={styles.swatches}>
                     {product!.colors.map((item) => {
                       const selected = color === item;
+                      const soldOut = !optionInStock(variants, item, null);
                       return (
                         <Pressable
                           key={item}
-                          onPress={() => setColor(item)}
-                          accessibilityLabel={item}
+                          onPress={() => {
+                            setColor(item);
+                            // Taille épuisée dans cette couleur : la première encore en stock.
+                            if (variants.length && !optionInStock(variants, item, size)) {
+                              const next = product!.sizes.find((s) => optionInStock(variants, item, s));
+                              if (next) setSize(next);
+                            }
+                          }}
+                          disabled={soldOut}
+                          accessibilityLabel={soldOut ? `${item}, épuisé` : item}
                           accessibilityRole="button"
-                          accessibilityState={{ selected }}
+                          accessibilityState={{ selected, disabled: soldOut }}
                           style={[
                             styles.swatchWrap,
                             selected && {
                               borderColor: isDark ? "#FFFFFF" : c.ink,
                             },
+                            soldOut && styles.soldOut,
                           ]}
                         >
                           <ColorSwatch name={item} size={20} />
@@ -698,23 +763,28 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   <View style={styles.chips}>
                     {product!.sizes.map((item) => {
                       const on = size === item;
+                      const soldOut = !optionInStock(variants, color, item);
                       return (
                         <Pressable
                           key={item}
                           onPress={() => setSize(item)}
+                          disabled={soldOut}
                           accessibilityRole="button"
-                          accessibilityState={{ selected: on }}
+                          accessibilityLabel={soldOut ? `${item}, épuisé` : item}
+                          accessibilityState={{ selected: on, disabled: soldOut }}
                           style={[
                             styles.chip,
                             {
                               backgroundColor: on ? c.emerald : mutedSurface,
                             },
+                            soldOut && styles.soldOut,
                           ]}
                         >
                           <Text
                             style={[
                               styles.chipText,
                               { color: on ? "#FFFFFF" : c.text },
+                              soldOut && styles.soldOutText,
                             ]}
                           >
                             {item}
@@ -728,10 +798,23 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             </View>
           ) : null}
 
+          {optionGroups.length && !own && !outOfStock ? (
+            <ProductOptionsPicker
+              groups={optionGroups}
+              value={optionIds}
+              onChange={setOptionIds}
+              note={buyerNote}
+              onNoteChange={setBuyerNote}
+              currency={product?.currency}
+            />
+          ) : null}
+
           {outOfStock ? (
             <Text style={[styles.stockHint, { color: "#ff8a8a" }]}>
               {stockLabel(0)}
             </Text>
+          ) : expiry ? (
+            <Text style={[styles.stockHint, { color: c.textMuted }]}>Péremption : {expiry}</Text>
           ) : null}
 
           {own ? (
@@ -1143,6 +1226,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipText: { fontWeight: "700", fontSize: 12 },
+  soldOut: { opacity: 0.35 },
+  soldOutText: { textDecorationLine: "line-through" },
   stockHint: { fontSize: 11, fontWeight: "600" },
   ownNote: { fontSize: 13, lineHeight: 18, textAlign: "center", paddingVertical: 14 },
   ctaStack: { gap: 8, paddingTop: 4 },

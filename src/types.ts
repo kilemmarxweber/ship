@@ -1,3 +1,6 @@
+import type { ProductVariant } from "@/src/variants";
+import type { ProductOptionGroup } from "@/src/options";
+
 export type ShopCard = {
   id: string;
   name: string;
@@ -34,6 +37,14 @@ export type Product = {
   attributeLines?: { key: string; label: string; text: string }[];
   /** Titre des tailles côté acheteur (« Pointure », « Dimension ») ; absent : « Taille ». */
   sizeLabel?: string | null;
+  /** Prix et stock par couleur × taille (src/variants.ts) ; vide : article simple. */
+  variants?: ProductVariant[];
+  /** Accompagnements, suppléments… (src/options.ts) ; vide : rien à choisir. */
+  optionGroups?: ProductOptionGroup[];
+  /** Stock suivi par lot (src/lots.ts) : il se règle sur l'écran des lots. */
+  lotTracking?: boolean;
+  /** Péremption « AAAA-MM-JJ » du prochain lot vendu, par variante ("" : article simple). */
+  expiries?: Record<string, string>;
   /** Poids et dimensions d’un article, facultatifs (src/product-measures.ts). */
   weightGrams?: number | null;
   lengthCm?: number | null;

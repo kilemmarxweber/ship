@@ -63,6 +63,10 @@ import {
 } from "@/src/stock";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { findVariant, firstVariant, optionInStock, variantKey } from "@/src/variants";
+import { expiryLabel } from "@/src/lots";
+import { optionsState, parseOptionGroups } from "@/src/options";
+import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
 import { usePartnerAccount } from "@/src/work-account";
 import { ofShop, shopNoun, theShop } from "@/src/shop-words";
 
@@ -90,6 +94,9 @@ type ProductWithDate = Product & {
   createdAt?: string | null;
   /** Propriétaire ou équipe de la boutique (renvoyé par le serveur). */
   canManage?: boolean;
+  /** Équipier : ShopBoost (solde du propriétaire) et Réduction selon le rôle. */
+  canBoost?: boolean;
+  canPromo?: boolean;
   /** Article de sa propre boutique : le serveur en refuse l'achat. */
   own?: boolean;
 };
@@ -121,6 +128,11 @@ export default function PublishedProductScreen() {
     queryFn: () => api<{ product?: ProductWithDate }>(`/api/products/${id}`),
   });
   const product = query.data?.product;
+  // Ancien serveur (sans ces champs) : rien de caché, comme avant les équipes.
+  const hiddenTools: ProductToolsTab[] = [
+    ...(product?.canPromo === false ? (["promo"] as const) : []),
+    ...(product?.canBoost === false ? (["boost"] as const) : []),
+  ];
   const shopId = product?.shop?.id;
   // Temps passé sur la fiche, tant qu'elle est l'écran affiché.
   useSheetDwell(product?.id ?? null, useIsFocused());
@@ -158,10 +170,37 @@ export default function PublishedProductScreen() {
     color: string | null;
     qty: number;
   } | null>(null);
-  const stock = product ? productStock(product) : 0;
   const mine = choice && choice.id === product?.id ? choice : null;
-  const size = mine ? mine.size : (product?.sizes[0] ?? null);
-  const color = mine ? mine.color : (product?.colors[0] ?? null);
+  // Article à variantes : la première en stock est proposée, puis son prix et son stock.
+  const variants = product?.variants;
+  const hasVariants = Boolean(variants?.length);
+  const first = firstVariant(variants);
+  const size = mine ? mine.size : first ? first.optionSize : (product?.sizes[0] ?? null);
+  const color = mine ? mine.color : first ? first.optionColor : (product?.colors[0] ?? null);
+  const variant = findVariant(variants, color, size);
+  const stock = !product
+    ? 0
+    : hasVariants
+      ? productStock({ status: product.status, quantity: variant?.quantity ?? 0 })
+      : productStock(product);
+  // Suivi par lot : péremption de l'unité qui sera remise.
+  const expiry = expiryLabel(product?.expiries?.[hasVariants ? (variant?.variantKey ?? "-") : ""]);
+  // Options (accompagnements, suppléments) : propres à l'article affiché.
+  const optionGroups = useMemo(() => parseOptionGroups(product?.optionGroups), [product?.optionGroups]);
+  const [optionChoice, setOptionChoice] = useState<{ id: string; ids: string[]; note: string } | null>(null);
+  const myOptions = optionChoice && optionChoice.id === product?.id ? optionChoice : null;
+  const optionIds = myOptions?.ids ?? [];
+  const buyerNote = myOptions?.note ?? "";
+  const setOptions = (patch: Partial<{ ids: string[]; note: string }>) => {
+    if (!product) return;
+    setOptionChoice({ id: product.id, ids: optionIds, note: buyerNote, ...patch });
+  };
+  const options = optionsState(optionGroups, optionIds);
+  const basePrice = variant?.priceCents ?? product?.priceCents ?? 0;
+  const baseCompareAt = variant ? variant.compareAtCents : product?.compareAtCents;
+  const shownPrice = basePrice + options.optionsCents;
+  const shownCompareAt =
+    baseCompareAt != null && options.optionsCents ? baseCompareAt + options.optionsCents : baseCompareAt;
   const qty =
     stock <= 0 ? 0 : Math.min(Math.max(1, mine ? mine.qty : 1), stock);
   const choose = (
@@ -205,14 +244,23 @@ export default function PublishedProductScreen() {
       showToast(translate("productOutOfStock"), "error");
       return false;
     }
+    if (options.problem) {
+      showToast(options.problem, "warning");
+      return false;
+    }
     setPending(true);
     try {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
       );
-      // Toutes les variantes de l'article partagent le même stock.
+      // Sans variantes : un seul stock pour tout l'article ; sinon, celui de la variante.
+      const lineKey = variantKey(color, size);
       const already = cached.items
-        .filter((item) => item.productId === product.id)
+        .filter(
+          (item) =>
+            item.productId === product.id &&
+            (!hasVariants || variantKey(item.optionColor, item.optionSize) === lineKey),
+        )
         .reduce((sum, item) => sum + item.quantity, 0);
       const room = Math.max(0, stock - already);
       const addQty = Math.min(qty, room);
@@ -229,9 +277,15 @@ export default function PublishedProductScreen() {
         productId: product.id,
         quantity: addQty,
         increment: true,
-        product,
+        // Ligne affichée tout de suite : prix et stock de la variante.
+        product: variant
+          ? { ...product, priceCents: variant.priceCents, compareAtCents: variant.compareAtCents, quantity: variant.quantity }
+          : product,
         optionColor: color,
         optionSize: size,
+        optionIds,
+        optionsCents: options.optionsCents,
+        ...(buyerNote.trim() ? { buyerNote: buyerNote.trim() } : {}),
       });
       showToast(translate("addedToBag"), "cart");
       return true;
@@ -307,14 +361,14 @@ export default function PublishedProductScreen() {
   const tone = stockTone(inStock ? stock : 0, original);
   const fill = Math.max(0, Math.min(1, (inStock ? stock : 0) / original));
   const compare =
-    product?.compareAtCents && product.compareAtCents > product.priceCents
-      ? product.compareAtCents
+    shownCompareAt && shownCompareAt > shownPrice
+      ? shownCompareAt
       : null;
   const promo =
     product?.promoPercent && product.promoPercent > 0
       ? product.promoPercent
       : compare && product
-        ? Math.round((1 - product.priceCents / compare) * 100)
+        ? Math.round((1 - shownPrice / compare) * 100)
         : null;
   const views = product
     ? (product.viewsCount ?? cachedViews(queryClient, product.id) ?? 0)
@@ -490,7 +544,7 @@ export default function PublishedProductScreen() {
               <Text style={ui.title}>{product.title}</Text>
               <View style={ui.priceRow}>
                 <Text style={ui.price}>
-                  {formatMoney(product.priceCents, product.currency)}
+                  {formatMoney(shownPrice, product.currency)}
                 </Text>
                 {compare ? (
                   <Text style={ui.compare}>
@@ -605,6 +659,13 @@ export default function PublishedProductScreen() {
               </Pressable>
             ) : null}
 
+            {expiry && stock > 0 ? (
+              <View style={[ui.card, ui.attrRow]}>
+                <Ionicons name="calendar-outline" size={18} color={G.green} />
+                <Text style={ui.attrText}>Péremption : {expiry}</Text>
+              </View>
+            ) : null}
+
             {product.attributeLines?.length ? (
               <View style={ui.card}>
                 <Text style={ui.sectionTitle}>Caractéristiques</Text>
@@ -647,6 +708,7 @@ export default function PublishedProductScreen() {
             {product.sizes.length > 0 ||
             product.colors.length > 0 ||
             (inStock && !partner && !product.own) ? (
+              <>
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
@@ -657,15 +719,19 @@ export default function PublishedProductScreen() {
                     <View style={ui.chips}>
                       {product.sizes.map((s) => {
                         const on = size === s;
+                        // Épuisée dans la couleur choisie : visible, pas choisissable.
+                        const soldOut = !optionInStock(variants, color, s);
                         return (
                           <Pressable
                             key={s}
                             onPress={() => choose({ size: s })}
-                            style={[ui.chip, on && ui.chipOn]}
+                            disabled={soldOut}
+                            style={[ui.chip, on && ui.chipOn, soldOut && ui.chipSoldOut]}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
+                            accessibilityLabel={soldOut ? `${s}, épuisé` : s}
+                            accessibilityState={{ selected: on, disabled: soldOut }}
                           >
-                            <Text style={[ui.chipText, on && ui.chipTextOn]}>
+                            <Text style={[ui.chipText, on && ui.chipTextOn, soldOut && ui.chipTextSoldOut]}>
                               {s}
                             </Text>
                           </Pressable>
@@ -681,13 +747,23 @@ export default function PublishedProductScreen() {
                     <View style={ui.chips}>
                       {product.colors.map((col) => {
                         const on = color === col;
+                        const soldOut = !optionInStock(variants, col, null);
                         return (
                           <Pressable
                             key={col}
-                            onPress={() => choose({ color: col })}
-                            style={[ui.chip, on && ui.chipOn]}
+                            onPress={() => {
+                              // Taille épuisée dans cette couleur : la première encore en stock.
+                              const keep = !hasVariants || optionInStock(variants, col, size);
+                              const nextSize = keep
+                                ? size
+                                : (product.sizes.find((s) => optionInStock(variants, col, s)) ?? size);
+                              choose({ color: col, size: nextSize });
+                            }}
+                            disabled={soldOut}
+                            style={[ui.chip, on && ui.chipOn, soldOut && ui.chipSoldOut]}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
+                            accessibilityLabel={soldOut ? `${col}, épuisé` : col}
+                            accessibilityState={{ selected: on, disabled: soldOut }}
                           >
                             <ColorSwatch name={col} />
                             <Text style={[ui.chipText, on && ui.chipTextOn]}>
@@ -731,6 +807,19 @@ export default function PublishedProductScreen() {
                   </View>
                 ) : null}
               </View>
+              {optionGroups.length && inStock && !partner && !product.own ? (
+                <View style={ui.card}>
+                  <ProductOptionsPicker
+                    groups={optionGroups}
+                    value={optionIds}
+                    onChange={(ids) => setOptions({ ids })}
+                    note={buyerNote}
+                    onNoteChange={(note) => setOptions({ note })}
+                    currency={product.currency}
+                  />
+                </View>
+              ) : null}
+              </>
             ) : null}
 
             {/* Vendeur : réduction, ShipBoost, ShipCreator ; après la fiche, pas au milieu. */}
@@ -744,7 +833,9 @@ export default function PublishedProductScreen() {
                       ["boost", "ShopBoost", "flash-outline"],
                       ["creator", "ShopCreator", "people-outline"],
                     ] as const
-                  ).map(([key, label, icon]) => (
+                  )
+                    .filter(([key]) => !hiddenTools.includes(key))
+                    .map(([key, label, icon]) => (
                     <Pressable
                       key={key}
                       onPress={() => setTools(key)}
@@ -842,7 +933,7 @@ export default function PublishedProductScreen() {
               <Text style={ui.footLabel}>Total</Text>
               <Text style={ui.footPrice} numberOfLines={1}>
                 {formatMoney(
-                  product.priceCents * Math.max(1, qty),
+                  shownPrice * Math.max(1, qty),
                   product.currency,
                 )}
               </Text>
@@ -886,6 +977,7 @@ export default function PublishedProductScreen() {
               initialTab={tools ?? "promo"}
               onClose={() => setTools(null)}
               onChanged={() => void query.refetch()}
+              hide={hiddenTools}
             />
           ) : null}
         </>
@@ -1117,6 +1209,8 @@ const ui = StyleSheet.create({
   chipOn: { borderColor: G.green, backgroundColor: G.greenSoft },
   chipText: { color: G.ink, fontWeight: "700", fontSize: 13 },
   chipTextOn: { color: G.green, fontWeight: "900" },
+  chipSoldOut: { opacity: 0.4 },
+  chipTextSoldOut: { textDecorationLine: "line-through" },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   qtyBtn: {
     width: 42,

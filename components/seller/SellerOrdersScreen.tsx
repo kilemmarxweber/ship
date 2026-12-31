@@ -2,6 +2,9 @@ import { Modal } from "@/components/ui/Modal";
 import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
+import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
+import { OrderLotsText } from "@/components/orders/OrderLotsText";
+import type { OrderLotLine } from "@/src/lots";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -54,8 +57,9 @@ import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { friendlyError } from "@/src/errors";
 import { myShopsQuery } from "@/src/my-shops";
+import { shopCan, type ShopTeamAccess } from "@/src/shop-roles";
 
-type Shop = ShopPickerShop & { logoUrl?: string | null };
+type Shop = ShopPickerShop & ShopTeamAccess & { logoUrl?: string | null };
 const EMPTY_SHOPS: Shop[] = [];
 type ShopCount = { shopId: string; total: number; open: number };
 /** Commandes montrées dans le bloc d'une boutique avant « Voir les… ». */
@@ -97,6 +101,11 @@ type VendorOrder = {
   contactPhone: string | null;
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Accompagnements, suppléments et instructions du client. */
+  selectedOptions?: unknown;
+  buyerNote?: string | null;
+  /** Lots vendus (numéro, péremption) : traçabilité. */
+  lots?: OrderLotLine[];
   product: { title: string; images: string[] };
   buyer: { name: string; phone: string | null };
   courier: {
@@ -142,10 +151,14 @@ export function SellerOrdersScreen() {
   const [labelOrder, setLabelOrder] = useState<ParcelLabelOrder | null>(null);
 
   const shopsQ = useQuery({
-    ...myShopsQuery<{ shops?: Shop[]; isPlatformOwner?: boolean }>(token),
+    // Avec les boutiques d'équipe dont le rôle voit les commandes.
+    ...myShopsQuery<{ shops?: Shop[]; isPlatformOwner?: boolean }>(token, { team: true }),
     enabled: Boolean(token),
   });
-  const shops = shopsQ.data?.shops ?? EMPTY_SHOPS;
+  const shops = useMemo(
+    () => (shopsQ.data?.shops ?? EMPTY_SHOPS).filter((shop) => shopCan(shop, "orders.read")),
+    [shopsQ.data?.shops],
+  );
   const platform = Boolean(shopsQ.data?.isPlatformOwner);
   const chosen = picked.length
     ? shops.filter((shop) => picked.includes(shop.id))
@@ -333,7 +346,12 @@ export function SellerOrdersScreen() {
       Boolean(o.pickupReceipt?.scannedAt && !redeemed);
     // Le livreur a le colis : annulation après son retour seulement.
     const withCourier = Boolean(o.courierPickedUpAt && !o.returnedAt);
-    const canCancel = !withCourier && isOrderCancellable(
+    // Rôle dans la boutique : gérer (livreur, étiquette, retour), annuler, expéditions (propriétaire).
+    const access = shops.find((x) => x.id === o.shopId);
+    const manage = shopCan(access, "orders.manage");
+    const mayCancel = shopCan(access, "orders.cancel");
+    const owns = shopCan(access, "owner");
+    const canCancel = mayCancel && !withCourier && isOrderCancellable(
       o.status,
       o.pickupReceipt?.redeemedAt,
       o.pickupReceipt?.scannedAt,
@@ -342,8 +360,8 @@ export function SellerOrdersScreen() {
     const shipment = o.handover?.shipment;
     const shipping = Boolean(shipment && isShipmentOpen(shipment.status));
     const failed = withCourier && o.deliveryStage === "DELIVERY_FAILED";
-    const askedBack = failed && !shipment && Boolean(o.returnDeclaredAt) && o.returnAuthorized === false;
-    const delivering = o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment && !o.loss;
+    const askedBack = manage && failed && !shipment && Boolean(o.returnDeclaredAt) && o.returnAuthorized === false;
+    const delivering = manage && o.fulfillmentType === "DELIVERY" && !redeemed && !awaitingClient && !shipment && !o.loss;
     return (
       <View
         key={o.id}
@@ -377,6 +395,8 @@ export function SellerOrdersScreen() {
             {variantLabel(o) ? (
               <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{variantLabel(o)}</Text>
             ) : null}
+            <OrderOptionsText options={o.selectedOptions} buyerNote={o.buyerNote} />
+            <OrderLotsText lots={o.lots} />
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
               {o.buyer.name} ·{" "}
               {o.contactPhone || o.buyer.phone || "—"}
@@ -452,7 +472,7 @@ export function SellerOrdersScreen() {
               <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>Autoriser le retour</Text>
             </Pressable>
           ) : null}
-          {failed && !shipment ? (
+          {manage && failed && !shipment ? (
             <Pressable
               onPress={() => confirmReturn(o.id)}
               style={[styles.chip, askedBack ? { borderColor: HAIRLINE } : { backgroundColor: c.primary }]}
@@ -477,7 +497,7 @@ export function SellerOrdersScreen() {
               Suivi
             </Text>
           </Pressable>
-          {shipment ? (
+          {shipment && owns ? (
             <Pressable
               onPress={() => router.push(`/shops/shipments?id=${shipment.id}` as Href)}
               accessibilityRole="button"
@@ -488,7 +508,7 @@ export function SellerOrdersScreen() {
               </Text>
             </Pressable>
           ) : null}
-          {shipment && shipping && o.collectMissionId ? (
+          {manage && shipment && shipping && o.collectMissionId ? (
             <Pressable
               onPress={() =>
                 setLabelOrder({
@@ -583,7 +603,7 @@ export function SellerOrdersScreen() {
           ) : null}
         </View>
         {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
-        {!canCancel && o.status !== "CANCELLED" && o.status !== "REFUNDED" ? (
+        {mayCancel && !canCancel && o.status !== "CANCELLED" && o.status !== "REFUNDED" ? (
           <CancelRequestCard orderId={o.id} lazy={!withCourier} />
         ) : null}
       </View>

@@ -90,6 +90,7 @@ export const INTENT_BY_CATEGORY: Record<string, SoundIntent> = {
   Savon: { genres: ["rnb", "zouk", "chill"], moods: ["doux", "romantique", "chic"], energy: 1 },
   Lotion: { genres: ["rnb", "zouk", "chill"], moods: ["doux", "romantique", "chic"], energy: 1 },
   Coiffure: { genres: ["rnb", "afrobeats", "zouk"], moods: ["doux", "chic"], energy: 2 },
+  Santé: { genres: ["chill", "rnb"], moods: ["calme", "doux"], energy: 1 },
   Tech: { genres: ["afro-house", "hiphop", "cinematic"], moods: ["urbain", "energique"], energy: 2 },
   Gaming: { genres: ["hiphop", "afro-house", "cinematic"], moods: ["energique", "urbain"], energy: 3 },
   Aliment: { genres: ["rumba", "highlife", "afrobeats"], moods: ["chaleureux", "festif"], energy: 2 },

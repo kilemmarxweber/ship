@@ -14,7 +14,10 @@ import { Drawer } from "@/components/ui/Drawer";
 import { api, mediaUrl } from "@/src/api";
 import { STATUS_LOOK, type ShopBusiness } from "@/src/business";
 import { useCities } from "@/src/cities";
+import { askConfirm } from "@/src/confirm";
+import { friendlyError } from "@/src/errors";
 import { DEFAULT_FX_CDF } from "@/src/product-options";
+import { isTeamShop, ROLE_HINTS, ROLE_LABELS, shopCan, type ShopRole, type ShopTeamAccess } from "@/src/shop-roles";
 import type { ShopSocialLinks } from "@/src/shop-social";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
@@ -23,12 +26,14 @@ import { useColors } from "@/src/use-colors";
 export type Shop = ShopIdentity &
   ShopLocation &
   ShopSocialLinks &
-  ShopBusiness & {
+  ShopBusiness &
+  ShopTeamAccess & {
     id: string;
     currency?: string;
     fxCdfPerUsd?: number;
     isActive?: boolean;
-    owner?: { id: string; name: string; email: string } | null;
+    /** Sans e-mail quand le compte est équipier de la boutique. */
+    owner?: { id: string; name: string; email?: string } | null;
     _count?: { products?: number };
     proUntil?: string | null;
   };
@@ -91,6 +96,10 @@ export function ShopCard({
   const city = places?.cities.find((item) => item.id === shop.cityId)?.name ?? "";
   const address = [shop.address, shop.quartier, shop.commune, city].filter(Boolean).join(", ");
   const pro = isShopPro(shop);
+  /** Réglages, argent, ShopPro : propriétaire (ou équipe Kwetu Shop) seulement. */
+  const owns = shopCan(shop, "owner");
+  const role = isTeamShop(shop) ? (shop.myRole as ShopRole) : null;
+  const [leaving, setLeaving] = useState(false);
 
   const drawer = (key: Section) => ({
     open: section?.key === key && section.open,
@@ -111,11 +120,39 @@ export function ShopCard({
     await onSaved();
   }
 
-  const shortcuts = [
-    { label: "Entrer", icon: "storefront-outline", href: `/boutique?shop=${shop.slug}` },
-    { label: "Produits", icon: "cube-outline", href: `/seller/products?shopId=${shop.id}` },
-    { label: "Publier", icon: "add", href: `/publish?mode=sell&shopId=${shop.id}` },
-  ] as const;
+  async function leave() {
+    const sure = await askConfirm({
+      title: "Quitter l’équipe ?",
+      message: `Tu n’auras plus accès à ${shop.name}. Il faudra une nouvelle invitation pour revenir.`,
+      confirmLabel: "Quitter",
+      destructive: true,
+    });
+    if (!sure) return;
+    setLeaving(true);
+    try {
+      await api(`/api/shops/${encodeURIComponent(shop.slug)}/team/me`, { method: "DELETE" });
+      showToast(`Tu as quitté l’équipe de ${shop.name}`, "success");
+      await onSaved();
+    } catch (cause) {
+      showToast(friendlyError(cause, "Impossible de quitter l’équipe"), "error");
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  // Équipier : seulement ce que son rôle permet.
+  const shortcuts = (
+    [
+      { label: "Entrer", icon: "storefront-outline", href: `/boutique?shop=${shop.slug}`, show: true },
+      {
+        label: "Produits",
+        icon: "cube-outline",
+        href: `/seller/products?shopId=${shop.id}`,
+        show: shopCan(shop, "catalog.read"),
+      },
+      { label: "Publier", icon: "add", href: `/publish?mode=sell&shopId=${shop.id}`, show: shopCan(shop, "catalog.write") },
+    ] as const
+  ).filter((item) => item.show);
 
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: open ? c.primary : HAIRLINE }]}>
@@ -147,6 +184,7 @@ export function ShopCard({
                 : shop.isActive === false
                   ? "Hors ligne"
                   : "",
+              role ? ROLE_LABELS[role] : "",
               `${products} produit${products > 1 ? "s" : ""}`,
               pro ? "ShopPro" : "",
               showOwner ? shop.owner?.name : city,
@@ -177,90 +215,125 @@ export function ShopCard({
             ))}
           </View>
 
-          <Drawer
-            icon="storefront-outline"
-            title="Ton business"
-            hint={[shop.contactPhone, shop.contactEmail].filter(Boolean).join(" · ") || "Aucun contact indiqué"}
-            right={<LogoPicker url={shop.logoUrl ?? null} onChange={saveLogo} />}
-            headRef={identityHead}
-            {...drawer("identity")}
-          >
-            <ShopIdentityEditor
-              key={JSON.stringify([shop.name, shop.contactPhone, shop.contactEmail])}
-              shop={shop}
-              onSaved={savedIn("identity")}
-            />
-          </Drawer>
-          <Drawer
-            icon="briefcase-outline"
-            title="Type et vitrine"
-            hint={businessSummary(shop)}
-            headRef={businessHead}
-            {...drawer("business")}
-          >
-            <ShopBusinessEditor
-              key={JSON.stringify([shop.businessType?.id, shop.businessInfo, shop.mainCategories, shop.coverUrl])}
-              shop={shop}
-              onSaved={savedIn("business")}
-            />
-          </Drawer>
-          <Drawer
-            icon="location-outline"
-            title="Localisation"
-            hint={shop.cityId ? address || "Ville indiquée" : "Ville à indiquer : livraison impossible"}
-            warning={!shop.cityId}
-            headRef={placeHead}
-            {...drawer("place")}
-          >
-            <ShopLocationEditor
-              key={JSON.stringify([shop.cityId, shop.commune, shop.quartier, shop.address])}
-              shop={shop}
-              onSaved={savedIn("place")}
-            />
-          </Drawer>
-          <Drawer
-            icon="cash-outline"
-            title="Taux du jour"
-            hint={`1 $US = ${(shop.fxCdfPerUsd ?? DEFAULT_FX_CDF).toLocaleString("fr-FR")} CDF · prix en ${shop.currency ?? "USD"}`}
-            headRef={rateHead}
-            {...drawer("rate")}
-          >
-            <ShopRateEditor key={shop.fxCdfPerUsd} shop={shop} onSaved={savedIn("rate")} />
-          </Drawer>
-          <Drawer
-            icon="share-social-outline"
-            title="Réseaux sociaux"
-            hint={socialSummary(shop)}
-            headRef={socialHead}
-            {...drawer("social")}
-          >
-            <ShopSocialEditor
-              key={JSON.stringify([shop.tiktokUrl, shop.instagramUrl, shop.facebookUrl, shop.xUrl])}
-              shop={shop}
-              onSaved={savedIn("social")}
-            />
-          </Drawer>
-
-          <Pressable
-            onPress={onPro}
-            disabled={proBusy}
-            style={[styles.pro, proBusy && { opacity: 0.6 }]}
-            accessibilityRole="button"
-            accessibilityState={{ busy: proBusy }}
-          >
-            <Ionicons name="star-outline" size={20} color={c.primary} />
-            <View style={styles.texts}>
-              <Text style={[styles.proTitle, { color: c.text }]}>ShopPro</Text>
-              <Text style={[styles.sub, { color: c.textMuted }]}>
-                {pro
-                  ? `Actif jusqu’au ${new Date(shop.proUntil as string).toLocaleDateString("fr-FR")}`
-                  : "10 $US par mois"}
-              </Text>
+          {role ? (
+            <View style={[styles.pro, styles.top]}>
+              <Ionicons name="id-card-outline" size={20} color={c.primary} />
+              <View style={styles.texts}>
+                <Text style={[styles.proTitle, { color: c.text }]}>Ton rôle : {ROLE_LABELS[role]}</Text>
+                <Text style={[styles.sub, { color: c.textMuted }]}>
+                  {ROLE_HINTS[role]}
+                  {shop.owner?.name ? ` Boutique de ${shop.owner.name}.` : ""}
+                </Text>
+              </View>
+              <Pressable onPress={() => void leave()} disabled={leaving} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.proAction, { color: "#FF453A" }]}>{leaving ? "…" : "Quitter"}</Text>
+              </Pressable>
             </View>
-            <Text style={[styles.proAction, { color: c.text }]}>
-              {proBusy ? "…" : pro ? "Prolonger" : "Activer"}
-            </Text>
-          </Pressable>
+          ) : null}
+
+          {shopCan(shop, "team.manage") ? (
+            <Pressable
+              onPress={() => router.push(`/shops/team?shopId=${shop.id}` as Href)}
+              style={styles.pro}
+              accessibilityRole="button"
+            >
+              <Ionicons name="people-outline" size={20} color={c.primary} />
+              <View style={styles.texts}>
+                <Text style={[styles.proTitle, { color: c.text }]}>Équipe</Text>
+                <Text style={[styles.sub, { color: c.textMuted }]}>Invite des personnes et choisis leur rôle</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+            </Pressable>
+          ) : null}
+
+          {owns ? (
+            <>
+            <Drawer
+              icon="storefront-outline"
+              title="Ton business"
+              hint={[shop.contactPhone, shop.contactEmail].filter(Boolean).join(" · ") || "Aucun contact indiqué"}
+              right={<LogoPicker url={shop.logoUrl ?? null} onChange={saveLogo} />}
+              headRef={identityHead}
+              {...drawer("identity")}
+            >
+              <ShopIdentityEditor
+                key={JSON.stringify([shop.name, shop.contactPhone, shop.contactEmail])}
+                shop={shop}
+                onSaved={savedIn("identity")}
+              />
+            </Drawer>
+            <Drawer
+              icon="briefcase-outline"
+              title="Type et vitrine"
+              hint={businessSummary(shop)}
+              headRef={businessHead}
+              {...drawer("business")}
+            >
+              <ShopBusinessEditor
+                key={JSON.stringify([shop.businessType?.id, shop.businessInfo, shop.mainCategories, shop.coverUrl])}
+                shop={shop}
+                onSaved={savedIn("business")}
+              />
+            </Drawer>
+            <Drawer
+              icon="location-outline"
+              title="Localisation"
+              hint={shop.cityId ? address || "Ville indiquée" : "Ville à indiquer : livraison impossible"}
+              warning={!shop.cityId}
+              headRef={placeHead}
+              {...drawer("place")}
+            >
+              <ShopLocationEditor
+                key={JSON.stringify([shop.cityId, shop.commune, shop.quartier, shop.address])}
+                shop={shop}
+                onSaved={savedIn("place")}
+              />
+            </Drawer>
+            <Drawer
+              icon="cash-outline"
+              title="Taux du jour"
+              hint={`1 $US = ${(shop.fxCdfPerUsd ?? DEFAULT_FX_CDF).toLocaleString("fr-FR")} CDF · prix en ${shop.currency ?? "USD"}`}
+              headRef={rateHead}
+              {...drawer("rate")}
+            >
+              <ShopRateEditor key={shop.fxCdfPerUsd} shop={shop} onSaved={savedIn("rate")} />
+            </Drawer>
+            <Drawer
+              icon="share-social-outline"
+              title="Réseaux sociaux"
+              hint={socialSummary(shop)}
+              headRef={socialHead}
+              {...drawer("social")}
+            >
+              <ShopSocialEditor
+                key={JSON.stringify([shop.tiktokUrl, shop.instagramUrl, shop.facebookUrl, shop.xUrl])}
+                shop={shop}
+                onSaved={savedIn("social")}
+              />
+            </Drawer>
+
+            <Pressable
+              onPress={onPro}
+              disabled={proBusy}
+              style={[styles.pro, proBusy && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityState={{ busy: proBusy }}
+            >
+              <Ionicons name="star-outline" size={20} color={c.primary} />
+              <View style={styles.texts}>
+                <Text style={[styles.proTitle, { color: c.text }]}>ShopPro</Text>
+                <Text style={[styles.sub, { color: c.textMuted }]}>
+                  {pro
+                    ? `Actif jusqu’au ${new Date(shop.proUntil as string).toLocaleDateString("fr-FR")}`
+                    : "10 $US par mois"}
+                </Text>
+              </View>
+              <Text style={[styles.proAction, { color: c.text }]}>
+                {proBusy ? "…" : pro ? "Prolonger" : "Activer"}
+              </Text>
+            </Pressable>
+            </>
+          ) : null}
         </>
       ) : null}
     </View>
@@ -305,5 +378,6 @@ const styles = StyleSheet.create({
     borderTopColor: HAIRLINE,
   },
   proTitle: { fontSize: 14, fontWeight: "700" },
+  top: { alignItems: "flex-start" },
   proAction: { fontSize: 13, fontWeight: "800" },
 });

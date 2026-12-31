@@ -123,6 +123,8 @@ export const categories = [
   "Savon",
   "Lotion",
   "Coiffure",
+  /** Parapharmacie et matériel : pas de médicaments pour l'instant. */
+  "Santé",
   "Maison",
   "Gaming",
   "Auto",
@@ -136,7 +138,7 @@ const CARE = ["Parfum", "Savon", "Lotion"];
 /** Rangement du choix de catégorie : la mode et la beauté se détaillent. */
 export const CATEGORY_GROUPS = [
   { title: "Mode", items: ["Vêtements", "Chaussures", "Sacs & bijoux"] },
-  { title: "Beauté", items: ["Parfum", "Savon", "Lotion", "Beauté", "Coiffure"] },
+  { title: "Beauté et santé", items: ["Parfum", "Savon", "Lotion", "Beauté", "Coiffure", "Santé"] },
   { title: "Maison et autres", items: ["Tech", "Maison", "Aliment", "Auto", "Gaming", "Livres", "Sport"] },
 ];
 
@@ -171,6 +173,7 @@ export const categoryLooks: Record<
       | "cube"
       | "water"
       | "cut"
+      | "medkit"
       | "home"
       | "game-controller"
       | "car-sport"
@@ -189,6 +192,7 @@ export const categoryLooks: Record<
   Savon: { icon: "cube", colors: [BRAND.greenDeep, BRAND.greenDeep] },
   Lotion: { icon: "water", colors: [BRAND.orange, BRAND.orange] },
   Coiffure: { icon: "cut", colors: [BRAND.orange, BRAND.orangeHot] },
+  Santé: { icon: "medkit", colors: [BRAND.greenDeep, BRAND.green] },
   Maison: { icon: "home", colors: [BRAND.greenDeep, BRAND.green] },
   Gaming: { icon: "game-controller", colors: [BRAND.orange, BRAND.green] },
   Auto: { icon: "car-sport", colors: ["#636366", "#636366"] },

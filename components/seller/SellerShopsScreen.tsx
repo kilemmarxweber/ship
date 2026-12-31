@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PendingBusinessCard, type WaitingShop } from "@/components/business/PendingBusinessCard";
 import { isShopPro, ShopCard, type Shop } from "@/components/seller/ShopCard";
+import { TEAM_INVITATIONS_KEY, TeamInvitationsList } from "@/components/seller/TeamInvitations";
 import { canResetPassword } from "@/components/seller/admin/shared";
 import { Drawer } from "@/components/ui/Drawer";
 import { Modal } from "@/components/ui/Modal";
@@ -32,6 +33,7 @@ import { myShopKinds, rememberMyShops } from "@/src/shop-kind";
 import { loadingMyShop, myShopsTitle } from "@/src/shop-words";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { isTeamShop, shopCan } from "@/src/shop-roles";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { revealAnchor, useReveal } from "@/src/use-reveal";
@@ -106,7 +108,7 @@ export function SellerShopsScreen() {
     placeholderData: keepPreviousData,
     queryFn: async ({ pageParam }) => {
       const mine = await api<ShopsPage>(
-        `/api/shops?mine=1&take=${SHOPS_PAGE}` +
+        `/api/shops?mine=1&team=1&take=${SHOPS_PAGE}` +
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : "") +
           (search ? `&q=${encodeURIComponent(search)}` : ""),
       );
@@ -193,6 +195,7 @@ export function SellerShopsScreen() {
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["seller-shops-page"] });
+    void queryClient.invalidateQueries({ queryKey: TEAM_INVITATIONS_KEY });
     // Profil, Publier et écrans vendeur relisent le nom / logo à jour.
     void queryClient.invalidateQueries({ queryKey: ["seller-shops"] });
     void queryClient.invalidateQueries({ queryKey: ["my-shops"] }, { cancelRefetch: false });
@@ -307,7 +310,13 @@ export function SellerShopsScreen() {
     }
   }
 
-  const shortcuts = [
+  // Seulement équipier (aucune boutique à soi) : pas d'écrans réservés au propriétaire.
+  const teamOnly = !isOwner && shops.length > 0 && shops.every(isTeamShop);
+  const teamShortcuts = [
+    { href: "/seller/products", label: "Produits" },
+    ...(shops.some((shop) => shopCan(shop, "orders.read")) ? [{ href: "/shops/orders", label: "Commandes" }] : []),
+  ];
+  const shortcuts = teamOnly ? teamShortcuts : ([
     { href: "/seller/products", label: "Produits" },
     { href: "/shops/orders", label: "Commandes" },
     { href: "/shops/shipments", label: "Expéditions" },
@@ -331,7 +340,7 @@ export function SellerShopsScreen() {
       : []),
     // L'ajout de boutique passe par le bouton « + Shop » de l'en-tête
     // « Boutiques » : pas de doublon dans cette barre.
-  ] as const;
+  ] as const);
 
   return (
     <View style={[styles.wrap, { backgroundColor: c.background }]}>
@@ -436,6 +445,8 @@ export function SellerShopsScreen() {
                   </Text>
                 </Pressable>
               </View>
+
+              <TeamInvitationsList />
 
               {pendingShops.length ? (
                 <View style={{ gap: 8 }}>

@@ -210,7 +210,7 @@ export function ShopLocationFields({
         {showErrors && country && !city && !closed ? <Text style={styles.error}>Choisis la ville</Text> : null}
         {closed ? (
           <Text style={[styles.closed, { color: c.text }]}>
-            {country.name} : Kwetu Shop n’y est pas encore disponible. Tu ne peux pas y ouvrir de boutique pour le moment.
+            {country.name} : Kwetu Shop n’y est pas encore disponible. Tu ne peux pas y ouvrir de Business pour le moment.
           </Text>
         ) : null}
         {data?.canEdit && country ? <AddCity country={country} search={citySearch} onAdded={pickCity} /> : null}
@@ -229,7 +229,7 @@ export function ShopLocationFields({
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: c.text, fontWeight: "800", fontSize: 14 }}>
-            {locating ? "Recherche de la position…" : value.gps ? "Position exacte relevée" : "Je suis dans la boutique"}
+            {locating ? "Recherche de la position…" : value.gps ? "Position exacte relevée" : "Je suis dans le Business"}
           </Text>
           <Text style={{ color: c.textMuted, fontSize: 12, lineHeight: 17 }}>
             {value.gps

@@ -157,11 +157,11 @@ const STATUS_LABEL: Record<OrderStep, string> = {
   FAILED: "Échoué",
   REFUNDED: "Remboursé",
   CANCELLED: "Annulé",
-  COURIER_TO_SHOP: "Livreur vers la boutique",
+  COURIER_TO_SHOP: "Livreur vers le Business",
   COLLECTED: "Colis récupéré",
   NEAR: "Livreur proche",
   ARRIVED: "Livreur arrivé",
-  RETURNED: "Retourné à la boutique",
+  RETURNED: "Retourné au Business",
   OTHER: "En cours",
 };
 

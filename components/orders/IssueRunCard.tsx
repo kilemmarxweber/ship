@@ -146,7 +146,7 @@ export function IssueRunCard({
     const name = run.courier?.name ?? null;
     const phone = run.courier?.phone;
     const moving = run.status === "IN_TRANSIT";
-    const toward = back ? (buyer ? "la boutique" : "ta boutique") : buyer ? "toi" : "le client";
+    const toward = back ? (buyer ? "le Business" : "ton Business") : buyer ? "toi" : "le client";
     return (
       <View style={box}>
         <Text style={[styles.title, { color: c.text }]}>
@@ -162,7 +162,7 @@ export function IssueRunCard({
           {name
             ? moving
               ? `${name} a l’article, en route vers ${toward}.`
-              : `${name} : ${run.statusLabel.toLowerCase()}. ${back ? (buyer ? "Départ : chez toi." : "Départ : chez le client.") : "Départ : à la boutique."}`
+              : `${name} : ${run.statusLabel.toLowerCase()}. ${back ? (buyer ? "Départ : chez toi." : "Départ : chez le client.") : "Départ : au Business."}`
             : "Recherche d’un livreur en cours."}
           {run.feeCents != null && run.currency ? ` Course payée : ${formatMoney(run.feeCents, run.currency)}.` : ""}
         </Text>
@@ -223,8 +223,8 @@ export function IssueRunCard({
               {offer.courier}
               {offer.sameCourier ? ", le livreur de cette commande," : ""}{" "}
               {back
-                ? "peut venir prendre l’article et le rapporter à la boutique."
-                : "peut aller chercher l’article à la boutique et te l’apporter. Tu peux aussi passer le prendre."}{" "}
+                ? "peut venir prendre l’article et le rapporter au Business."
+                : "peut aller chercher l’article au Business et te l’apporter. Tu peux aussi passer le prendre."}{" "}
               La course est à tes frais.
             </Text>
             {offer.addresses.length > 1 ? (

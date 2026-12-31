@@ -149,8 +149,8 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
       {issue && !closed ? (
         <Notice tone="warning">
           {buyer
-            ? `Problème signalé. ${issue.note}\nLe colis reste au point de retrait et la boutique n’est pas payée. Confirmez la réception seulement quand c’est réglé.`
-            : `Le client signale un problème. ${issue.note}\nLa boutique n’est pas payée. Vérifiez que le colis est resté au point de retrait, puis envoyez un remplacement ou annulez la commande de l’article (le transport n’est pas rendu).`}
+            ? `Problème signalé. ${issue.note}\nLe colis reste au point de retrait et le Business n’est pas payé. Confirmez la réception seulement quand c’est réglé.`
+            : `Le client signale un problème. ${issue.note}\nLe Business n’est pas payé. Vérifiez que le colis est resté au point de retrait, puis envoyez un remplacement ou annulez la commande de l’article (le transport n’est pas rendu).`}
         </Notice>
       ) : null}
       {codeChecked && buyer ? (
@@ -218,7 +218,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
           <View style={styles.actions}>
             <LabeledInput
               label="Pourquoi refuser ? (facultatif)"
-              hint="La boutique verra ce message."
+              hint="Le Business verra ce message."
               value={note}
               onChangeText={setNote}
               maxLength={300}
@@ -228,7 +228,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
               label="Confirmer le refus"
               busy={busy}
               onPress={() =>
-                void act({ action: "decline", quoteId: quote.id, note }, "Prix refusé : la boutique est prévenue")
+                void act({ action: "decline", quoteId: quote.id, note }, "Prix refusé : le Business est prévenu")
               }
             />
             <ShipButton label="Revenir au prix" variant="ghost" disabled={busy} onPress={() => show("main")} />
@@ -242,7 +242,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
               onPress={() =>
                 void act(
                   { action: "accept", quoteId: quote.id, dueCents: quote.dueCents },
-                  "Transport payé : la boutique peut expédier",
+                  "Transport payé : le Business peut expédier",
                   quote.currency,
                   quote.dueCents,
                 )
@@ -250,7 +250,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
             />
             <ShipButton label="Refuser ce prix" variant="ghost" disabled={busy} onPress={() => show("decline")} />
             <Text style={small}>
-              La somme est versée à la boutique, qui paie le transporteur. Si l’envoi est annulé avant le départ du
+              La somme est versée au Business, qui paie le transporteur. Si l’envoi est annulé avant le départ du
               colis, elle vous est rendue en entier.
             </Text>
           </View>
@@ -312,7 +312,7 @@ export function ShipmentCard({ shipment, onTrack }: { shipment: OrderShipment; o
         step === "receive" ? (
           <View style={styles.actions}>
             <Notice tone={issue ? "warning" : "success"}>
-              Confirmez seulement si vous avez le colis en main et qu’il est en bon état : la boutique sera payée et la
+              Confirmez seulement si vous avez le colis en main et qu’il est en bon état : le Business sera payé et la
               commande terminée.
             </Notice>
             <ShipButton

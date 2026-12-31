@@ -173,7 +173,7 @@ function Decision({ detail, onDone }: { detail: Detail; onDone: () => Promise<vo
     return (
       <View style={[styles.box, { borderColor: "rgba(245,158,11,0.5)" }]}>
         <Text style={[styles.text, { color: c.text }]}>
-          Annulation acceptée : le remboursement part quand la boutique confirme le retour du colis.
+          Annulation acceptée : le remboursement part quand le Business confirme le retour du colis.
         </Text>
         {button("Le colis est revenu : rembourser", () => void returned(), true)}
       </View>

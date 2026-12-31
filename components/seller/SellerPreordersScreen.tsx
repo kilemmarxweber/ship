@@ -49,7 +49,9 @@ import {
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { usePaged } from "@/src/use-paged";
+import { trustWords } from "@/src/shop-words";
 import { useColors } from "@/src/use-colors";
+import { myShopsQuery } from "@/src/my-shops";
 
 type Tab = "preorders" | "supply";
 type ShopRow = { id: string; name: string; slug: string };
@@ -99,9 +101,8 @@ export function SellerPreordersScreen() {
   >(null);
 
   const shopsQ = useQuery({
-    queryKey: ["preorder-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: ShopRow[] }>(token),
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: ShopRow[] }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? [];
   // Une boutique inconnue (lien ancien, autre compte) retombe sur la première.
@@ -150,7 +151,7 @@ export function SellerPreordersScreen() {
       if (due) {
         // Annulation enregistrée, mais l'acheteur attend que l'avance revienne.
         showToast(
-          `Annulation enregistrée. Remboursement en attente : recharge ton portefeuille avant le ${etaLabel(due.deadline) || "délai indiqué"}, sinon tes boutiques seront suspendues.`,
+          `Annulation enregistrée. Remboursement en attente : recharge ton portefeuille avant le ${etaLabel(due.deadline) || "délai indiqué"}, sinon tes Business seront suspendus.`,
           "warning",
           { href: "/wallet" as Href, label: "Portefeuille" },
           { duration: 12_000 },
@@ -716,9 +717,9 @@ export function SellerPreordersScreen() {
     : !dash.featureEnabled
       ? "La précommande n’est pas encore ouverte sur Kwetu Shop. Tes précommandes payées continuent jusqu’à la remise."
       : shop && !shop.verified
-        ? "Précommande réservée aux boutiques vérifiées : fais valider ton identité vendeur (KYC) pour en envoyer."
+        ? "Précommande réservée aux vendeurs vérifiés : fais valider ton identité vendeur (KYC) pour en envoyer."
         : shop && !shop.canPreorder
-          ? "Boutique vérifiée : l’équipe Kwetu Shop active la précommande pour les boutiques pilotes."
+          ? `${trustWords(shop.businessType).verifiedShort} : l’équipe Kwetu Shop active la précommande pour les vendeurs pilotes.`
           : null;
 
   return (
@@ -752,7 +753,7 @@ export function SellerPreordersScreen() {
         ) : shopsQ.isLoading ? (
           <ActivityIndicator color={BRAND.orange} />
         ) : shops.length === 0 ? (
-          <Text style={[styles.empty, { color: c.textMuted }]}>Aucune boutique.</Text>
+          <Text style={[styles.empty, { color: c.textMuted }]}>Aucun Business.</Text>
         ) : (
           <>
             {shops.length > 1 ? (
@@ -766,7 +767,7 @@ export function SellerPreordersScreen() {
                   <Text style={[styles.noticeText, { color: c.text }]}>{access}</Text>
                   {shop && !shop.verified && dash?.featureEnabled ? (
                     <Pressable onPress={() => router.push("/kyc" as Href)} accessibilityRole="link">
-                      <Text style={styles.link}>Faire vérifier ma boutique</Text>
+                      <Text style={styles.link}>Faire vérifier mon Business</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -806,7 +807,7 @@ export function SellerPreordersScreen() {
                             {" "}avant le <Text style={{ fontWeight: "800" }}>{etaLabel(dueDeadline)}</Text>
                           </>
                         ) : null}
-                        {" "}: l’acheteur est alors remboursé automatiquement. D’ici là, retraits, transferts et nouvelles précommandes sont bloqués ; passé ce délai, tes boutiques sont suspendues jusqu’au remboursement.
+                        {" "}: l’acheteur est alors remboursé automatiquement. D’ici là, retraits, transferts et nouvelles précommandes sont bloqués ; passé ce délai, tes Business sont suspendus jusqu’au remboursement.
                       </Text>
                       {refundsDue.map((row) => (
                         <Text key={row.id} style={[styles.cardMeta, { color: c.textMuted }]} numberOfLines={1}>
@@ -825,7 +826,7 @@ export function SellerPreordersScreen() {
                   <View style={[styles.notice, { backgroundColor: c.card, borderColor: DANGER }]}>
                     <Ionicons name="pause-circle-outline" size={18} color={DANGER} />
                     <Text style={[styles.noticeText, { color: c.text, flex: 1 }]}>
-                      Boutique suspendue : l’argent d’un remboursement client n’a pas été rendu à temps. Elle est réactivée dès que l’acheteur est remboursé (voir ton portefeuille).
+                      Business suspendu : l’argent d’un remboursement client n’a pas été rendu à temps. Il est réactivé dès que l’acheteur est remboursé (voir ton portefeuille).
                     </Text>
                   </View>
                 ) : null}

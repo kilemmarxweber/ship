@@ -33,6 +33,7 @@ import {
 import { usePartnerAccount } from "@/src/work-account";
 import { BRAND, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
+import { trustWords } from "@/src/shop-words";
 import { useColors } from "@/src/use-colors";
 
 const E164 = /^\+[0-9]{8,20}$/;
@@ -226,7 +227,7 @@ export default function DealPayScreen() {
                 {deal.shop.verified ? (
                   <View style={styles.verified}>
                     <Ionicons name="shield-checkmark" size={12} color={c.emerald} />
-                    <Text style={[styles.verifiedText, { color: c.emerald }]}>Vérifiée</Text>
+                    <Text style={[styles.verifiedText, { color: c.emerald }]}>{trustWords(deal.shop.businessType).verifiedShort}</Text>
                   </View>
                 ) : null}
               </View>
@@ -286,9 +287,9 @@ export default function DealPayScreen() {
               <View style={[styles.how, { backgroundColor: c.card, borderColor: HAIRLINE }]}>
                 <Text style={[styles.howTitle, { color: c.text }]}>Comment marche la précommande</Text>
                 {[
-                  "Tu paies le produit maintenant : la somme est versée à cette boutique vérifiée pour préparer ta commande.",
+                  `Tu paies le produit maintenant : la somme est versée à ${trustWords(deal.shop.businessType).thisVerified} pour préparer ta commande.`,
                   `Le vendeur l’approvisionne${eta ? ` (estimation : ${eta}, pas une garantie)` : ""}. Tu es prévenu à chaque étape, retards compris.`,
-                  "Colis prêt : retrait en boutique, ou livraison avec des frais calculés à ce moment et payés à part.",
+                  "Colis prêt : retrait au Business, ou livraison avec des frais calculés à ce moment et payés à part.",
                   "Produit indisponible ou annulation acceptée : tu es remboursé en entier sur ton portefeuille.",
                 ].map((line, index) => (
                   <View key={line} style={styles.howRow}>
@@ -410,8 +411,8 @@ const styles = StyleSheet.create({
   productTitle: { fontWeight: "800", fontSize: 15 },
   shopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   shop: { fontSize: 12, flexShrink: 1 },
-  verified: { flexDirection: "row", alignItems: "center", gap: 3 },
-  verifiedText: { fontSize: 11, fontWeight: "700" },
+  verified: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 },
+  verifiedText: { fontSize: 11, fontWeight: "700", flexShrink: 1 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   muted: { fontSize: 13 },
   rowStrong: { fontSize: 13, fontWeight: "700" },

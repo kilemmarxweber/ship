@@ -175,7 +175,7 @@ function withParcelScan(
 }
 
 function primaryActions(job: Job): { action: Action; label: string; icon: string }[] {
-  const place = job.shop.partner ? "au point de retrait" : "à la boutique";
+  const place = job.shop.partner ? "au point de retrait" : "au Business";
   switch (job.stage) {
     case "ASSIGNED":
       return [
@@ -577,7 +577,7 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
                 {job.shop.phone ? (
                   <QuickBtn
                     icon="storefront-outline"
-                    label={job.shop.partner ? "Retrait" : "Boutique"}
+                    label={job.shop.partner ? "Retrait" : "Business"}
                     onPress={() => void Linking.openURL(`tel:${job.shop.phone}`)}
                   />
                 ) : null}
@@ -610,8 +610,8 @@ export function CourierScreen({ onSettings }: { onSettings?: () => void }) {
               {job.stage === "DELIVERY_FAILED" && job.returnDeclaredAt ? (
                 <Text style={{ color: "#f59e0b", fontWeight: "800", fontSize: 12, lineHeight: 17 }}>
                   {job.returnAuthorized
-                    ? `Retour autorisé : rapporte le colis ${job.shop.partner ? "au point de retrait" : "à la boutique"}. Il reste sous ta responsabilité jusqu’à la confirmation de sa réception.`
-                    : `Retour demandé : garde le colis en attendant l’accord ${job.shop.partner ? "du point de retrait" : "de la boutique"}.`}
+                    ? `Retour autorisé : rapporte le colis ${job.shop.partner ? "au point de retrait" : "au Business"}. Il reste sous ta responsabilité jusqu’à la confirmation de sa réception.`
+                    : `Retour demandé : garde le colis en attendant l’accord ${job.shop.partner ? "du point de retrait" : "du Business"}.`}
                 </Text>
               ) : null}
 
@@ -1019,7 +1019,7 @@ function IncidentSheet({
         </Pressable>
         <Text style={styles.modalHint}>
           « Livraison impossible » arrête la course. Garde le colis : tu demanderas ensuite son retour{" "}
-          {current.shop.partner ? "au point de retrait" : "à la boutique"}.
+          {current.shop.partner ? "au point de retrait" : "au Business"}.
         </Text>
       </View>
     </Modal>

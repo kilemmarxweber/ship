@@ -1,8 +1,9 @@
 import { escapeHtml, imageDataUri, A4 } from "@/src/export-doc";
 import { qrSvgMarkup } from "@/src/qr";
+import { trustWords, type ShopKind } from "@/src/shop-words";
 import { BRAND } from "@/src/theme";
 
-export const POSTER_MASCOT = require("@/assets/images/fox-emoji.jpg") as number;
+export const POSTER_LOGO = require("@/assets/images/kwetu-shop-logo.png") as number;
 
 export type ShopPosterData = {
   name: string;
@@ -10,6 +11,8 @@ export type ShopPosterData = {
   logoUrl?: string | null;
   /** N'afficher « vérifiée » que si la boutique l'est réellement. */
   verified: boolean;
+  /** Type de Business : « pharmacie vérifiée », « restaurant vérifié »… */
+  kind?: ShopKind | null;
   description?: string | null;
   /** Ex. « Zando · Rangée 4 ». */
   location?: string | null;
@@ -35,12 +38,13 @@ export const POSTER_STEPS = [
 ] as const;
 
 export function posterBadge(data: ShopPosterData) {
-  return data.verified ? "BOUTIQUE VÉRIFIÉE PAR KWETU SHOP" : "BOUTIQUE SUR KWETU SHOP";
+  const words = trustWords(data.kind);
+  return data.verified ? words.verifiedBy : words.onKwetu;
 }
 
 export function posterPitch(data: ShopPosterData) {
   const text = data.description?.replace(/\s+/g, " ").trim();
-  if (!text) return "Découvre la boutique, les prix et les nouveautés en vidéo.";
+  if (!text) return trustWords(data.kind).pitch;
   return text.length > 96 ? `${text.slice(0, 93).trimEnd()}…` : text;
 }
 
@@ -59,8 +63,8 @@ export function posterLocation(data: ShopPosterData) {
 export async function shopPosterHtml(data: ShopPosterData, logoUrl: string | null) {
   const k = A4.width / POSTER_BASE_WIDTH;
   const s = (n: number) => `${(n * k).toFixed(2)}px`;
-  const [mascot, logo] = await Promise.all([
-    imageDataUri(POSTER_MASCOT),
+  const [brand, logo] = await Promise.all([
+    imageDataUri(POSTER_LOGO),
     imageDataUri(logoUrl),
   ]);
   const qr = qrSvgMarkup(data.url, { size: s(124), level: "H", margin: 1 });
@@ -91,7 +95,7 @@ body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-se
 .intro .txt { flex: 1; }
 .title { color: #fff; font-size: ${s(26)}; font-weight: 900; }
 .pitch { color: rgba(255,255,255,.82); font-size: ${s(12)}; line-height: 1.4; margin-top: ${s(6)}; }
-.mascot { width: ${s(64)}; height: ${s(64)}; border-radius: 50%; object-fit: cover; flex: none; }
+.brand { width: ${s(64)}; height: ${s(64)}; object-fit: contain; flex: none; }
 .qrwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .qrbox { position: relative; background: #fff; border: ${s(4)} solid ${POSTER_COLORS.orange}; border-radius: ${s(20)}; padding: ${s(10)}; }
 .qrbox svg { display: block; }
@@ -113,7 +117,7 @@ body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-se
 ${logo ? `<img class="logo" src="${logo}"/>` : ""}</div>
 <div class="body">
 <div class="intro"><div class="txt"><div class="title">Scanne-moi !</div><div class="pitch">${escapeHtml(posterPitch(data))}</div></div>
-${mascot ? `<img class="mascot" src="${mascot}"/>` : ""}</div>
+${brand ? `<img class="brand" src="${brand}" alt="Kwetu Shop"/>` : ""}</div>
 <div class="qrwrap"><div class="qrbox">${qr}<div class="dot">K</div></div>
 <div class="url">${escapeHtml(posterShortUrl(data.url))}</div></div>
 <div class="steps">${steps}</div>

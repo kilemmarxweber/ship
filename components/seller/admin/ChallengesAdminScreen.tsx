@@ -90,7 +90,7 @@ const FOCUS_OPTIONS: { id: Focus; label: string; hint: string }[] = [
   },
   {
     id: "catalog",
-    label: "Produit boutique",
+    label: "Produit Business",
     hint: "Lien vers une fiche publiée (achat)",
   },
   {
@@ -475,7 +475,7 @@ export function ChallengesAdminScreen() {
               {row.event?.title
                 ? `🎟️ Event · ${row.event.title}`
                 : focusOf(row) === "catalog" && row.product
-                  ? `Boutique · ${row.product.title}`
+                  ? `Business · ${row.product.title}`
                   : focusOf(row) === "teaser"
                     ? `Aperçu · ${row.productTeaser?.title ?? ""}`
                     : "Mission libre"}
@@ -579,7 +579,7 @@ export function ChallengesAdminScreen() {
         <View>
           <Text style={[styles.title, { color: c.text }]}>Challenges</Text>
           <Text style={[styles.lead, { color: c.textMuted }]}>
-            Missions feed / Découvrir — produit boutique, aperçu ou libre.
+            Missions feed / Découvrir — produit Business, aperçu ou libre.
           </Text>
         </View>
 
@@ -843,7 +843,7 @@ export function ChallengesAdminScreen() {
                   <TextInput
                     value={teaserShop}
                     onChangeText={setTeaserShop}
-                    placeholder="Boutique (optionnel)"
+                    placeholder="Business (optionnel)"
                     placeholderTextColor={c.textMuted}
                     style={[
                       styles.input,

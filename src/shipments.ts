@@ -101,7 +101,7 @@ export const tripPlace = (trip: Trip, end: "from" | "to") =>
 /** Envoi vers un autre pays : douane prévue par l'équipe, ou à confirmer par la boutique. */
 export const customsText = (option: TripOption) =>
   option.customsCents == null
-    ? "Douane à confirmer par la boutique"
+    ? "Douane à confirmer par le Business"
     : `+ douane ${formatMoney(option.customsCents, option.currency)}`;
 
 /** Moyens proposés : ceux d'au moins une des routes. */
@@ -146,7 +146,7 @@ export type IssueWish = keyof typeof ISSUE_WISHES;
 
 /** Un admin n'est que le client de ses propres achats : il ne pèse pas son colis, il ne fixe pas son prix. */
 export const OWN_PURCHASE =
-  "C’est ton achat : la boutique pèse le colis et fixe le prix du transport. Tu suis tout dans ta commande.";
+  "C’est ton achat : le Business pèse le colis et fixe le prix du transport. Tu suis tout dans ta commande.";
 
 export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
   TO_WEIGH: "À peser",
@@ -164,10 +164,10 @@ export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
 
 /** Ce que voit le client, du point de vue de ce qu'il attend ou doit faire. */
 export const SHIPMENT_BUYER_LABEL: Record<ShipmentStatus, string> = {
-  TO_WEIGH: "La boutique prépare et pèse votre colis",
+  TO_WEIGH: "Le Business prépare et pèse votre colis",
   QUOTED: "Prix du transport à accepter",
-  DECLINED: "Prix refusé : la boutique peut en proposer un autre",
-  READY: "Transport payé : la boutique remet le colis au transporteur",
+  DECLINED: "Prix refusé : le Business peut en proposer un autre",
+  READY: "Transport payé : le Business remet le colis au transporteur",
   IN_TRANSIT: "Votre colis est en route",
   ARRIVED: "Votre colis est arrivé dans votre ville",
   AT_PARTNER: "Votre colis vous attend au point de retrait",

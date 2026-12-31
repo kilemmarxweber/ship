@@ -142,7 +142,7 @@ export function MyStorySheet({
                 <View style={styles.locked}>
                   <Ionicons name="lock-closed" size={16} color={c.textMuted} />
                   <Text style={styles.lockedText}>
-                    Seul le vendeur de cette boutique peut publier des stories.
+                    Seul le vendeur de ce Business peut publier des stories.
                   </Text>
                 </View>
               ) : null}

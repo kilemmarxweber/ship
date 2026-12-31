@@ -18,6 +18,7 @@ import { useSession } from "@/src/session";
 import { MODE_ICON, MODE_LABEL, OWN_PURCHASE, SHIPMENT_STATUS_LABEL, type ShipmentStatus, type ShipmentView } from "@/src/shipments";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import { myShopsQuery } from "@/src/my-shops";
 
 /** Ce que la boutique doit faire ensuite ; le reste attend quelqu'un d'autre. */
 const NEXT: Partial<Record<ShipmentStatus, string>> = {
@@ -53,9 +54,8 @@ export function ShipmentsScreen() {
   const [pulling, setPulling] = useState(false);
 
   const shopsQ = useQuery({
-    queryKey: ["seller-order-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: ShopPickerShop[]; isPlatformOwner?: boolean }>(token),
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: ShopPickerShop[]; isPlatformOwner?: boolean }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? [];
   const platform = Boolean(shopsQ.data?.isPlatformOwner);
@@ -138,7 +138,7 @@ export function ShipmentsScreen() {
           shops={shops}
           value={picked}
           onChange={setPicked}
-          allLabel={platform ? "Toutes les boutiques" : "Toutes mes boutiques"}
+          allLabel={platform ? "Tous les Business" : "Tous mes Business"}
           showOwner={platform}
         />
       ) : null}

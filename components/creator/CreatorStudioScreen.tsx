@@ -330,7 +330,7 @@ export function CreatorStudioScreen() {
                 <Text
                   style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }}
                 >
-                  Le live est ouvert à tous les vendeurs : crée ta boutique
+                  Le live est ouvert à tous les vendeurs : crée ton Business
                   pour présenter tes produits en direct.
                 </Text>
                 <Pressable

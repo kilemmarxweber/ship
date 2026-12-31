@@ -9,6 +9,7 @@ import { businessInfoErrors, infoForType, type BusinessInfo, type ShopBusiness }
 import { friendlyError } from "@/src/errors";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { thisShop } from "@/src/shop-words";
 
 export type WaitingShop = ShopBusiness & { id: string; slug: string; name: string; logoUrl?: string | null };
 
@@ -80,7 +81,7 @@ export function PendingBusinessCard({ shop, onChanged }: { shop: WaitingShop; on
       <Text style={[styles.text, { color: c.textMuted }]}>
         {rejected
           ? "Corrige ton dossier puis renvoie-le : l’équipe Kwetu Shop le revérifie."
-          : `L’équipe Kwetu Shop vérifie les documents de ce ${shop.businessType?.label.toLowerCase() ?? "Business"}. Tu seras prévenu dès qu’il est validé ; d’ici là, il n’est ni visible ni ouvert aux achats.`}
+          : `L’équipe Kwetu Shop vérifie les documents de ${thisShop(shop.businessType)}. Tu seras prévenu dès que tout est validé ; d’ici là, rien n’est visible ni ouvert aux achats.`}
       </Text>
       {rejected && shop.verificationNote ? (
         <View style={styles.note}>

@@ -964,7 +964,7 @@ export function ArticleStudio({
           return;
         }
         if (id === "sticker" && !shopLogoUrl) {
-          showToast("Ajoute un logo à ta boutique pour le poser", "info");
+          showToast("Ajoute un logo à ton Business pour le poser", "info");
         }
         setEditFocus(id);
         setEditing(true);
@@ -1191,7 +1191,7 @@ export function ArticleStudio({
               hitSlop={10}
               style={styles.iconHit}
               accessibilityRole="button"
-              accessibilityLabel="Boutique"
+              accessibilityLabel="Business"
               accessibilityState={{ expanded: shopOpen }}
             >
               <Ionicons name="storefront-outline" size={20} color={T.text} />
@@ -1256,7 +1256,7 @@ export function ArticleStudio({
               onPress={() => setShopOpen((v) => !v)}
               hitSlop={10}
               style={[styles.iconHit, light && lightChrome.round]}
-              accessibilityLabel="Boutique"
+              accessibilityLabel="Business"
               accessibilityState={{ expanded: shopOpen }}
             >
               <Ionicons name="settings-outline" size={22} color={ink} />
@@ -1448,7 +1448,7 @@ export function ArticleStudio({
           <Pressable
             style={styles.shopBackdrop}
             onPress={() => setShopOpen(false)}
-            accessibilityLabel="Fermer le choix de boutique"
+            accessibilityLabel="Fermer le choix de Business"
           />
           <View
             style={[

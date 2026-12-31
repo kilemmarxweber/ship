@@ -53,6 +53,7 @@ import {
   toggleProductLike,
 } from "@/src/product-like";
 import { useSession } from "@/src/session";
+import { openShopPage } from "@/src/shop-nav";
 import {
   productInStock,
   productStock,
@@ -63,6 +64,7 @@ import {
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { usePartnerAccount } from "@/src/work-account";
+import { ofShop, shopNoun, theShop } from "@/src/shop-words";
 
 /** Fiche article : blanc, vert confiance, touches dorées. */
 const G = {
@@ -567,13 +569,10 @@ export default function PublishedProductScreen() {
               <Pressable
                 style={[ui.card, ui.shopCard]}
                 accessibilityRole="link"
-                accessibilityLabel={`Boutique ${product.shop.name}`}
+                accessibilityLabel={`${shopNoun(product.shop.businessType).one} ${product.shop.name}`}
                 onPress={() => {
                   if (!product.shop?.slug) return;
-                  router.push({
-                    pathname: "/shop/[slug]",
-                    params: { slug: product.shop.slug, product: product.id },
-                  });
+                  openShopPage(product.shop, product.id);
                 }}
               >
                 {shopLogo ? (
@@ -600,7 +599,7 @@ export default function PublishedProductScreen() {
                       />
                     ) : null}
                   </View>
-                  <Text style={ui.hint}>Voir la boutique et son catalogue</Text>
+                  <Text style={ui.hint}>Voir {theShop(product.shop.businessType)} et son catalogue</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={G.green} />
               </Pressable>
@@ -766,16 +765,11 @@ export default function PublishedProductScreen() {
             {novelties.length > 0 ? (
               <View style={{ gap: 10 }}>
                 <View style={ui.rowBetween}>
-                  <Text style={ui.sectionTitle}>Nouveautés de la boutique</Text>
+                  <Text style={ui.sectionTitle}>Nouveautés {ofShop(product.shop?.businessType)}</Text>
                   {product.shop?.slug ? (
                     <Pressable
                       hitSlop={8}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/shop/[slug]",
-                          params: { slug: product.shop.slug! },
-                        })
-                      }
+                      onPress={() => openShopPage(product.shop)}
                     >
                       <Text style={ui.more}>Tout voir</Text>
                     </Pressable>

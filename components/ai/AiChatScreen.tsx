@@ -106,7 +106,7 @@ const QUICK_TOPICS = [
 /** Questions proposées quand on arrive depuis un produit. */
 const PRODUCT_TOPICS = [
   "Ce produit est-il disponible ?",
-  "La boutique est-elle vérifiée ?",
+  "Le Business est-il vérifié ?",
   "Est-elle ouverte maintenant ?",
   "Puis-je négocier le prix ?",
 ];
@@ -465,7 +465,7 @@ export function AiChatScreen() {
                 <View style={styles.contextCard}>
                   <Ionicons name="pricetag" size={16} color={ORANGE} />
                   <Text style={styles.contextText}>
-                    Pose-moi une question sur ce {fromProduct ? "produit" : "vendeur"} et sa boutique.
+                    Pose-moi une question sur ce {fromProduct ? "produit" : "vendeur"} et son Business.
                   </Text>
                 </View>
               ) : null}

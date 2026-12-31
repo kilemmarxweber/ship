@@ -40,7 +40,7 @@ export function RefundDueBanner() {
       <Text style={styles.text}>
         Des acheteurs attendent leur remboursement. Dès que la somme est sur ton
         portefeuille, ils sont remboursés automatiquement. D’ici là, retraits et
-        transferts sont bloqués ; passé le délai, tes boutiques sont suspendues.
+        transferts sont bloqués ; passé le délai, tes Business sont suspendus.
       </Text>
       {data.orders.map((row) => (
         <Text key={row.id} style={styles.row}>

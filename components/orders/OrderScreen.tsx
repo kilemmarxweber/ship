@@ -264,7 +264,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
           <Text style={styles.price}>{formatMoney(total)}</Text>
           <Text style={styles.meta}>
             {pickup
-              ? "Retrait boutique"
+              ? "Retrait Business"
               : `Livraison · ${order.deliveryCommune ?? ""}`}
             {" · "}
             {orderStepLabel(order)}
@@ -348,7 +348,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
         >
           <Text style={styles.link}>
             {needsQr || !othersWaiting
-              ? "Voir le QR boutique"
+              ? "Voir le QR Business"
               : othersWaiting > 1
                 ? `Encore ${othersWaiting} articles à remettre : voir leur QR`
                 : "Encore 1 article à remettre : voir son QR"}

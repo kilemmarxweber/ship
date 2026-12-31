@@ -19,6 +19,7 @@ import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
 import { usePaged } from "@/src/use-paged";
 import { useColors } from "@/src/use-colors";
+import { myShopsQuery } from "@/src/my-shops";
 
 type Tab = "couriers" | "rates";
 type DeliveryShop = { id: string; name: string; slug: string };
@@ -50,10 +51,8 @@ export function SellerDeliveryScreen() {
   const [tab, setTab] = useState<Tab>("couriers");
 
   const shopsQ = useQuery({
-    queryKey: ["delivery-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: DeliveryShop[] }>(token),
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ shops?: DeliveryShop[] }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? [];
   const activeShopId = shopId || shops[0]?.id || "";
@@ -95,7 +94,7 @@ export function SellerDeliveryScreen() {
     >
       <IconBackButton color={c.text} />
       <View>
-        <Text style={[styles.title, { color: c.text }]}>Livraison boutique</Text>
+        <Text style={[styles.title, { color: c.text }]}>Livraison Business</Text>
         <Text style={[styles.lead, { color: c.textMuted }]}>
           Vos livreurs et vos tarifs, si vous livrez vous-même
         </Text>

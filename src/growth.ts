@@ -24,7 +24,7 @@ export type LeaderboardRow = {
 };
 
 export const MISSION_LABEL: Record<string, string> = {
-  visit_shops: "Visiter 5 boutiques",
+  visit_shops: "Visiter 5 Business",
   discover_categories: "Explorer 3 catégories",
   share_product: "Partager 1 produit",
   useful_comment: "Laisser un commentaire utile",

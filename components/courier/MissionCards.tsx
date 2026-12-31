@@ -248,7 +248,7 @@ export function CollectCard({ collect, paidToCompany, onDone }: { collect: Couri
         {next ? <Button label="Itinéraire" onPress={() => openMap(next.lat, next.lng)} /> : null}
       </View>
       {collect.qrPayload ? (
-        <Button label={open ? "Masquer mon QR" : "Mon QR (pour la boutique)"} onPress={() => setOpen((on) => !on)} />
+        <Button label={open ? "Masquer mon QR" : "Mon QR (pour le Business)"} onPress={() => setOpen((on) => !on)} />
       ) : null}
       {open && collect.qrPayload ? (
         <View style={styles.qr}>
@@ -264,9 +264,9 @@ export function RunCard({ run, paidToCompany, onDone }: { run: CourierRun; paidT
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const next = run.picked ? run.to : run.from;
-  const label = `Code ${next.client ? "du client" : "de la boutique"}`;
+  const label = `Code ${next.client ? "du client" : "du Business"}`;
   async function submit() {
-    if (!code.trim()) return showToast(`Demandez le code ${next.client ? "au client" : "à la boutique"}`, "error");
+    if (!code.trim()) return showToast(`Demandez le code ${next.client ? "au client" : "au Business"}`, "error");
     setBusy(true);
     try {
       const { step } = await api<{ step?: string }>(`/api/courier/missions/${run.id}`, {

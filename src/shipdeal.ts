@@ -17,6 +17,7 @@
  */
 import type { PinContext } from "@/src/wallet-pin-prompt";
 import { api } from "@/src/api";
+import type { ShopKind } from "@/src/shop-words";
 import { formatBirthDateInput } from "@/src/birth-date";
 
 export type ShipDealMode = "IN_STOCK" | "PREORDER";
@@ -90,7 +91,7 @@ export type ShipDealDetail = {
   refundDueDeadline?: string | null;
   fulfillments?: PreorderFulfillment[];
   product: { id: string; title: string; images: string[] };
-  shop: { id: string; name: string; verified: boolean };
+  shop: { id: string; name: string; verified: boolean; businessType?: ShopKind | null };
   display?: { exclusiveLabel: string; productLineCents?: number };
   createdAt?: string;
 };
@@ -171,15 +172,15 @@ export const BUYER_STAGE: Record<PreorderStage, { label: string; hint: string }>
   },
   RECEIVED: {
     label: "Arrivée · contrôle en cours",
-    hint: "Ton produit est arrivé. La boutique le vérifie avant de te le remettre.",
+    hint: "Ton produit est arrivé. Le Business le vérifie avant de te le remettre.",
   },
   READY: {
     label: "Colis prêt",
-    hint: "Choisis le retrait en boutique ou la livraison.",
+    hint: "Choisis le retrait au Business ou la livraison.",
   },
   DELIVERY_REQUESTED: {
     label: "Livraison demandée",
-    hint: "La boutique calcule les frais de livraison. Rien n'est débité avant ton accord.",
+    hint: "Le Business calcule les frais de livraison. Rien n'est débité avant ton accord.",
   },
   DELIVERY_FEE_PENDING: {
     label: "Frais de livraison à accepter",
@@ -409,6 +410,7 @@ export type PreorderNeed = {
 
 export type PreorderShop = {
   id: string;
+  businessType?: ShopKind | null;
   name: string;
   currency: string;
   shipDealPreorderEnabled: boolean;

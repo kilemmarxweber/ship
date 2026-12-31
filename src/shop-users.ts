@@ -432,7 +432,7 @@ export const CATEGORY_LABEL: Record<PeopleCategory, string> = {
 };
 
 export const CATEGORY_HINT: Record<PeopleCategory, string> = {
-  sellers: "Qui vend avec votre boutique",
+  sellers: "Qui vend avec votre Business",
   customers: "Ceux qui ont acheté chez vous",
   couriers: "Ceux qui livrent vos commandes",
   partners: "Sociétés de livraison de vos livreurs",
@@ -448,7 +448,7 @@ export const CATEGORY_ICON = {
 export const KIND_LABEL: Record<CourierKind, string> = {
   independent: "Indépendant",
   partner: "Partenaire",
-  shop: "Affecté à une boutique",
+  shop: "Affecté à un Business",
 };
 
 export const PARTNER_STATUS_LABEL: Record<PartnerStatus, string> = {

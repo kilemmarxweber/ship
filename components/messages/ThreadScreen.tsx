@@ -25,6 +25,7 @@ import { ShipDealCard, type ShipDealSnippet } from "@/components/messages/ShipDe
 import { ShipDealComposer } from "@/components/messages/ShipDealComposer";
 import { askConfirm } from "@/src/confirm";
 import type { OfferOptions } from "@/src/shipdeal";
+import type { ShopKind } from "@/src/shop-words";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
 import { ListSkeleton } from "@/components/motion/SkeletonShimmer";
@@ -231,6 +232,7 @@ type Conversation = {
     name: string;
     ownerUserId?: string | null;
     logoUrl?: string | null;
+    businessType?: ShopKind | null;
   };
   product: {
     id: string;
@@ -813,7 +815,11 @@ export function ThreadScreen({ id }: { id: string }) {
               content = (
                 <View style={{ maxWidth: "82%" }}>
                   {row.shipDeal ? (
-                    <ShipDealCard deal={row.shipDeal} isBuyer={Boolean(isBuyer)} />
+                    <ShipDealCard
+                      deal={row.shipDeal}
+                      isBuyer={Boolean(isBuyer)}
+                      shopKind={conversation?.shop.businessType}
+                    />
                   ) : (
                     <Pressable
                       disabled={!deletable}

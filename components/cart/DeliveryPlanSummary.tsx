@@ -24,7 +24,7 @@ export function DeliveryPlanSummary({ plan }: { plan: CartPlan }) {
           <View style={styles.head}>
             <Ionicons name="bicycle" size={18} color={c.primary} />
             <Text style={[styles.name, { color: c.text }]} numberOfLines={2}>
-              {mission.selfDelivery ? "La boutique livre elle-même" : `Livreur ${index + 1}`}
+              {mission.selfDelivery ? "Le Business livre lui-même" : `Livreur ${index + 1}`}
             </Text>
             {mission.feeCents != null && mission.currency ? (
               <Text style={[styles.price, { color: c.text }]}>{formatMoney(mission.feeCents, mission.currency)}</Text>

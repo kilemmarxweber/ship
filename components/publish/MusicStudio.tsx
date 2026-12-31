@@ -1559,7 +1559,7 @@ export const MusicStudio = forwardRef<
                       <Text style={styles.entryTitle}>{soundTab}</Text>
                       <Text style={styles.hint}>
                         {soundTab === "Tendances"
-                          ? "Les sons les plus utilisés par les boutiques ces 14 derniers jours."
+                          ? "Les sons les plus utilisés par les Business ces 14 derniers jours."
                           : soundTab === "Favoris"
                             ? "Gardés sur cet appareil."
                             : "Tes derniers sons, sur cet appareil."}

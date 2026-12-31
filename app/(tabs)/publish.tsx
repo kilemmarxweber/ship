@@ -5,6 +5,7 @@ import {
     useLocalSearchParams,
     type Href,
 } from "expo-router";
+import { useEffect } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -26,8 +27,11 @@ import { WantedFlow } from "@/components/publish/WantedFlow";
 import { useWantedTheme } from "@/components/wanted/wanted-theme";
 import { api } from "@/src/api";
 import { useRequireSession } from "@/src/require-session";
+import { myShopKinds, rememberMyShops } from "@/src/shop-kind";
+import { loadingMyShop } from "@/src/shop-words";
 import { useColors } from "@/src/use-colors";
 import { noShopReason, usePartnerAccount, useWorkAccount } from "@/src/work-account";
+import { myShopsQuery } from "@/src/my-shops";
 
 export default function PublishScreen() {
   const c = useColors();
@@ -40,11 +44,10 @@ export default function PublishScreen() {
     typeof params.shopId === "string" ? params.shopId : undefined;
 
   const shops = useQuery({
-    queryKey: ["my-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: SellShop[]; pendingShops?: WaitingShop[]; mainShopId?: string | null }>(token),
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ shops?: SellShop[]; pendingShops?: WaitingShop[]; mainShopId?: string | null }>("/api/shops?mine=1"),
   });
+  useEffect(() => rememberMyShops(token, shops.data), [token, shops.data]);
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;
   /** Business en attente de vérification : rien à publier tant qu'il n'est pas validé. */
@@ -120,7 +123,7 @@ export default function PublishScreen() {
           <View style={styles.center}>
             <ActivityIndicator color={c.primary} />
             <Text style={[styles.text, { color: c.textMuted }]}>
-              Chargement de tes boutiques…
+              {loadingMyShop(myShopKinds(token))}
             </Text>
           </View>
         ) : mode === "sell" && !hasShop && waiting.length ? (

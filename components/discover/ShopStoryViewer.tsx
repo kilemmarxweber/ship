@@ -85,7 +85,7 @@ export function ShopStoryViewer({
       startIndex={open ? 0 : null}
       onClose={onClose}
       author={{
-        name: data?.shop.name ?? fallbackName ?? "Boutique",
+        name: data?.shop.name ?? fallbackName ?? "Business",
         logoUrl: data?.shop.logoUrl ?? fallbackLogoUrl,
         canManage,
         onDelete: canManage ? (id) => void remove(id) : undefined,
@@ -97,7 +97,7 @@ export function ShopStoryViewer({
               openReport({
                 type: "STORY",
                 id,
-                label: `Story de ${data?.shop.name ?? fallbackName ?? "la boutique"}`,
+                label: `Story de ${data?.shop.name ?? fallbackName ?? "le Business"}`,
               });
             },
         onAdd: canManage

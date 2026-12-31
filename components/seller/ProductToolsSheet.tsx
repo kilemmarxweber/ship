@@ -831,7 +831,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
         </Text>
       ) : (
         <Text style={[styles.muted, { color: c.textMuted }]}>
-          Le boost est débité du solde du propriétaire de la boutique.
+          Le boost est débité du solde du propriétaire du Business.
         </Text>
       )}
 

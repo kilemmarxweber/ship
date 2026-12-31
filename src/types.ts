@@ -8,6 +8,8 @@ export type ShopCard = {
   followersCount?: number;
   verified?: boolean | null;
   official?: boolean | null;
+  /** Type de Business (null : boutique sans type). */
+  businessType?: { id: string; label: string } | null;
 };
 
 export type Product = {

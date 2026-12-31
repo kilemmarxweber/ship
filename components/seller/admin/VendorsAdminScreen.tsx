@@ -217,7 +217,7 @@ export function VendorsAdminScreen() {
               <SearchField
                 value={q}
                 onChangeText={setQ}
-                placeholder={tab === "vendors" ? "Boutique, vendeur, téléphone…" : "Nom, e-mail, téléphone…"}
+                placeholder={tab === "vendors" ? "Business, vendeur, téléphone…" : "Nom, e-mail, téléphone…"}
               />
 
               {filters.length > 1 ? (

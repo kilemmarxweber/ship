@@ -325,7 +325,7 @@ export function useWantedOfferSync(active: boolean) {
     queryKey: ["wanted-changes", token ?? "guest"],
     enabled: Boolean(token) && active,
     staleTime: 4_000,
-    refetchInterval: () => (onlineManager.isOnline() ? 8_000 : false),
+    refetchInterval: () => (onlineManager.isOnline() ? 30_000 : false),
     refetchIntervalInBackground: false,
     queryFn: () => pullWantedOfferChanges(queryClient),
   });

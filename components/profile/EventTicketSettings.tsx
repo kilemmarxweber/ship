@@ -578,7 +578,7 @@ export function EventTicketSettings() {
                     {label}
                   </Text>
                   <Text style={[styles.kindMeta, { color: c.textMuted }]}>
-                    {key === "ARTIST" ? "Compte perso" : "Boutique ou org"}
+                    {key === "ARTIST" ? "Compte perso" : "Business ou org"}
                   </Text>
                 </Pressable>
               );

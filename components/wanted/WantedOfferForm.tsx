@@ -21,6 +21,7 @@ import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { WANTED_MARKET_KEY, wantedDetailKey, type WantedListItem, type WantedOffer } from "@/src/wanted";
+import { myShopsQuery } from "@/src/my-shops";
 
 type MyShop = ShopPickerShop & { isOccasionStall?: boolean };
 
@@ -42,9 +43,8 @@ export function WantedOfferForm({
   const needsShop = request.condition === "NEW_SHOP";
 
   const shopsQuery = useQuery({
-    queryKey: ["my-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: MyShop[] }>(token),
     enabled: open && needsShop && Boolean(token),
-    queryFn: () => api<{ shops?: MyShop[] }>("/api/shops?mine=1"),
   });
   const profile = useQuery({
     queryKey: ["wanted-offer-phone", token ?? "guest"],
@@ -107,7 +107,7 @@ export function WantedOfferForm({
       return;
     }
     if (needsShop && !shopId) {
-      showToast("Choisis ta boutique", "error");
+      showToast("Choisis ton Business", "error");
       return;
     }
     setSending(true);
@@ -149,8 +149,8 @@ export function WantedOfferForm({
       <FormSheet
         open={open}
         title="J’ai ça"
-        message="Cette demande concerne un article neuf : il faut une boutique pour y répondre."
-        submitLabel="Créer ma boutique"
+        message="Cette demande concerne un article neuf : il faut un Business pour y répondre."
+        submitLabel="Créer mon Business"
         onClose={onClose}
         onSubmit={() => {
           onClose();
@@ -175,7 +175,7 @@ export function WantedOfferForm({
       {needsShop ? (
         shopsQuery.isError ? (
           <Pressable onPress={() => void shopsQuery.refetch()} accessibilityRole="button">
-            <Text style={{ color: c.primary }}>Boutiques indisponibles. Réessayer</Text>
+            <Text style={{ color: c.primary }}>Business indisponibles. Réessayer</Text>
           </Pressable>
         ) : shopsQuery.isPending ? (
           <ActivityIndicator color={c.primary} />
@@ -184,7 +184,7 @@ export function WantedOfferForm({
         )
       ) : (
         <Text style={[styles.hint, { color: c.textMuted }]}>
-          Pas besoin de boutique pour proposer une occasion.
+          Pas besoin de Business pour proposer une occasion.
         </Text>
       )}
       <FormInput

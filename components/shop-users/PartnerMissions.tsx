@@ -120,7 +120,7 @@ function MissionItem({
       mission.id,
       shopId ? { action: "split", shopId, courierId, reason } : { action: "assign", courierId, reason },
       shopId
-        ? "Boutique confiée à un autre livreur"
+        ? "Business confié à un autre livreur"
         : moving
           ? "Transfert demandé : le nouveau livreur scanne le colis"
           : "Mission confiée",

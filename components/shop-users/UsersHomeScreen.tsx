@@ -23,6 +23,7 @@ import {
 } from "@/src/shop-users";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import { myShopsQuery } from "@/src/my-shops";
 
 const CATEGORIES: PeopleCategory[] = ["sellers", "customers", "couriers", "partners"];
 
@@ -37,9 +38,8 @@ export function UsersHomeScreen() {
   const partnerRole = usePartnerRole();
 
   const shopsQ = useQuery({
-    queryKey: ["people-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: ShopPickerShop[] }>(token),
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: ShopPickerShop[] }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? [];
   const activeShopId = (shopId && shops.some((row) => row.id === shopId) ? shopId : "") || shops[0]?.id || "";
@@ -79,11 +79,11 @@ export function UsersHomeScreen() {
       <IconBackButton color={c.text} />
       <Header
         title="Gestion des utilisateurs"
-        subtitle="Gérez les personnes qui interagissent avec votre boutique."
+        subtitle="Gérez les personnes qui interagissent avec votre Business."
       />
 
       {!token ? (
-        <EmptyState icon="lock-closed" title="Connectez-vous" body="Connectez-vous pour gérer votre boutique." />
+        <EmptyState icon="lock-closed" title="Connectez-vous" body="Connectez-vous pour gérer votre Business." />
       ) : shopsQ.isLoading ? (
         <Loading />
       ) : shopsQ.isError ? (
@@ -91,8 +91,8 @@ export function UsersHomeScreen() {
       ) : shops.length === 0 ? (
         <EmptyState
           icon="storefront"
-          title="Aucune boutique"
-          body="Ouvrez une boutique pour retrouver ici vos clients, livreurs et partenaires."
+          title="Aucun Business"
+          body="Ouvrez un Business pour retrouver ici vos clients, livreurs et partenaires."
         />
       ) : (
         <>
@@ -136,7 +136,7 @@ export function UsersHomeScreen() {
               <Ionicons name="information-circle" size={18} color={c.textMuted} />
               <Text style={[local.noteText, { color: c.textMuted }]}>
                 Les livreurs sont gérés par l’équipe Kwetu Shop et leurs partenaires de livraison. Vous consultez ici
-                ceux qui travaillent pour votre boutique.
+                ceux qui travaillent pour votre Business.
               </Text>
             </View>
           ) : null}

@@ -9,7 +9,7 @@ import type { ViewInstance } from "@/src/export-doc";
 import {
   POSTER_BASE_WIDTH,
   POSTER_COLORS,
-  POSTER_MASCOT,
+  POSTER_LOGO,
   POSTER_RATIO,
   POSTER_SLOGAN,
   POSTER_STEPS,
@@ -128,9 +128,10 @@ export function ShopQrPoster({
               </Text>
             </View>
             <Image
-              source={POSTER_MASCOT}
-              style={{ width: s(64), height: s(64), borderRadius: s(32) }}
-              contentFit="cover"
+              source={POSTER_LOGO}
+              style={{ width: s(64), height: s(64) }}
+              contentFit="contain"
+              accessibilityLabel="Kwetu Shop"
             />
           </View>
 
@@ -304,7 +305,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  badge: { color: "#fff", fontWeight: "800", opacity: 0.95 },
+  badge: { color: "#fff", fontWeight: "800", opacity: 0.95, flexShrink: 1 },
   name: { color: "#fff", fontWeight: "900" },
   body: { flex: 1, minHeight: 0 },
   title: { color: "#fff", fontWeight: "900" },

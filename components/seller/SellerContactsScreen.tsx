@@ -83,7 +83,7 @@ export function SellerContactsScreen() {
       <IconBackButton color={c.text} />
       <View>
         <Text style={[styles.title, { color: c.text }]}>
-          Contacts boutique
+          Contacts Business
         </Text>
         <Text style={[styles.lead, { color: c.textMuted }]}>
           Acheteurs, abonnés et invitations
@@ -106,7 +106,7 @@ export function SellerContactsScreen() {
           <ShopPicker
             shops={q.data?.shops ?? []}
             value={shopId}
-            allLabel="Toutes les boutiques"
+            allLabel="Tous les Business"
             onChange={setShopId}
           />
           <View style={styles.tabs}>

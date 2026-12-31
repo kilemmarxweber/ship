@@ -66,7 +66,7 @@ export function CheckoutTracking({ missions, shipments }: { missions: TrackedMis
           <Text style={muted}>{mission.titles.join(", ")}</Text>
           <Text style={text}>
             {mission.kind === "COLLECT"
-              ? `${mission.collected}/${mission.parcels} colis pris en boutique · ${mission.delivered}/${mission.parcels} déposé(s)`
+              ? `${mission.collected}/${mission.parcels} colis pris au Business · ${mission.delivered}/${mission.parcels} déposé(s)`
               : `${mission.collected}/${mission.parcels} colis collecté(s) · ${mission.delivered}/${mission.parcels} livré(s)`}
           </Text>
           {mission.courier ? (

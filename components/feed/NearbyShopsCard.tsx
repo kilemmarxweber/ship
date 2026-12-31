@@ -102,7 +102,7 @@ export function NearbyShopsCard({
           <Ionicons name="location" size={18} color="#fff" />
         </View>
         <View style={styles.headText}>
-          <Text style={styles.title}>Boutiques près de toi</Text>
+          <Text style={styles.title}>Business près de toi</Text>
           <Text style={styles.subtitle}>
             Selon ta position et les articles que tu aimes
           </Text>

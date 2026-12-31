@@ -109,14 +109,14 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         </Pressable>
         <HomeButton color={colors.text} />
       </View>
-      <Text style={styles.title}>QR boutique</Text>
+      <Text style={styles.title}>QR Business</Text>
       <Text style={styles.sub}>
         @{ticket.shop.name} — valable jusqu’au dernier article
       </Text>
 
       {ticket.completedAt ? (
         <Text style={styles.done}>
-          Boutique terminée — plus d’article à remettre
+          Business terminé — plus d’article à remettre
         </Text>
       ) : !qrStillNeeded(ticket.orders) ? (
         <Text style={styles.sub}>
@@ -130,7 +130,7 @@ export function TicketScreen({ ticketId }: { ticketId: string }) {
         <QrCard
           payload={ticket.qrPayload}
           code={ticket.code}
-          hint="Présente ce QR en boutique ou au livreur pour la remise."
+          hint="Présente ce QR au Business ou au livreur pour la remise."
         />
       )}
 

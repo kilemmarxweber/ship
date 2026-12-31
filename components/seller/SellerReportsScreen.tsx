@@ -281,7 +281,7 @@ export function SellerReportsScreen() {
         <Text style={[styles.lead, { color: c.textMuted }]}>
           {isOwner
             ? "Tous les vendeurs · CA, gains, soldes et dossiers à traiter"
-            : "Vos boutiques · ventes, stock et pics d'achats"}
+            : "Vos Business · ventes, stock et pics d'achats"}
         </Text>
       </View>
 
@@ -306,7 +306,7 @@ export function SellerReportsScreen() {
           <ShopPicker
             shops={report?.shops ?? []}
             value={shopId}
-            allLabel={isOwner ? "Toutes boutiques" : "Toutes mes boutiques"}
+            allLabel={isOwner ? "Tous Business" : "Tous mes Business"}
             onChange={setShopId}
           />
           {report ? (
@@ -752,7 +752,7 @@ export function SellerReportsScreen() {
                       <Text style={[styles.section, { color: c.text }]}>
                         {isOwner
                           ? "Vendeurs — gain, bénéfice & solde"
-                          : "Mes boutiques"}
+                          : "Mes Business"}
                       </Text>
                       <View style={{ gap: 8, marginTop: 10 }}>
                         {pagedVendors.visible.map((v) => (

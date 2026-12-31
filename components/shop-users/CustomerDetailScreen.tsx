@@ -97,7 +97,7 @@ export function CustomerDetailScreen() {
               <InfoRow icon="time" label="Dernière activité" value={formatAgo(customer.lastActivityAt)} />
             </Card>
 
-            <SectionTitle label="Achats dans votre boutique" />
+            <SectionTitle label="Achats dans votre Business" />
             <Card>
               <StatGrid
                 items={[

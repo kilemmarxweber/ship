@@ -4,6 +4,7 @@ import "@/src/courier-tracking";
 import "@/src/icon-fonts";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
+    focusManager,
     MutationCache,
     onlineManager,
     QueryCache,
@@ -15,6 +16,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthSheet } from "@/components/auth/AuthSheet";
@@ -50,6 +52,8 @@ import { paletteOf } from "@/src/theme";
 import { progressiveScreenLayout, sameRouteId } from "@/src/screen-open";
 import { watchStoreUpdates } from "@/src/updates";
 import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
+import { onShopWrite } from "@/src/api";
+import { MY_SHOPS_KEY } from "@/src/my-shops";
 
 // Écran d'erreur traduit — jamais de stack / message système en prod.
 export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
@@ -60,6 +64,15 @@ SplashScreen.preventAutoHideAsync();
 
 /** Temps mini pour lire « From Klambocore » après le paint React. */
 const BRAND_HOLD_MS = 900;
+
+// Application à l'arrière-plan : les relectures automatiques des écrans
+// s'arrêtent. Le web le fait déjà seul ; les notifications ont leur propre voie.
+if (Platform.OS !== "web") {
+  focusManager.setEventListener((setFocused) => {
+    const subscription = AppState.addEventListener("change", (state) => setFocused(state === "active"));
+    return () => subscription.remove();
+  });
+}
 
 onlineManager.setOnline(false);
 onlineManager.setEventListener((setOnline) => {
@@ -94,6 +107,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+onShopWrite(() => void queryClient.invalidateQueries({ queryKey: MY_SHOPS_KEY }));
 
 function RootLayout() {
   // Police locale — évite le timeout CDN / CORS « material-community » sur web.

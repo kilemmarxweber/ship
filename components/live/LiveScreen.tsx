@@ -233,7 +233,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const paused = live?.status === "PAUSED";
   const hostPending = Boolean(token && me.isLoading && !hostDenied);
   const showPaused = paused && !isHost && !hostPending;
-  const shopName = shop?.name?.trim() || "Boutique";
+  const shopName = shop?.name?.trim() || "Business";
   const shopAvatar = mediaUrl(shop?.logoUrl);
 
   const sfuQuery = useQuery({
@@ -967,7 +967,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         {sfuQuery.isError && !ended ? (
           <View style={styles.authBanner}>
             <Text style={styles.authBannerText}>
-              Vidéo indisponible — le chat et la boutique restent actifs
+              Vidéo indisponible — le chat et le Business restent actifs
             </Text>
           </View>
         ) : null}
@@ -1097,7 +1097,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               void hostPost({ action: "catalog", open: true });
             }}
             accessibilityRole="button"
-            accessibilityLabel="Produits de la boutique"
+            accessibilityLabel="Produits du Business"
           >
             <Ionicons name="bag-handle" size={20} color="#fff" />
           </Pressable>

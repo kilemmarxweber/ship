@@ -16,6 +16,7 @@ import {
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { myShopsQuery } from "@/src/my-shops";
 
 type ShopRow = {
   id: string;
@@ -56,9 +57,8 @@ export function ShopHoursSettings() {
   const token = useSession((state) => state.token);
   const queryClient = useQueryClient();
   const shops = useQuery({
-    queryKey: ["shops", "mine", token ?? "guest"],
+    ...myShopsQuery<{ shops?: ShopRow[] }>(token),
     enabled: Boolean(token),
-    queryFn: () => api<{ shops?: ShopRow[] }>("/api/shops?mine=1"),
   });
   const list = shops.data?.shops ?? EMPTY_SHOPS;
   const [shopId, setShopId] = useState("");
@@ -95,7 +95,7 @@ export function ShopHoursSettings() {
           workDays: values.alwaysOpen ? [] : values.workDays,
         }),
       });
-      await queryClient.invalidateQueries({ queryKey: ["shops", "mine"] });
+      await queryClient.invalidateQueries({ queryKey: ["my-shops"] }, { cancelRefetch: false });
       showToast(t("hoursSaved"), "success");
     } catch (cause) {
       showToast(

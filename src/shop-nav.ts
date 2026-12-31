@@ -1,14 +1,20 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 
-import type { Product } from "@/src/types";
+import { rememberShop } from "@/src/shop-kind";
+import type { Product, ShopCard } from "@/src/types";
 
 /**
  * Ouvre la page boutique (même écran depuis Découvrir et Pour toi).
  * `productId` place l'article tapé en tête du catalogue.
  */
-export function openShopPage(shop: { slug?: string | null } | null | undefined, productId?: string) {
+export function openShopPage(
+  shop: { slug?: string | null; businessType?: ShopCard["businessType"] } | null | undefined,
+  productId?: string,
+) {
   const slug = shop?.slug;
+  // Le type connu d'ici sert à la phrase de chargement de la page.
+  rememberShop(shop);
   if (!slug) {
     if (productId) router.push({ pathname: "/product/[id]", params: { id: productId } });
     return;

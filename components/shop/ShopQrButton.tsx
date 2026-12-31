@@ -20,6 +20,7 @@ import { mediaUrl } from "@/src/api";
 import type { ViewInstance } from "@/src/export-doc";
 import { shopPosterHtml, type ShopPosterData } from "@/src/shop-poster";
 import { useColors } from "@/src/use-colors";
+import { ofShop } from "@/src/shop-words";
 
 /**
  * Bouton QR de la boutique : ouvre l'affiche « Scanne-moi » prête à
@@ -30,6 +31,7 @@ export function ShopQrButton({
   shopName,
   logoUrl,
   verified = false,
+  kind,
   description,
   location,
   iconColor,
@@ -40,6 +42,7 @@ export function ShopQrButton({
   shopName: string;
   logoUrl?: string | null;
   verified?: boolean;
+  kind?: ShopPosterData["kind"];
   description?: string | null;
   location?: string | null;
   iconColor?: string;
@@ -59,6 +62,7 @@ export function ShopQrButton({
     url: shopUrl,
     logoUrl,
     verified,
+    kind,
     description,
     location,
   };
@@ -68,7 +72,7 @@ export function ShopQrButton({
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Affiche QR de la boutique"
+        accessibilityLabel={`Affiche QR ${ofShop(kind)}`}
         hitSlop={8}
         onPress={() => setOpen(true)}
         style={[
@@ -91,7 +95,7 @@ export function ShopQrButton({
       >
         <View style={[styles.root, { paddingTop: insets.top }]}>
           <View style={styles.top}>
-            <Text style={styles.topTitle}>Affiche de la boutique</Text>
+            <Text style={styles.topTitle}>Affiche {ofShop(kind)}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fermer"

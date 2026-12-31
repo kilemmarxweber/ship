@@ -113,7 +113,7 @@ export function DiscoverCard({
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         accessibilityRole="button"
-        accessibilityLabel={`Voir ${product.title} dans la boutique ${product.shop.name}`}
+        accessibilityLabel={`Voir ${product.title} dans le Business ${product.shop.name}`}
       >
         {hasVideo ? (
           // Fond de secours si la vignette manque ou charge encore.

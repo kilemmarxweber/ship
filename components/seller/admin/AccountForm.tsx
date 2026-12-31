@@ -133,7 +133,7 @@ export function AccountForm({ account, actions }: { account: Account; actions: A
           </View>
           {draft.role === "admin" ? (
             <Text style={[styles.note, { color: c.textMuted }]}>
-              Un admin voit et gère toutes les boutiques et tous les comptes.
+              Un admin voit et gère tous les Business et tous les comptes.
             </Text>
           ) : null}
         </View>

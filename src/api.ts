@@ -207,6 +207,15 @@ async function withPin<T>(
   }
 }
 
+let shopWritten: (() => void) | null = null;
+
+/** Prévenu après chaque modification réussie d'un Business. */
+export function onShopWrite(listener: () => void) {
+  shopWritten = listener;
+}
+
+const SHOP_WRITE = /^\/api\/(shops|seller\/onboard)\b/;
+
 /** `pin` : montant affiché à l'écran, pour les routes qui dépensent. */
 export function api<T>(path: string, init?: RequestInit & { pin?: PinContext }): Promise<T> {
   const { pin, ...rest } = init ?? {};
@@ -235,6 +244,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     failFromResponse(response.status, text);
   }
+  if ((init?.method ?? "GET") !== "GET" && SHOP_WRITE.test(path)) shopWritten?.();
   return readApiBody(text) as T;
 }
 

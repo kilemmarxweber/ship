@@ -61,6 +61,8 @@ import {
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
 import { usePartnerAccount, type WorkAccount } from "@/src/work-account";
+import { myShopsTitle } from "@/src/shop-words";
+import { myShopKinds } from "@/src/shop-kind";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -87,7 +89,7 @@ const SUB_TITLES: Record<SubPage, string> = {
   security: "Sécurité et autorisations",
   publications: "Paramètres des publications",
   seller: "Outils vendeur",
-  shopHours: "Horaires de la boutique",
+  shopHours: "Horaires du Business",
   create: "Créer et animer",
   admin: "Administration",
 };
@@ -229,6 +231,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const logout = useSession((state) => state.logout);
   const openPasswordChange = useSession((state) => state.openPasswordChange);
   const applyRemote = usePrefs((state) => state.applyRemote);
+  const locale = usePrefs((state) => state.locale);
   const me = useMe();
   const [page, setPage] = useState<SubPage | null>(null);
   const [name, setName] = useState("");
@@ -814,7 +817,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               ) : (
                 <Row
                   icon="business"
-                  label="Ouvrir ma boutique"
+                  label="Ouvrir mon Business"
                   onPress={go("/shops/new" as Href)}
                 />
               )}
@@ -871,7 +874,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
       case "seller":
         return (
           <>
-            <Section title="Ma boutique">
+            <Section title={myShopsTitle(myShopKinds(token))}>
               <Row
                 icon="pricetag"
                 label={t("myProducts")}
@@ -909,12 +912,12 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
               />
               <Row
                 icon="storefront"
-                label={isOwner ? t("shopsAll") : t("shops")}
+                label={isOwner ? t("shopsAll") : locale === "fr" ? myShopsTitle(myShopKinds(token)) : t("shops")}
                 onPress={go("/shops" as Href)}
               />
               <Row
                 icon="time"
-                label="Horaires de la boutique"
+                label="Horaires du Business"
                 onPress={() => setPage("shopHours")}
               />
             </Section>
@@ -1168,7 +1171,7 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
                 ) : (
                   <Row
                     icon="business"
-                    label="Ouvrir ma boutique"
+                    label="Ouvrir mon Business"
                     onPress={needAuth(go("/shops/new" as Href))}
                   />
                 )}

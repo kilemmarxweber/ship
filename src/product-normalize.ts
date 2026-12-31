@@ -34,7 +34,7 @@ export function normalizeProduct(product: Product): Product {
     favoritesCount: product.favoritesCount ?? 0,
     shop: product.shop ?? {
       id: "unknown",
-      name: "Boutique",
+      name: "Business",
       slug: "unknown",
     },
   };

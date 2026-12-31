@@ -70,6 +70,7 @@ import {
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
 import { useWorkAccount } from "@/src/work-account";
+import { myShopsQuery } from "@/src/my-shops";
 
 type ProfileUser = {
   id?: string;
@@ -184,10 +185,9 @@ function CatalogProfile() {
     queryKey: ["seller-shops", token ?? "guest"],
     enabled: Boolean(token),
     queryFn: async () => {
-      const mine = await api<{
-        shops?: ShopRow[];
-        isPlatformOwner?: boolean;
-      }>("/api/shops?mine=1");
+      const mine = await queryClient.fetchQuery(
+        myShopsQuery<{ shops?: ShopRow[]; isPlatformOwner?: boolean }>(token),
+      );
       let isOwner = Boolean(mine.isPlatformOwner);
       try {
         const org = await api<{ isOwner?: boolean }>("/api/org/members");
@@ -397,7 +397,7 @@ function CatalogProfile() {
       }
       const parts: string[] = [];
       if (hard) parts.push(`${hard} supprimé(s)`);
-      if (soft) parts.push(`${soft} retiré(s) de la boutique`);
+      if (soft) parts.push(`${soft} retiré(s) du Business`);
       showToast(parts.join(" · ") || "Catalogue mis à jour", "success");
       exitSelect();
       await refreshCatalog();
@@ -433,7 +433,7 @@ function CatalogProfile() {
           {compactCount(boutiquesCount)}
         </Text>
         <Text style={[styles.statL, { color: c.textMuted }]}>
-          Boutique{boutiquesCount > 1 ? "s" : ""}
+          Business
         </Text>
       </View>
       <View style={styles.stat}>
@@ -608,8 +608,8 @@ function CatalogProfile() {
                     shops={shops}
                     value={shopId}
                     onChange={onShopChange}
-                    placeholder="Boutique connectée"
-                    allLabel={isOwner ? "Toutes les boutiques" : undefined}
+                    placeholder="Business connecté"
+                    allLabel={isOwner ? "Tous les Business" : undefined}
                   />
                   <Pressable
                     onPress={() => router.push("/shops/new" as Href)}
@@ -619,7 +619,7 @@ function CatalogProfile() {
                   >
                     <Ionicons name="add-circle" size={18} color={c.primary} />
                     <Text style={[styles.shopAddText, { color: c.primary }]}>
-                      Ajouter une autre boutique
+                      Ajouter un autre Business
                     </Text>
                   </Pressable>
                   <View
@@ -958,7 +958,7 @@ function CatalogProfile() {
       <ConfirmDialog
         open={confirmDelete}
         title="Supprimer la sélection ?"
-        message="Sans paiement : suppression définitive. Avec paiement : retrait de la boutique uniquement (traces conservées)."
+        message="Sans paiement : suppression définitive. Avec paiement : retrait du Business uniquement (traces conservées)."
         confirmLabel={busy ? "…" : "Confirmer"}
         cancelLabel="Annuler"
         destructive

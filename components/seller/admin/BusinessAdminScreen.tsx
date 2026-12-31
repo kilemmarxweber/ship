@@ -469,7 +469,7 @@ function TypesPane() {
                 />
               </View>
               {editing.icon && !(editing.icon in GLYPHS) ? (
-                <Text style={[styles.small, { color: "#FF453A" }]}>Icône inconnue : l’app montrera une boutique.</Text>
+                <Text style={[styles.small, { color: "#FF453A" }]}>Icône inconnue : l’app montrera un Business.</Text>
               ) : null}
               <Text style={[styles.label, { color: c.text }]}>Mots de recherche (séparés par des virgules)</Text>
               <TextInput
@@ -479,7 +479,7 @@ function TypesPane() {
                 placeholderTextColor={c.textMuted}
                 style={[styles.input, { color: c.text, backgroundColor: c.fieldBg, borderColor: c.fieldBorder }]}
               />
-              {toggle("isActive", "Proposé aux vendeurs", "Désactivé : plus proposé, les boutiques existantes le gardent.")}
+              {toggle("isActive", "Proposé aux vendeurs", "Désactivé : plus proposé, les Business existants le gardent.")}
               {toggle("popular", "Populaire", "Montré en tête de « Devenir Business ».")}
               {toggle("requiresVerification", "Vérification obligatoire", "Le Business reste fermé jusqu’à validation ici. Vaut pour les prochaines créations.")}
 

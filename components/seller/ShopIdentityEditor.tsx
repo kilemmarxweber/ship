@@ -73,7 +73,7 @@ export function ShopIdentityEditor({
           contactEmail: email || null,
         }),
       });
-      showToast("Boutique mise à jour", "success");
+      showToast("Business mis à jour", "success");
       await onSaved();
     } catch (cause) {
       showToast(
@@ -136,7 +136,7 @@ export function ShopIdentityEditor({
           autoComplete="email"
           maxLength={160}
           style={input(emailBad)}
-          accessibilityLabel="E-mail de la boutique"
+          accessibilityLabel="E-mail du Business"
         />
         {error(emailBad, "E-mail invalide")}
       </View>

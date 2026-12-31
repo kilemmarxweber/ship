@@ -238,7 +238,7 @@ export function PartnerDetailScreen({
                 </Card>
 
                 <SectionTitle
-                  label={`B · ${manage ? "Ses livreurs" : "Ses livreurs pour votre boutique"} (${partner.couriers.length < 50 ? partner.couriers.length : "50+"})`}
+                  label={`B · ${manage ? "Ses livreurs" : "Ses livreurs pour votre Business"} (${partner.couriers.length < 50 ? partner.couriers.length : "50+"})`}
                 />
                 <Text style={[local.muted, { color: c.textMuted }]}>
                   {plural(partner.availableCouriers, "disponible", "disponibles")} maintenant
@@ -286,7 +286,7 @@ export function PartnerDetailScreen({
                   </Pressable>
                 ) : null}
 
-                <SectionTitle label={`C · Activité${manage ? "" : " pour votre boutique"}`} />
+                <SectionTitle label={`C · Activité${manage ? "" : " pour votre Business"}`} />
                 <Card>
                   <StatGrid
                     items={[

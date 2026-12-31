@@ -94,6 +94,6 @@ export function WorkAccountSync() {
 export function noShopReason(work: WorkAccount | null) {
   if (!work || work.canOpenShop) return null;
   return work.courier && work.role !== "partner"
-    ? "Ce compte est un compte livreur : il ne peut pas ouvrir de boutique. Tu peux acheter et commander normalement."
-    : "Ce compte gère un partenaire de livraison : il ne peut pas ouvrir de boutique.";
+    ? "Ce compte est un compte livreur : il ne peut pas ouvrir de Business. Tu peux acheter et commander normalement."
+    : "Ce compte gère un partenaire de livraison : il ne peut pas ouvrir de Business.";
 }

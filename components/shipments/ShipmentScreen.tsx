@@ -178,7 +178,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
       return (
         <>
           <Notice tone="warning">
-            {`Le transport (${formatMoney(paidCents, quote?.currency)}) sera repris à la boutique et rendu au client. Cette décision ne peut pas être annulée.`}
+            {`Le transport (${formatMoney(paidCents, quote?.currency)}) sera repris au Business et rendu au client. Cette décision ne peut pas être annulée.`}
           </Notice>
           {noteInput("Motif (gardé dans le journal)")}
           <ShipButton
@@ -350,7 +350,7 @@ function Manage({ shipment, queryKey }: { shipment: ShipmentDetail; queryKey: re
           <QuoteDetails quote={quote} />
           {paidCents > 0 ? (
             <Text style={{ color: c.emerald, fontSize: 13, lineHeight: 19, fontWeight: "700" }}>
-              {formatMoney(paidCents, quote.currency)} payés par le client et versés sur le portefeuille de la boutique
+              {formatMoney(paidCents, quote.currency)} payés par le client et versés sur le portefeuille du Business
             </Text>
           ) : null}
         </Panel>

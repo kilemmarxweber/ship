@@ -91,7 +91,7 @@ export function BoostReportScreen({ id }: { id: string }) {
 
           <Section title="Campagne">
             <Line label="Article" value={r.identification.productTitle} />
-            <Line label="Boutique" value={r.identification.shopName} />
+            <Line label="Business" value={r.identification.shopName} />
             <Line label="Zone ciblée" value={`${r.identification.zone}${r.identification.geoStrict ? " (stricte)" : ""}`} />
             <Line
               label="Période"
@@ -134,7 +134,7 @@ export function BoostReportScreen({ id }: { id: string }) {
             />
             <Line label="Partages" value={fmtInt(r.engagement.shares)} />
             <Line label="Commentaires" value={fmtInt(r.engagement.comments)} />
-            <Line label="Visites de la boutique" value={fmtInt(r.engagement.shopVisits)} />
+            <Line label="Visites du Business" value={fmtInt(r.engagement.shopVisits)} />
           </Section>
 
           <Section title="Ventes">
@@ -254,7 +254,7 @@ ${section("Engagement", [
   row("Favoris", r.engagement.favorites == null ? "—" : fmtInt(r.engagement.favorites)),
   row("Partages", fmtInt(r.engagement.shares)),
   row("Commentaires", fmtInt(r.engagement.comments)),
-  row("Visites de la boutique", fmtInt(r.engagement.shopVisits)),
+  row("Visites du Business", fmtInt(r.engagement.shopVisits)),
 ])}
 ${section("Ventes", [
   row("Ajouts au panier", fmtInt(r.commerce.addToCarts)),

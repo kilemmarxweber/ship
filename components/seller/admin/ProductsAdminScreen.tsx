@@ -105,7 +105,7 @@ export function ProductsAdminScreen() {
         </Pressable>
       ) : (
         <>
-          <SearchField value={text} onChangeText={setText} placeholder="Article ou boutique" />
+          <SearchField value={text} onChangeText={setText} placeholder="Article ou Business" />
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}

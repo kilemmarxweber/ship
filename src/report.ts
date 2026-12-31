@@ -36,7 +36,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number]["code"];
 
 export const REPORT_TITLES: Record<ReportTarget, string> = {
   PRODUCT: "Signaler ce produit",
-  SHOP: "Signaler cette boutique",
+  SHOP: "Signaler ce Business",
   USER: "Signaler ce compte",
   STORY: "Signaler cette story",
   LIVE: "Signaler ce live",

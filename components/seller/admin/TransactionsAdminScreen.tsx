@@ -154,7 +154,7 @@ export function TransactionsAdminScreen() {
         <View>
           <Text style={[styles.title, { color: c.text }]}>Suivi des transactions</Text>
           <Text style={[styles.lead, { color: c.textMuted }]}>
-            Achats, ventes, dépôts, retraits, remboursements et demandes de toutes les boutiques.
+            Achats, ventes, dépôts, retraits, remboursements et demandes de tous les Business.
           </Text>
         </View>
 
@@ -189,7 +189,7 @@ export function TransactionsAdminScreen() {
             {chips(STATES, state, setState)}
             {chips(PERIODS, period, setPeriod)}
             {shops.length ? (
-              <ShopPicker shops={shops} value={shopId} onChange={setShopId} allLabel="Toutes les boutiques" />
+              <ShopPicker shops={shops} value={shopId} onChange={setShopId} allLabel="Tous les Business" />
             ) : null}
 
             {query.isError ? null : (

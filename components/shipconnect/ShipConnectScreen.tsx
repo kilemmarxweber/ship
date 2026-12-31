@@ -313,7 +313,7 @@ export function ShipConnectScreen() {
         }
       >
         <Text style={[styles.intro, { color: c.textMuted }]}>
-          Identités de connexion et boutiques externes. Login ≠ import commerce.
+          Identités de connexion et Business externes. Login ≠ import commerce.
         </Text>
 
         <Pressable

@@ -63,7 +63,7 @@ function productFromInboxComment(row: InboxComment): Product {
     likedByMe: false,
     shop: {
       id: row.product.shop?.id ?? "shop",
-      name: row.product.shop?.name ?? "Boutique",
+      name: row.product.shop?.name ?? "Business",
       slug: "",
       logoUrl: row.product.shop?.logoUrl ?? null,
     },

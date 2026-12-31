@@ -47,7 +47,7 @@ type Invoice = {
 };
 
 const STEPS = [
-  "Montre ce même QR à chaque boutique ou livreur",
+  "Montre ce même QR à chaque Business ou livreur",
   "Chacun ne valide que ses propres articles",
   "Tu confirmes chaque réception",
 ];
@@ -107,7 +107,7 @@ function invoiceHtml(invoice: Invoice) {
   </style></head><body><h2>KWETU SHOP · Facture</h2>
   <div>${escapeHtml([invoice.reference, new Date(invoice.createdAt).toLocaleString("fr-FR")].filter(Boolean).join(" · "))}</div>
   ${shops}
-  ${paid(invoice).collects ? `<div style="text-align:right">Collecte entre boutiques : ${escapeHtml(paid(invoice).collects!)}</div>` : ""}
+  ${paid(invoice).collects ? `<div style="text-align:right">Collecte entre Business : ${escapeHtml(paid(invoice).collects!)}</div>` : ""}
   ${paid(invoice).transport ? `<div style="text-align:right">Transport entre villes : ${escapeHtml(paid(invoice).transport!)}</div>` : ""}
   <h3 style="text-align:right">Total : ${escapeHtml(paid(invoice).total)}</h3>
   </body></html>`;
@@ -232,7 +232,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
           </View>
           {amounts!.collects ? (
             <View style={styles.total}>
-              <Text style={muted}>Collecte entre boutiques</Text>
+              <Text style={muted}>Collecte entre Business</Text>
               <Text style={muted}>{amounts!.collects}</Text>
             </View>
           ) : null}

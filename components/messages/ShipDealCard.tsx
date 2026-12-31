@@ -12,6 +12,7 @@ import {
   type PreorderStage,
 } from "@/src/shipdeal";
 import { BRAND, HAIRLINE } from "@/src/theme";
+import { trustWords, type ShopKind } from "@/src/shop-words";
 import { useColors } from "@/src/use-colors";
 import { statusWord } from "@/src/status-words";
 
@@ -43,11 +44,15 @@ export type ShipDealSnippet = {
 export function ShipDealCard({
   deal,
   isBuyer,
+  shopKind,
 }: {
   deal: ShipDealSnippet;
   isBuyer: boolean;
+  /** Type de Business de la conversation. */
+  shopKind?: ShopKind | null;
 }) {
   const c = useColors();
+  const words = trustWords(shopKind);
   const preorder = deal.mode === "PREORDER";
   const accent = preorder ? BRAND.orange : BRAND.green;
   const unitDiscount = Math.round(deal.discountCents / Math.max(1, deal.quantity));
@@ -150,7 +155,7 @@ export function ShipDealCard({
         {!preorder
           ? "Offre réservée exclusivement à cet acheteur."
           : isBuyer
-            ? "Paiement versé à cette boutique vérifiée pour préparer la commande, remboursé en entier si elle annule ou si le produit est indisponible. Livraison chiffrée quand le colis est prêt."
+            ? `Paiement versé à ${words.thisVerified} pour préparer la commande, remboursé en entier si ${words.pronoun} annule ou si le produit est indisponible. Livraison chiffrée quand le colis est prêt.`
             : "Le prix net vous est versé dès le paiement, et repris si la précommande est annulée. Livraison chiffrée quand le colis est prêt."}
       </Text>
 

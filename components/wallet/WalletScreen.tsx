@@ -675,7 +675,7 @@ export function WalletScreen({ withdrawOnly = false }: { withdrawOnly?: boolean 
                         setPicked(null);
                         if (value.trim().length < 2) setRecipients([]);
                       }}
-                      placeholder="Nom, boutique ou numéro"
+                      placeholder="Nom, Business ou numéro"
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       style={styles.input}
                     />

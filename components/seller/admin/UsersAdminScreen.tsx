@@ -134,7 +134,7 @@ function RolePill({ role, teamRole }: { role: UserRole; teamRole?: string }) {
 function disableMessage(user: AdminUser) {
   const parts = [`${user.name} sera déconnecté et ne pourra plus se connecter.`];
   if (user.courier) parts.push("Il ne recevra plus de courses.");
-  if (user.shops.length > 0) parts.push("Ses boutiques restent en ligne : désactive-les à part si besoin.");
+  if (user.shops.length > 0) parts.push("Ses Business restent en ligne : désactive-les à part si besoin.");
   parts.push("Tu pourras le réactiver.");
   return parts.join(" ");
 }
@@ -144,7 +144,7 @@ function enableMessage(user: AdminUser) {
   if (user.courier?.suspended && user.courier.suspendedReason?.startsWith("Compte désactivé")) {
     parts.push("Il pourra de nouveau recevoir des courses.");
   }
-  if (user.shops.length > 0) parts.push("Ses boutiques seront réactivées aussi.");
+  if (user.shops.length > 0) parts.push("Ses Business seront réactivés aussi.");
   return parts.join(" ");
 }
 
@@ -157,7 +157,7 @@ function courierHint(courier: NonNullable<AdminUser["courier"]>) {
   const where = courier.company
     ? `Partenaire ${courier.company.legalName}`
     : courier.shop
-      ? `Boutique ${courier.shop.name}`
+      ? `Business ${courier.shop.name}`
       : "Indépendant";
   return [state, plural(courier.deliveriesCount, "course"), where].join(" · ");
 }
@@ -192,7 +192,7 @@ function UserCard({
   const team = isTeam(user);
   const kept =
     user.ordersCount > 0 || user.shops.length > 0
-      ? "Ses commandes restent, sans nom ni coordonnées. Ses boutiques seront fermées."
+      ? "Ses commandes restent, sans nom ni coordonnées. Ses Business seront fermés."
       : "";
   const contact = user.phone ?? (user.emailIsTechnical ? "" : user.email);
   const sub = [contact, `inscrit le ${dateFr(user.createdAt)}`, user.ordersCount ? plural(user.ordersCount, "commande") : ""]
@@ -211,7 +211,7 @@ function UserCard({
           method: "PATCH",
           body: JSON.stringify({ shopId, action: active ? "activate" : "deactivate" }),
         }),
-      active ? "Boutique réactivée" : "Boutique désactivée",
+      active ? "Business réactivé" : "Business désactivé",
     );
 
   return (
@@ -277,7 +277,7 @@ function UserCard({
                   onPress={() => router.push(`/boutique?shop=${shop.slug}` as Href)}
                   hitSlop={8}
                   accessibilityRole="link"
-                  accessibilityLabel={`Voir la boutique ${shop.name}`}
+                  accessibilityLabel={`Voir le Business ${shop.name}`}
                 >
                   <Ionicons name="open-outline" size={19} color={c.textMuted} />
                 </Pressable>
@@ -288,7 +288,7 @@ function UserCard({
               onPress={() =>
                 shop.isActive
                   ? actions.ask({
-                      title: "Désactiver la boutique ?",
+                      title: "Désactiver le Business ?",
                       message: `« ${shop.name} » et ses articles ne seront plus visibles, et le live sera coupé.`,
                       confirmLabel: "Désactiver",
                       destructive: true,
@@ -547,7 +547,7 @@ export function UsersAdminScreen() {
           }
         : {
             title: `Réactiver ${plural(ids.length, "compte")} ?`,
-            message: "Ils pourront de nouveau se connecter. Les boutiques des vendeurs seront réactivées aussi.",
+            message: "Ils pourront de nouveau se connecter. Les Business des vendeurs seront réactivés aussi.",
             confirmLabel: "Réactiver",
             run: () => runBulk(action, ids),
           },
@@ -592,7 +592,7 @@ export function UsersAdminScreen() {
               <SearchField
                 value={qInput}
                 onChangeText={setQInput}
-                placeholder="Nom, téléphone, boutique, société…"
+                placeholder="Nom, téléphone, Business, société…"
               />
 
               <ScrollView

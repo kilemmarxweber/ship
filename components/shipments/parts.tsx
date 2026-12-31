@@ -173,8 +173,8 @@ export function RefundNotice({ shipment }: { shipment: ShipmentView }) {
     return (
       <Notice tone="warning">
         {role === "BUYER"
-          ? `Remboursement du transport en attente : la boutique doit d’abord rendre ${amount}. Vous serez remboursé automatiquement.`
-          : `Transport à rembourser au client : ${amount}. Il sera rendu dès que le portefeuille de la boutique couvre cette somme.`}
+          ? `Remboursement du transport en attente : le Business doit d’abord rendre ${amount}. Vous serez remboursé automatiquement.`
+          : `Transport à rembourser au client : ${amount}. Il sera rendu dès que le portefeuille du Business couvre cette somme.`}
       </Notice>
     );
   }

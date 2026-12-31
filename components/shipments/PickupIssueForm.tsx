@@ -56,14 +56,14 @@ export function PickupIssueForm({
   return (
     <View style={{ gap: 10 }}>
       <Notice tone="warning">
-        Le colis reste au point de retrait et la boutique n’est pas payée. Article non conforme : la boutique l’échange
+        Le colis reste au point de retrait et le Business n’est pas payé. Article non conforme : le Business l’échange
         ou rembourse son prix, sans le transport.
       </Notice>
       <Choices label="Que se passe-t-il ?" options={ISSUE_TYPES} value={type} onChange={setType} />
       <Choices label="Que souhaitez-vous ?" options={ISSUE_WISHES} value={wish} onChange={setWish} />
       <LabeledInput
         label="Décrivez le problème"
-        hint={`${MIN_NOTE} lettres au moins. La boutique et le partenaire le verront.`}
+        hint={`${MIN_NOTE} lettres au moins. Le Business et le partenaire le verront.`}
         value={note}
         onChangeText={setNote}
         maxLength={300}

@@ -31,8 +31,9 @@ import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { usePartnerAccount } from "@/src/work-account";
+import { ofShop, type ShopKind } from "@/src/shop-words";
 
-type ShopInfo = { name: string; logoUrl?: string | null; verified: boolean };
+type ShopInfo = { name: string; logoUrl?: string | null; verified: boolean; businessType?: ShopKind | null };
 
 /**
  * Catalogue d'une boutique en mode « mur » (comme Pour toi) : une carte
@@ -351,7 +352,7 @@ export function ShopReel({
           hitSlop={8}
           style={styles.topBtn}
           accessibilityRole="button"
-          accessibilityLabel="Revenir à la présentation de la boutique"
+          accessibilityLabel={`Revenir à la présentation ${ofShop(shop.businessType)}`}
         >
           <Ionicons name="chevron-up" size={22} color="#fff" />
         </Pressable>

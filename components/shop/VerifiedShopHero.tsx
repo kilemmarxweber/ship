@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
 import { ShopLiveAvatar } from "@/components/feed/ShopLiveAvatar";
+import { trustWords, type ShopKind } from "@/src/shop-words";
 import type { Product } from "@/src/types";
 
 /** Palette « boutique vérifiée » : vert confiance, blanc, jaune. */
@@ -79,16 +80,20 @@ export function VerifiedShopHero({
   logoUrl,
   live,
   trust,
+  kind,
   onAvatarPress,
 }: {
   name: string;
   logoUrl?: string | null;
   live: boolean;
   trust: ShopTrust;
+  /** Type de Business : le titre le nomme. */
+  kind?: ShopKind | null;
   onAvatarPress: () => void;
 }) {
   const ok = trust.verified;
   const top = trust.stars === 5;
+  const words = trustWords(kind);
   return (
     <View
       style={[
@@ -118,7 +123,7 @@ export function VerifiedShopHero({
         style={styles.shield}
       />
       <Text style={styles.title}>
-        {ok ? "BOUTIQUE VÉRIFIÉE" : "BOUTIQUE NON VÉRIFIÉE"}
+        {ok ? words.verified : words.unverified}
       </Text>
       {ok ? (
         <>
@@ -138,10 +143,7 @@ export function VerifiedShopHero({
           </Text>
         </>
       ) : (
-        <Text style={styles.warn}>
-          Cette boutique n&apos;a pas encore été vérifiée par Kwetu Shop. Restez
-          prudent avant de payer.
-        </Text>
+        <Text style={styles.warn}>{words.unverifiedWarn}</Text>
       )}
     </View>
   );

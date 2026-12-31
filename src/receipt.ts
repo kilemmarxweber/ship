@@ -61,7 +61,7 @@ export function receiptRows(data: ReceiptData) {
   const rows: { label: string; value: string }[] = [
     {
       label: "Mode",
-      value: data.mode === "PICKUP" ? "Retrait en boutique" : "Livraison à domicile",
+      value: data.mode === "PICKUP" ? "Retrait au Business" : "Livraison à domicile",
     },
   ];
   if (data.mode === "DELIVERY" && data.courierName) {
@@ -139,7 +139,7 @@ td.v { text-align: right; font-weight: 700; }
 <div class="sep"></div>
 <table>${lines}</table>
 <div class="total"><span class="l">Total payé</span><span class="v">${escapeHtml(amounts.total)}</span></div>
-<div class="stamp">✓ Colis reçu et confirmé par le client · Paiement versé à la boutique</div>
+<div class="stamp">✓ Colis reçu et confirmé par le client · Paiement versé au Business</div>
 <div class="foot">Paiement protégé par Kwetu Shop : l’argent reste bloqué jusqu’à la confirmation du client.<br/>Document généré depuis l’application Kwetu Shop.</div>
 </div></div></body></html>`;
 }

@@ -67,7 +67,7 @@ export function ModerationAdminScreen() {
   async function reactivate(userId: string) {
     const sure = await askConfirm({
       title: "Réactiver le compte ?",
-      message: "Les boutiques seront rouvertes ; les produits restent masqués.",
+      message: "Les Business seront rouverts ; les produits restent masqués.",
       confirmLabel: "Réactiver",
       destructive: false,
     });

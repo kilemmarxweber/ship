@@ -500,7 +500,7 @@ export function FeedScreen() {
       const open = (query.state.data?.lives ?? []).some(
         (row) => row.status !== "ENDED",
       );
-      return open ? 8000 : 15000;
+      return open ? 5000 : 30000;
     },
   });
 
@@ -1316,7 +1316,7 @@ export function FeedScreen() {
     const seller = isSellerOfShop(me.data, product.shop);
     if (!seller) {
       showToast(
-        "Seul le vendeur de cette boutique peut lancer le live.",
+        "Seul le vendeur de ce Business peut lancer le live.",
         "info",
       );
       return;
@@ -1388,7 +1388,7 @@ export function FeedScreen() {
         <View style={styles.center}>
           <Text style={[styles.emptyTitle, { color: c.text }]}>Abonnements</Text>
           <Text style={[styles.emptyText, { color: c.textMuted }]}>
-            Connecte-toi pour voir le fil des boutiques que tu suis, comme Pour
+            Connecte-toi pour voir le fil des Business que tu suis, comme Pour
             toi.
           </Text>
           <Pressable style={styles.retry} onPress={openAuth}>
@@ -1720,7 +1720,7 @@ export function FeedScreen() {
                           accessibilityLabel={
                             hasStory
                               ? `Voir les stories de ${item.shop.name}`
-                              : `Ouvrir la boutique ${item.shop.name}`
+                              : `Ouvrir le Business ${item.shop.name}`
                           }
                           onPress={onAvatar}
                         />
@@ -1844,7 +1844,7 @@ export function FeedScreen() {
                                   accessibilityLabel={
                                     hasStory
                                       ? `Voir les stories de ${item.shop.name}`
-                                      : `Ouvrir la boutique ${item.shop.name}`
+                                      : `Ouvrir le Business ${item.shop.name}`
                                   }
                                   onPress={onAvatar}
                                 />

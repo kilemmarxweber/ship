@@ -20,7 +20,7 @@ export function ShopPicker({
   shops,
   value,
   onChange,
-  placeholder = "Boutique",
+  placeholder = "Business",
   allLabel,
 }: {
   shops: ShopPickerShop[];
@@ -66,7 +66,7 @@ export function ShopPicker({
             },
           ]}
           accessibilityRole="text"
-          accessibilityLabel={`Boutique : ${only.name}`}
+          accessibilityLabel={`Business : ${only.name}`}
         >
           <Ionicons name="storefront-outline" size={16} color={c.textMuted} />
           <Text
@@ -117,7 +117,7 @@ export function ShopPicker({
           <SearchField
             value={q}
             onChangeText={setQ}
-            placeholder="Rechercher une boutique"
+            placeholder="Rechercher un Business"
             autoFocus
             style={{ margin: 8 }}
           />
@@ -178,7 +178,7 @@ export function ShopPicker({
             })}
             {filtered.length === 0 ? (
               <Text style={[styles.empty, { color: c.textMuted }]}>
-                Aucune boutique
+                Aucun Business
               </Text>
             ) : null}
           </ScrollView>

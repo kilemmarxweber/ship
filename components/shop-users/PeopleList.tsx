@@ -40,7 +40,7 @@ const KIND_OPTIONS = [
   { key: "all", label: "Tous les types" },
   { key: "independent", label: "Indépendants" },
   { key: "partner", label: "Partenaires" },
-  { key: "shop", label: "Affectés boutique" },
+  { key: "shop", label: "Affectés Business" },
   { key: "unavailable", label: "Indisponibles" },
 ] as const satisfies readonly { key: CourierFilter; label: string }[];
 

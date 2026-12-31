@@ -1,9 +1,9 @@
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,6 +28,8 @@ import { api, ApiError } from "@/src/api";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { askConfirm } from "@/src/confirm";
 import { useSession } from "@/src/session";
+import { myShopKinds, rememberMyShops } from "@/src/shop-kind";
+import { loadingMyShop, myShopsTitle } from "@/src/shop-words";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -54,6 +56,17 @@ type OrgMember = {
 const EMPTY_SHOPS: Shop[] = [];
 const EMPTY_PENDING: WaitingShop[] = [];
 const EMPTY_MEMBERS: OrgMember[] = [];
+/** L'équipe Kwetu Shop voit tous les Business : reçus par paquets. */
+const SHOPS_PAGE = 30;
+
+type ShopsPage = {
+  shops?: Shop[];
+  pendingShops?: WaitingShop[];
+  isPlatformOwner?: boolean;
+  /** `total` et `nextCursor` : réponse par pages, plateforme seulement. */
+  total?: number;
+  nextCursor?: string | null;
+};
 
 export function SellerShopsScreen() {
   const insets = useSafeAreaInsets();
@@ -84,50 +97,71 @@ export function SellerShopsScreen() {
     busy: nameBusy,
   });
 
-  const shopsQ = useQuery({
-    queryKey: ["seller-shops-page", token ?? "guest"],
+  /** Recherche envoyée au serveur : seulement quand la liste arrive par pages. */
+  const [search, setSearch] = useState("");
+  const shopsQ = useInfiniteQuery({
+    queryKey: ["seller-shops-page", token ?? "guest", "list", search],
+    enabled: Boolean(token),
+    initialPageParam: "",
+    placeholderData: keepPreviousData,
+    queryFn: async ({ pageParam }) => {
+      const mine = await api<ShopsPage>(
+        `/api/shops?mine=1&take=${SHOPS_PAGE}` +
+          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : "") +
+          (search ? `&q=${encodeURIComponent(search)}` : ""),
+      );
+      // Une recherche ne rend que les Business trouvés : pas « les miens ».
+      if (!search) rememberMyShops(token, mine);
+      return mine;
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+  const membersQ = useQuery({
+    queryKey: ["seller-shops-page", token ?? "guest", "members"],
     enabled: Boolean(token),
     queryFn: async () => {
-      const mine = await api<{
-        shops?: Shop[];
-        pendingShops?: WaitingShop[];
-        isPlatformOwner?: boolean;
-      }>("/api/shops?mine=1");
-      let members: OrgMember[] = [];
-      let isOrgOwner = false;
-      let isPlatform = Boolean(mine.isPlatformOwner);
       try {
         const org = await api<{
           members?: OrgMember[];
           isOwner?: boolean;
           myRole?: string;
         }>("/api/org/members");
-        members = org.members ?? [];
-        isPlatform ||= Boolean(org.isOwner);
-        // `isOwner` vaut aussi pour un admin, que le serveur refuse ici.
-        isOrgOwner = org.myRole === "owner";
+        return {
+          members: org.members ?? EMPTY_MEMBERS,
+          isOwner: Boolean(org.isOwner),
+          // `isOwner` vaut aussi pour un admin, que le serveur refuse ici.
+          isOrgOwner: org.myRole === "owner",
+        };
       } catch {
-        members = [];
+        return { members: EMPTY_MEMBERS, isOwner: false, isOrgOwner: false };
       }
-      return {
-        shops: mine.shops ?? [],
-        pendingShops: mine.pendingShops ?? [],
-        isOwner: isPlatform,
-        isOrgOwner,
-        members,
-      };
     },
   });
 
-  const shops = shopsQ.data?.shops ?? EMPTY_SHOPS;
-  const pendingShops = shopsQ.data?.pendingShops ?? EMPTY_PENDING;
-  const isOwner = Boolean(shopsQ.data?.isOwner);
-  const isOrgOwner = Boolean(shopsQ.data?.isOrgOwner);
-  const members = shopsQ.data?.members ?? EMPTY_MEMBERS;
+  const first = shopsQ.data?.pages[0];
+  const shops = useMemo(
+    () => shopsQ.data?.pages.flatMap((page) => page.shops ?? []) ?? EMPTY_SHOPS,
+    [shopsQ.data],
+  );
+  // Reste vrai même si une recherche échoue : sinon la liste et la recherche se relancent en boucle.
+  const [byPages, setByPages] = useState(false);
+  if (!byPages && first?.total != null) setByPages(true);
+  const pendingShops = first?.pendingShops ?? EMPTY_PENDING;
+  const isOwner = Boolean(first?.isPlatformOwner || membersQ.data?.isOwner);
+  const isOrgOwner = Boolean(membersQ.data?.isOrgOwner);
+  const members = membersQ.data?.members ?? EMPTY_MEMBERS;
+  const total = first?.total ?? shops.length;
+
+  useEffect(() => {
+    const next = byPages ? query.trim() : "";
+    const timer = setTimeout(() => setSearch(next), 300);
+    return () => clearTimeout(timer);
+  }, [query, byPages]);
+  const searching = byPages && !shopsQ.isError && (query.trim() !== search || shopsQ.isPlaceholderData);
 
   // Une seule boutique : pas de liste à parcourir, elle est déjà ouverte.
   const opened =
-    openId === undefined && shops.length === 1 ? shops[0].id : openId;
+    openId === undefined && shops.length === 1 && !query ? shops[0].id : openId;
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -139,7 +173,12 @@ export function SellerShopsScreen() {
     );
   }, [shops, query]);
 
-  const pagedShops = usePaged(visible, `${query}-${visible.length}`, 8);
+  // Par pages, la liste grandit en route : elle ne doit pas se replier.
+  const pagedShops = usePaged(visible, byPages ? query : `${query}-${visible.length}`, 8);
+  const moreShops = () => {
+    pagedShops.more();
+    if (pagedShops.remaining <= 8 && shopsQ.hasNextPage) void shopsQ.fetchNextPage();
+  };
   const filteredMembers = useMemo(
     () =>
       members.filter((m) =>
@@ -156,7 +195,7 @@ export function SellerShopsScreen() {
     await queryClient.invalidateQueries({ queryKey: ["seller-shops-page"] });
     // Profil, Publier et écrans vendeur relisent le nom / logo à jour.
     void queryClient.invalidateQueries({ queryKey: ["seller-shops"] });
-    void queryClient.invalidateQueries({ queryKey: ["my-shops"] });
+    void queryClient.invalidateQueries({ queryKey: ["my-shops"] }, { cancelRefetch: false });
   }
 
   /** ShipPro : un seul envoi à la fois, même clé si on réessaie après coupure. */
@@ -316,11 +355,11 @@ export function SellerShopsScreen() {
 
           <View>
             <Text style={[styles.title, { color: c.text }]}>
-              {isOwner ? "Toutes les boutiques" : "Mes boutiques"}
+              {isOwner ? "Tous les Business" : myShopsTitle(myShopKinds(token))}
             </Text>
-            {shops.length > 1 ? (
+            {total > 1 ? (
               <Text style={[styles.lead, { color: c.textMuted }]}>
-                Touche une boutique pour la gérer.
+                Touche un Business pour le gérer.
               </Text>
             ) : null}
           </View>
@@ -335,7 +374,10 @@ export function SellerShopsScreen() {
               </Text>
             </Pressable>
           ) : shopsQ.isLoading ? (
-            <ActivityIndicator color={c.primary} />
+            <View style={{ alignItems: "center", gap: 10 }}>
+              <ActivityIndicator color={c.primary} />
+              <Text style={{ color: c.textMuted }}>{loadingMyShop(myShopKinds(token))}</Text>
+            </View>
           ) : (
             <>
               <ScrollView
@@ -376,7 +418,7 @@ export function SellerShopsScreen() {
 
               <View style={styles.headRow}>
                 <Text style={[styles.section, { color: c.text }]}>
-                  Boutiques{shops.length > 1 ? ` (${shops.length})` : ""}
+                  Business{total > 1 ? ` (${total})` : ""}
                 </Text>
                 <Pressable
                   onPress={() => router.push("/shops/new" as Href)}
@@ -390,7 +432,7 @@ export function SellerShopsScreen() {
                       fontSize: 12,
                     }}
                   >
-                    Shop
+                    Business
                   </Text>
                 </Pressable>
               </View>
@@ -403,11 +445,11 @@ export function SellerShopsScreen() {
                 </View>
               ) : null}
 
-              {shops.length > 1 ? (
+              {total > 1 || query ? (
                 <SearchField
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Rechercher une boutique"
+                  placeholder="Rechercher un Business"
                 />
               ) : null}
 
@@ -429,11 +471,12 @@ export function SellerShopsScreen() {
                 </View>
               ) : null}
               <PagedMore
-                hasMore={pagedShops.hasMore}
-                remaining={pagedShops.remaining}
-                onMore={pagedShops.more}
+                hasMore={pagedShops.hasMore || Boolean(shopsQ.hasNextPage)}
+                remaining={byPages && !query ? total - pagedShops.visible.length : pagedShops.remaining}
+                onMore={moreShops}
               />
-              {visible.length === 0 && !(shops.length === 0 && pendingShops.length) ? (
+              {searching || shopsQ.isFetchingNextPage ? <ActivityIndicator color={c.primary} /> : null}
+              {!searching && visible.length === 0 && !(shops.length === 0 && pendingShops.length && !query) ? (
                 <Text
                   style={{
                     color: c.textMuted,
@@ -441,9 +484,11 @@ export function SellerShopsScreen() {
                     paddingVertical: 24,
                   }}
                 >
-                  {shops.length === 0
-                    ? "Aucune boutique — créez-en une pour publier."
-                    : "Aucune boutique ne correspond."}
+                  {shopsQ.isError
+                    ? "Liste indisponible. Vérifiez votre réseau."
+                    : shops.length === 0 && !query.trim()
+                      ? "Aucun Business — créez-en un pour publier."
+                      : "Aucun Business ne correspond."}
                 </Text>
               ) : null}
 
@@ -675,7 +720,7 @@ export function SellerShopsScreen() {
             ? "Prolonger ShopPro de 30 jours ?"
             : "Activer ShopPro ?"
         }
-        message={`10 $US (convertis dans la devise de ${proConfirm?.name ?? "la boutique"}) seront débités du portefeuille du propriétaire de la boutique.`}
+        message={`10 $US (convertis dans la devise de ${proConfirm?.name ?? "le Business"}) seront débités du portefeuille du propriétaire du Business.`}
         confirmLabel="Confirmer"
         cancelLabel="Retour"
         destructive={false}

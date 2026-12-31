@@ -126,7 +126,7 @@ export function PreorderTracker({
           avenue: avenue.trim() || null,
         },
       },
-      "Demande envoyée : la boutique calcule les frais",
+      "Demande envoyée : le Business calcule les frais",
     );
   }
 
@@ -149,7 +149,7 @@ export function PreorderTracker({
         </View>
         <Text style={[styles.statusHint, { color: c.textMuted }]}>
           {refundPending
-            ? `Remboursement en attente : la boutique doit d'abord rendre l'avance reçue${dueDate ? `, au plus tard le ${dueDate}` : ""}. Tu seras remboursé en entier, automatiquement, sur ton portefeuille. Passé ce délai, la boutique est suspendue et le support Kwetu Shop suit ton dossier.`
+            ? `Remboursement en attente : le Business doit d'abord rendre l'avance reçue${dueDate ? `, au plus tard le ${dueDate}` : ""}. Tu seras remboursé en entier, automatiquement, sur ton portefeuille. Passé ce délai, le Business est suspendu et le support Kwetu Shop suit ton dossier.`
             : info.hint}
         </Text>
         {!exit && step < 3 ? (
@@ -239,7 +239,7 @@ export function PreorderTracker({
           <View style={styles.choices}>
             {(
               [
-                ["PICKUP", "Retrait en boutique", "storefront-outline", "Gratuit · QR de remise"],
+                ["PICKUP", "Retrait au Business", "storefront-outline", "Gratuit · QR de remise"],
                 ["DELIVERY", "Livraison", "bicycle-outline", "Frais calculés puis payés à part"],
               ] as const
             ).map(([key, label, icon, sub]) => {

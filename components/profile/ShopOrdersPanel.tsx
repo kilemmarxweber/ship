@@ -179,7 +179,7 @@ export function ShopOrdersPanel({
           </Text>
           <Text style={[styles.emptyText, { color: c.textMuted }]}>
             {view === "open"
-              ? "Les nouvelles commandes de ta boutique arrivent ici."
+              ? "Les nouvelles commandes de ton Business arrivent ici."
               : "Les commandes livrées, retirées ou annulées apparaissent ici."}
           </Text>
         </View>

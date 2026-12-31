@@ -32,7 +32,7 @@ export function SellerDetailScreen() {
           <Hero
             name={seller.name}
             image={seller.image}
-            line="Propriétaire de la boutique"
+            line="Propriétaire du Business"
             badges={
               seller.suspended ? <Badge tone="red" label="Compte suspendu" /> : <Badge tone="green" label="Actif" />
             }
@@ -63,8 +63,8 @@ export function SellerDetailScreen() {
           <ActionButton icon="pricetags" label="Voir les produits" tone="blue" onPress={() => router.push("/seller/products" as Href)} />
           <View style={local.note}>
             <Text style={[local.noteText, { color: c.textMuted }]}>
-              Le propriétaire ne peut pas être retiré de sa boutique, et son compte Kwetu Shop n’est jamais supprimé depuis
-              cette page. Une équipe de vendeurs par boutique n’existe pas encore dans Kwetu Shop.
+              Le propriétaire ne peut pas être retiré de son Business, et son compte Kwetu Shop n’est jamais supprimé depuis
+              cette page. Une équipe de vendeurs par Business n’existe pas encore dans Kwetu Shop.
             </Text>
           </View>
         </>

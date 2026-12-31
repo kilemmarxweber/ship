@@ -103,7 +103,7 @@ export function ShopLiveAvatar({
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `Ouvrir la boutique ${name}`}
+      accessibilityLabel={accessibilityLabel ?? `Ouvrir le Business ${name}`}
     >
       <Animated.View
         style={[

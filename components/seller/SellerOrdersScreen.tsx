@@ -53,6 +53,7 @@ import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { usePaged } from "@/src/use-paged";
 import { friendlyError } from "@/src/errors";
+import { myShopsQuery } from "@/src/my-shops";
 
 type Shop = ShopPickerShop & { logoUrl?: string | null };
 const EMPTY_SHOPS: Shop[] = [];
@@ -141,10 +142,8 @@ export function SellerOrdersScreen() {
   const [labelOrder, setLabelOrder] = useState<ParcelLabelOrder | null>(null);
 
   const shopsQ = useQuery({
-    queryKey: ["seller-order-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: Shop[]; isPlatformOwner?: boolean }>(token),
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ shops?: Shop[]; isPlatformOwner?: boolean }>("/api/shops?mine=1"),
   });
   const shops = shopsQ.data?.shops ?? EMPTY_SHOPS;
   const platform = Boolean(shopsQ.data?.isPlatformOwner);
@@ -279,7 +278,7 @@ export function SellerOrdersScreen() {
       showToast(
         data.eta
           ? data.eta.pickupKm != null
-            ? `${who} · à ${data.eta.pickupKm} km de la boutique · livraison ≈ ${data.eta.etaText}`
+            ? `${who} · à ${data.eta.pickupKm} km du Business · livraison ≈ ${data.eta.etaText}`
             : `${who} · ${data.eta.distanceKm} km · ETA ${data.eta.etaText}`
           : `${who} assigné`,
         "success",
@@ -383,7 +382,7 @@ export function SellerOrdersScreen() {
               {o.contactPhone || o.buyer.phone || "—"}
             </Text>
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
-              {statusLabel(orderStep(o))} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait boutique"} ·{" "}
+              {statusLabel(orderStep(o))} · {shipment ? "Envoi vers une autre ville" : o.fulfillmentType === "DELIVERY" ? "Livraison" : "Retrait Business"} ·{" "}
               {formatMoney(o.totalCents || o.amountCents)}
             </Text>
             {o.settlement ? <SettlementLines settlement={o.settlement} /> : null}
@@ -605,7 +604,7 @@ export function SellerOrdersScreen() {
         <IconBackButton color={c.text} />
         <View>
           <Text style={[styles.title, { color: c.text }]}>
-            Commandes boutique
+            Commandes Business
           </Text>
           <Text style={[styles.lead, { color: c.textMuted }]}>
             Scan QR / code pour confirmer la remise
@@ -687,7 +686,7 @@ export function SellerOrdersScreen() {
                   setBefore([]);
                   setPicked(ids);
                 }}
-                allLabel={platform ? "Toutes les boutiques" : "Toutes mes boutiques"}
+                allLabel={platform ? "Tous les Business" : "Tous mes Business"}
                 showOwner={platform}
               />
             ) : (
@@ -709,10 +708,10 @@ export function SellerOrdersScreen() {
                 <Ionicons name="chevron-back" size={16} color={c.textMuted} />
                 <Text style={[styles.allLinkText, { color: c.text }]}>
                   {before.length > 0
-                    ? `Retour aux ${before.length} boutiques choisies`
+                    ? `Retour aux ${before.length} Business choisis`
                     : platform
-                      ? "Toutes les boutiques"
-                      : "Toutes mes boutiques"}
+                      ? "Tous les Business"
+                      : "Tous mes Business"}
                 </Text>
               </Pressable>
             ) : null}
@@ -738,10 +737,10 @@ export function SellerOrdersScreen() {
             ) : shops.length === 0 ? (
               <View style={styles.state}>
                 <Text style={[styles.stateText, { color: c.textMuted }]}>
-                  Tu n’as pas encore de boutique.
+                  Tu n’as pas encore de Business.
                 </Text>
                 <ShipButton
-                  label="Ouvrir ma boutique"
+                  label="Ouvrir mon Business"
                   onPress={() => router.push("/shops/new" as Href)}
                 />
               </View>

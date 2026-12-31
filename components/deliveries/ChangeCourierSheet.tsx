@@ -38,7 +38,7 @@ const REASON: Record<Proposal["reason"], string> = {
 
 function etaText({ eta }: Proposal) {
   return eta.pickupKm != null
-    ? `à ${eta.pickupKm} km de la boutique · livraison ≈ ${eta.etaText}`
+    ? `à ${eta.pickupKm} km du Business · livraison ≈ ${eta.etaText}`
     : `${eta.distanceKm} km · ≈ ${eta.etaText}`;
 }
 

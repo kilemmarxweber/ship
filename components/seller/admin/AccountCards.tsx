@@ -208,7 +208,7 @@ export function VendorCard({ vendor, actions, ...card }: CardProps & { vendor: V
           method: "PATCH",
           body: JSON.stringify({ shopId: vendor.id, action: active ? "activate" : "deactivate" }),
         }),
-      active ? "Boutique réactivée" : "Boutique désactivée",
+      active ? "Business réactivé" : "Business désactivé",
     );
 
   return (
@@ -240,13 +240,13 @@ export function VendorCard({ vendor, actions, ...card }: CardProps & { vendor: V
           accessibilityRole="button"
         >
           <Ionicons name="storefront-outline" size={16} color={c.text} />
-          <Text style={[styles.shortcutText, { color: c.text }]}>Voir la boutique</Text>
+          <Text style={[styles.shortcutText, { color: c.text }]}>Voir le Business</Text>
         </Pressable>
       </View>
       <ActionRow
         icon="radio-outline"
         title="Live"
-        hint={vendor.isActive ? "Ouvert, comme pour tous les vendeurs" : "Fermé : la boutique est désactivée"}
+        hint={vendor.isActive ? "Ouvert, comme pour tous les vendeurs" : "Fermé : le Business est désactivé"}
       />
       <Drawer
         icon="cube-outline"
@@ -276,7 +276,7 @@ export function VendorCard({ vendor, actions, ...card }: CardProps & { vendor: V
           <AccountRows
             account={owner}
             title="Compte du vendeur"
-            kept="Toutes ses boutiques seront fermées et les articles jamais vendus effacés."
+            kept="Tous ses Business seront fermés et les articles jamais vendus effacés."
             actions={actions}
           />
         </>
@@ -284,14 +284,14 @@ export function VendorCard({ vendor, actions, ...card }: CardProps & { vendor: V
       {vendor.isActive ? (
         <ActionRow
           icon="power-outline"
-          title="Boutique active"
+          title="Business actif"
           hint="La désactiver archive ses articles et coupe le live"
           action="Désactiver"
           danger
           disabled={actions.busy}
           onPress={() =>
             actions.ask({
-              title: "Désactiver la boutique ?",
+              title: "Désactiver le Business ?",
               message: `« ${vendor.name} » et ses articles ne seront plus visibles, et le live sera coupé.`,
               confirmLabel: "Désactiver",
               destructive: true,
@@ -302,7 +302,7 @@ export function VendorCard({ vendor, actions, ...card }: CardProps & { vendor: V
       ) : (
         <ActionRow
           icon="power-outline"
-          title="Boutique désactivée"
+          title="Business désactivé"
           hint="Ses articles resteront archivés après la réactivation"
           action="Réactiver"
           disabled={actions.busy}

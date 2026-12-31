@@ -69,6 +69,7 @@ import {
   type LocalSoundtrackClip,
 } from "@/src/soundtrack";
 import { friendlyError } from "@/src/errors";
+import { myShopsQuery } from "@/src/my-shops";
 
 type Tab = "all" | "ACTIVE" | "DRAFT" | "HIDDEN" | "SOLD";
 
@@ -179,12 +180,8 @@ export function SellerProductsScreen() {
   }
 
   const shopsQ = useQuery({
-    queryKey: ["seller-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: ShopPickerShop[]; isPlatformOwner?: boolean }>(token),
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ shops?: ShopPickerShop[]; isPlatformOwner?: boolean }>(
-        "/api/shops?mine=1",
-      ),
   });
   const shops = shopsQ.data?.shops ?? [];
   const platform = Boolean(shopsQ.data?.isPlatformOwner);
@@ -446,7 +443,7 @@ export function SellerProductsScreen() {
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: c.text }]}>
-              {platform ? "Produits boutiques" : "Mes produits"}
+              {platform ? "Produits Business" : "Mes produits"}
             </Text>
             <Text style={[styles.sub, { color: c.textMuted }]}>
               Modifier · publier · archiver · supprimer
@@ -515,7 +512,7 @@ export function SellerProductsScreen() {
           <ShopPicker
             shops={shops}
             value={shopId}
-            allLabel="Toutes les boutiques"
+            allLabel="Tous les Business"
             onChange={setShopId}
           />
           {shopId ? <ShipRewardsCard shopId={shopId} /> : null}

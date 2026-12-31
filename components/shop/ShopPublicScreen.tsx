@@ -47,7 +47,9 @@ import { useBackLevel } from "@/src/nav/back";
 import { useOnline } from "@/src/offline/network";
 import { openReport } from "@/src/report";
 import { useSession } from "@/src/session";
+import { isMyShop, rememberShop, shopKindOf } from "@/src/shop-kind";
 import { syncShopFollowInFeed, whatsAppUrl } from "@/src/shop-nav";
+import { loadingMyShop, loadingShop, thisShop } from "@/src/shop-words";
 import { HAIRLINE, lightColors, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { LiveTeaser, Product, ShopCard } from "@/src/types";
@@ -136,6 +138,7 @@ export function ShopPublicScreen() {
   });
 
   const shop = shopQ.data?.shop;
+  useEffect(() => rememberShop(shop), [shop]);
   // Même règle que le feed : une boutique est vérifiée sauf refus explicite.
   const verified = Boolean(shop) && shop?.verified !== false;
   const c = verified ? verifiedColors : themeColors;
@@ -282,7 +285,7 @@ export function ShopPublicScreen() {
   async function toggleFollow() {
     if (!shop) return;
     if (!token) {
-      showToast("Connectez-vous pour suivre cette boutique.", "info");
+      showToast(`Connectez-vous pour suivre ${thisShop(shop.businessType)}.`, "info");
       return;
     }
     if (followBusy) return;
@@ -381,7 +384,7 @@ export function ShopPublicScreen() {
   async function openWhatsApp(phone: string) {
     const about = focusProduct?.title
       ? `l’article « ${focusProduct.title} »`
-      : (shop?.name ?? "votre boutique");
+      : (shop?.name ?? "votre Business");
     const url = whatsAppUrl(
       phone,
       `Bonjour, je vous contacte depuis Kwetu Shop à propos de ${about}.
@@ -520,7 +523,12 @@ ${shopUrl}`,
 
       {shopQ.isPending && slug ? (
         online ? (
-          <ActivityIndicator color={c.emerald} style={{ marginTop: 40 }} />
+          <View style={{ marginTop: 40, alignItems: "center", gap: 10 }}>
+            <ActivityIndicator color={c.emerald} />
+            <Text style={[ui.emptyHint, { color: c.textMuted }]}>
+              {isMyShop(token, slug) ? loadingMyShop([shopKindOf(slug)]) : loadingShop(shopKindOf(slug))}
+            </Text>
+          </View>
         ) : (
           <View style={ui.offlineState}>
             <Text style={[ui.emptyHint, { color: c.textMuted }]}>
@@ -537,9 +545,9 @@ ${shopUrl}`,
         <View style={ui.offlineState}>
           <Text style={[ui.empty, { color: c.textMuted }]}>
             {shopQ.isError
-              ? "Boutique indisponible"
+              ? "Business indisponible"
               : online
-                ? "Boutique introuvable"
+                ? "Business introuvable"
                 : "Connexion indisponible"}
           </Text>
           {shopQ.isError || !online ? (
@@ -686,7 +694,7 @@ ${shopUrl}`,
                 <Text style={[ui.emptyHint, { color: c.textMuted }]}>
                   {debouncedQ || category
                     ? "Aucun résultat pour ce filtre."
-                    : "Cette boutique n'a pas encore de produits."}
+                    : `${thisShop(shop.businessType).replace(/^c/, "C")} n’a pas encore de produits.`}
                 </Text>
               </View>
             )
@@ -706,6 +714,7 @@ ${shopUrl}`,
                 logoUrl={shop.logoUrl}
                 live={liveOn}
                 trust={trust}
+                kind={shop.businessType}
                 onAvatarPress={openAvatar}
               />
               <View style={[ui.headerBlock, { borderBottomColor: HAIRLINE }]}>
@@ -842,6 +851,7 @@ ${shopUrl}`,
                     shopName={shop.name}
                     logoUrl={shop.logoUrl}
                     verified={shop.verified === true}
+                    kind={shop.businessType}
                     description={shop.description}
                     location={shop.addressHint}
                     style={ui.iconBtn}
@@ -856,7 +866,7 @@ ${shopUrl}`,
                         openReport({ type: "SHOP", id: shop.id, label: shop.name })
                       }
                       accessibilityRole="button"
-                      accessibilityLabel="Signaler cette boutique"
+                      accessibilityLabel={`Signaler ${thisShop(shop?.businessType)}`}
                     >
                       <Ionicons name="flag-outline" size={18} color={c.text} />
                     </Pressable>
@@ -1073,7 +1083,7 @@ ${shopUrl}`,
             onExit={exitReel}
             onBuy={setBuyProduct}
             buying={Boolean(buyProduct)}
-            shop={{ name: shop.name, logoUrl: shop.logoUrl, verified }}
+            shop={{ name: shop.name, logoUrl: shop.logoUrl, verified, businessType: shop.businessType }}
             focusId={filtering ? undefined : focusId}
             width={screenW}
             height={screenH}

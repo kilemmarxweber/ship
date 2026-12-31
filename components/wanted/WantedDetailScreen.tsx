@@ -402,7 +402,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
       return;
     }
     if (!row.shop?.id) {
-      showToast("Cette boutique n’est pas disponible", "error");
+      showToast("Ce Business n’est pas disponible", "error");
       return;
     }
     try {

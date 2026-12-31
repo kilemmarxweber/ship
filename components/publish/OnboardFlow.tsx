@@ -48,6 +48,7 @@ import { CATEGORY_GROUPS, categoryLabel, type ThemeColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { noShopReason, useWorkAccount } from "@/src/work-account";
+import { myShopsQuery } from "@/src/my-shops";
 
 const GLYPHS = Ionicons.glyphMap as Record<string, number>;
 const MAIN_CATEGORIES_MAX = 8;
@@ -150,11 +151,11 @@ export function OnboardFlow({ onBack, onCreated }: { onBack: () => void; onCreat
 
   // Livreur, partenaire ou boutique fermée : le serveur refuse la boutique.
   if (noShop || closedShop || sellerAge.underage) {
-    const title = noShop ? "Pas de boutique avec ce compte" : closedShop ? "Boutique fermée" : `Boutique réservée aux ${sellerAge.minAge} ans et plus`;
+    const title = noShop ? "Pas de Business avec ce compte" : closedShop ? "Business fermé" : `Business réservé aux ${sellerAge.minAge} ans et plus`;
     const text =
       noShop ??
       closedShop ??
-      `Il faut avoir ${sellerAge.minAge} ans dans ton pays pour vendre sur Kwetu Shop. Ton compte reste actif : tu peux acheter, suivre des boutiques et commander.`;
+      `Il faut avoir ${sellerAge.minAge} ans dans ton pays pour vendre sur Kwetu Shop. Ton compte reste actif : tu peux acheter, suivre des Business et commander.`;
     return (
       <ScrollView contentContainerStyle={styles.wrap}>
         <IconBackButton color={c.text} onPress={onBack} />
@@ -202,9 +203,8 @@ function BusinessWizard({
   const types = useMemo(() => typesQ.data ?? [], [typesQ.data]);
   const cities = useCities();
   const myShops = useQuery({
-    queryKey: ["my-shops", token ?? "guest"],
+    ...myShopsQuery<MyShops>(token),
     enabled: Boolean(token),
-    queryFn: () => api<MyShops>("/api/shops?mine=1"),
   });
 
   const [restored] = useState(() => loadDraft(draftKey));
@@ -350,7 +350,7 @@ function BusinessWizard({
       setDraft(EMPTY_DRAFT);
       setShowRestored(false);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["my-shops"] }),
+        queryClient.invalidateQueries({ queryKey: ["my-shops"] }, { cancelRefetch: false }),
         queryClient.invalidateQueries({ queryKey: ["seller-shops-page"] }),
         queryClient.invalidateQueries({ queryKey: ["me"] }),
       ]);
@@ -370,7 +370,7 @@ function BusinessWizard({
       } else if (body.code === "SHOP_CITY_REQUIRED") {
         setTried((current) => ({ ...current, 3: true }));
         go(3);
-      } else if (cause instanceof Error && /nommée|nom de boutique/i.test(cause.message)) {
+      } else if (cause instanceof Error && /nommée|nom de (boutique|business)/i.test(cause.message)) {
         go(1);
       }
       showToast(cause instanceof Error ? friendlyError(cause) : "Business impossible à créer", "error");

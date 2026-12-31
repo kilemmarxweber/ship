@@ -56,12 +56,12 @@ const RULES: Record<ShipDealMode, string[]> = {
     "Payée, elle devient une commande normale : argent bloqué jusqu'à la remise, QR de remise, commission.",
   ],
   PREORDER: [
-    "Réservée aux boutiques vérifiées : vendez un produit pas encore en stock.",
+    "Réservé aux Business vérifiés : vendez un produit pas encore en stock.",
     "Le client paie maintenant : le prix net (commission déduite) arrive tout de suite sur votre portefeuille pour préparer la commande.",
     "Annulation ou produit introuvable : le client est remboursé en entier et ce montant est repris sur votre portefeuille. Gardez-le disponible.",
     "La date est une estimation, pas une garantie : prévenez le client en cas de retard.",
     "Pas de livraison à l'avance : les frais sont calculés quand le colis est prêt et payés à part.",
-    "Suivez approvisionnement, réception et colis prêts dans Boutique > Précommandes.",
+    "Suivez approvisionnement, réception et colis prêts dans Business > Précommandes.",
   ],
 };
 
@@ -240,7 +240,7 @@ export function ShipDealComposer({
                     if (locked) {
                       setError(
                         access?.message ??
-                          "La précommande est réservée aux boutiques vérifiées",
+                          "La précommande est réservée aux Business vérifiés",
                       );
                       return;
                     }
@@ -277,7 +277,7 @@ export function ShipDealComposer({
               <Ionicons name="shield-checkmark-outline" size={16} color={c.textMuted} />
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={[styles.noticeText, { color: c.textMuted }]}>
-                  {access.message ?? "La précommande est réservée aux boutiques vérifiées."}
+                  {access.message ?? "La précommande est réservée aux Business vérifiés."}
                 </Text>
                 {access.block === "SHOP_NOT_VERIFIED" ? (
                   <Pressable
@@ -287,7 +287,7 @@ export function ShipDealComposer({
                     }}
                     accessibilityRole="link"
                   >
-                    <Text style={styles.link}>Faire vérifier ma boutique</Text>
+                    <Text style={styles.link}>Faire vérifier mon Business</Text>
                   </Pressable>
                 ) : null}
               </View>

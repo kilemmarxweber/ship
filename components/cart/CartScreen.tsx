@@ -536,9 +536,9 @@ export default function CartScreen() {
     }
     showToast(
       fulfillmentType === "PICKUP"
-        ? "Payé — présente le QR en boutique"
+        ? "Payé — présente le QR au Business"
         : allLater
-          ? "Payé — la boutique va peser ton colis"
+          ? "Payé — le Business va peser ton colis"
           : "Payé — suis le colis et le QR de remise",
       "success",
     );
@@ -814,7 +814,7 @@ export default function CartScreen() {
                   ]}
                   numberOfLines={2}
                 >
-                  Payer en boutique
+                  Payer au Business
                 </Text>
               </Pressable>
               <Pressable
@@ -845,7 +845,7 @@ export default function CartScreen() {
             {fulfillmentType === "PICKUP" ? (
               <Text style={styles.hint}>
                 Transport 0$ — un reçu virtuel sera généré pour retirer le colis
-                en boutique.
+                au Business.
               </Text>
             ) : (
               <View style={{ gap: 8 }}>
@@ -924,7 +924,7 @@ export default function CartScreen() {
                     ) : null}
                     {currentQuote?.blocked ? (
                       <ShipButton
-                        label="Écrire à la boutique"
+                        label="Écrire au Business"
                         variant="ghost"
                         icon="chatbubble-outline"
                         busy={contacting}
@@ -1030,7 +1030,7 @@ export default function CartScreen() {
                         : blockedOwn
                           ? "Retire ton propre article pour payer"
                         : fulfillmentType === "PICKUP"
-                          ? `Payer en boutique · ${formatMoney(payable, currency)}`
+                          ? `Payer au Business · ${formatMoney(payable, currency)}`
                           : allLater
                             ? `Payer les articles · ${formatMoney(payable, currency)}`
                             : `Payer avec livraison · ${formatMoney(payable, currency)}`}

@@ -73,7 +73,7 @@ function asProduct(value: unknown): CartProduct | null {
         : undefined,
     shop: {
       id: typeof shop?.id === "string" ? shop.id : "shop",
-      name: typeof shop?.name === "string" ? shop.name : "Boutique",
+      name: typeof shop?.name === "string" ? shop.name : "Business",
       slug: typeof shop?.slug === "string" ? shop.slug : "",
     },
   };

@@ -64,7 +64,7 @@ type Campaign = {
 type DestMode = "product" | "link" | "discover";
 
 const DEST_OPTIONS: { id: DestMode; label: string; hint: string }[] = [
-  { id: "product", label: "Produit", hint: "Ouvre une fiche boutique" },
+  { id: "product", label: "Produit", hint: "Ouvre une fiche Business" },
   { id: "link", label: "Lien", hint: "/discover, /product/… ou https://" },
   { id: "discover", label: "Découvrir", hint: "Fallback sûr — jamais de 404" },
 ];

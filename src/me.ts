@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/src/api";
 import { useSession } from "@/src/session";
+import { myShopsQuery } from "@/src/my-shops";
 
 const LIVE_ROLES = new Set(["SELLER", "VENDEUR", "VENDOR", "OWNER", "ADMIN"]);
 
@@ -66,6 +67,7 @@ export type Me = {
 
 export function useMe() {
   const token = useSession((state) => state.token);
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["me", token ?? "guest"],
     enabled: Boolean(token),
@@ -74,9 +76,7 @@ export function useMe() {
       const [session, profile, shops] = await Promise.all([
         api<Record<string, unknown>>("/api/auth/get-session").catch(() => null),
         api<Record<string, unknown>>("/api/profile").catch(() => null),
-        api<{ shops?: { id?: string }[] }>("/api/shops?mine=1").catch(
-          () => null,
-        ),
+        queryClient.fetchQuery(myShopsQuery(token)).catch(() => null),
       ]);
       const roles = new Set<string>();
       for (const role of collectRoles(session)) roles.add(role);

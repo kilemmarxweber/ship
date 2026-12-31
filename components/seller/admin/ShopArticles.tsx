@@ -73,7 +73,7 @@ export function ShopArticles({ vendor, actions }: { vendor: Vendor; actions: Adm
     );
   }
   if (!articles.length) {
-    return <Text style={{ color: c.textMuted, fontSize: 13 }}>Cette boutique n’a pas d’article.</Text>;
+    return <Text style={{ color: c.textMuted, fontSize: 13 }}>Ce Business n’a pas d’article.</Text>;
   }
 
   return (

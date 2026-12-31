@@ -19,7 +19,7 @@ const DELIVERY_STEPS = [
 ];
 
 export const PICKUP_STEPS = [
-  "Présente ce QR en boutique",
+  "Présente ce QR au Business",
   "Le vendeur le scanne",
   "Tu confirmes la réception",
 ];

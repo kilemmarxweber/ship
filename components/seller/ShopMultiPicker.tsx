@@ -41,7 +41,7 @@ export function ShopMultiPicker({
       ? `${allLabel} (${shops.length})`
       : chosen.length === 1
         ? nameOf(chosen[0])
-        : `${chosen.length} boutiques : ${chosen.map((shop) => shop.name).join(", ")}`;
+        : `${chosen.length} Business : ${chosen.map((shop) => shop.name).join(", ")}`;
 
   const needle = q.trim().toLowerCase();
   const filtered = needle
@@ -83,7 +83,7 @@ export function ShopMultiPicker({
         style={styles.trigger}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Boutiques affichées : ${label}`}
+        accessibilityLabel={`Business affichés : ${label}`}
       >
         <Ionicons name="storefront-outline" size={18} color={c.primary} />
         <Text style={[styles.triggerText, { color: c.text }]} numberOfLines={1}>
@@ -102,7 +102,7 @@ export function ShopMultiPicker({
             <SearchField
               value={q}
               onChangeText={setQ}
-              placeholder="Rechercher une boutique"
+              placeholder="Rechercher un Business"
               style={styles.search}
             />
           ) : null}
@@ -128,7 +128,7 @@ export function ShopMultiPicker({
             ))}
             {filtered.length === 0 ? (
               <Text style={[styles.empty, { color: c.textMuted }]}>
-                Aucune boutique à ce nom
+                Aucun Business à ce nom
               </Text>
             ) : null}
           </ScrollView>
@@ -136,9 +136,9 @@ export function ShopMultiPicker({
             <ShipButton
               label={
                 draft.length === 0
-                  ? "Afficher toutes les boutiques"
+                  ? "Afficher tous les Business"
                   : draft.length === 1
-                    ? "Afficher cette boutique"
+                    ? "Afficher ce Business"
                     : `Afficher ces ${draft.length} boutiques`
               }
               onPress={() => apply(draft)}

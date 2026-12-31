@@ -105,7 +105,7 @@ export function patchCartQuantity(
                     name: product.shop.name,
                     slug: product.shop.slug ?? "",
                   }
-                : { id: "shop", name: "Boutique", slug: "" },
+                : { id: "shop", name: "Business", slug: "" },
           }
         : null);
     if (rowProduct) {

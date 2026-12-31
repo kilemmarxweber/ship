@@ -119,10 +119,10 @@ export function OrderIssueBlock({
         {run ? null : (
           <Text style={[styles.cardText, { color: muted }]}>
             {openIssue.returnState === "AUTHORIZED"
-              ? `Rapporte l’article à ${order.shop?.name ?? "la boutique"}, dans son état d’origine, ou fais venir un livreur. La boutique confirmera l’avoir reçu.`
+              ? `Rapporte l’article à ${order.shop?.name ?? "le Business"}, dans son état d’origine, ou fais venir un livreur. Le Business confirmera l’avoir reçu.`
               : openIssue.returnState === "RECEIVED"
-                ? "La boutique a bien reçu l’article. Sa réponse arrive dans tes messages."
-                : "La boutique a reçu un message urgent. Garde l’article tant que son retour n’est pas accepté. L’équipe Kwetu Shop peut accorder un remboursement."}
+                ? "Le Business a bien reçu l’article. Sa réponse arrive dans tes messages."
+                : "Le Business a reçu un message urgent. Garde l’article tant que son retour n’est pas accepté. L’équipe Kwetu Shop peut accorder un remboursement."}
           </Text>
         )}
         <PhotoRow photos={openIssue.photos} />
@@ -209,8 +209,8 @@ function RefundCard({
       <Text style={[styles.cardText, { color: muted }]}>
         {pending
           ? isBuyer
-            ? `La boutique doit d’abord rendre l’argent de la vente${before}. Tu seras remboursé automatiquement.`
-            : `Il faut ${due} sur ton portefeuille${before}. Sinon, tes boutiques seront suspendues.`
+            ? `Le Business doit d’abord rendre l’argent de la vente${before}. Tu seras remboursé automatiquement.`
+            : `Il faut ${due} sur ton portefeuille${before}. Sinon, tes Business seront suspendus.`
           : "Décision de l’équipe Kwetu Shop après le signalement."}
         {shipping}
       </Text>
@@ -244,7 +244,7 @@ function IssueSheet({
         method: "POST",
         body: JSON.stringify({ type, description: text.trim(), photos }),
       });
-      showToast("Souci signalé à la boutique", "success");
+      showToast("Souci signalé au Business", "success");
       onSent();
     } catch (cause) {
       showToast(
@@ -287,11 +287,11 @@ function IssueSheet({
               Signaler un souci
             </Text>
             <Text style={[styles.cardText, { color: c.textMuted }]}>
-              La boutique reçoit un message urgent. Si le souci est réel,
+              Le Business reçoit un message urgent. Si le souci est réel,
               l’équipe Kwetu Shop peut te rembourser l’article. Les frais de
               livraison sont rendus seulement si le livreur ne l’a jamais
-              récupéré. Ne renvoie rien avant l’accord de la boutique : c’est
-              elle qui te propose de rapporter l’article ou non. Si tu fais
+              récupéré. Ne renvoie rien avant l’accord du Business : c’est
+              lui qui te propose de rapporter l’article ou non. Si tu fais
               venir un livreur, chaque trajet est à tes frais.
             </Text>
             <View style={styles.types}>

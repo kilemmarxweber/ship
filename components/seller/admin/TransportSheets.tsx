@@ -465,8 +465,8 @@ export function RateSheet({
       {international ? (
         <LabeledInput
           label={`Douane et formalités, par envoi (${form.currency})`}
-          hint="Vide : la boutique indique le montant à la pesée. 0 : pas de douane"
-          placeholder="À indiquer par la boutique"
+          hint="Vide : le Business indique le montant à la pesée. 0 : pas de douane"
+          placeholder="À indiquer par le Business"
           keyboardType="decimal-pad"
           value={form.customs}
           onChangeText={(text) => set({ customs: sanitizeAmount(text) })}

@@ -606,7 +606,7 @@ export function ProductImageEditorSheet({
                   { color: showLogo ? c.primary : c.textMuted },
                 ]}
               >
-                {showLogo ? "Logo de la boutique" : "Sans logo"}
+                {showLogo ? "Logo du Business" : "Sans logo"}
               </Text>
             </Pressable>
           ) : null}

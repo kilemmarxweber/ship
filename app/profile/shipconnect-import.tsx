@@ -18,6 +18,7 @@ import { previewImport, runImport } from "@/src/shipconnect";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { friendlyError } from "@/src/errors";
+import { myShopsQuery } from "@/src/my-shops";
 
 export default function ShipConnectImportScreen() {
   const insets = useSafeAreaInsets();
@@ -33,10 +34,8 @@ export default function ShipConnectImportScreen() {
   const [shopId, setShopId] = useState<string | null>(null);
 
   const shops = useQuery({
-    queryKey: ["my-shops", token ?? "guest"],
+    ...myShopsQuery<{ shops?: { id: string; name: string }[] }>(token),
     enabled: Boolean(token) && allowed,
-    queryFn: () =>
-      api<{ shops?: { id: string; name: string }[] }>("/api/shops?mine=1"),
   });
 
   const preview = useQuery({
@@ -56,7 +55,7 @@ export default function ShipConnectImportScreen() {
   async function importSelected() {
     const targetShop = shopId ?? shops.data?.shops?.[0]?.id ?? null;
     if (!targetShop) {
-      showToast("Aucune boutique Kwetu Shop", "error");
+      showToast("Aucun Business Kwetu Shop", "error");
       return;
     }
     if (!chosen.length) {
@@ -107,11 +106,11 @@ export default function ShipConnectImportScreen() {
         }}
       >
         <Text style={[styles.hint, { color: c.textMuted }]}>
-          Les produits arrivent en DRAFT. Choisis ta boutique Kwetu Shop puis
+          Les produits arrivent en DRAFT. Choisis ton Business Kwetu Shop puis
           sélectionne.
         </Text>
 
-        <Text style={[styles.section, { color: c.textMuted }]}>Boutique</Text>
+        <Text style={[styles.section, { color: c.textMuted }]}>Business</Text>
         {(shops.data?.shops ?? []).map((shop) => (
           <Pressable
             key={shop.id}

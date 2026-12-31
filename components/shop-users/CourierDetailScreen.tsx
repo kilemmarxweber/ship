@@ -210,7 +210,7 @@ export function CourierDetailScreen() {
     setPending({
       title: "Rendre ce livreur à la plateforme ?",
       message:
-        "Il ne sera plus réservé à sa boutique et pourra recevoir les courses de toute la plateforme. Son historique reste intact.",
+        "Il ne sera plus réservé à son Business et pourra recevoir les courses de toute la plateforme. Son historique reste intact.",
       label: "Rendre à la plateforme",
       destructive: false,
       run: async () => {
@@ -272,7 +272,7 @@ export function CourierDetailScreen() {
             </Card>
             {role === "partner" ? null : (
               <>
-                <SectionTitle label={manage ? "Activité" : "Activité pour votre boutique"} />
+                <SectionTitle label={manage ? "Activité" : "Activité pour votre Business"} />
                 <Card>
                   <StatGrid
                     items={[

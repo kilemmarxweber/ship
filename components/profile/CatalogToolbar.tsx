@@ -64,7 +64,7 @@ export function CatalogToolbar({
           onPress={onOpenShop}
           hitSlop={6}
           style={[styles.iconBtn, { borderColor: HAIRLINE }]}
-          accessibilityLabel="Voir ma boutique"
+          accessibilityLabel="Voir mon Business"
         >
           <Ionicons name="storefront-outline" size={18} color={c.text} />
         </Pressable>

@@ -124,7 +124,7 @@ export function compactProduct(product: Product): CompactProduct {
     currency: str(product.currency, "USD"),
     quantity: Math.max(0, num(product.quantity ?? product.soldCount, 0)),
     shopId: str(product.shop?.id, "shop"),
-    shopName: str(product.shop?.name, "Boutique"),
+    shopName: str(product.shop?.name, "Business"),
     poster,
     videoUrl,
     audioUrl,

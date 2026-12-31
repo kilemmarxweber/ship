@@ -1,10 +1,23 @@
 import {
     buildLiveRoomOptions,
     captureOptionsForProfile,
+    captureProfileForDevice,
     DEFAULT_LIVE_QUALITY,
+    micCaptureFor,
+    micPublishFor,
+    MOBILE_DATA_VIEW,
     SCREEN_SHARE_QUALITY,
-    type LiveQualityProfileId,
+    simulcastLayersFor,
+    type LiveFacing,
+    type LiveQualityChoice,
+    type LiveSoundMode,
 } from "@/src/live-quality";
+import {
+    followLiveOutputs,
+    liveAudioConfig,
+    startLiveAudio,
+    stopLiveAudio,
+} from "@/src/live-audio";
 import {
     formatLiveQualityStats,
     startLiveQualityManager,
@@ -12,9 +25,9 @@ import {
 } from "@/src/live-quality-manager";
 import { useMediaHold } from "@/src/media-hold";
 import { useMe } from "@/src/me";
+import { watchWifi } from "@/src/offline/network";
 import { Ionicons } from "@expo/vector-icons";
 import {
-    AndroidAudioTypePresets,
     AudioDeviceModule,
     AudioEngineMuteMode,
     AudioSession,
@@ -28,6 +41,7 @@ import {
     useTracks,
     VideoTrack,
 } from "@livekit/react-native";
+import * as Device from "expo-device";
 import {
     ConnectionQuality,
     ConnectionState,
@@ -36,6 +50,7 @@ import {
     Track,
     VideoQuality,
     type LocalParticipant,
+    type LocalVideoTrack,
     type RemoteTrackPublication,
     type ScreenShareCaptureOptions,
 } from "livekit-client";
@@ -64,6 +79,7 @@ import {
 import { ScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LiveCameraSheet } from "@/components/live/LiveCameraSheet";
 import { LiveFilterOverlay } from "@/components/live/LiveFilterOverlay";
 import {
     LiveScreenShareSheet,
@@ -108,12 +124,8 @@ if (isLiveRtcAvailable()) {
 registerGlobals();
 }
 
-const MIC_CAPTURE = {
-  echoCancellation: true,
-  noiseSuppression: true,
-  autoGainControl: true,
-};
-const MIC_PUBLISH = { stopMicTrackOnMute: true };
+/** Le meilleur que ce téléphone filme pour le live. */
+const DEVICE_CAPTURE = captureProfileForDevice(Device.totalMemory);
 
 const SCREEN_SHARE_RESOLUTION = {
   width: SCREEN_SHARE_QUALITY.width,
@@ -124,26 +136,26 @@ const SCREEN_SHARE_RESOLUTION = {
 async function enableLiveCamera(
   localParticipant: LocalParticipant,
   on: boolean,
-  profileId: LiveQualityProfileId = DEFAULT_LIVE_QUALITY,
+  { facing, isHost }: { facing: LiveFacing; isHost: boolean },
 ) {
   if (!on) {
     await localParticipant.setCameraEnabled(false);
     return;
   }
+  // Invité : petite vignette, la HD suffit.
+  const profileId = isHost ? DEVICE_CAPTURE : "standard";
   try {
     await localParticipant.setCameraEnabled(
       true,
-      captureOptionsForProfile(profileId),
+      captureOptionsForProfile(profileId, facing),
+      { videoSimulcastLayers: simulcastLayersFor(profileId) },
     );
-  } catch {
-    if (profileId !== "economy") {
-      await localParticipant.setCameraEnabled(
-        true,
-        captureOptionsForProfile("economy"),
-      );
-    } else {
-      throw new Error("camera unavailable");
-    }
+  } catch (error) {
+    if (profileId === "standard") throw error;
+    await localParticipant.setCameraEnabled(
+      true,
+      captureOptionsForProfile("standard", facing),
+    );
   }
   const media = localParticipant.getTrackPublication(Track.Source.Camera)?.track
     ?.mediaStreamTrack;
@@ -178,65 +190,36 @@ function screenShareCaptureOptions(
   };
 }
 
-const MAX_STAGE_PIPS = 8;
-const CONNECT_OPTIONS = { autoSubscribe: true };
-
-/** Casque ou Bluetooth s'ils sont branchés, sinon haut-parleur — l'écouteur en dernier. */
-const LIVE_OUTPUTS = ["bluetooth", "headset", "speaker", "earpiece"] as const;
-
-function liveAudioConfig(talk: boolean) {
-  return {
-    android: {
-      preferredOutputList: [...LIVE_OUTPUTS],
-      // Micro publié : mode appel (annulation d'écho du téléphone).
-      audioTypeOptions: talk
-        ? AndroidAudioTypePresets.communication
-        : AndroidAudioTypePresets.media,
-    },
-    ios: { defaultOutput: "speaker" as const },
-  };
+function liveCameraTrack(localParticipant: LocalParticipant) {
+  const pub = localParticipant.getTrackPublication(Track.Source.Camera);
+  if (!pub || pub.isMuted) return null;
+  return (pub.track as LocalVideoTrack | undefined) ?? null;
 }
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-let audioGate: Promise<void> = Promise.resolve();
 
 /**
- * Démarre la session audio du live. Android ne lit la liste des sorties qu'au
- * démarrage, et passer en mode appel en cours de session peut envoyer le son
- * dans l'écouteur : au changement de rôle (viewer ↔ sur scène), on redémarre
- * la session puis on force le haut-parleur si aucun casque n'est branché.
+ * Passe à l'autre caméra, à la demande du diffuseur seulement. Si elle ne
+ * s'ouvre pas, on revient à celle d'avant. Renvoie la caméra vraiment ouverte.
  */
-function startLiveAudio(talk: boolean, restart: boolean) {
-  const run = async () => {
-    if (restart && Platform.OS === "android") {
-      await AudioSession.stopAudioSession();
-      // L'arrêt natif est asynchrone : sinon le redémarrage serait ignoré.
-      await wait(200);
-    }
-    await AudioSession.configureAudio(liveAudioConfig(talk));
-    await AudioSession.startAudioSession();
-    if (Platform.OS !== "android") return;
-    let outputs: string[] = [];
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      outputs = await AudioSession.getAudioOutputs().catch(() => []);
-      if (outputs.length) break;
-      // Session pas encore là (arrêt passé après le départ) : on relance.
-      if (attempt === 3) await AudioSession.startAudioSession();
-      await wait(150);
-    }
-    if (
-      outputs.includes("speaker") &&
-      !outputs.includes("bluetooth") &&
-      !outputs.includes("headset")
-    ) {
-      await AudioSession.selectAudioOutput("speaker").catch(() => undefined);
-    }
-  };
-  const next = audioGate.then(run, run);
-  audioGate = next.catch(() => undefined);
-  return next;
+async function switchLiveCamera(
+  track: LocalVideoTrack,
+  from: LiveFacing,
+  isHost: boolean,
+): Promise<LiveFacing> {
+  const profileId = isHost ? DEVICE_CAPTURE : "standard";
+  const to: LiveFacing = from === "user" ? "environment" : "user";
+  try {
+    await track.restartTrack(captureOptionsForProfile(profileId, to));
+  } catch {
+    await track.restartTrack(captureOptionsForProfile("standard", from));
+    return from;
+  }
+  // Sans caméra arrière, le téléphone rouvre la première qu'il trouve.
+  const facing = track.mediaStreamTrack.getSettings?.().facingMode;
+  return facing === "user" || facing === "environment" ? facing : to;
 }
+
+const MAX_STAGE_PIPS = 8;
+const CONNECT_OPTIONS = { autoSubscribe: true };
 
 async function setDeviceMicOpen(open: boolean) {
   // Android : le mode audio suit le rôle (startLiveAudio), pas chaque
@@ -325,14 +308,18 @@ async function releaseLocalMicHardware(localParticipant: LocalParticipant) {
 
 let micGate: Promise<void> = Promise.resolve();
 
-function setLiveMicrophone(localParticipant: LocalParticipant, on: boolean) {
+function setLiveMicrophone(
+  localParticipant: LocalParticipant,
+  on: boolean,
+  sound: LiveSoundMode,
+) {
   const run = async () => {
     if (on) {
       await setDeviceMicOpen(true);
       await localParticipant.setMicrophoneEnabled(
         true,
-        MIC_CAPTURE,
-        MIC_PUBLISH,
+        micCaptureFor(sound),
+        micPublishFor(sound),
       );
       try {
         await AudioDeviceModule.setMicrophoneMuted(false);
@@ -345,7 +332,7 @@ function setLiveMicrophone(localParticipant: LocalParticipant, on: boolean) {
       await localParticipant.setMicrophoneEnabled(
         false,
         undefined,
-        MIC_PUBLISH,
+        micPublishFor(sound),
       );
     } catch {
       /* ignore */
@@ -369,6 +356,23 @@ const AvCtx = createContext<{
   setMicOk: () => undefined,
   setCamOk: () => undefined,
 });
+
+type CaptureSettings = {
+  facing: LiveFacing;
+  choice: LiveQualityChoice;
+  sound: LiveSoundMode;
+};
+const CAPTURE_START: CaptureSettings = {
+  facing: "user",
+  choice: "auto",
+  sound: "voice",
+};
+
+/** Réglages caméra et son du diffuseur, le temps du live. */
+const CaptureCtx = createContext<{
+  settings: CaptureSettings;
+  change: (patch: Partial<CaptureSettings>) => void;
+}>({ settings: CAPTURE_START, change: () => undefined });
 
 const LookCtx = createContext<{
   look: string;
@@ -461,12 +465,20 @@ function MainStageVideoQuality({
 }: {
   publication?: RemoteTrackPublication;
 }) {
+  // Wi-Fi : la meilleure image. Données mobiles : HD au plus.
+  const [wifi, setWifi] = useState(false);
+  useEffect(() => watchWifi(setWifi), []);
+  const track = publication?.track;
   useEffect(() => {
     if (!publication || typeof publication.setVideoQuality !== "function") {
       return;
     }
-    publication.setVideoQuality(VideoQuality.HIGH);
-  }, [publication]);
+    if (!wifi && track && publication.source === Track.Source.Camera) {
+      publication.setVideoDimensions(MOBILE_DATA_VIEW);
+    } else {
+      publication.setVideoQuality(VideoQuality.HIGH);
+    }
+  }, [publication, track, wifi]);
   return null;
 }
 
@@ -665,10 +677,12 @@ class TrackSafe extends Component<
 
 function PublishLocalAv({
   enabled,
+  isHost,
   cameraOn,
   micOn,
 }: {
   enabled: boolean;
+  isHost: boolean;
   cameraOn: boolean;
   micOn: boolean;
 }) {
@@ -679,6 +693,13 @@ function PublishLocalAv({
 
   const applied = useRef({ camera: false, mic: false });
   const lastConn = useRef(connection);
+  // Réglages lus à l'ouverture (reconnexion comprise) : en changer ne relance
+  // rien ici, les boutons s'en chargent.
+  const { settings } = useContext(CaptureCtx);
+  const capture = useRef(settings);
+  useEffect(() => {
+    capture.current = settings;
+  }, [settings]);
 
   useEffect(() => {
     const becameConnected =
@@ -708,13 +729,16 @@ function PublishLocalAv({
     let cancelled = false;
     void (async () => {
       try {
-        await enableLiveCamera(localParticipant, wantCamera);
+        await enableLiveCamera(localParticipant, wantCamera, {
+          facing: capture.current.facing,
+          isHost,
+        });
       } catch {
         if (!cancelled)
           showToast("Caméra indisponible sur cet appareil", "error");
       }
       try {
-        await setLiveMicrophone(localParticipant, micOn);
+        await setLiveMicrophone(localParticipant, micOn, capture.current.sound);
       } catch {
         if (!cancelled) showToast("Micro indisponible", "error");
       }
@@ -722,7 +746,7 @@ function PublishLocalAv({
     return () => {
       cancelled = true;
     };
-  }, [connection, enabled, localParticipant, micOn, wantCamera]);
+  }, [connection, enabled, isHost, localParticipant, micOn, wantCamera]);
 
   return null;
 }
@@ -744,15 +768,17 @@ function SubscribeRemoteVideo({ hostUserId }: { hostUserId?: string }) {
             pub.kind === Track.Kind.Audio;
           if (!video && !audio) continue;
           if (!pub.isSubscribed) pub.setSubscribed(true);
-          // PiP guests : couche basse ; scène host / screen : haute.
+          // PiP guests : couche basse ; écran partagé : haute. La scène du
+          // diffuseur se règle dans MainStageVideoQuality.
           if (
             video &&
+            !isMainStage &&
             pub.source === Track.Source.Camera &&
             typeof (pub as RemoteTrackPublication).setVideoQuality ===
               "function"
           ) {
             (pub as RemoteTrackPublication).setVideoQuality(
-              isMainStage ? VideoQuality.HIGH : VideoQuality.LOW,
+              VideoQuality.LOW,
             );
           } else if (
             video &&
@@ -788,6 +814,17 @@ function LiveQualityHostController({
   const room = useRoomContext();
   const connection = useConnectionState();
   const [manager, setManager] = useState<LiveQualityManager | null>(null);
+  const { choice } = useContext(CaptureCtx).settings;
+  const [wifi, setWifi] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return watchWifi(setWifi);
+  }, [enabled]);
+
+  useEffect(() => {
+    manager?.setLimits({ choice, wifi });
+  }, [choice, manager, wifi]);
 
   useEffect(() => {
     let alive = true;
@@ -801,10 +838,8 @@ function LiveQualityHostController({
       };
     }
 
-    const next = startLiveQualityManager(room, {
-      enabled: true,
-      initialProfile: DEFAULT_LIVE_QUALITY,
-    });
+    // Choix et réseau réels posés juste après, par l'effet du dessus.
+    const next = startLiveQualityManager(room, { choice: "auto", wifi: false });
     queueMicrotask(() => {
       if (alive) setManager(next);
     });
@@ -878,6 +913,15 @@ export function LiveKitRoomGate({
   const [room] = useState(
     () => new Room(buildLiveRoomOptions(DEFAULT_LIVE_QUALITY)),
   );
+  const [settings, setSettings] = useState(CAPTURE_START);
+  const captureApi = useMemo(
+    () => ({
+      settings,
+      change: (patch: Partial<CaptureSettings>) =>
+        setSettings((cur) => ({ ...cur, ...patch })),
+    }),
+    [settings],
+  );
   const avApi = useMemo(
     () => ({
       setCamOk: (ok: boolean) => setAv((cur) => ({ ...cur, camera: ok })),
@@ -905,6 +949,7 @@ export function LiveKitRoomGate({
   const audioStarted = useRef(false);
   useEffect(() => {
     let stop = false;
+    let unfollow: (() => void) | undefined;
     void (async () => {
       const permissionTask = canPublish
         ? requestLiveAvPermissions()
@@ -919,6 +964,9 @@ export function LiveKitRoomGate({
         const restart = audioStarted.current;
         audioStarted.current = true;
         await startLiveAudio(canPublish, restart);
+        if (stop) return;
+        // Spectateur : Android suit seul les branchements.
+        if (canPublish) unfollow = followLiveOutputs();
         const access = await permissionTask;
         if (stop) return;
         if (canPublish) {
@@ -933,13 +981,14 @@ export function LiveKitRoomGate({
     })();
     return () => {
       stop = true;
+      unfollow?.();
     };
   }, [canPublish]);
 
   useEffect(() => {
     return () => {
       if (getActiveScreenShareLiveId()) return;
-      void AudioSession.stopAudioSession();
+      void stopLiveAudio();
     };
   }, []);
 
@@ -1008,12 +1057,14 @@ export function LiveKitRoomGate({
 
   return (
     <AvCtx.Provider value={avApi}>
+      <CaptureCtx.Provider value={captureApi}>
       <ScreenShareCtx.Provider value={screenShareApi}>
         <RoomContext.Provider value={room}>
           <LiveLookProvider isHost={isHost}>
             <LiveQualityHostController enabled={canPublish && isHost}>
       <PublishLocalAv
                 enabled={canPublish && audioOn}
+                isHost={isHost}
                 cameraOn={cameraOn && av.camera}
                 micOn={micOn && av.microphone}
               />
@@ -1023,6 +1074,7 @@ export function LiveKitRoomGate({
           </LiveLookProvider>
         </RoomContext.Provider>
       </ScreenShareCtx.Provider>
+      </CaptureCtx.Provider>
     </AvCtx.Provider>
   );
 }
@@ -1069,6 +1121,7 @@ function LiveKitVideoInner({
   stageLayout?: string | null;
   onKickPlayback?: () => void;
 }) {
+  const { facing } = useContext(CaptureCtx).settings;
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], {
     onlySubscribed: false,
   });
@@ -1174,7 +1227,13 @@ function LiveKitVideoInner({
               style={styles.fill}
               objectFit={sharing ? "contain" : "cover"}
               zOrder={0}
-              mirror={!sharing && Boolean(isHost || shown.participant.isLocal)}
+              // Miroir seulement en selfie : à l'arrière, un texte filmé
+              // doit rester lisible.
+              mirror={
+                !sharing &&
+                facing === "user" &&
+                Boolean(isHost || shown.participant.isLocal)
+              }
             />
           </TrackSafe>
         ) : ended || paused ? (
@@ -1261,7 +1320,7 @@ function LiveKitVideoInner({
                       style={styles.fill}
                       objectFit="cover"
                       zOrder={3 + index}
-                      mirror={row.participant.isLocal}
+                      mirror={row.participant.isLocal && facing === "user"}
                     />
                   </TrackSafe>
                 )}
@@ -1600,9 +1659,77 @@ function LiveHostAvButtonsInner({
     localParticipant,
   } = useLocalParticipant();
   const av = useContext(AvCtx);
+  const { isHost } = useContext(LookCtx);
+  const manager = useContext(QualityManagerCtx);
+  const { settings, change } = useContext(CaptureCtx);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [, bump] = useState(0);
+
+  // Chiffres réels de la feuille, rafraîchis seulement quand elle est ouverte.
+  useEffect(() => {
+    if (!manager || !sheetOpen) return;
+    return manager.subscribe(() => bump((n) => n + 1));
+  }, [manager, sheetOpen]);
+
+  const flip = () => {
+    const track = liveCameraTrack(localParticipant);
+    if (busy) return;
+    if (!track || isScreenShareEnabled) {
+      showToast("Allume la caméra pour la retourner", "info");
+      return;
+    }
+    setBusy(true);
+    void (async () => {
+      try {
+        const facing = await switchLiveCamera(track, settings.facing, isHost);
+        if (facing === settings.facing) {
+          showToast("L’autre caméra ne s’ouvre pas", "info");
+        }
+        change({ facing });
+        manager?.refresh();
+      } catch {
+        showToast("Caméra indisponible sur cet appareil", "error");
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const pickSound = (sound: LiveSoundMode) => {
+    if (busy || sound === settings.sound) return;
+    change({ sound });
+    // Micro coupé : le réglage servira quand il se rallume.
+    if (!isMicrophoneEnabled) return;
+    setBusy(true);
+    void (async () => {
+      try {
+        await setLiveMicrophone(localParticipant, false, sound);
+        await setLiveMicrophone(localParticipant, true, sound);
+      } catch {
+        showToast("Micro indisponible", "error");
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
 
   return (
     <>
+      <View style={styles.avPair}>
+        <Pressable
+          style={[styles.avBtn, styles.avBtnSide, busy && styles.avBtnBusy]}
+          onPress={flip}
+          accessibilityRole="button"
+          accessibilityLabel={
+            settings.facing === "user"
+              ? "Passer à la caméra arrière"
+              : "Passer à la caméra avant"
+          }
+          accessibilityState={{ disabled: busy }}
+        >
+          <Ionicons name="camera-reverse" size={21} color="#fff" />
+        </Pressable>
       <Pressable
         style={[
           styles.avBtn,
@@ -1627,7 +1754,10 @@ function LiveHostAvButtonsInner({
               return;
             }
             try {
-              await enableLiveCamera(localParticipant, next);
+              await enableLiveCamera(localParticipant, next, {
+                facing: settings.facing,
+                isHost,
+              });
               if (next) av.setCamOk(true);
           onCamera(next);
             } catch {
@@ -1646,6 +1776,18 @@ function LiveHostAvButtonsInner({
           color={isScreenShareEnabled || !isCameraEnabled ? "#FBBF24" : "#fff"}
         />
       </Pressable>
+      </View>
+      <View style={styles.avPair}>
+        {isHost ? (
+          <Pressable
+            style={[styles.avBtn, styles.avBtnSide]}
+            onPress={() => setSheetOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Qualité de l’image et son"
+          >
+            <Ionicons name="options" size={20} color="#fff" />
+          </Pressable>
+        ) : null}
       <Pressable
         style={[styles.avBtn, !isMicrophoneEnabled && styles.avBtnOff]}
         accessibilityRole="button"
@@ -1669,7 +1811,7 @@ function LiveHostAvButtonsInner({
               if (!ok) return;
             }
             try {
-              await setLiveMicrophone(localParticipant, next);
+              await setLiveMicrophone(localParticipant, next, settings.sound);
               av.setMicOk(next);
           onMic(next);
             } catch {
@@ -1686,7 +1828,20 @@ function LiveHostAvButtonsInner({
           color={isMicrophoneEnabled ? "#fff" : "#FBBF24"}
         />
       </Pressable>
+      </View>
       <LiveFilterBar />
+      {isHost ? (
+        <LiveCameraSheet
+          open={sheetOpen}
+          choice={settings.choice}
+          sound={settings.sound}
+          stats={isCameraEnabled ? (manager?.getStats() ?? null) : null}
+          busy={busy}
+          onChoice={(choice) => change({ choice })}
+          onSound={pickSound}
+          onClose={() => setSheetOpen(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -1911,6 +2066,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  /** Deuxième bouton à gauche : la colonne garde sa hauteur sur petit écran. */
+  avPair: { width: 44, height: 44, overflow: "visible" },
+  avBtnSide: { position: "absolute", right: 54, top: 0 },
+  avBtnBusy: { opacity: 0.5 },
   avBtnOff: {
     borderColor: "rgba(251,191,36,0.55)",
     backgroundColor: "rgba(251,191,36,0.16)",

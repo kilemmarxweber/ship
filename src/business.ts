@@ -56,6 +56,8 @@ export type ShopBusiness = {
   } | null;
   businessInfo?: BusinessInfo;
   businessStatus?: BusinessStatus;
+  /** Type de commerce désactivé par l'équipe : invisible des acheteurs. */
+  typeDisabled?: boolean;
   verificationNote?: string | null;
   coverUrl?: string | null;
   mainCategories?: string[];

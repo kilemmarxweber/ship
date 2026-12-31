@@ -30,6 +30,7 @@ export function BusinessTypePicker({
   loading,
   value,
   recentIds = [],
+  emptyText,
   onPick,
 }: {
   types: BusinessType[];
@@ -37,6 +38,8 @@ export function BusinessTypePicker({
   value: string | null;
   /** Types des Business déjà ouverts par ce compte. */
   recentIds?: string[];
+  /** Remplace le message « aucun type » (écran d'équipe). */
+  emptyText?: string;
   onPick: (type: BusinessType) => void;
 }) {
   const c = useColors();
@@ -172,7 +175,7 @@ export function BusinessTypePicker({
         <View style={[styles.empty, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
           <Ionicons name="search-outline" size={22} color={c.textMuted} />
           <Text style={[styles.emptyText, { color: c.textMuted }]}>
-            Aucun type ne correspond. Choisis « Autre activité commerciale » : l’équipe pourra créer le tien.
+            {emptyText ?? "Aucun type ne correspond. Choisis « Autre activité commerciale » : l’équipe pourra créer le tien."}
           </Text>
         </View>
       ) : null}

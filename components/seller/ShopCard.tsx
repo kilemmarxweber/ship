@@ -179,7 +179,9 @@ export function ShopCard({
           </Text>
           <Text style={[styles.sub, { color: c.textMuted }]} numberOfLines={1}>
             {[
-              shop.businessStatus && shop.businessStatus !== "ACTIVE"
+              shop.typeDisabled
+                ? "Type désactivé"
+                : shop.businessStatus && shop.businessStatus !== "ACTIVE"
                 ? STATUS_LOOK[shop.businessStatus].label
                 : shop.isActive === false
                   ? "Hors ligne"

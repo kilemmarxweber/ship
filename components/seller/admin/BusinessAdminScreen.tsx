@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AssignTypeSheet } from "@/components/seller/admin/AssignTypeSheet";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Modal } from "@/components/ui/Modal";
 import { PhotoRow } from "@/components/ui/PhotoInput";
@@ -57,7 +58,16 @@ type Dossier = {
   owner: { id: string; name: string; phone: string | null; kycStatus: string } | null;
 };
 
-type AdminType = BusinessType & { shopCount: number };
+type AdminType = BusinessType & { shopCount: number; productCount?: number };
+
+/** Désactiver masque des boutiques : toujours demander avant. */
+const confirmOff = (type: AdminType) =>
+  askConfirm({
+    title: `Désactiver « ${type.label} » ?`,
+    message: `${type.shopCount} Business et ${type.productCount ?? 0} article(s) en vente ne seront plus visibles ni achetables. Les commandes en cours continuent. Tout revient à la réactivation.`,
+    confirmLabel: "Désactiver",
+    destructive: true,
+  });
 
 const KYC_LABEL: Record<string, string> = {
   APPROVED: "Identité vérifiée",
@@ -300,12 +310,39 @@ function TypesPane() {
   const token = useSession((state) => state.token);
   const [editing, setEditing] = useState<TypeDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const list = useQuery({
     queryKey: ["admin-business-types", token ?? "guest"],
     enabled: Boolean(token),
-    queryFn: () => api<{ types?: AdminType[] }>("/api/admin/business-types"),
+    queryFn: () => api<{ types?: AdminType[]; untypedShops?: number }>("/api/admin/business-types"),
   });
   const types = useMemo(() => list.data?.types ?? [], [list.data]);
+
+  /** La liste des types change aussi « Devenir Business » et ce que les acheteurs voient. */
+  const reload = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin-business-types"] }),
+      queryClient.invalidateQueries({ queryKey: ["business-types"] }),
+      queryClient.invalidateQueries({ queryKey: ["feed"] }),
+    ]);
+
+  async function toggleActive(type: AdminType) {
+    if (type.isActive && !(await confirmOff(type))) return;
+    setTogglingId(type.id);
+    try {
+      await api(`/api/admin/business-types/${type.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !type.isActive }),
+      });
+      showToast(type.isActive ? "Type désactivé" : "Type réactivé", "success");
+      await reload();
+    } catch (cause) {
+      showToast(friendlyError(cause, "Modification impossible"), "error");
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   async function save() {
     if (!editing) return;
@@ -328,6 +365,8 @@ function TypesPane() {
       defaultCategories: editing.defaultCategories,
       ...(editing.id ? { fields } : editing.copyFieldsFrom ? { copyFieldsFrom: editing.copyFieldsFrom } : { fields }),
     };
+    const before = types.find((type) => type.id === editing.id);
+    if (before?.isActive && !editing.isActive && !(await confirmOff(before))) return;
     setSaving(true);
     try {
       await api(editing.id ? `/api/admin/business-types/${editing.id}` : "/api/admin/business-types", {
@@ -336,10 +375,7 @@ function TypesPane() {
       });
       showToast(editing.id ? "Type mis à jour" : "Type créé", "success");
       setEditing(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin-business-types"] }),
-        queryClient.invalidateQueries({ queryKey: ["business-types"] }),
-      ]);
+      await reload();
     } catch (cause) {
       showToast(friendlyError(cause, "Type impossible à enregistrer"), "error");
     } finally {
@@ -373,6 +409,24 @@ function TypesPane() {
         <Ionicons name="add" size={18} color={c.primaryForeground} />
         <Text style={[styles.newTypeText, { color: c.primaryForeground }]}>Nouveau type</Text>
       </Pressable>
+      <Text style={[styles.small, { color: c.textMuted }]}>
+        Un type désactivé n’est plus proposé aux vendeurs ; ses Business et leurs articles disparaissent pour les acheteurs.
+        Les commandes en cours continuent.
+      </Text>
+      {list.data?.untypedShops ? (
+        <Text style={[styles.small, { color: "#f5a524" }]}>
+          {list.data.untypedShops} Business sans type (créés avant les types) : aucun interrupteur ne les masque.
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={() => setAssigning(true)}
+        style={[styles.newType, styles.assign, { borderColor: c.primary }]}
+        accessibilityRole="button"
+      >
+        <Ionicons name="pricetags-outline" size={18} color={c.primary} />
+        <Text style={[styles.newTypeText, { color: c.primary }]}>Attribuer un type aux Business</Text>
+      </Pressable>
+      {assigning ? <AssignTypeSheet types={types} onClose={() => setAssigning(false)} /> : null}
       {SECTOR_ORDER.map((sector) => {
         const rows = types.filter((type) => type.sector === sector);
         if (!rows.length) return null;
@@ -380,30 +434,38 @@ function TypesPane() {
           <View key={sector} style={styles.list}>
             <Text style={[styles.sector, { color: c.text }]}>{SECTOR_LABEL[sector]}</Text>
             {rows.map((type) => (
-              <Pressable
-                key={type.id}
-                onPress={() => setEditing(draftOf(type))}
-                style={[styles.typeRow, { backgroundColor: c.card, borderColor: c.cardBorder }, !type.isActive && styles.off]}
-                accessibilityRole="button"
-                accessibilityLabel={`Modifier ${type.label}`}
-              >
-                <Ionicons name={businessIcon(type.icon, GLYPHS)} size={20} color={c.primary} />
-                <View style={styles.headText}>
-                  <Text style={[styles.label, { color: c.text }]}>{type.label}</Text>
-                  <Text style={[styles.small, { color: c.textMuted }]}>
-                    {[
-                      `${type.shopCount} boutique${type.shopCount > 1 ? "s" : ""}`,
-                      `${type.fields.length} champ${type.fields.length > 1 ? "s" : ""}`,
-                      type.requiresVerification ? "Vérifié" : "",
-                      type.popular ? "Populaire" : "",
-                      type.isActive ? "" : "Désactivé",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-              </Pressable>
+              // L'interrupteur est à côté du bouton, pas dedans : un appui n'ouvre pas la fiche.
+              <View key={type.id} style={[styles.typeRow, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
+                <Pressable
+                  onPress={() => setEditing(draftOf(type))}
+                  style={[styles.typeOpen, !type.isActive && styles.off]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Modifier ${type.label}`}
+                >
+                  <Ionicons name={businessIcon(type.icon, GLYPHS)} size={20} color={c.primary} />
+                  <View style={styles.headText}>
+                    <Text style={[styles.label, { color: c.text }]}>{type.label}</Text>
+                    <Text style={[styles.small, { color: c.textMuted }]}>
+                      {[
+                        `${type.shopCount} Business`,
+                        `${type.fields.length} champ${type.fields.length > 1 ? "s" : ""}`,
+                        type.requiresVerification ? "Vérifié" : "",
+                        type.popular ? "Populaire" : "",
+                        type.isActive ? "" : "Désactivé",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+                </Pressable>
+                <Switch
+                  value={type.isActive}
+                  onValueChange={() => void toggleActive(type)}
+                  disabled={togglingId === type.id}
+                  accessibilityLabel={`Type ${type.label} activé`}
+                />
+              </View>
             ))}
           </View>
         );
@@ -479,7 +541,7 @@ function TypesPane() {
                 placeholderTextColor={c.textMuted}
                 style={[styles.input, { color: c.text, backgroundColor: c.fieldBg, borderColor: c.fieldBorder }]}
               />
-              {toggle("isActive", "Proposé aux vendeurs", "Désactivé : plus proposé, les Business existants le gardent.")}
+              {toggle("isActive", "Type activé", "Désactivé : ses Business et leurs articles sont masqués. Les commandes en cours continuent.")}
               {toggle("popular", "Populaire", "Montré en tête de « Devenir Business ».")}
               {toggle("requiresVerification", "Vérification obligatoire", "Le Business reste fermé jusqu’à validation ici. Vaut pour les prochaines créations.")}
 
@@ -595,8 +657,10 @@ const styles = StyleSheet.create({
   off: { opacity: 0.55 },
   newType: { flexDirection: "row", gap: 8, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   newTypeText: { fontWeight: "800", textAlign: "center" },
+  assign: { borderWidth: 1 },
   sector: { fontSize: 15, fontWeight: "800", marginTop: 6 },
   typeRow: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, borderWidth: 1, padding: 12 },
+  typeOpen: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
   label: { fontSize: 13, fontWeight: "800" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { minHeight: 36, borderRadius: 18, borderWidth: 1, paddingHorizontal: 12, justifyContent: "center" },

@@ -30,6 +30,7 @@ import {
   DiscoverEventCarouselSkeleton,
 } from "@/components/discover/DiscoverEventCarousel";
 import { StoryViewer } from "@/components/discover/StoryViewer";
+import { BusinessEntriesRow } from "@/components/discover/BusinessEntriesRow";
 import { BuySheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
@@ -617,6 +618,9 @@ export function DiscoverScreen() {
           style={styles.search}
         />
       </View>
+
+      {/* Boutiques, restaurants, pharmacies… : l'annuaire des Business. */}
+      {!searching ? <BusinessEntriesRow /> : null}
 
       {!searching && challenge ? (
         <View style={styles.challengeCard}>

@@ -8,12 +8,11 @@ import {
   useLocalSearchParams,
   type Href,
 } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -35,9 +34,10 @@ import { ProductVideo } from "@/components/product/ProductVideo";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
+import { openedCreatorLink, shareProductLink } from "@/src/creator-link";
 import { friendlyError } from "@/src/errors";
 import { useSheetDwell } from "@/src/feed-dwell";
 import { translate } from "@/src/i18n";
@@ -117,7 +117,14 @@ export default function PublishedProductScreen() {
   const queryClient = useQueryClient();
   const token = useSession((s) => s.token);
   const openAuth = useSession((s) => s.openAuth);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, via } = useLocalSearchParams<{
+    id: string;
+    via?: string;
+  }>();
+  // Lien d'un promoteur (ShopCreator) : le serveur lui attribuera la vente.
+  useEffect(() => {
+    if (id) openedCreatorLink(id, via);
+  }, [via, id]);
   // Stock toujours relu à l'ouverture de la fiche.
   const query = useQuery({
     // Compte dans la clé : « j’aime » et outils vendeur dépendent de la session.
@@ -343,12 +350,9 @@ export default function PublishedProductScreen() {
 
   async function share() {
     if (!product) return;
-    const url = `${apiOrigin()}/product/${product.id}`;
     try {
-      await Share.share({
-        message: `${product.title} sur Kuetu Shop\n${url}`,
-        url,
-      });
+      // Mon propre produit : lien sans code (pas de commission sur soi).
+      await shareProductLink({ ...product, own: Boolean(product.canManage) });
     } catch {
       // Partage annulé.
     }

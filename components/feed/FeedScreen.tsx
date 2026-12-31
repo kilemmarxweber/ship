@@ -28,7 +28,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -93,7 +92,8 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { WantedHomePane } from "@/components/wanted/WantedHomePane";
-import { api, ApiError, apiOrigin, isVideoUrl, mediaUrl } from "@/src/api";
+import { api, ApiError, isVideoUrl, mediaUrl } from "@/src/api";
+import { shareProductLink } from "@/src/creator-link";
 import { allVideosMixed } from "@/src/video-mix";
 import { SoundCreditText } from "@/components/feed/SoundCreditText";
 import { haptic } from "@/src/animations/haptics";
@@ -1285,8 +1285,7 @@ export function FeedScreen() {
   }
 
   async function shareProduct(product: Product) {
-    const link = `${apiOrigin()}/product/${product.id}`;
-    await Share.share({ message: `${product.title}\n${link}` });
+    if (!(await shareProductLink(product))) return;
     if (!token) return;
     try {
       await api(`/api/products/${product.id}/share`, { method: "POST" });

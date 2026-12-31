@@ -8,7 +8,6 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -33,7 +32,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
-import { api, apiOrigin, isVideoUrl } from "@/src/api";
+import { api, isVideoUrl } from "@/src/api";
+import { shareProductLink } from "@/src/creator-link";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { useSheetDwell } from "@/src/feed-dwell";
@@ -444,8 +444,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
 
   async function shareProduct() {
     if (!product) return;
-    const link = `${apiOrigin()}/product/${product.id}`;
-    await Share.share({ message: `${product.title}\n${link}` });
+    if (!(await shareProductLink(product))) return;
     try {
       await api(`/api/products/${product.id}/share`, { method: "POST" });
     } catch {

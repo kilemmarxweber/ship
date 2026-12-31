@@ -100,6 +100,8 @@ export type LiveDetail = {
   lastGiftBurst?: { id: string; amountCents: number } | null;
   /** Achats récents des viewers : effet cadeau + bannière chez tout le monde. */
   purchaseBursts?: LivePurchaseBurst[];
+  /** Tenu par un promoteur (ShopCreator), pas par un vendeur de la boutique. */
+  creatorPromo?: boolean;
   /** Boutique qui diffuse (nom, logo) — seul catalogue du live. */
   shop?: {
     id: string;

@@ -37,6 +37,8 @@ type GrowthMe = {
   canGoLive?: boolean;
   /** Boutiques qui peuvent diffuser (vendeur avec plusieurs boutiques). */
   liveShops?: { id: string; name: string }[];
+  /** Boutiques d'autres vendeurs à présenter contre commission (ShopCreator). */
+  creatorShops?: { id: string; name: string }[];
 };
 
 type GiftRow = {
@@ -92,8 +94,13 @@ export function CreatorStudioScreen() {
   const received = gifts.data?.received ?? [];
   const pagedGifts = usePaged(received, String(received.length), 10);
   // Live ouvert à tous les vendeurs : pas de badge ni de seuil d'abonnés.
-  const canGoLive = Boolean(me.data?.canGoLive);
-  const liveShops = me.data?.liveShops ?? [];
+  // Un promoteur sans boutique diffuse le catalogue d'une boutique qui l'accepte.
+  const ownShops = me.data?.liveShops ?? [];
+  const promoShops = (me.data?.creatorShops ?? []).filter(
+    (row) => !ownShops.some((own) => own.id === row.id),
+  );
+  const liveShops = [...ownShops, ...promoShops];
+  const canGoLive = Boolean(me.data?.canGoLive) || promoShops.length > 0;
   const shopId =
     liveShops.find((row) => row.id === pickedShopId)?.id ??
     liveShops[0]?.id ??
@@ -217,6 +224,27 @@ export function CreatorStudioScreen() {
             </Pressable>
           ) : null}
 
+          <Pressable
+            onPress={() => router.push("/earn" as Href)}
+            accessibilityRole="button"
+            style={[
+              styles.card,
+              styles.earn,
+              { backgroundColor: c.card, borderColor: HAIRLINE },
+            ]}
+          >
+            <Ionicons name="cash-outline" size={22} color={c.emerald} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.section, { color: c.text }]}>
+                Gagner sans stock
+              </Text>
+              <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 2 }}>
+                Partage les produits des autres et touche une commission.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+          </Pressable>
+
           <View
             style={[
               styles.liveCard,
@@ -245,10 +273,11 @@ export function CreatorStudioScreen() {
               </Pressable>
             ) : canGoLive ? (
               <View style={{ gap: 8 }}>
-                {liveShops.length > 1 ? (
+                {liveShops.length > 1 || promoShops.length > 0 ? (
                   <View style={styles.shopPicks}>
                     {liveShops.map((row) => {
                       const on = row.id === shopId;
+                      const promo = promoShops.includes(row);
                       return (
                         <Pressable
                           key={row.id}
@@ -270,7 +299,7 @@ export function CreatorStudioScreen() {
                               { color: on ? c.text : c.textMuted },
                             ]}
                           >
-                            {row.name}
+                            {promo ? `${row.name} · commission` : row.name}
                           </Text>
                         </Pressable>
                       );
@@ -450,6 +479,7 @@ const styles = StyleSheet.create({
   },
   shopPickText: { fontSize: 12, fontWeight: "800" },
   card: { borderRadius: 16, borderWidth: 1, padding: 16 },
+  earn: { flexDirection: "row", alignItems: "center", gap: 12 },
   section: { fontSize: 14, fontWeight: "800" },
   giftRow: {
     flexDirection: "row",

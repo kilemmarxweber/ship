@@ -39,6 +39,7 @@ import { useMotionEnabled } from "@/src/animations/motion.config";
 import { DURATION } from "@/src/animations/motion.tokens";
 import { api } from "@/src/api";
 import { useCart } from "@/src/cart-store";
+import { flushCreatorVisits, setCreatorCode } from "@/src/creator-link";
 import { humanizeError } from "@/src/errors";
 import { initSentry, sentryWrap } from "@/src/monitoring/sentry";
 import { hydrateOffline } from "@/src/offline/hydrate";
@@ -178,7 +179,10 @@ function RootLayout() {
   }, [token]);
 
   useEffect(() => {
+    // Compte changé : ne jamais partager avec le code du précédent.
+    setCreatorCode(null);
     if (!token) return;
+    void flushCreatorVisits();
     // Langue choisie sur l'écran de connexion : elle devient celle du compte.
     const chosen = usePrefs.getState().pendingLocale;
     if (chosen) {
@@ -193,11 +197,18 @@ function RootLayout() {
       .fetchQuery({
         queryKey: ["profile", token],
         queryFn: () =>
-          api<{ user?: { locale?: string | null; theme?: string | null } }>(
-            "/api/profile",
-          ),
+          api<{
+            user?: {
+              locale?: string | null;
+              theme?: string | null;
+              creatorCode?: string | null;
+            };
+          }>("/api/profile"),
       })
       .then((data) => {
+        if (useSession.getState().token === token) {
+          setCreatorCode(data.user?.creatorCode);
+        }
         if (data.user) {
           void applyRemote({
             locale: chosen ?? data.user.locale,
@@ -286,11 +297,13 @@ function RootLayout() {
           <Stack.Screen name="shops/kyc" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/messaging" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/team" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="shops/promoters" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/lots" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="businesses" />
           <Stack.Screen name="shops/invitations" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="shops/admin/[page]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="creator" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="earn" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/index" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/cgu" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/aide" dangerouslySingular={sameRouteId} />

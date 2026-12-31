@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelGallery } from "@/components/feed/ReelGallery";
@@ -16,7 +16,8 @@ import { PressableScale } from "@/components/motion/PressableScale";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
 import { ReelPager } from "@/components/reel/ReelPager";
 import { useScrollReveal } from "@/src/animations/useScrollReveal";
-import { apiOrigin, mediaUrl } from "@/src/api";
+import { mediaUrl } from "@/src/api";
+import { shareProductLink } from "@/src/creator-link";
 import { allVideosMixed } from "@/src/video-mix";
 import { compactCount, formatMoney } from "@/src/format";
 import { mediaList, stillOf } from "@/src/media";
@@ -114,12 +115,8 @@ export function ShopReel({
   }
 
   async function share(product: Product) {
-    const url = `${apiOrigin()}/product/${product.id}`;
     try {
-      await Share.share({
-        message: `${product.title} sur Kuetu Shop\n${url}`,
-        url,
-      });
+      await shareProductLink(product);
     } catch {
       // Partage annulé.
     }

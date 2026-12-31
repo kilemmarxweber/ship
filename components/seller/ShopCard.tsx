@@ -248,6 +248,23 @@ export function ShopCard({
             </Pressable>
           ) : null}
 
+          {shopCan(shop, "promo.manage") ? (
+            <Pressable
+              onPress={() => router.push(`/shops/promoters?shopId=${shop.id}` as Href)}
+              style={styles.pro}
+              accessibilityRole="button"
+            >
+              <Ionicons name="megaphone-outline" size={20} color={c.primary} />
+              <View style={styles.texts}>
+                <Text style={[styles.proTitle, { color: c.text }]}>Promoteurs en live</Text>
+                <Text style={[styles.sub, { color: c.textMuted }]}>
+                  Accepte ou refuse ceux qui veulent présenter tes produits
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+            </Pressable>
+          ) : null}
+
           {owns ? (
             <>
             <Drawer

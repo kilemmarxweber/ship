@@ -78,6 +78,7 @@ import { useSession } from "@/src/session";
 import { colors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { openedInCreatorLive } from "@/src/creator-link";
 import { friendlyError } from "@/src/errors";
 import { usePartnerAccount } from "@/src/work-account";
 
@@ -524,6 +525,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
       setResumeSheet({ follow: viewerSheet.follow });
       setViewerSheet((cur) => ({ ...cur, open: false }));
     }
+    if (live?.creatorPromo) openedInCreatorLive(product.id, liveId);
     setBuyingId(product.id);
     let full = product;
     try {
@@ -1041,6 +1043,14 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               onBuy={partner ? undefined : (product) => void openBuy(product)}
             />
           ) : null}
+          {live.creatorPromo ? (
+            <View style={styles.promoPill}>
+              <Text style={styles.metaText}>
+                {live.user?.name?.trim() || "Le promoteur"} touche une
+                commission sur les ventes
+              </Text>
+            </View>
+          ) : null}
           {chatVisible ? (
             <LiveComments chats={chats} hostUserId={live.user?.id} />
           ) : null}
@@ -1517,6 +1527,13 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   livePillText: { color: "#fff", fontWeight: "800", fontSize: 10 },
+  promoPill: {
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
   metaPill: {
     flexDirection: "row",
     alignItems: "center",

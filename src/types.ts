@@ -23,6 +23,8 @@ export type Product = {
   compareAtCents?: number | null;
   promoPercent?: number | null;
   promoTier?: string | null;
+  /** ShopCreator : commission du promoteur, en points de base (1 000 = 10 %). */
+  creatorCommissionBps?: number | null;
   currency?: string;
   quantity?: number;
   soldCount?: number;

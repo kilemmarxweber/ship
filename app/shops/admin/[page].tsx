@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 
 import { AttentionKpiScreen } from "@/components/seller/admin/AttentionKpiScreen";
 import { BusinessAdminScreen } from "@/components/seller/admin/BusinessAdminScreen";
+import { CategoryAttributesScreen } from "@/components/seller/admin/CategoryAttributesScreen";
 import { ChallengesAdminScreen } from "@/components/seller/admin/ChallengesAdminScreen";
 import { ContentAdminScreen } from "@/components/seller/admin/ContentAdminScreen";
 import { DemandReportScreen } from "@/components/seller/admin/DemandReportScreen";
@@ -25,6 +26,7 @@ export default function ShopAdminRoute() {
   const page = typeof params.page === "string" ? params.page : "products";
 
   if (page === "business") return <BusinessAdminScreen />;
+  if (page === "attributes") return <CategoryAttributesScreen />;
   if (page === "campaigns") return <PartnerCampaignsScreen />;
   if (page === "challenges") return <ChallengesAdminScreen />;
   if (page === "content") return <ContentAdminScreen />;

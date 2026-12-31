@@ -606,6 +606,18 @@ export default function PublishedProductScreen() {
               </Pressable>
             ) : null}
 
+            {product.attributeLines?.length ? (
+              <View style={ui.card}>
+                <Text style={ui.sectionTitle}>Caractéristiques</Text>
+                {product.attributeLines.map((line) => (
+                  <View key={line.key} style={ui.attrRow}>
+                    <Text style={ui.attrLabel}>{line.label}</Text>
+                    <Text style={ui.attrText}>{line.text}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
             {measures ? (
               <View style={ui.card}>
                 <Text style={ui.sectionTitle}>Poids et dimensions</Text>
@@ -639,7 +651,10 @@ export default function PublishedProductScreen() {
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
-                    <Text style={ui.sectionTitle}>Taille{size ? ` · ${size}` : ""}</Text>
+                    <Text style={ui.sectionTitle}>
+                      {product.sizeLabel || "Taille"}
+                      {size ? ` · ${size}` : ""}
+                    </Text>
                     <View style={ui.chips}>
                       {product.sizes.map((s) => {
                         const on = size === s;
@@ -1088,6 +1103,9 @@ const ui = StyleSheet.create({
   shopName: { color: G.ink, fontSize: 15, fontWeight: "800", flexShrink: 1 },
   sectionTitle: { color: G.ink, fontSize: 15, fontWeight: "900" },
   body: { color: "#2E4437", fontSize: 14, lineHeight: 21 },
+  attrRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  attrLabel: { width: 130, color: G.muted, fontSize: 13, lineHeight: 19 },
+  attrText: { flex: 1, minWidth: 0, color: G.ink, fontSize: 14, lineHeight: 19, fontWeight: "700" },
   more: { color: G.green, fontSize: 13, fontWeight: "800" },
   optionBlock: { gap: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

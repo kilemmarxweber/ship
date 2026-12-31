@@ -26,6 +26,7 @@ import {
   MusicStudio,
   uploadLocalSoundtrack,
 } from "@/components/publish/MusicStudio";
+import { AttributeFields, type AttributeLook } from "@/components/publish/AttributeFields";
 import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { ProductToolsSheet } from "@/components/seller/ProductToolsSheet";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
@@ -46,6 +47,15 @@ import {
   sanitizePriceInput,
   type AppCurrency,
 } from "@/src/product-options";
+import {
+  attributeIssue,
+  attributePayload,
+  initialDraft,
+  useCategorySchemas,
+  type AttributeDraft,
+  type AttributeValue,
+  type DraftValue,
+} from "@/src/product-attributes";
 import { measuresError, pickMeasures } from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
@@ -65,6 +75,8 @@ type Tab = "all" | "ACTIVE" | "DRAFT" | "HIDDEN" | "SOLD";
 type SellerProduct = Product & {
   location?: string | null;
   imageMotions?: string[];
+  attributes?: Record<string, AttributeValue> | null;
+  attributesVersion?: number | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -124,6 +136,33 @@ export function SellerProductsScreen() {
   const [toolsId, setToolsId] = useState<string | null>(null);
   /** Vidéo MP4 en cours de téléchargement pour le partage. */
   const [sharingId, setSharingId] = useState<string | null>(null);
+  // Caractéristiques : seules les retouches sont gardées (null = vidé). Sans
+  // retouche, rien n'est envoyé et un ancien article reste tel quel.
+  const [attrEdits, setAttrEdits] = useState<Record<string, DraftValue | null>>({});
+  const { byCategory } = useCategorySchemas();
+  const editFields = useMemo(
+    () => (editing ? (byCategory.get(editing.category ?? "")?.fields ?? []) : []),
+    [byCategory, editing],
+  );
+  const editingAttributes = editing?.attributes;
+  const attrDraft = useMemo(() => {
+    const draft: AttributeDraft = initialDraft(editFields, editingAttributes ?? {});
+    for (const [key, value] of Object.entries(attrEdits)) {
+      if (value === null) delete draft[key];
+      else draft[key] = value;
+    }
+    return draft;
+  }, [attrEdits, editFields, editingAttributes]);
+  const attrTouched = Object.keys(attrEdits).length > 0;
+  const look: AttributeLook = {
+    text: c.text,
+    muted: c.textMuted,
+    border: c.fieldBorder,
+    fieldBg: "rgba(127,127,140,0.12)",
+    accent: c.primary,
+    accentSoft: `${c.primary}22`,
+    onAccent: c.primaryForeground,
+  };
 
   async function shareVideo(item: SellerProduct) {
     if (!item.montageVideoUrl || sharingId) return;
@@ -183,10 +222,11 @@ export function SellerProductsScreen() {
     setMotions(p.imageMotions ?? []);
     setSoundLabel(p.soundtrack?.title ?? null);
     setMusicOpen(false);
+    setAttrEdits({});
   }
 
   const closeEdit = useGuardedClose(() => setEditing(null), {
-    dirty: useChanged([editing, priceText, qtyText, soundId, soundStartMs, motions], editing?.id ?? ""),
+    dirty: useChanged([editing, priceText, qtyText, soundId, soundStartMs, motions, attrEdits], editing?.id ?? ""),
     busy,
   });
 
@@ -199,6 +239,11 @@ export function SellerProductsScreen() {
     const invalid = measuresError(editing);
     if (invalid) {
       showToast(invalid, "error");
+      return;
+    }
+    const attrProblem = attrTouched ? attributeIssue(editFields, attrDraft) : null;
+    if (attrProblem) {
+      showToast(attrProblem, "error");
       return;
     }
     setBusy(true);
@@ -227,6 +272,7 @@ export function SellerProductsScreen() {
           quantity: parseInt(qtyText || "0", 10) || 0,
           category: editing.category,
           ...pickMeasures(editing),
+          ...(attrTouched ? { attributes: attributePayload(editFields, attrDraft) } : {}),
           images: editing.images,
           location: editing.location ?? null,
           status: editing.status,
@@ -876,6 +922,21 @@ export function SellerProductsScreen() {
                     setEditing((prev) => (prev ? { ...prev, ...changed } : prev))
                   }
                 />
+              ) : null}
+              {editFields.length ? (
+                <>
+                  <Text style={[styles.label, { color: c.textMuted }]}>
+                    Caractéristiques
+                  </Text>
+                  <AttributeFields
+                    fields={editFields}
+                    value={attrDraft}
+                    onChange={(key, next) =>
+                      setAttrEdits((prev) => ({ ...prev, [key]: next ?? null }))
+                    }
+                    look={look}
+                  />
+                </>
               ) : null}
               <Text style={[styles.label, { color: c.textMuted }]}>Statut</Text>
               <View style={styles.tabs}>

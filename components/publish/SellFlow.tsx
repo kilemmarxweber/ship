@@ -18,15 +18,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ArticleProcessingSheet } from "@/components/publish/ArticleProcessingSheet";
 import { ArticleStudio } from "@/components/publish/ArticleStudio";
+import { AttributeFields, type AttributeLook } from "@/components/publish/AttributeFields";
 import { CategoryPicker } from "@/components/publish/CategoryPicker";
 import { uploadLocalSoundtrack } from "@/components/publish/MusicStudio";
 import { MyStorySheet } from "@/components/publish/MyStorySheet";
 import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { SellCta, SellSteps } from "@/components/publish/SellKit";
+import { SizeOptions } from "@/components/publish/SizeOptions";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { useWantedTheme } from "@/components/wanted/wanted-theme";
-import { api, isVideoUrl, mediaUrl } from "@/src/api";
+import { api, ApiError, isVideoUrl, mediaUrl } from "@/src/api";
 import { goBack, useGuardedClose, usePageBack } from "@/src/nav/back";
 import {
   cancelDraftMix,
@@ -63,6 +65,15 @@ import {
   pickMeasures,
   type ProductMeasures,
 } from "@/src/product-measures";
+import {
+  attributeIssue,
+  attributePayload,
+  carryDraft,
+  draftLines,
+  useCategorySchemas,
+  type AttributeDraft,
+  type SizeConfig,
+} from "@/src/product-attributes";
 import { useSession } from "@/src/session";
 import {
   LOCAL_SOUNDTRACK_ID,
@@ -123,6 +134,11 @@ export function SellFlow({
   const [pickedColors, setPickedColors] = useState<string[]>([]);
   const [pickedSizes, setPickedSizes] = useState<string[]>([]);
   const [measures, setMeasures] = useState<ProductMeasures>({});
+  /** Caractéristiques selon la catégorie (marque, RAM…), saisies telles quelles. */
+  const [attrDraft, setAttrDraft] = useState<AttributeDraft>({});
+  const { byCategory } = useCategorySchemas();
+  /** Attributs, tailles et couleurs de la catégorie ; null : ancien serveur ou hors ligne. */
+  const schema = byCategory.get(category) ?? null;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -424,6 +440,12 @@ export function SellFlow({
       showToast(`Prix minimum 1 ${currency}`, "error");
       return;
     }
+    const attrProblem = schema ? attributeIssue(schema.fields, attrDraft) : null;
+    if (attrProblem) {
+      setStep(2);
+      showToast(attrProblem, "error");
+      return;
+    }
     setBusy(true);
     setPublishProgress(8);
     try {
@@ -473,6 +495,8 @@ export function SellFlow({
           colors: pickedColors,
           sizes: pickedSizes,
           ...pickMeasures(measures),
+          // Sans schéma (ancien serveur, hors ligne) : rien n'est envoyé, rien n'est imposé.
+          ...(schema ? { attributes: attributePayload(schema.fields, attrDraft) } : {}),
           soundtrackId: publishedSoundtrackId,
           soundtrackStartMs: publishedStartMs,
           imageMotions: motions,
@@ -540,6 +564,7 @@ export function SellFlow({
       setPickedColors([]);
       setPickedSizes([]);
       setMeasures({});
+      setAttrDraft({});
       setOptionsOpen(false);
       setSoundtrackId(null);
       setSoundtrackStartMs(0);
@@ -563,6 +588,8 @@ export function SellFlow({
         router.replace("/");
       }
     } catch (cause) {
+      // Caractéristique refusée par le serveur : retour à l'étape où on la corrige.
+      if (cause instanceof ApiError && cause.body.code === "ATTRIBUTES_INVALID") setStep(2);
       showToast(
         cause instanceof Error
           ? friendlyError(cause)
@@ -634,6 +661,30 @@ export function SellFlow({
   const coverUri = cover ? (mediaUrl(cover) ?? cover) : null;
   const sizes = sizeGroups(category, pickedSizes);
   const picked = pickedColors.length + pickedSizes.length;
+  // Avec le schéma de la catégorie : couleurs et tailles seulement si utiles
+  // (une valeur déjà cochée reste visible pour pouvoir la retirer).
+  const showColors = schema ? schema.colors || pickedColors.length > 0 : true;
+  const sizeConfig: SizeConfig | null = schema
+    ? (schema.sizes ?? (pickedSizes.length ? { label: "Tailles", one: "Taille", presets: [], custom: false } : null))
+    : null;
+  const optionsTitle = schema
+    ? [showColors ? "Couleurs" : "", sizeConfig ? sizeConfig.label.toLowerCase() : ""].filter(Boolean).join(" et ")
+    : sizes.clothing || sizes.shoes
+      ? "Couleurs et tailles"
+      : "Couleurs";
+  const look: AttributeLook = {
+    text: T.text,
+    muted: T.muted,
+    border: T.border,
+    fieldBg: T.cardSoft,
+    accent: T.orange,
+    accentSoft: "rgba(255,90,31,0.16)",
+    onAccent: "#fff",
+  };
+  const fields = schema?.fields ?? [];
+  const attrProblem = fields.length ? attributeIssue(fields, attrDraft) : null;
+  const requiredCount = fields.filter((field) => field.required).length;
+  const attrLines = draftLines(fields, attrDraft);
   /** Contour orange sur le champ en cours de saisie. */
   const watch = (name: string) => ({
     onFocus: () => setFocus(name),
@@ -656,6 +707,10 @@ export function SellFlow({
     }
     if (!category) {
       showToast("Choisis une catégorie", "error");
+      return;
+    }
+    if (attrProblem) {
+      showToast(attrProblem, "error");
       return;
     }
     const invalid = measuresError(measures);
@@ -817,10 +872,38 @@ export function SellFlow({
                 value={category}
                 onChange={(next) => {
                   categoryTouched.current = true;
+                  setAttrDraft((prev) => carryDraft(prev, fields, byCategory.get(next)?.fields ?? []));
                   setCategory(next);
                 }}
               />
             </View>
+
+            {fields.length ? (
+              <View style={styles.card}>
+                <View style={styles.cardHead}>
+                  <Text style={[styles.cardTitle, styles.fill]}>Caractéristiques</Text>
+                  <Text style={[styles.badge, !attrProblem && styles.badgeDone]}>
+                    {attrProblem && requiredCount ? "À compléter" : requiredCount ? "Complet" : "Facultatif"}
+                  </Text>
+                </View>
+                <Text style={styles.label}>
+                  Ce que l’acheteur veut savoir avant d’acheter. Rien n’est obligatoire sauf les champs marqués.
+                </Text>
+                <AttributeFields
+                  fields={fields}
+                  value={attrDraft}
+                  onChange={(key, next) =>
+                    setAttrDraft((prev) => {
+                      const copy = { ...prev };
+                      if (next === undefined) delete copy[key];
+                      else copy[key] = next;
+                      return copy;
+                    })
+                  }
+                  look={look}
+                />
+              </View>
+            ) : null}
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Détails (facultatif)</Text>
@@ -836,45 +919,54 @@ export function SellFlow({
                 {...watch("details")}
               />
 
-              <Pressable
-                onPress={() => setOptionsOpen((value) => !value)}
-                style={[styles.more, picked > 0 && styles.moreOn]}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: optionsOpen }}
-              >
-                <Ionicons name="color-palette" size={20} color={T.orange} />
-                <Text style={[styles.moreTitle, styles.fill]}>
-                  {sizes.clothing || sizes.shoes ? "Couleurs et tailles" : "Couleurs"}
-                  {picked > 0 ? ` · ${picked}` : ""}
-                </Text>
-                <Ionicons
-                  name={optionsOpen ? "chevron-up" : "chevron-down"}
-                  size={18}
-                  color={T.muted}
-                />
-              </Pressable>
+              {optionsTitle ? (
+                <Pressable
+                  onPress={() => setOptionsOpen((value) => !value)}
+                  style={[styles.more, picked > 0 && styles.moreOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: optionsOpen }}
+                >
+                  <Ionicons name="color-palette" size={20} color={T.orange} />
+                  <Text style={[styles.moreTitle, styles.fill]}>
+                    {optionsTitle}
+                    {picked > 0 ? ` · ${picked}` : ""}
+                  </Text>
+                  <Ionicons
+                    name={optionsOpen ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={T.muted}
+                  />
+                </Pressable>
+              ) : null}
 
-              {optionsOpen ? (
+              {optionsOpen && optionsTitle ? (
                 <View style={styles.options}>
-                  {sizes.clothing || sizes.shoes ? <Text style={styles.label}>Couleurs</Text> : null}
-                  <View style={styles.rowWrap}>
-                    {PRESET_COLORS.map((item) => {
-                      const on = pickedColors.includes(item.name);
-                      return (
-                        <Pressable
-                          key={item.name}
-                          onPress={() => toggle(pickedColors, item.name, setPickedColors)}
-                          style={[styles.swatch, on && styles.selected]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: on }}
-                        >
-                          <ColorSwatch name={item.hex} size={28} />
-                          <Text style={styles.swatchName}>{item.name}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                  {[
+                  {showColors && (schema ? sizeConfig : sizes.clothing || sizes.shoes) ? (
+                    <Text style={styles.label}>Couleurs</Text>
+                  ) : null}
+                  {showColors ? (
+                    <View style={styles.rowWrap}>
+                      {PRESET_COLORS.map((item) => {
+                        const on = pickedColors.includes(item.name);
+                        return (
+                          <Pressable
+                            key={item.name}
+                            onPress={() => toggle(pickedColors, item.name, setPickedColors)}
+                            style={[styles.swatch, on && styles.selected]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
+                          >
+                            <ColorSwatch name={item.hex} size={28} />
+                            <Text style={styles.swatchName}>{item.name}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                  {sizeConfig ? (
+                    <SizeOptions config={sizeConfig} value={pickedSizes} onChange={setPickedSizes} look={look} />
+                  ) : null}
+                  {schema ? null : [
                     { label: "Tailles vêtements", list: CLOTHING_SIZES, shown: sizes.clothing },
                     { label: "Pointures", list: SHOE_SIZES, shown: sizes.shoes },
                   ]
@@ -952,8 +1044,15 @@ export function SellFlow({
                   </View>
                 ) : null}
                 {pickedSizes.length > 0 ? (
-                  <Text style={styles.previewMeta}>Tailles : {pickedSizes.join(", ")}</Text>
+                  <Text style={styles.previewMeta}>
+                    {sizeConfig?.label ?? "Tailles"} : {pickedSizes.join(", ")}
+                  </Text>
                 ) : null}
+                {attrLines.map((line) => (
+                  <Text key={line.key} style={styles.previewMeta}>
+                    {line.label} : {line.text}
+                  </Text>
+                ))}
                 {formatMeasures(measures) ? (
                   <Text style={styles.previewMeta}>
                     Poids et dimensions : {formatMeasures(measures)}

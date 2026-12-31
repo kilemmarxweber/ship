@@ -28,6 +28,10 @@ export type Product = {
   images: string[];
   colors: string[];
   sizes: string[];
+  /** Fiche : caractéristiques selon la catégorie (marque, RAM…), déjà en texte. */
+  attributeLines?: { key: string; label: string; text: string }[];
+  /** Titre des tailles côté acheteur (« Pointure », « Dimension ») ; absent : « Taille ». */
+  sizeLabel?: string | null;
   /** Poids et dimensions d’un article, facultatifs (src/product-measures.ts). */
   weightGrams?: number | null;
   lengthCm?: number | null;

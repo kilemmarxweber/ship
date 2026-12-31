@@ -56,6 +56,14 @@ import {
   type AttributeValue,
   type DraftValue,
 } from "@/src/product-attributes";
+import {
+  editsFromVariants,
+  variantIssue,
+  variantPayload,
+  variantRows,
+  type VariantEdits,
+} from "@/src/variants";
+import { VariantEditor } from "@/components/publish/VariantEditor";
 import { measuresError, pickMeasures } from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import { HAIRLINE } from "@/src/theme";
@@ -139,6 +147,11 @@ export function SellerProductsScreen() {
   // Caractéristiques : seules les retouches sont gardées (null = vidé). Sans
   // retouche, rien n'est envoyé et un ancien article reste tel quel.
   const [attrEdits, setAttrEdits] = useState<Record<string, DraftValue | null>>({});
+  // Variantes : envoyées seulement si le vendeur y touche (sinon une vente
+  // faite pendant l'édition serait écrasée par l'ancien stock).
+  const [variantsOn, setVariantsOn] = useState(false);
+  const [variantEdits, setVariantEdits] = useState<VariantEdits>({});
+  const [variantsTouched, setVariantsTouched] = useState(false);
   const { byCategory } = useCategorySchemas();
   const editFields = useMemo(
     () => (editing ? (byCategory.get(editing.category ?? "")?.fields ?? []) : []),
@@ -223,10 +236,19 @@ export function SellerProductsScreen() {
     setSoundLabel(p.soundtrack?.title ?? null);
     setMusicOpen(false);
     setAttrEdits({});
+    setVariantsOn(Boolean(p.variants?.length));
+    setVariantEdits(editsFromVariants(p.variants));
+    setVariantsTouched(false);
   }
 
+  const vRows = editing ? variantRows(editing.colors ?? [], editing.sizes ?? [], variantEdits, { price: priceText }) : [];
+  const useVariants = variantsOn && vRows.length > 0;
+
   const closeEdit = useGuardedClose(() => setEditing(null), {
-    dirty: useChanged([editing, priceText, qtyText, soundId, soundStartMs, motions, attrEdits], editing?.id ?? ""),
+    dirty: useChanged(
+      [editing, priceText, qtyText, soundId, soundStartMs, motions, attrEdits, variantsOn, variantEdits],
+      editing?.id ?? "",
+    ),
     busy,
   });
 
@@ -246,6 +268,21 @@ export function SellerProductsScreen() {
       showToast(attrProblem, "error");
       return;
     }
+    const variantProblem = useVariants && variantsTouched ? variantIssue(vRows, parseCurrency(editing.currency)) : null;
+    if (variantProblem) {
+      showToast(variantProblem, "error");
+      return;
+    }
+    // Prix et stock : par variante (si retouchées), sinon ceux de l'article.
+    const stockBody = useVariants
+      ? variantsTouched
+        ? { variants: variantPayload(vRows) }
+        : {}
+      : {
+          ...(editing.variants?.length ? { variants: [] } : {}),
+          priceCents: priceToCents(priceText),
+          quantity: parseInt(qtyText || "0", 10) || 0,
+        };
     setBusy(true);
     try {
       // Son importé du téléphone : extrait envoyé au serveur avant la mise à jour.
@@ -267,9 +304,8 @@ export function SellerProductsScreen() {
           imageMotions: normalizeMotions(editing.images.length, motions),
           title: editing.title,
           description: editing.description,
-          priceCents: priceToCents(priceText),
+          ...stockBody,
           currency: parseCurrency(editing.currency),
-          quantity: parseInt(qtyText || "0", 10) || 0,
           category: editing.category,
           ...pickMeasures(editing),
           ...(attrTouched ? { attributes: attributePayload(editFields, attrDraft) } : {}),
@@ -416,8 +452,16 @@ export function SellerProductsScreen() {
     if (!editing) return;
     const prev = parseCurrency(editing.currency);
     if (next === prev) return;
-    const apply = () =>
+    const apply = () => {
       setEditing({ ...editing, currency: next, priceCents: 0 });
+      // Autre monnaie : les prix des variantes sont à ressaisir, et renvoyés avec.
+      if (useVariants) {
+        setVariantEdits(
+          Object.fromEntries(vRows.map((row) => [row.key, { price: "", stock: row.stock, sku: row.sku }])),
+        );
+        setVariantsTouched(true);
+      }
+    };
     if (editing.priceCents > 0) {
       const sure = await askConfirm({
         title: "Changer la monnaie ?",
@@ -596,6 +640,8 @@ export function SellerProductsScreen() {
                           {item.title}
                         </Text>
                         <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                          {/* Variantes à prix différents : le plus petit, « dès ». */}
+                          {new Set(item.variants?.map((row) => row.priceCents)).size > 1 ? "dès " : ""}
                           {formatMoney(item.priceCents, item.currency)} · stock{" "}
                           {item.quantity ?? 0} ·{" "}
                           <Text
@@ -879,7 +925,7 @@ export function SellerProductsScreen() {
               <View style={styles.split}>
                 <View style={{ flex: 1, gap: 6 }}>
                   <Text style={[styles.label, { color: c.textMuted }]}>
-                    Prix ({editing?.currency ?? "USD"})
+                    {useVariants ? "Prix de départ" : "Prix"} ({editing?.currency ?? "USD"})
                   </Text>
                   <TextInput
                     keyboardType="decimal-pad"
@@ -896,6 +942,7 @@ export function SellerProductsScreen() {
                     ]}
                   />
                 </View>
+                {useVariants ? null : (
                 <View style={{ flex: 1, gap: 6 }}>
                   <Text style={[styles.label, { color: c.textMuted }]}>
                     Quantité
@@ -913,7 +960,24 @@ export function SellerProductsScreen() {
                     ]}
                   />
                 </View>
+                )}
               </View>
+              {vRows.length ? (
+                <VariantEditor
+                  enabled={variantsOn}
+                  onToggle={(next) => {
+                    setVariantsOn(next);
+                    setVariantsTouched(true);
+                  }}
+                  rows={vRows}
+                  onChange={(next) => {
+                    setVariantEdits(next);
+                    setVariantsTouched(true);
+                  }}
+                  currency={parseCurrency(editing?.currency)}
+                  look={look}
+                />
+              ) : null}
               {editing ? (
                 <ProductMeasuresFields
                   key={editing.id}

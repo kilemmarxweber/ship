@@ -1,3 +1,5 @@
+import type { ProductVariant } from "@/src/variants";
+
 export type ShopCard = {
   id: string;
   name: string;
@@ -32,6 +34,8 @@ export type Product = {
   attributeLines?: { key: string; label: string; text: string }[];
   /** Titre des tailles côté acheteur (« Pointure », « Dimension ») ; absent : « Taille ». */
   sizeLabel?: string | null;
+  /** Prix et stock par couleur × taille (src/variants.ts) ; vide : article simple. */
+  variants?: ProductVariant[];
   /** Poids et dimensions d’un article, facultatifs (src/product-measures.ts). */
   weightGrams?: number | null;
   lengthCm?: number | null;

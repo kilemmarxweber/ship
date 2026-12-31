@@ -62,6 +62,7 @@ import {
 } from "@/src/stock";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
+import { findVariant, firstVariant, optionInStock, variantKey } from "@/src/variants";
 import { usePartnerAccount } from "@/src/work-account";
 
 /** Fiche article : blanc, vert confiance, touches dorées. */
@@ -156,10 +157,21 @@ export default function PublishedProductScreen() {
     color: string | null;
     qty: number;
   } | null>(null);
-  const stock = product ? productStock(product) : 0;
   const mine = choice && choice.id === product?.id ? choice : null;
-  const size = mine ? mine.size : (product?.sizes[0] ?? null);
-  const color = mine ? mine.color : (product?.colors[0] ?? null);
+  // Article à variantes : la première en stock est proposée, puis son prix et son stock.
+  const variants = product?.variants;
+  const hasVariants = Boolean(variants?.length);
+  const first = firstVariant(variants);
+  const size = mine ? mine.size : first ? first.optionSize : (product?.sizes[0] ?? null);
+  const color = mine ? mine.color : first ? first.optionColor : (product?.colors[0] ?? null);
+  const variant = findVariant(variants, color, size);
+  const stock = !product
+    ? 0
+    : hasVariants
+      ? productStock({ status: product.status, quantity: variant?.quantity ?? 0 })
+      : productStock(product);
+  const shownPrice = variant?.priceCents ?? product?.priceCents ?? 0;
+  const shownCompareAt = variant ? variant.compareAtCents : product?.compareAtCents;
   const qty =
     stock <= 0 ? 0 : Math.min(Math.max(1, mine ? mine.qty : 1), stock);
   const choose = (
@@ -208,9 +220,14 @@ export default function PublishedProductScreen() {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
       );
-      // Toutes les variantes de l'article partagent le même stock.
+      // Sans variantes : un seul stock pour tout l'article ; sinon, celui de la variante.
+      const lineKey = variantKey(color, size);
       const already = cached.items
-        .filter((item) => item.productId === product.id)
+        .filter(
+          (item) =>
+            item.productId === product.id &&
+            (!hasVariants || variantKey(item.optionColor, item.optionSize) === lineKey),
+        )
         .reduce((sum, item) => sum + item.quantity, 0);
       const room = Math.max(0, stock - already);
       const addQty = Math.min(qty, room);
@@ -227,7 +244,10 @@ export default function PublishedProductScreen() {
         productId: product.id,
         quantity: addQty,
         increment: true,
-        product,
+        // Ligne affichée tout de suite : prix et stock de la variante.
+        product: variant
+          ? { ...product, priceCents: variant.priceCents, compareAtCents: variant.compareAtCents, quantity: variant.quantity }
+          : product,
         optionColor: color,
         optionSize: size,
       });
@@ -305,14 +325,14 @@ export default function PublishedProductScreen() {
   const tone = stockTone(inStock ? stock : 0, original);
   const fill = Math.max(0, Math.min(1, (inStock ? stock : 0) / original));
   const compare =
-    product?.compareAtCents && product.compareAtCents > product.priceCents
-      ? product.compareAtCents
+    shownCompareAt && shownCompareAt > shownPrice
+      ? shownCompareAt
       : null;
   const promo =
     product?.promoPercent && product.promoPercent > 0
       ? product.promoPercent
       : compare && product
-        ? Math.round((1 - product.priceCents / compare) * 100)
+        ? Math.round((1 - shownPrice / compare) * 100)
         : null;
   const views = product
     ? (product.viewsCount ?? cachedViews(queryClient, product.id) ?? 0)
@@ -488,7 +508,7 @@ export default function PublishedProductScreen() {
               <Text style={ui.title}>{product.title}</Text>
               <View style={ui.priceRow}>
                 <Text style={ui.price}>
-                  {formatMoney(product.priceCents, product.currency)}
+                  {formatMoney(shownPrice, product.currency)}
                 </Text>
                 {compare ? (
                   <Text style={ui.compare}>
@@ -658,15 +678,19 @@ export default function PublishedProductScreen() {
                     <View style={ui.chips}>
                       {product.sizes.map((s) => {
                         const on = size === s;
+                        // Épuisée dans la couleur choisie : visible, pas choisissable.
+                        const soldOut = !optionInStock(variants, color, s);
                         return (
                           <Pressable
                             key={s}
                             onPress={() => choose({ size: s })}
-                            style={[ui.chip, on && ui.chipOn]}
+                            disabled={soldOut}
+                            style={[ui.chip, on && ui.chipOn, soldOut && ui.chipSoldOut]}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
+                            accessibilityLabel={soldOut ? `${s}, épuisé` : s}
+                            accessibilityState={{ selected: on, disabled: soldOut }}
                           >
-                            <Text style={[ui.chipText, on && ui.chipTextOn]}>
+                            <Text style={[ui.chipText, on && ui.chipTextOn, soldOut && ui.chipTextSoldOut]}>
                               {s}
                             </Text>
                           </Pressable>
@@ -682,13 +706,23 @@ export default function PublishedProductScreen() {
                     <View style={ui.chips}>
                       {product.colors.map((col) => {
                         const on = color === col;
+                        const soldOut = !optionInStock(variants, col, null);
                         return (
                           <Pressable
                             key={col}
-                            onPress={() => choose({ color: col })}
-                            style={[ui.chip, on && ui.chipOn]}
+                            onPress={() => {
+                              // Taille épuisée dans cette couleur : la première encore en stock.
+                              const keep = !hasVariants || optionInStock(variants, col, size);
+                              const nextSize = keep
+                                ? size
+                                : (product.sizes.find((s) => optionInStock(variants, col, s)) ?? size);
+                              choose({ color: col, size: nextSize });
+                            }}
+                            disabled={soldOut}
+                            style={[ui.chip, on && ui.chipOn, soldOut && ui.chipSoldOut]}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
+                            accessibilityLabel={soldOut ? `${col}, épuisé` : col}
+                            accessibilityState={{ selected: on, disabled: soldOut }}
                           >
                             <ColorSwatch name={col} />
                             <Text style={[ui.chipText, on && ui.chipTextOn]}>
@@ -848,7 +882,7 @@ export default function PublishedProductScreen() {
               <Text style={ui.footLabel}>Total</Text>
               <Text style={ui.footPrice} numberOfLines={1}>
                 {formatMoney(
-                  product.priceCents * Math.max(1, qty),
+                  shownPrice * Math.max(1, qty),
                   product.currency,
                 )}
               </Text>
@@ -1123,6 +1157,8 @@ const ui = StyleSheet.create({
   chipOn: { borderColor: G.green, backgroundColor: G.greenSoft },
   chipText: { color: G.ink, fontWeight: "700", fontSize: 13 },
   chipTextOn: { color: G.green, fontWeight: "900" },
+  chipSoldOut: { opacity: 0.4 },
+  chipTextSoldOut: { textDecorationLine: "line-through" },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   qtyBtn: {
     width: 42,

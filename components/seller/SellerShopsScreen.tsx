@@ -113,7 +113,7 @@ export function SellerShopsScreen() {
           (search ? `&q=${encodeURIComponent(search)}` : ""),
       );
       // Les miens ne sont qu'en première page, hors recherche : ailleurs on les effacerait.
-      if (!search && !pageParam) rememberMyShops(token, mine);
+      if (!search && !pageParam) rememberMyShops(token, mine, { team: true });
       return mine;
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,

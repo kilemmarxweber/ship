@@ -17,7 +17,8 @@ export type MyShopsAnswer = {
   isPlatformOwner?: boolean;
 };
 
-type MyShop = { slug: string | null; kind: ShopKind | null };
+/** `team` : Business où le compte est équipier, pas propriétaire. */
+type MyShop = { slug: string | null; kind: ShopKind | null; team?: boolean };
 
 const slugKey = (slug: string) => `shop.kind:${slug}`;
 const mineKey = (token: string) => `shop.mine:${token}`;
@@ -55,17 +56,28 @@ export function shopKindOf(slug: string): ShopKind | null {
   return slug ? read<ShopKind>(slugKey(slug)) : null;
 }
 
-export function rememberMyShops(token: string | null | undefined, data: MyShopsAnswer | null | undefined) {
+/** `team` : la réponse a été demandée avec les Business où le compte est équipier. */
+export function rememberMyShops(
+  token: string | null | undefined,
+  data: MyShopsAnswer | null | undefined,
+  { team = false } = {},
+) {
   if (!token || !data?.shops) return;
   const own = new Set(data.ownShopIds ?? []);
   let list = data.shops.filter((shop) => shop.id && own.has(shop.id));
-  // Équipe d'une boutique : elle n'en est pas propriétaire mais c'est la sienne.
-  if (!list.length && !data.isPlatformOwner) list = data.shops;
+  let asTeam = false;
+  if (!list.length && !data.isPlatformOwner) {
+    // Demandée sans l'équipe, la réponse n'en dit rien : on garde ce qu'on savait.
+    if (!team && !data.shops.length && myShops(token).some((shop) => shop.team)) return;
+    // Équipe d'une boutique : elle n'en est pas propriétaire mais c'est la sienne.
+    list = data.shops;
+    asTeam = team && list.length > 0;
+  }
   if (!list.length) list = data.pendingShops ?? [];
   list.forEach(rememberShop);
   write(
     mineKey(token),
-    list.map((shop): MyShop => ({ slug: shop.slug ?? null, kind: kindOf(shop) })),
+    list.map((shop): MyShop => ({ slug: shop.slug ?? null, kind: kindOf(shop), ...(asTeam ? { team: true } : {}) })),
   );
 }
 

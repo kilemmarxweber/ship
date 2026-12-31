@@ -65,6 +65,13 @@ import {
   type VariantEdits,
 } from "@/src/variants";
 import { VariantEditor } from "@/components/publish/VariantEditor";
+import { OptionGroupsEditor } from "@/components/publish/OptionGroupsEditor";
+import {
+  draftsFromGroups,
+  optionDraftIssue,
+  optionDraftPayload,
+  type OptionGroupDraft,
+} from "@/src/options";
 import { measuresError, pickMeasures } from "@/src/product-measures";
 import { useSession } from "@/src/session";
 import { shopCan, type ShopPermission, type ShopTeamAccess } from "@/src/shop-roles";
@@ -156,6 +163,11 @@ export function SellerProductsScreen() {
   const [variantsOn, setVariantsOn] = useState(false);
   const [variantEdits, setVariantEdits] = useState<VariantEdits>({});
   const [variantsTouched, setVariantsTouched] = useState(false);
+  // Options : envoyées seulement si le vendeur y touche (ou change de devise :
+  // les suppléments suivent alors la nouvelle devise).
+  const [optionDrafts, setOptionDrafts] = useState<OptionGroupDraft[]>([]);
+  const [optionsTouched, setOptionsTouched] = useState(false);
+  const [editCurrency, setEditCurrency] = useState<string | null>(null);
   const { byCategory } = useCategorySchemas();
   const editFields = useMemo(
     () => (editing ? (byCategory.get(editing.category ?? "")?.fields ?? []) : []),
@@ -254,6 +266,9 @@ export function SellerProductsScreen() {
     setVariantsOn(Boolean(p.variants?.length));
     setVariantEdits(editsFromVariants(p.variants));
     setVariantsTouched(false);
+    setOptionDrafts(draftsFromGroups(p.optionGroups));
+    setOptionsTouched(false);
+    setEditCurrency(parseCurrency(p.currency));
   }
 
   const vRows = editing ? variantRows(editing.colors ?? [], editing.sizes ?? [], variantEdits, { price: priceText }) : [];
@@ -261,7 +276,7 @@ export function SellerProductsScreen() {
 
   const closeEdit = useGuardedClose(() => setEditing(null), {
     dirty: useChanged(
-      [editing, priceText, qtyText, soundId, soundStartMs, motions, attrEdits, variantsOn, variantEdits],
+      [editing, priceText, qtyText, soundId, soundStartMs, motions, attrEdits, variantsOn, variantEdits, optionDrafts],
       editing?.id ?? "",
     ),
     busy,
@@ -286,6 +301,13 @@ export function SellerProductsScreen() {
     const variantProblem = useVariants && variantsTouched ? variantIssue(vRows, parseCurrency(editing.currency)) : null;
     if (variantProblem) {
       showToast(variantProblem, "error");
+      return;
+    }
+    const currencyChanged = editCurrency !== null && parseCurrency(editing.currency) !== editCurrency;
+    const sendOptions = optionsTouched || (currencyChanged && optionDrafts.length > 0);
+    const optionProblem = sendOptions ? optionDraftIssue(optionDrafts) : null;
+    if (optionProblem) {
+      showToast(optionProblem, "error");
       return;
     }
     // Prix et stock : par variante (si retouchées), sinon ceux de l'article.
@@ -320,6 +342,7 @@ export function SellerProductsScreen() {
           title: editing.title,
           description: editing.description,
           ...stockBody,
+          ...(sendOptions ? { optionGroups: optionDraftPayload(optionDrafts) } : {}),
           currency: parseCurrency(editing.currency),
           category: editing.category,
           ...pickMeasures(editing),
@@ -1007,6 +1030,15 @@ export function SellerProductsScreen() {
                   look={look}
                 />
               ) : null}
+              <OptionGroupsEditor
+                value={optionDrafts}
+                onChange={(next) => {
+                  setOptionDrafts(next);
+                  setOptionsTouched(true);
+                }}
+                currency={parseCurrency(editing?.currency)}
+                look={look}
+              />
               {editing ? (
                 <ProductMeasuresFields
                   key={editing.id}

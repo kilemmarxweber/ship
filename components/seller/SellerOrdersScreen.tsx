@@ -2,6 +2,7 @@ import { Modal } from "@/components/ui/Modal";
 import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
+import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,6 +98,9 @@ type VendorOrder = {
   contactPhone: string | null;
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Accompagnements, suppléments et instructions du client. */
+  selectedOptions?: unknown;
+  buyerNote?: string | null;
   product: { title: string; images: string[] };
   buyer: { name: string; phone: string | null };
   courier: {
@@ -388,6 +392,7 @@ export function SellerOrdersScreen() {
             {variantLabel(o) ? (
               <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{variantLabel(o)}</Text>
             ) : null}
+            <OrderOptionsText options={o.selectedOptions} buyerNote={o.buyerNote} />
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
               {o.buyer.name} ·{" "}
               {o.contactPhone || o.buyer.phone || "—"}

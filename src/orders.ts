@@ -56,6 +56,9 @@ export type DeliveryEvent = {
 export type OrderDetail = {
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Accompagnements, suppléments (figés à l'achat) et instructions du client. */
+  selectedOptions?: unknown;
+  buyerNote?: string | null;
   id: string;
   status: string;
   escrowReleasedAt?: string | null;

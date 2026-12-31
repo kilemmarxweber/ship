@@ -1,4 +1,5 @@
 import type { ProductVariant } from "@/src/variants";
+import type { ProductOptionGroup } from "@/src/options";
 
 export type ShopCard = {
   id: string;
@@ -36,6 +37,8 @@ export type Product = {
   sizeLabel?: string | null;
   /** Prix et stock par couleur × taille (src/variants.ts) ; vide : article simple. */
   variants?: ProductVariant[];
+  /** Accompagnements, suppléments… (src/options.ts) ; vide : rien à choisir. */
+  optionGroups?: ProductOptionGroup[];
   /** Poids et dimensions d’un article, facultatifs (src/product-measures.ts). */
   weightGrams?: number | null;
   lengthCm?: number | null;

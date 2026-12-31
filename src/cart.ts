@@ -1,5 +1,6 @@
 import { variantKey } from "@/src/variant";
 import { formatMoney } from "@/src/format";
+import { optionsKeyOf, parseChosenOptions, type ChosenOption } from "@/src/options";
 
 export type CartProduct = {
   id: string;
@@ -22,6 +23,12 @@ export type CartItem = {
   quantity: number;
   optionColor?: string | null;
   optionSize?: string | null;
+  /** Options choisies (accompagnements, suppléments) : une ligne par combinaison. */
+  optionIds?: string[];
+  options?: ChosenOption[];
+  /** Option épuisée, retirée ou manquante : le paiement refusera la ligne. */
+  optionsProblem?: string | null;
+  buyerNote?: string | null;
   /** Son propre article : à retirer, le paiement le refuse. */
   own?: boolean;
   product: CartProduct;
@@ -95,9 +102,14 @@ export function parseCart(payload: unknown): CartPayload {
         typeof row.productId === "string" ? row.productId : product.id;
       const optionColor = typeof row.optionColor === "string" ? row.optionColor : null;
       const optionSize = typeof row.optionSize === "string" ? row.optionSize : null;
-      const key = variantKey(optionColor, optionSize);
+      const optionIds = Array.isArray(row.optionIds)
+        ? row.optionIds.filter((id): id is string => typeof id === "string")
+        : [];
+      const key = `${variantKey(optionColor, optionSize)}#${optionsKeyOf(optionIds)}`;
       const existing = items.find(
-        (item) => item.productId === productId && variantKey(item.optionColor, item.optionSize) === key,
+        (item) =>
+          item.productId === productId &&
+          `${variantKey(item.optionColor, item.optionSize)}#${optionsKeyOf(item.optionIds)}` === key,
       );
       if (existing) {
         existing.quantity += quantity;
@@ -109,6 +121,10 @@ export function parseCart(payload: unknown): CartPayload {
         quantity,
         optionColor,
         optionSize,
+        optionIds,
+        options: parseChosenOptions(row.options),
+        optionsProblem: typeof row.optionsProblem === "string" ? row.optionsProblem : null,
+        buyerNote: typeof row.buyerNote === "string" && row.buyerNote ? row.buyerNote : null,
         own: row.own === true,
         product,
       });

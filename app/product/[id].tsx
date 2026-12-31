@@ -63,6 +63,8 @@ import {
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { findVariant, firstVariant, optionInStock, variantKey } from "@/src/variants";
+import { optionsState, parseOptionGroups } from "@/src/options";
+import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
 import { usePartnerAccount } from "@/src/work-account";
 
 /** Fiche article : blanc, vert confiance, touches dorées. */
@@ -178,8 +180,22 @@ export default function PublishedProductScreen() {
     : hasVariants
       ? productStock({ status: product.status, quantity: variant?.quantity ?? 0 })
       : productStock(product);
-  const shownPrice = variant?.priceCents ?? product?.priceCents ?? 0;
-  const shownCompareAt = variant ? variant.compareAtCents : product?.compareAtCents;
+  // Options (accompagnements, suppléments) : propres à l'article affiché.
+  const optionGroups = useMemo(() => parseOptionGroups(product?.optionGroups), [product?.optionGroups]);
+  const [optionChoice, setOptionChoice] = useState<{ id: string; ids: string[]; note: string } | null>(null);
+  const myOptions = optionChoice && optionChoice.id === product?.id ? optionChoice : null;
+  const optionIds = myOptions?.ids ?? [];
+  const buyerNote = myOptions?.note ?? "";
+  const setOptions = (patch: Partial<{ ids: string[]; note: string }>) => {
+    if (!product) return;
+    setOptionChoice({ id: product.id, ids: optionIds, note: buyerNote, ...patch });
+  };
+  const options = optionsState(optionGroups, optionIds);
+  const basePrice = variant?.priceCents ?? product?.priceCents ?? 0;
+  const baseCompareAt = variant ? variant.compareAtCents : product?.compareAtCents;
+  const shownPrice = basePrice + options.optionsCents;
+  const shownCompareAt =
+    baseCompareAt != null && options.optionsCents ? baseCompareAt + options.optionsCents : baseCompareAt;
   const qty =
     stock <= 0 ? 0 : Math.min(Math.max(1, mine ? mine.qty : 1), stock);
   const choose = (
@@ -223,6 +239,10 @@ export default function PublishedProductScreen() {
       showToast(translate("productOutOfStock"), "error");
       return false;
     }
+    if (options.problem) {
+      showToast(options.problem, "warning");
+      return false;
+    }
     setPending(true);
     try {
       const cached = parseCart(
@@ -258,6 +278,9 @@ export default function PublishedProductScreen() {
           : product,
         optionColor: color,
         optionSize: size,
+        optionIds,
+        optionsCents: options.optionsCents,
+        ...(buyerNote.trim() ? { buyerNote: buyerNote.trim() } : {}),
       });
       showToast(translate("addedToBag"), "cart");
       return true;
@@ -676,6 +699,7 @@ export default function PublishedProductScreen() {
             {product.sizes.length > 0 ||
             product.colors.length > 0 ||
             (inStock && !partner && !product.own) ? (
+              <>
               <View style={ui.card}>
                 {product.sizes.length > 0 ? (
                   <View style={ui.optionBlock}>
@@ -774,6 +798,19 @@ export default function PublishedProductScreen() {
                   </View>
                 ) : null}
               </View>
+              {optionGroups.length && inStock && !partner && !product.own ? (
+                <View style={ui.card}>
+                  <ProductOptionsPicker
+                    groups={optionGroups}
+                    value={optionIds}
+                    onChange={(ids) => setOptions({ ids })}
+                    note={buyerNote}
+                    onNoteChange={(note) => setOptions({ note })}
+                    currency={product.currency}
+                  />
+                </View>
+              ) : null}
+              </>
             ) : null}
 
             {/* Vendeur : réduction, ShipBoost, ShipCreator ; après la fiche, pas au milieu. */}

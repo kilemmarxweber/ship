@@ -16,10 +16,15 @@ import { HomeButton } from "@/components/ui/HomeButton";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
+import { chosenLabel } from "@/src/options";
+import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
 
 type Line = {
   id: string;
   title: string;
+  /** Accompagnements, suppléments et instructions ; absents avec un ancien serveur. */
+  options?: { name: string; priceCents: number }[];
+  buyerNote?: string | null;
   image: string | null;
   currency: string;
   status: string;
@@ -95,7 +100,7 @@ function invoiceHtml(invoice: Invoice) {
       (shop) => `<h3>${escapeHtml(shop.name)}${shop.city ? ` · ${escapeHtml(shop.city)}` : ""}</h3><table>${shop.orders
         .map(
           (line) =>
-            `<tr><td>${escapeHtml(line.title)}</td><td>${escapeHtml(lineState(line))}</td><td style="text-align:right">${escapeHtml(formatMoney(line.totalCents, line.currency))}</td></tr>`,
+            `<tr><td>${escapeHtml([line.title, chosenLabel(line.options)].filter(Boolean).join(" · "))}</td><td>${escapeHtml(lineState(line))}</td><td style="text-align:right">${escapeHtml(formatMoney(line.totalCents, line.currency))}</td></tr>`,
         )
         .join("")}</table>`,
     )
@@ -214,6 +219,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
                     <Text numberOfLines={3} style={{ color: c.text, fontWeight: "700" }}>
                       {line.title}
                     </Text>
+                    <OrderOptionsText options={line.options} buyerNote={line.buyerNote} />
                     <Text style={muted}>
                       {line.parcel ? `Colis ${line.parcel}${line.collected ? " · chez le livreur" : ""} · ` : ""}
                       {lineState(line)}

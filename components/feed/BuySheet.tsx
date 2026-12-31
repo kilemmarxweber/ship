@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReelVideo } from "@/components/feed/ReelVideo";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
+import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
 import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
@@ -55,6 +56,7 @@ import {
   type ProductVariant,
 } from "@/src/variants";
 import { friendlyError } from "@/src/errors";
+import { optionsState, parseOptionGroups, type ProductOptionGroup } from "@/src/options";
 import { translate } from "@/src/i18n";
 import { usePartnerAccount } from "@/src/work-account";
 
@@ -144,8 +146,16 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const variant = findVariant(variants, color, size);
   // Article à variantes : prix et stock de la variante choisie.
   const left = variants.length ? Math.max(0, stock > 0 ? (variant?.quantity ?? 0) : 0) : stock;
-  const shownPrice = variant?.priceCents ?? product?.priceCents ?? 0;
-  const shownCompareAt = variant ? variant.compareAtCents : (product?.compareAtCents ?? null);
+  /** Options lues sur la fiche (le fil ne les envoie pas) et choix du client. */
+  const [optionGroups, setOptionGroups] = useState<ProductOptionGroup[]>([]);
+  const [optionIds, setOptionIds] = useState<string[]>([]);
+  const [buyerNote, setBuyerNote] = useState("");
+  const options = optionsState(optionGroups, optionIds);
+  // Le supplément des options s'ajoute au prix de l'article (ou de la variante).
+  const basePrice = variant?.priceCents ?? product?.priceCents ?? 0;
+  const baseCompareAt = variant ? variant.compareAtCents : (product?.compareAtCents ?? null);
+  const shownPrice = basePrice + options.optionsCents;
+  const shownCompareAt = baseCompareAt != null && options.optionsCents ? baseCompareAt + options.optionsCents : baseCompareAt;
   const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
@@ -177,6 +187,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         favoritedByMe?: boolean;
         own?: boolean;
         variants?: ProductVariant[];
+        optionGroups?: unknown;
       };
     }>(`/api/products/${product.id}`)
       .then((data) => {
@@ -185,6 +196,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         setStock(next);
         const list = data.product.variants ?? [];
         setVariants(list);
+        setOptionGroups(parseOptionGroups(data.product.optionGroups));
         // La première variante en stock est proposée.
         const pick = firstVariant(list);
         if (pick) {
@@ -220,6 +232,10 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       showToast(translate("productOutOfStock"), "error");
       return false;
     }
+    if (options.problem) {
+      showToast(options.problem, "warning");
+      return false;
+    }
     try {
       const cached = parseCart(
         queryClient.getQueryData(cartQueryKey(token)) ?? {},
@@ -253,6 +269,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
           : product,
         optionColor: color,
         optionSize: size,
+        optionIds,
+        optionsCents: options.optionsCents,
+        ...(buyerNote.trim() ? { buyerNote: buyerNote.trim() } : {}),
       });
       onAdded();
       return true;
@@ -771,6 +790,17 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                 </View>
               ) : null}
             </View>
+          ) : null}
+
+          {optionGroups.length && !own && !outOfStock ? (
+            <ProductOptionsPicker
+              groups={optionGroups}
+              value={optionIds}
+              onChange={setOptionIds}
+              note={buyerNote}
+              onNoteChange={setBuyerNote}
+              currency={product?.currency}
+            />
           ) : null}
 
           {outOfStock ? (

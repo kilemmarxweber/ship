@@ -2,6 +2,7 @@ import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { useLeaveGuard } from "@/src/nav/back";
 import { variantLabel } from "@/src/variant";
+import { chosenLabel } from "@/src/options";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -379,6 +380,8 @@ export default function CartScreen() {
         productId: item.productId,
         optionColor: item.optionColor,
         optionSize: item.optionSize,
+        // Même combinaison d'options : la même ligne.
+        optionIds: item.optionIds,
         quantity,
       });
       setCount(
@@ -1085,6 +1088,19 @@ function CartRow({
         </Text>
         {variantLabel(item) ? (
           <Text style={styles.meta}>{variantLabel(item)}</Text>
+        ) : null}
+        {item.options?.length ? (
+          <Text style={[styles.meta, { color: c.text, fontWeight: "600" }]} numberOfLines={3}>
+            {chosenLabel(item.options)}
+          </Text>
+        ) : null}
+        {item.buyerNote ? (
+          <Text style={[styles.meta, { color: c.textMuted, fontWeight: "400", fontStyle: "italic" }]} numberOfLines={3}>
+            « {item.buyerNote} »
+          </Text>
+        ) : null}
+        {item.optionsProblem ? (
+          <Text style={[styles.meta, styles.stockGone]}>{item.optionsProblem}</Text>
         ) : null}
         <Text
           style={[styles.meta, !inStock && styles.stockGone]}

@@ -26,6 +26,8 @@ import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresField
 import { SellCta, SellSteps } from "@/components/publish/SellKit";
 import { SizeOptions } from "@/components/publish/SizeOptions";
 import { VariantEditor } from "@/components/publish/VariantEditor";
+import { OptionGroupsEditor } from "@/components/publish/OptionGroupsEditor";
+import { optionDraftIssue, optionDraftPayload, type OptionGroupDraft } from "@/src/options";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { useWantedTheme } from "@/components/wanted/wanted-theme";
@@ -145,6 +147,8 @@ export function SellFlow({
   /** Prix, stock et référence par couleur × taille (interrupteur « selon la variante »). */
   const [variantsOn, setVariantsOn] = useState(false);
   const [variantEdits, setVariantEdits] = useState<VariantEdits>({});
+  /** Accompagnements, suppléments… choisis par le client avant d'acheter. */
+  const [optionDrafts, setOptionDrafts] = useState<OptionGroupDraft[]>([]);
   /** Caractéristiques selon la catégorie (marque, RAM…), saisies telles quelles. */
   const [attrDraft, setAttrDraft] = useState<AttributeDraft>({});
   const { byCategory } = useCategorySchemas();
@@ -260,6 +264,7 @@ export function SellFlow({
   const vRows = variantRows(pickedColors, pickedSizes, variantEdits, { price });
   const useVariants = variantsOn && vRows.length > 0;
   const vTotals = variantTotals(vRows);
+  const optionGroupCount = optionDraftPayload(optionDrafts).length;
   const priceCentsNow = useVariants ? vTotals.minCents : priceToCents(price);
   useEffect(() => {
     if (step < 2 || !video || !shopId || !startedRender) return;
@@ -430,6 +435,7 @@ export function SellFlow({
 
   async function save(status: "DRAFT" | "ACTIVE") {
     const rowsNow = useVariants ? vRows : [];
+    const optionPayload = optionDraftPayload(optionDrafts);
     // Avec variantes : le serveur garde le plus petit prix et la somme des stocks.
     const priceCents = rowsNow.length ? variantTotals(rowsNow).minCents : priceToCents(price);
     if (mediaBusy) {
@@ -516,6 +522,7 @@ export function SellFlow({
             ? Math.max(1, variantTotals(rowsNow).stock)
             : Math.max(1, Number.parseInt(quantity, 10) || 1),
           ...(rowsNow.length ? { variants: variantPayload(rowsNow) } : {}),
+          ...(optionPayload.length ? { optionGroups: optionPayload } : {}),
           category,
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           colors: pickedColors,
@@ -591,6 +598,7 @@ export function SellFlow({
       setPickedSizes([]);
       setVariantsOn(false);
       setVariantEdits({});
+      setOptionDrafts([]);
       setMeasures({});
       setAttrDraft({});
       setOptionsOpen(false);
@@ -741,6 +749,11 @@ export function SellFlow({
     const variantProblem = useVariants ? variantIssue(vRows, currency) : null;
     if (variantProblem) {
       showToast(variantProblem, "error");
+      return;
+    }
+    const optionProblem = optionDraftIssue(optionDrafts);
+    if (optionProblem) {
+      showToast(optionProblem, "error");
       return;
     }
     if (!category) {
@@ -1052,6 +1065,8 @@ export function SellFlow({
                 />
               ) : null}
 
+              <OptionGroupsEditor value={optionDrafts} onChange={setOptionDrafts} currency={currency} look={look} />
+
               <ProductMeasuresFields
                 value={measures}
                 onChange={(changed) => setMeasures((prev) => ({ ...prev, ...changed }))}
@@ -1081,6 +1096,9 @@ export function SellFlow({
                     category ? categoryLabel(category) : "Catégorie requise",
                     `Stock ${useVariants ? vTotals.stock : quantity}`,
                     ...(useVariants ? [`${vRows.length} variantes`] : []),
+                    ...(optionGroupCount
+                      ? [`${optionGroupCount} groupe${optionGroupCount > 1 ? "s" : ""} d’options`]
+                      : []),
                     shopCity,
                     `${images.length} média${images.length > 1 ? "s" : ""}`,
                     ...(soundtrackId ? ["Avec son"] : []),

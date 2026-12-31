@@ -27,6 +27,7 @@ import { useWantedTheme } from "@/components/wanted/wanted-theme";
 import { api } from "@/src/api";
 import { useRequireSession } from "@/src/require-session";
 import { useColors } from "@/src/use-colors";
+import { shopCan, type ShopTeamAccess } from "@/src/shop-roles";
 import { noShopReason, usePartnerAccount, useWorkAccount } from "@/src/work-account";
 
 export default function PublishScreen() {
@@ -40,10 +41,17 @@ export default function PublishScreen() {
     typeof params.shopId === "string" ? params.shopId : undefined;
 
   const shops = useQuery({
-    queryKey: ["my-shops", token ?? "guest"],
+    // Avec les boutiques d'équipe où le rôle permet de publier.
+    queryKey: ["my-shops", token ?? "guest", "team"],
     enabled: Boolean(token),
-    queryFn: () =>
-      api<{ shops?: SellShop[]; pendingShops?: WaitingShop[]; mainShopId?: string | null }>("/api/shops?mine=1"),
+    queryFn: async () => {
+      const data = await api<{
+        shops?: (SellShop & ShopTeamAccess)[];
+        pendingShops?: WaitingShop[];
+        mainShopId?: string | null;
+      }>("/api/shops?mine=1&team=1");
+      return { ...data, shops: (data.shops ?? []).filter((shop) => shopCan(shop, "catalog.write")) };
+    },
   });
   const shopList = shops.data?.shops ?? [];
   const hasShop = shopList.length > 0;

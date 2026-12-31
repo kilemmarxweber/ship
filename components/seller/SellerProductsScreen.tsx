@@ -29,6 +29,7 @@ import {
 import { AttributeFields, type AttributeLook } from "@/components/publish/AttributeFields";
 import { ProductMeasuresFields } from "@/components/publish/ProductMeasuresFields";
 import { ProductToolsSheet } from "@/components/seller/ProductToolsSheet";
+import { StockOnlySheet } from "@/components/seller/StockOnlySheet";
 import { ShipRewardsCard } from "@/components/seller/ShipRewardsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
@@ -66,6 +67,7 @@ import {
 import { VariantEditor } from "@/components/publish/VariantEditor";
 import { measuresError, pickMeasures } from "@/src/product-measures";
 import { useSession } from "@/src/session";
+import { shopCan, type ShopPermission, type ShopTeamAccess } from "@/src/shop-roles";
 import { HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
@@ -142,6 +144,8 @@ export function SellerProductsScreen() {
   const [soundLabel, setSoundLabel] = useState<string | null>(null);
   // Outils Réduction / ShipBoost / ShipCreator du produit choisi.
   const [toolsId, setToolsId] = useState<string | null>(null);
+  /** Gestionnaire des stocks : feuille réduite aux quantités. */
+  const [stockOf, setStockOf] = useState<SellerProduct | null>(null);
   /** Vidéo MP4 en cours de téléchargement pour le partage. */
   const [sharingId, setSharingId] = useState<string | null>(null);
   // Caractéristiques : seules les retouches sont gardées (null = vidé). Sans
@@ -192,15 +196,22 @@ export function SellerProductsScreen() {
   }
 
   const shopsQ = useQuery({
-    queryKey: ["seller-shops", token ?? "guest"],
+    // Avec les boutiques où le compte est équipier (et son rôle dans chacune).
+    queryKey: ["seller-shops", token ?? "guest", "team"],
     enabled: Boolean(token),
     queryFn: () =>
-      api<{ shops?: ShopPickerShop[]; isPlatformOwner?: boolean }>(
-        "/api/shops?mine=1",
+      api<{ shops?: (ShopPickerShop & ShopTeamAccess)[]; isPlatformOwner?: boolean }>(
+        "/api/shops?mine=1&team=1",
       ),
   });
-  const shops = shopsQ.data?.shops ?? [];
+  const shops = useMemo(() => shopsQ.data?.shops ?? [], [shopsQ.data?.shops]);
   const platform = Boolean(shopsQ.data?.isPlatformOwner);
+  // Boutons selon le rôle dans la boutique de l'article ; l'API refuse le reste.
+  const can = (item: SellerProduct, permission: ShopPermission) =>
+    shopCan(shops.find((shop) => shop.id === item.shop.id), permission);
+  const canWrite = shopId
+    ? shopCan(shops.find((shop) => shop.id === shopId), "catalog.write")
+    : shops.length === 0 || shops.some((shop) => shopCan(shop, "catalog.write"));
 
   const list = useQuery({
     queryKey: ["seller-products", token ?? "guest", shopId],
@@ -220,6 +231,10 @@ export function SellerProductsScreen() {
     return products.filter((p) => p.status === tab);
   }, [products, tab]);
   const paged = usePaged(filtered, `${shopId}-${tab}-${filtered.length}`);
+  const writable = useMemo(
+    () => products.filter((p) => shopCan(shops.find((shop) => shop.id === p.shop.id), "catalog.write")),
+    [products, shops],
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["seller-products"] });
@@ -390,7 +405,7 @@ export function SellerProductsScreen() {
   }
 
   function openRepublish() {
-    if (products.length === 0) {
+    if (writable.length === 0) {
       showToast("Aucun produit à republier", "info");
       return;
     }
@@ -409,8 +424,8 @@ export function SellerProductsScreen() {
 
   function toggleAllRepublish() {
     setSelectedIds((prev) => {
-      if (prev.size === products.length) return new Set();
-      return new Set(products.map((p) => p.id));
+      if (prev.size === writable.length) return new Set();
+      return new Set(writable.map((p) => p.id));
     });
   }
 
@@ -493,45 +508,47 @@ export function SellerProductsScreen() {
               {platform ? "Produits boutiques" : "Mes produits"}
             </Text>
             <Text style={[styles.sub, { color: c.textMuted }]}>
-              Modifier · publier · archiver · supprimer
+              {canWrite ? "Modifier · publier · archiver · supprimer" : "Consulter · changer le stock"}
             </Text>
           </View>
         </View>
-        <View style={styles.actions}>
-          <Pressable
-            onPress={openRepublish}
-            disabled={busy || products.length === 0}
-            style={[
-              styles.ghostBtn,
-              {
-                borderColor: HAIRLINE,
-                opacity: products.length === 0 ? 0.45 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={16}
-              color={c.text}
-            />
-            <Text style={[styles.ghostText, { color: c.text }]}>Republier</Text>
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              router.push(
-                shopId
-                  ? `/publish?mode=sell&shopId=${shopId}`
-                  : "/publish?mode=sell",
-              )
-            }
-            style={[styles.add, { backgroundColor: c.primary }]}
-          >
-            <Ionicons name="add" size={16} color={c.primaryForeground} />
-            <Text style={[styles.addText, { color: c.primaryForeground }]}>
-              Créer
-            </Text>
-          </Pressable>
-        </View>
+        {canWrite ? (
+          <View style={styles.actions}>
+            <Pressable
+              onPress={openRepublish}
+              disabled={busy || writable.length === 0}
+              style={[
+                styles.ghostBtn,
+                {
+                  borderColor: HAIRLINE,
+                  opacity: writable.length === 0 ? 0.45 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={16}
+                color={c.text}
+              />
+              <Text style={[styles.ghostText, { color: c.text }]}>Republier</Text>
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                router.push(
+                  shopId
+                    ? `/publish?mode=sell&shopId=${shopId}`
+                    : "/publish?mode=sell",
+                )
+              }
+              style={[styles.add, { backgroundColor: c.primary }]}
+            >
+              <Ionicons name="add" size={16} color={c.primaryForeground} />
+              <Text style={[styles.addText, { color: c.primaryForeground }]}>
+                Créer
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       {!token ? (
@@ -599,13 +616,15 @@ export function SellerProductsScreen() {
           {filtered.length === 0 ? (
             <View style={{ paddingVertical: 32, alignItems: "center", gap: 8 }}>
               <Text style={{ color: c.textMuted, textAlign: "center" }}>
-                Aucun produit —
+                {canWrite ? "Aucun produit —" : "Aucun produit"}
               </Text>
-              <Pressable onPress={() => router.push("/publish")}>
-                <Text style={{ color: c.primary, fontWeight: "800" }}>
-                  créer
-                </Text>
-              </Pressable>
+              {canWrite ? (
+                <Pressable onPress={() => router.push("/publish")}>
+                  <Text style={{ color: c.primary, fontWeight: "800" }}>
+                    créer
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : (
             <>
@@ -664,19 +683,21 @@ export function SellerProductsScreen() {
                     </View>
 
                     <View style={styles.btnRow}>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() => openEdit(item)}
-                        style={[
-                          styles.chip,
-                          { backgroundColor: "rgba(127,127,140,0.14)" },
-                        ]}
-                      >
-                        <Ionicons name="pencil" size={13} color={c.text} />
-                        <Text style={[styles.chipText, { color: c.text }]}>
-                          Modifier
-                        </Text>
-                      </Pressable>
+                      {can(item, "catalog.write") || can(item, "stock.write") ? (
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => (can(item, "catalog.write") ? openEdit(item) : setStockOf(item))}
+                          style={[
+                            styles.chip,
+                            { backgroundColor: "rgba(127,127,140,0.14)" },
+                          ]}
+                        >
+                          <Ionicons name={can(item, "catalog.write") ? "pencil" : "layers-outline"} size={13} color={c.text} />
+                          <Text style={[styles.chipText, { color: c.text }]}>
+                            {can(item, "catalog.write") ? "Modifier" : "Stock"}
+                          </Text>
+                        </Pressable>
+                      ) : null}
 
                       {item.montageStatus === "READY" && item.montageVideoUrl ? (
                         <Pressable
@@ -714,7 +735,7 @@ export function SellerProductsScreen() {
                         </View>
                       ) : null}
 
-                      {item.status === "ACTIVE" ? (
+                      {item.status === "ACTIVE" && can(item, "promo.manage") ? (
                         <Pressable
                           disabled={busy}
                           onPress={() => setToolsId(item.id)}
@@ -732,7 +753,7 @@ export function SellerProductsScreen() {
                         </Pressable>
                       ) : null}
 
-                      {item.status === "DRAFT" ? (
+                      {item.status === "DRAFT" && can(item, "catalog.write") ? (
                         <Pressable
                           disabled={busy}
                           onPress={() => void setStatus(item.id, "ACTIVE")}
@@ -754,7 +775,7 @@ export function SellerProductsScreen() {
                         </Pressable>
                       ) : null}
 
-                      {item.status === "ACTIVE" ? (
+                      {item.status === "ACTIVE" && can(item, "catalog.write") ? (
                         <Pressable
                           disabled={busy}
                           onPress={() => void setStatus(item.id, "HIDDEN")}
@@ -774,7 +795,7 @@ export function SellerProductsScreen() {
                         </Pressable>
                       ) : null}
 
-                      {item.status === "HIDDEN" ? (
+                      {item.status === "HIDDEN" && can(item, "catalog.write") ? (
                         <Pressable
                           disabled={busy}
                           onPress={() => void setStatus(item.id, "ACTIVE")}
@@ -791,7 +812,7 @@ export function SellerProductsScreen() {
                         </Pressable>
                       ) : null}
 
-                      {item.status === "SOLD" && (item.quantity ?? 0) > 0 ? (
+                      {item.status === "SOLD" && (item.quantity ?? 0) > 0 && can(item, "catalog.write") ? (
                         <Pressable
                           disabled={busy}
                           onPress={() => void setStatus(item.id, "ACTIVE")}
@@ -808,34 +829,36 @@ export function SellerProductsScreen() {
                         </Pressable>
                       ) : null}
 
-                      <Pressable
-                        disabled={busy || !item.canDelete}
-                        onPress={() => remove(item)}
-                        style={[
-                          styles.chip,
-                          {
-                            borderWidth: 1,
-                            borderColor: item.canDelete
-                              ? "rgba(255,69,58,0.45)"
-                              : HAIRLINE,
-                            opacity: item.canDelete ? 1 : 0.45,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name="trash-outline"
-                          size={13}
-                          color={item.canDelete ? "#FF453A" : c.textMuted}
-                        />
-                        <Text
+                      {can(item, "catalog.write") ? (
+                        <Pressable
+                          disabled={busy || !item.canDelete}
+                          onPress={() => remove(item)}
                           style={[
-                            styles.chipText,
-                            { color: item.canDelete ? "#FF453A" : c.textMuted },
+                            styles.chip,
+                            {
+                              borderWidth: 1,
+                              borderColor: item.canDelete
+                                ? "rgba(255,69,58,0.45)"
+                                : HAIRLINE,
+                              opacity: item.canDelete ? 1 : 0.45,
+                            },
                           ]}
                         >
-                          Supprimer
-                        </Text>
-                      </Pressable>
+                          <Ionicons
+                            name="trash-outline"
+                            size={13}
+                            color={item.canDelete ? "#FF453A" : c.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.chipText,
+                              { color: item.canDelete ? "#FF453A" : c.textMuted },
+                            ]}
+                          >
+                            Supprimer
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   </View>
                 );
@@ -854,7 +877,13 @@ export function SellerProductsScreen() {
         productId={toolsId}
         onClose={() => setToolsId(null)}
         onChanged={() => void refresh()}
+        hide={(() => {
+          const item = products.find((p) => p.id === toolsId);
+          return item && !can(item, "owner") ? (["boost"] as const) : undefined;
+        })()}
       />
+
+      <StockOnlySheet product={stockOf} onClose={() => setStockOf(null)} onSaved={refresh} />
 
       <Modal
         visible={Boolean(editing)}
@@ -1232,13 +1261,13 @@ export function SellerProductsScreen() {
               <Text
                 style={{ color: c.primary, fontWeight: "700", fontSize: 12 }}
               >
-                {selectedIds.size === products.length
+                {selectedIds.size === writable.length
                   ? "Tout désélectionner"
                   : "Tout sélectionner"}
               </Text>
             </Pressable>
             <ScrollView style={{ maxHeight: 360, marginTop: 8 }}>
-              {products.map((p) => {
+              {writable.map((p) => {
                 const checked = selectedIds.has(p.id);
                 return (
                   <Pressable

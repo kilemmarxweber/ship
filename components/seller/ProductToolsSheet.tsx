@@ -36,6 +36,7 @@ import { useColors } from "@/src/use-colors";
  */
 
 export type ProductToolsTab = "promo" | "boost" | "creator";
+const NO_TABS: readonly ProductToolsTab[] = [];
 
 type ToolProduct = {
   id: string;
@@ -137,12 +138,20 @@ export function ProductToolsSheet({
   initialTab = "promo",
   onClose,
   onChanged,
+  hide = NO_TABS,
 }: {
   productId: string | null;
   initialTab?: ProductToolsTab;
   onClose: () => void;
   onChanged?: () => void;
+  /**
+   * Onglets que le rôle ne peut pas utiliser : ShopBoost (payé avec le solde du
+   * propriétaire), Réduction (sans « promo.manage »).
+   */
+  hide?: readonly ProductToolsTab[];
 }) {
+  const shown = (["promo", "creator", "boost"] as const).filter((key) => !hide.includes(key));
+  const firstTab = hide.includes(initialTab) ? (shown[0] ?? "creator") : initialTab;
   return (
     <Modal
       visible={Boolean(productId)}
@@ -154,11 +163,12 @@ export function ProductToolsSheet({
       {productId ? (
         // Clé = produit + onglet demandé : l'onglet repart de la bonne valeur.
         <ToolsBody
-          key={`${productId}:${initialTab}`}
+          key={`${productId}:${firstTab}`}
           productId={productId}
-          initialTab={initialTab}
+          initialTab={firstTab}
           onClose={onClose}
           onChanged={onChanged}
+          hide={hide}
         />
       ) : null}
     </Modal>
@@ -170,11 +180,13 @@ function ToolsBody({
   initialTab,
   onClose,
   onChanged,
+  hide,
 }: {
   productId: string;
   initialTab: ProductToolsTab;
   onClose: () => void;
   onChanged?: () => void;
+  hide: readonly ProductToolsTab[];
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -230,7 +242,9 @@ function ToolsBody({
               ["boost", "ShopBoost", "flash"],
               ["creator", "ShopCreator", "people"],
             ] as const
-          ).map(([key, label, icon]) => {
+          )
+            .filter(([key]) => !hide.includes(key))
+            .map(([key, label, icon]) => {
             const on = tab === key;
             return (
               <Pressable

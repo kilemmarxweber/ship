@@ -89,6 +89,9 @@ type ProductWithDate = Product & {
   createdAt?: string | null;
   /** Propriétaire ou équipe de la boutique (renvoyé par le serveur). */
   canManage?: boolean;
+  /** Équipier : ShopBoost (solde du propriétaire) et Réduction selon le rôle. */
+  canBoost?: boolean;
+  canPromo?: boolean;
   /** Article de sa propre boutique : le serveur en refuse l'achat. */
   own?: boolean;
 };
@@ -120,6 +123,11 @@ export default function PublishedProductScreen() {
     queryFn: () => api<{ product?: ProductWithDate }>(`/api/products/${id}`),
   });
   const product = query.data?.product;
+  // Ancien serveur (sans ces champs) : rien de caché, comme avant les équipes.
+  const hiddenTools: ProductToolsTab[] = [
+    ...(product?.canPromo === false ? (["promo"] as const) : []),
+    ...(product?.canBoost === false ? (["boost"] as const) : []),
+  ];
   const shopId = product?.shop?.id;
   // Temps passé sur la fiche, tant qu'elle est l'écran affiché.
   useSheetDwell(product?.id ?? null, useIsFocused());
@@ -779,7 +787,9 @@ export default function PublishedProductScreen() {
                       ["boost", "ShopBoost", "flash-outline"],
                       ["creator", "ShopCreator", "people-outline"],
                     ] as const
-                  ).map(([key, label, icon]) => (
+                  )
+                    .filter(([key]) => !hiddenTools.includes(key))
+                    .map(([key, label, icon]) => (
                     <Pressable
                       key={key}
                       onPress={() => setTools(key)}
@@ -926,6 +936,7 @@ export default function PublishedProductScreen() {
               initialTab={tools ?? "promo"}
               onClose={() => setTools(null)}
               onChanged={() => void query.refetch()}
+              hide={hiddenTools}
             />
           ) : null}
         </>

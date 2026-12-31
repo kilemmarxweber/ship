@@ -61,6 +61,7 @@ import {
 } from "@/src/wallet";
 import { friendlyError } from "@/src/errors";
 import { usePartnerAccount, type WorkAccount } from "@/src/work-account";
+import { useTeamPresence } from "@/components/seller/TeamInvitations";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -311,6 +312,8 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
   const badges = Array.isArray(growth.data?.badges) ? growth.data.badges : [];
   const hasShop = (me.data?.shopIds.length ?? 0) > 0;
   const isSeller = hasShop || isPro || isOwner;
+  /** Équipier d'une boutique (ou invité) : entrée « Équipes de boutiques ». */
+  const team = useTeamPresence();
   /** Livreur ou partenaire de livraison sans boutique : rien pour vendre. */
   const work = profile.data?.work ?? null;
   const workOnly = Boolean(work?.role) && !hasShop;
@@ -1172,6 +1175,18 @@ export function ProfileSettingsPane({ onBack, tab }: { onBack?: () => void; tab?
                     onPress={needAuth(go("/shops/new" as Href))}
                   />
                 )}
+                {team.teamShops || team.invitations ? (
+                  <Row
+                    icon="people"
+                    label="Équipes de boutiques"
+                    value={
+                      team.invitations
+                        ? `${team.invitations} invitation${team.invitations > 1 ? "s" : ""}`
+                        : `${team.teamShops} boutique${team.teamShops > 1 ? "s" : ""}`
+                    }
+                    onPress={go((team.invitations && !team.teamShops ? "/shops/invitations" : "/shops") as Href)}
+                  />
+                ) : null}
                 {isOwner ? (
                   <Row
                     icon="settings"

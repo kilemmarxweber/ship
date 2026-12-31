@@ -304,6 +304,10 @@ function RootLayout() {
           <Stack.Screen name="shops/admin/[page]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="creator" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="earn" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="earn-live" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="gains" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="commission/[id]" dangerouslySingular={sameRouteId} />
+          <Stack.Screen name="quick-product" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/index" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/cgu" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="legal/aide" dangerouslySingular={sameRouteId} />

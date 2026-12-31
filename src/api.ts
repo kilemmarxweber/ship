@@ -250,13 +250,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export { isRateLimitedError, retryAfterMs };
 
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+export async function apiUpload<T>(
+  path: string,
+  form: FormData,
+  /** Part envoyée, de 0 à 1 (l'envoi passe alors par XHR, aussi sur le web). */
+  onProgress?: (sent: number) => void,
+): Promise<T> {
   const token = useSession.getState().token;
   const url = `${apiOrigin()}${path}`;
   const text =
-    Platform.OS === "web"
+    Platform.OS === "web" && !onProgress
       ? await webUpload(url, form, token)
-      : await nativeUpload(url, form, token);
+      : await nativeUpload(url, form, token, onProgress);
   return readApiBody(text) as T;
 }
 
@@ -279,13 +284,19 @@ async function webUpload(url: string, form: FormData, token: string | null) {
   return text;
 }
 
-async function nativeUpload(url: string, form: FormData, token: string | null) {
+async function nativeUpload(
+  url: string,
+  form: FormData,
+  token: string | null,
+  onProgress?: (sent: number) => void,
+) {
   const sec = await securityHeaders();
   return new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
     xhr.setRequestHeader("Accept", "application/json");
-    xhr.setRequestHeader("Origin", "shipshop://app");
+    // Le navigateur refuse qu'on lui dicte « Origin ».
+    if (Platform.OS !== "web") xhr.setRequestHeader("Origin", "shipshop://app");
     for (const [key, value] of Object.entries(sec)) {
       xhr.setRequestHeader(key, value);
     }
@@ -311,7 +322,13 @@ async function nativeUpload(url: string, form: FormData, token: string | null) {
       );
     xhr.ontimeout = () =>
       reject(new UserFacingError("timeout", "xhr.ontimeout"));
-    xhr.timeout = 120_000;
+    // Avec une barre d'avancement, une connexion lente a le temps de finir.
+    xhr.timeout = onProgress ? 600_000 : 120_000;
+    if (onProgress && xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total) onProgress(event.loaded / event.total);
+      };
+    }
     xhr.send(form);
   });
 }

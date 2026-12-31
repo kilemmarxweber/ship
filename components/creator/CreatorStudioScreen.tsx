@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, type Href } from "expo-router";
+import { router, type Href, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
     ActivityIndicator,
@@ -66,6 +66,8 @@ export function CreatorStudioScreen() {
   const [allowGuests, setAllowGuests] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pickedShopId, setPickedShopId] = useState<string | null>(null);
+  // Venu de « Vends en live » avec un Business déjà choisi.
+  const { shopId: wantedShopId } = useLocalSearchParams<{ shopId?: string }>();
   const account = useMe();
 
   const me = useQuery({
@@ -102,7 +104,7 @@ export function CreatorStudioScreen() {
   const liveShops = [...ownShops, ...promoShops];
   const canGoLive = Boolean(me.data?.canGoLive) || promoShops.length > 0;
   const shopId =
-    liveShops.find((row) => row.id === pickedShopId)?.id ??
+    liveShops.find((row) => row.id === (pickedShopId ?? wantedShopId))?.id ??
     liveShops[0]?.id ??
     null;
   const subscribers = me.data?.subscribers ?? 0;

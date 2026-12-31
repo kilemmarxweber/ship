@@ -101,8 +101,11 @@ function draftOf(edit: WantedListItem): Draft {
 export function WantedFlow({
   onBack,
   edit,
+  initialText,
 }: {
   onBack: () => void;
+  /** Phrase déjà tapée ailleurs : reprise comme titre, ou comme détails si longue. */
+  initialText?: string;
   /** Demande à corriger, tant qu'aucun vendeur n'a répondu. */
   edit?: WantedListItem;
 }) {
@@ -110,7 +113,11 @@ export function WantedFlow({
   const { T } = useWantedTheme();
   const styles = useMemo(() => makeWantedStyles(T), [T]);
   const queryClient = useQueryClient();
-  const [products, setProducts] = useState<Draft[]>([edit ? draftOf(edit) : emptyDraft()]);
+  const [products, setProducts] = useState<Draft[]>(() => {
+    if (edit) return [draftOf(edit)];
+    const text = initialText?.trim() ?? "";
+    return [{ ...emptyDraft(), ...(text.length > 80 ? { description: text } : { title: text }) }];
+  });
   const { data: geo } = useCities();
   const [pickedCity, setCity] = useState<CityChoice | null>(null);
   // La demande ne garde que le nom de la ville : on retrouve son identifiant.

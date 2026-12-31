@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ShareEarnSheet } from "@/components/creator/ShareEarnSheet";
 import { CommentsSheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { AddToCartButton } from "@/components/motion/AddToCartButton";
@@ -37,6 +38,7 @@ import { ShipButton } from "@/components/ui/ShipButton";
 import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
+import { percentLabel, type ShareableProduct } from "@/src/creator";
 import { openedCreatorLink, shareProductLink } from "@/src/creator-link";
 import { friendlyError } from "@/src/errors";
 import { useSheetDwell } from "@/src/feed-dwell";
@@ -99,6 +101,8 @@ type ProductWithDate = Product & {
   canPromo?: boolean;
   /** Article de sa propre boutique : le serveur en refuse l'achat. */
   own?: boolean;
+  /** Part reversée à la personne qui fait vendre ; 0 = article non ouvert. */
+  creatorCommissionBps?: number | null;
 };
 
 function isNew(product: ProductWithDate | undefined, now: number) {
@@ -125,6 +129,7 @@ export default function PublishedProductScreen() {
   useEffect(() => {
     if (id) openedCreatorLink(id, via);
   }, [via, id]);
+  const [sharing, setSharing] = useState<ShareableProduct | null>(null);
   // Stock toujours relu à l'ouverture de la fiche.
   const query = useQuery({
     // Compte dans la clé : « j’aime » et outils vendeur dépendent de la session.
@@ -826,6 +831,37 @@ export default function PublishedProductScreen() {
               </>
             ) : null}
 
+            {/* Gagne sans stock : partager l'article et toucher la part offerte. */}
+            {!product.canManage && !product.own && !partner && inStock && (product.creatorCommissionBps ?? 0) > 0 ? (
+              <Pressable
+                onPress={() => {
+                  if (!token) return openAuth();
+                  const priceCents = product.priceCents;
+                  const bps = product.creatorCommissionBps ?? 0;
+                  setHeld(true);
+                  setSharing({
+                    id: product.id,
+                    title: product.title,
+                    priceCents,
+                    currency: product.currency ?? "USD",
+                    bps,
+                    gainCents: Math.floor((priceCents * bps) / 10_000),
+                    shopName: product.shop?.name ?? "le Business",
+                    shopId: product.shop?.id,
+                  });
+                }}
+                style={ui.card}
+                accessibilityRole="button"
+              >
+                <Text style={ui.toolsTitle}>
+                  Gagne {formatMoney(Math.floor((product.priceCents * (product.creatorCommissionBps ?? 0)) / 10_000), product.currency)} en partageant
+                </Text>
+                <Text style={ui.hint}>
+                  {percentLabel(product.creatorCommissionBps ?? 0)} par vente venue de ton lien, sans stock.
+                </Text>
+              </Pressable>
+            ) : null}
+
             {/* Vendeur : réduction, ShipBoost, ShipCreator ; après la fiche, pas au milieu. */}
             {product.canManage ? (
               <View style={ui.card}>
@@ -842,7 +878,8 @@ export default function PublishedProductScreen() {
                     .map(([key, label, icon]) => (
                     <Pressable
                       key={key}
-                      onPress={() => setTools(key)}
+                      // La commission a son propre écran.
+                      onPress={() => (key === "creator" ? router.push(`/commission/${product.id}` as Href) : setTools(key))}
                       style={ui.toolBtn}
                       accessibilityRole="button"
                     >
@@ -969,6 +1006,13 @@ export default function PublishedProductScreen() {
           </View>
           )}
 
+          <ShareEarnSheet
+            product={sharing}
+            onClose={() => {
+              setSharing(null);
+              setHeld(false);
+            }}
+          />
           <CommentsSheet
             product={showComments ? product : null}
             onClose={() => setShowComments(false)}

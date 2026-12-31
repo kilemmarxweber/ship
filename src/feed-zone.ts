@@ -62,7 +62,7 @@ export function saveFeedZone(zone: Omit<FeedZone, "at">) {
   );
 }
 
-async function locationAlreadyAllowed() {
+export async function locationAlreadyAllowed() {
   try {
     if (Platform.OS === "web") {
       const perms = globalThis.navigator?.permissions;

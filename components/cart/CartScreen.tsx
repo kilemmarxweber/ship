@@ -41,6 +41,7 @@ import { cartQueryKey, useCart } from "@/src/cart-store";
 import { NO_CITY, placeKey, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
 import { translate } from "@/src/i18n";
 import { formatMoney } from "@/src/format";
+import { useReception } from "@/src/reception";
 import { cartAmounts } from "@/src/wallet-pin-prompt";
 import { formatDistanceM } from "@/src/tracking";
 import { isValidContactPhone } from "@/src/phone";
@@ -133,6 +134,15 @@ export default function CartScreen() {
   useLeaveGuard({ busy });
   const [fulfillmentType, setFulfillmentType] =
     useState<FulfillmentType>("PICKUP");
+  // Livraison ou retrait déjà choisi dans le volet d'achat.
+  useFocusEffect(
+    useCallback(() => {
+      const { wanted } = useReception.getState();
+      if (!wanted) return;
+      setFulfillmentType(wanted);
+      useReception.setState({ wanted: null });
+    }, []),
+  );
   // Téléphone de contact en E.164 (indicatif pays inclus).
   const [contactPhone, setContactPhone] = useState("");
   const [city, setCity] = useState<CityChoice>(NO_CITY);

@@ -8,6 +8,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -22,6 +23,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ReelVideo } from "@/components/feed/ReelVideo";
+import { Grip, MButton, useMaquette } from "@/components/maquette/kit";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ToastHost } from "@/components/Toast";
 import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
@@ -29,21 +31,22 @@ import { FavoriteButton } from "@/components/motion/FavoriteButton";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { ColorSwatch } from "@/components/ui/ColorSwatch";
 import { Modal } from "@/components/ui/Modal";
-import { ShipButton } from "@/components/ui/ShipButton";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
-import { api, isVideoUrl } from "@/src/api";
+import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { shareProductLink } from "@/src/creator-link";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
 import { useSheetDwell } from "@/src/feed-dwell";
-import { compactCount, formatMoney } from "@/src/format";
+import { formatMoney } from "@/src/format";
 import { mediaList, videoPoster, withoutVideoPosters } from "@/src/media";
 import { useGuardedClose } from "@/src/nav/back";
 import { saveCartLine } from "@/src/offline/writes";
-import { usePrefs } from "@/src/prefs";
 import { toggleProductFavorite } from "@/src/product-like";
+import { useReception, type Reception } from "@/src/reception";
 import { useSession } from "@/src/session";
+import { openShopPage } from "@/src/shop-nav";
+import { shopNoun } from "@/src/shop-words";
 import { productInStock, productStock, stockLabel } from "@/src/stock";
 import { expiryLabel } from "@/src/lots";
 import { showToast } from "@/src/toast";
@@ -65,6 +68,9 @@ import { usePartnerAccount } from "@/src/work-account";
  * Photos et vidéos de l'article, dans l'ordre (la vignette .jpg d'une
  * vidéo n'est pas une photo de plus : la vidéo elle-même est montrée).
  */
+/** Ce que le serveur sait du vendeur (absent sur un ancien serveur : rien n'est affiché). */
+type BuyInfo = { verified: boolean; area: string | null; delivered: number; cdfPerUsd: number | null };
+
 function productMediaGallery(images: string[] | null | undefined) {
   return withoutVideoPosters(mediaList(images));
 }
@@ -91,17 +97,12 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const c = useColors();
-  const theme = usePrefs((state) => state.theme);
-  const isDark = theme !== "light";
-  const mutedSurface = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+  const m = useMaquette();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);
   const galleryRef = useRef<FlatList<string>>(null);
   const zoomListRef = useRef<FlatList<string>>(null);
-
-  const compact = windowHeight < 720;
-  const panelRadius = compact ? 22 : 28;
 
   const gallery = useMemo(
     () => (product ? productMediaGallery(product.images) : []),
@@ -160,14 +161,15 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const baseCompareAt = variant ? variant.compareAtCents : (product?.compareAtCents ?? null);
   const shownPrice = basePrice + options.optionsCents;
   const shownCompareAt = baseCompareAt != null && options.optionsCents ? baseCompareAt + options.optionsCents : baseCompareAt;
-  const [soldCount, setSoldCount] = useState(product?.soldCount ?? 0);
+  const [info, setInfo] = useState<BuyInfo | null>(null);
+  const [reception, setReception] = useState<Reception>("DELIVERY");
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
   const [buying, setBuying] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [reserving, setReserving] = useState(false);
   const [liked, setLiked] = useState(Boolean(product?.likedByMe));
-  const [likesCount, setLikesCount] = useState(product?.likesCount ?? 0);
+  const [, setLikesCount] = useState(product?.likesCount ?? 0);
   const [saved, setSaved] = useState(Boolean(product?.favoritedByMe));
   /** Article de sa propre boutique : le serveur en refuse l'achat. */
   const [own, setOwn] = useState(false);
@@ -209,7 +211,6 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
           setColor(pick.optionColor);
           setSize(pick.optionSize);
         }
-        setSoldCount(data.product.soldCount ?? 0);
         setOwn(data.product.own === true);
         if (typeof data.product.likedByMe === "boolean") {
           setLiked(data.product.likedByMe);
@@ -225,6 +226,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
           return Math.min(Math.max(1, current), next);
         });
       })
+      .catch(() => undefined);
+    void api<BuyInfo>(`/api/products/${product.id}/buy-info`)
+      .then((data) => setInfo(typeof data?.verified === "boolean" ? data : null))
       .catch(() => undefined);
   }, [product]);
 
@@ -279,6 +283,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         optionsCents: options.optionsCents,
         ...(buyerNote.trim() ? { buyerNote: buyerNote.trim() } : {}),
       });
+      // Le panier reprend le mode de réception choisi ici.
+      useReception.setState({ wanted: reception });
       onAdded();
       return true;
     } catch (cause) {
@@ -496,21 +502,35 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     }
   }
 
-  const ratingLabel = useMemo(() => {
-    if (!product) return "";
-    const reviews = Math.max(soldCount, likesCount, product.commentsCount ?? 0);
-    const score =
-      likesCount <= 0
-        ? 4.5
-        : Math.min(5, 3.9 + Math.min(likesCount, 180) / 180).toFixed(1);
-    return `${score} (${compactCount(Math.max(1, reviews))} avis)`;
-  }, [product, soldCount, likesCount]);
-
   const busy = pending || buying || chatting || reserving;
   const close = useGuardedClose(onClose, { busy: pending || buying || reserving });
   const outOfStock = left <= 0;
   const hasColors = Boolean(product?.colors?.length);
   const hasSizes = Boolean(product?.sizes?.length);
+  const stockLine = outOfStock ? stockLabel(0) : left <= 5 ? `Plus que ${left} en stock` : "En stock";
+  // Indication seulement : la commande reste dans la monnaie de l'article.
+  const inFrancs =
+    info?.cdfPerUsd && (product?.currency ?? "USD") === "USD"
+      ? `≈ ${Math.round((shownPrice * info.cdfPerUsd) / 100).toLocaleString("fr-FR")} FC`
+      : null;
+  const sellerLine = [info?.area, info?.delivered ? `${info.delivered} ventes livrées` : null].filter(Boolean).join(" · ");
+  const receptionCard = (value: Reception, label: string, hint: string) => {
+    const on = reception === value;
+    return (
+      <Pressable
+        onPress={() => setReception(value)}
+        style={[styles.reception, { borderColor: on ? m.green : m.border, borderWidth: on ? 2 : 1 }, on && { backgroundColor: m.greenSoft }]}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: on }}
+      >
+        <View style={styles.receptionHead}>
+          <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={16} color={on ? m.green : m.muted} />
+          <Text style={[styles.receptionLabel, { color: m.text }]}>{label}</Text>
+        </View>
+        <Text style={[styles.receptionHint, { color: m.muted }]}>{hint}</Text>
+      </Pressable>
+    );
+  };
 
   return (
     <Modal
@@ -667,203 +687,227 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         <View
           style={[
             styles.panel,
-            compact && styles.panelCompact,
             {
-              backgroundColor: c.sheet,
-              borderTopLeftRadius: panelRadius,
-              borderTopRightRadius: panelRadius,
-              marginTop: -panelRadius,
-              paddingBottom: Math.max(8, insets.bottom + 4),
+              backgroundColor: m.surface,
+              borderTopColor: m.line,
+              maxHeight: Math.round(windowHeight * 0.7),
+              paddingBottom: Math.max(16, insets.bottom + 8),
             },
           ]}
         >
-          <Text
-            style={[styles.title, compact && styles.titleSm, { color: c.text }]}
-            numberOfLines={1}
-          >
-            {product?.title ?? ""}
-          </Text>
-
-          <View style={styles.metaRow}>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={12} color="#F5C518" />
-              <Text style={[styles.ratingText, { color: c.textMuted }]}>
-                {ratingLabel}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.price,
-                compact && styles.priceSm,
-                { color: c.emerald },
-              ]}
-            >
-              {product ? formatMoney(shownPrice, product.currency) : ""}
-            </Text>
-          </View>
-
-          {product && shownCompareAt && shownCompareAt > shownPrice ? (
-            <Text style={[styles.compare, { color: c.textMuted }]}>
-              {formatMoney(shownCompareAt, product.currency)}
-            </Text>
-          ) : null}
-
-          {hasColors || hasSizes ? (
-            <View style={styles.optionsRow}>
-              {hasColors ? (
-                <View
-                  style={[styles.optionCol, hasSizes && styles.optionColHalf]}
-                >
-                  <Text style={[styles.optionLabel, { color: c.textMuted }]}>
-                    Couleur{color ? ` · ${color}` : ""}
+          <Grip m={m} />
+          <ScrollView style={styles.panelScroll} contentContainerStyle={styles.panelBody} showsVerticalScrollIndicator={false}>
+            <View style={styles.head}>
+              <View style={[styles.thumb, { backgroundColor: m.tile }]}>
+                {photos[0] ? (
+                  <Image source={{ uri: photos[0] }} style={styles.fill} contentFit="cover" />
+                ) : (
+                  <Ionicons name="videocam-outline" size={22} color={m.muted} />
+                )}
+              </View>
+              <View style={styles.headText}>
+                <Text style={[styles.title, m.title, { color: m.text }]} numberOfLines={2}>
+                  {product?.title ?? ""}
+                </Text>
+                <View style={styles.priceRow}>
+                  <Text style={[styles.price, { color: m.green }]}>
+                    {product ? formatMoney(shownPrice, product.currency) : ""}
                   </Text>
-                  <View style={styles.swatches}>
-                    {product!.colors.map((item) => {
-                      const selected = color === item;
-                      const soldOut = !optionInStock(variants, item, null);
-                      return (
-                        <Pressable
-                          key={item}
-                          onPress={() => {
-                            setColor(item);
-                            // Taille épuisée dans cette couleur : la première encore en stock.
-                            if (variants.length && !optionInStock(variants, item, size)) {
-                              const next = product!.sizes.find((s) => optionInStock(variants, item, s));
-                              if (next) setSize(next);
-                            }
-                          }}
-                          disabled={soldOut}
-                          accessibilityLabel={soldOut ? `${item}, épuisé` : item}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected, disabled: soldOut }}
-                          style={[
-                            styles.swatchWrap,
-                            selected && {
-                              borderColor: isDark ? "#FFFFFF" : c.ink,
-                            },
-                            soldOut && styles.soldOut,
-                          ]}
-                        >
-                          <ColorSwatch name={item} size={20} />
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  {product && shownCompareAt && shownCompareAt > shownPrice ? (
+                    <Text style={[styles.compare, { color: m.muted }]}>{formatMoney(shownCompareAt, product.currency)}</Text>
+                  ) : null}
+                  {inFrancs ? <Text style={[styles.francs, { color: m.muted }]}>{inFrancs}</Text> : null}
                 </View>
-              ) : null}
-
-              {hasSizes ? (
-                <View
-                  style={[styles.optionCol, hasColors && styles.optionColHalf]}
-                >
-                  <Text style={[styles.optionLabel, { color: c.textMuted }]}>
-                    Taille{size ? ` · ${size}` : ""}
-                  </Text>
-                  <View style={styles.chips}>
-                    {product!.sizes.map((item) => {
-                      const on = size === item;
-                      const soldOut = !optionInStock(variants, color, item);
-                      return (
-                        <Pressable
-                          key={item}
-                          onPress={() => setSize(item)}
-                          disabled={soldOut}
-                          accessibilityRole="button"
-                          accessibilityLabel={soldOut ? `${item}, épuisé` : item}
-                          accessibilityState={{ selected: on, disabled: soldOut }}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: on ? c.emerald : mutedSurface,
-                            },
-                            soldOut && styles.soldOut,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              { color: on ? "#FFFFFF" : c.text },
-                              soldOut && styles.soldOutText,
-                            ]}
-                          >
-                            {item}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ) : null}
+                <Text style={[styles.stockLine, { color: outOfStock ? "#ff6b6b" : left <= 5 ? m.orangeSoft : m.muted }]}>
+                  {stockLine}
+                </Text>
+              </View>
             </View>
-          ) : null}
 
-          {optionGroups.length && !own && !outOfStock ? (
-            <ProductOptionsPicker
-              groups={optionGroups}
-              value={optionIds}
-              onChange={setOptionIds}
-              note={buyerNote}
-              onNoteChange={setBuyerNote}
-              currency={product?.currency}
-            />
-          ) : null}
+            {product ? (
+              <View style={[styles.seller, { backgroundColor: m.surface2 }]}>
+                <View style={[styles.avatar, { backgroundColor: m.orange }]}>
+                  {product.shop.logoUrl ? (
+                    <Image source={{ uri: mediaUrl(product.shop.logoUrl) ?? undefined }} style={styles.fill} contentFit="cover" />
+                  ) : (
+                    <Text style={[styles.initials, { color: m.onAccent }]}>{product.shop.name.slice(0, 2).toUpperCase()}</Text>
+                  )}
+                </View>
+                <View style={styles.headText}>
+                  <View style={styles.sellerName}>
+                    <Text style={[styles.sellerLabel, { color: m.text }]} numberOfLines={1}>
+                      {product.shop.name}
+                    </Text>
+                    {info?.verified ? (
+                      <View style={[styles.badge, { backgroundColor: m.green }]}>
+                        <Ionicons name="checkmark" size={11} color={m.onAccent} />
+                        <Text style={[styles.badgeText, { color: m.onAccent }]}>Vérifié</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  {sellerLine ? <Text style={[styles.sellerMeta, { color: m.muted }]}>{sellerLine}</Text> : null}
+                </View>
+                {product.shop.slug ? (
+                  <Pressable
+                    onPress={() => {
+                      setLeaving(true);
+                      openShopPage(product.shop);
+                    }}
+                    hitSlop={10}
+                    accessibilityRole="link"
+                  >
+                    <Text style={[styles.shopLink, { color: m.green }]}>{shopNoun(product.shop.businessType).one}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
-          {outOfStock ? (
-            <Text style={[styles.stockHint, { color: "#ff8a8a" }]}>
-              {stockLabel(0)}
-            </Text>
-          ) : expiry ? (
-            <Text style={[styles.stockHint, { color: c.textMuted }]}>Péremption : {expiry}</Text>
-          ) : null}
+            {hasColors ? (
+              <View style={styles.block}>
+                <Text style={[styles.blockLabel, { color: m.muted }]}>Couleur{color ? ` · ${color}` : ""}</Text>
+                <View style={styles.swatches}>
+                  {product!.colors.map((item) => {
+                    const selected = color === item;
+                    const soldOut = !optionInStock(variants, item, null);
+                    return (
+                      <Pressable
+                        key={item}
+                        onPress={() => {
+                          setColor(item);
+                          // Taille épuisée dans cette couleur : la première encore en stock.
+                          if (variants.length && !optionInStock(variants, item, size)) {
+                            const next = product!.sizes.find((s) => optionInStock(variants, item, s));
+                            if (next) setSize(next);
+                          }
+                        }}
+                        disabled={soldOut}
+                        accessibilityLabel={soldOut ? `${item}, épuisé` : item}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: soldOut }}
+                        style={[styles.swatchWrap, selected && { borderColor: m.orange }, soldOut && styles.soldOut]}
+                      >
+                        <ColorSwatch name={item} size={24} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {hasSizes ? (
+              <View style={styles.block}>
+                <Text style={[styles.blockLabel, { color: m.muted }]}>{product!.sizeLabel || "Taille"}</Text>
+                <View style={styles.chips}>
+                  {product!.sizes.map((item) => {
+                    const on = size === item;
+                    const soldOut = !optionInStock(variants, color, item);
+                    return (
+                      <Pressable
+                        key={item}
+                        onPress={() => setSize(item)}
+                        disabled={soldOut}
+                        accessibilityRole="button"
+                        accessibilityLabel={soldOut ? `${item}, épuisé` : item}
+                        accessibilityState={{ selected: on, disabled: soldOut }}
+                        style={[
+                          styles.chip,
+                          { borderColor: on ? m.orange : m.border, borderWidth: on ? 2 : 1 },
+                          on && { backgroundColor: m.orangeTint },
+                          soldOut && styles.soldOut,
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: soldOut ? m.muted : m.text }, soldOut && styles.soldOutText]}>
+                          {item}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {optionGroups.length && !own && !outOfStock ? (
+              <ProductOptionsPicker
+                groups={optionGroups}
+                value={optionIds}
+                onChange={setOptionIds}
+                note={buyerNote}
+                onNoteChange={setBuyerNote}
+                currency={product?.currency}
+              />
+            ) : null}
+
+            {!own && !outOfStock ? (
+              <View style={styles.block}>
+                <Text style={[styles.blockLabel, { color: m.muted }]}>Réception</Text>
+                <View style={styles.row}>
+                  {receptionCard("DELIVERY", "Livraison", "Frais calculés au panier")}
+                  {receptionCard("PICKUP", "Retrait", info?.area ? `Sur place, ${info.area}` : "Sur place")}
+                </View>
+              </View>
+            ) : null}
+
+            {expiry && !outOfStock ? (
+              <Text style={[styles.receptionHint, { color: m.muted }]}>Péremption : {expiry}</Text>
+            ) : null}
+          </ScrollView>
 
           {own ? (
-            <Text style={[styles.ownNote, { color: c.textMuted }]}>{translate("ownProduct")}</Text>
+            <Text style={[styles.ownNote, { color: m.muted }]}>{translate("ownProduct")}</Text>
           ) : (
-          <View style={styles.ctaStack}>
-            <View style={styles.ctaRow}>
-              <ShipButton
-                label="Discuter"
-                icon="chatbubble-ellipses-outline"
-                variant="ghost"
-                onPress={() => void onDiscuss()}
-                busy={chatting}
-                disabled={busy}
-                style={styles.ctaThird}
-                accessibilityLabel="Discuter avec le vendeur"
-              />
-              <ShipButton
-                label="Réserver"
-                icon="time-outline"
-                variant="green"
-                onPress={() => void onReserve()}
-                busy={reserving}
-                disabled={busy || outOfStock}
-                style={styles.ctaThird}
-                accessibilityLabel="Réserver le produit"
-              />
+            <View style={styles.ctaStack}>
+              <View style={styles.trust}>
+                <Ionicons name="shield-checkmark-outline" size={16} color={m.green} />
+                <Text style={[styles.trustText, { color: m.muted }]}>Portefeuille (mobile money) · code de remise</Text>
+              </View>
+              <View style={styles.row}>
+                <MButton
+                  m={m}
+                  label={outOfStock ? "Rupture de stock" : `Commander · ${product ? formatMoney(shownPrice, product.currency) : ""}`}
+                  onPress={() => void onBuyNow()}
+                  busy={buying}
+                  disabled={busy || outOfStock}
+                  style={styles.grow}
+                  accessibilityLabel="Commander maintenant"
+                />
+                <Pressable
+                  onPress={() => void onAddToBag()}
+                  disabled={busy || outOfStock}
+                  style={[styles.bag, { borderColor: m.border }, (busy || outOfStock) && styles.soldOut]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajouter au sac"
+                  accessibilityState={{ busy: pending, disabled: busy || outOfStock }}
+                >
+                  <Ionicons name={added ? "checkmark" : "bag-handle-outline"} size={22} color={added ? m.green : m.text} />
+                </Pressable>
+              </View>
+              <View style={styles.row}>
+                <MButton
+                  m={m}
+                  kind="outline"
+                  height={46}
+                  label="Discuter"
+                  icon="chatbubble-outline"
+                  onPress={() => void onDiscuss()}
+                  busy={chatting}
+                  disabled={busy}
+                  style={styles.grow}
+                  accessibilityLabel="Discuter avec le vendeur"
+                />
+                <MButton
+                  m={m}
+                  kind="outline"
+                  height={46}
+                  label="Réserver"
+                  icon="time-outline"
+                  onPress={() => void onReserve()}
+                  busy={reserving}
+                  disabled={busy || outOfStock}
+                  style={styles.grow}
+                  accessibilityLabel="Réserver le produit"
+                />
+              </View>
             </View>
-            <ShipButton
-              label={outOfStock ? "Rupture de stock" : "Acheter"}
-              icon="flash"
-              variant="orange"
-              onPress={() => void onBuyNow()}
-              busy={buying}
-              disabled={busy || outOfStock}
-              style={styles.buyNow}
-              accessibilityLabel="Acheter maintenant"
-            />
-            <ShipButton
-              label="Ajouter au sac seulement"
-              icon="bag-handle"
-              variant="white"
-              onPress={() => void onAddToBag()}
-              busy={pending}
-              success={added}
-              disabled={busy || outOfStock}
-              style={styles.bagOnly}
-              accessibilityLabel="Ajouter au sac seulement"
-            />
-          </View>
           )}
         </View>
       </View>
@@ -1153,87 +1197,64 @@ const styles = StyleSheet.create({
   panel: {
     flexGrow: 0,
     flexShrink: 0,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    gap: 8,
-    borderCurve: "continuous",
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 14,
+    marginTop: -22,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
     zIndex: 2,
   },
-  panelCompact: {
-    paddingTop: 10,
-    gap: 6,
-  },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-    lineHeight: 24,
-  },
-  titleSm: { fontSize: 17, lineHeight: 20 },
-  ratingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    flexShrink: 1,
-  },
-  ratingText: { fontSize: 11, fontWeight: "500" },
-  price: {
-    fontSize: 20,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  priceSm: { fontSize: 17 },
-  compare: {
-    fontSize: 12,
-    fontWeight: "600",
-    textDecorationLine: "line-through",
-    marginTop: -4,
-  },
-  optionsRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 14,
-    marginTop: 2,
-  },
-  optionCol: { gap: 6, flexShrink: 1 },
-  optionColHalf: { flex: 1 },
-  optionLabel: { fontSize: 11, fontWeight: "500" },
-  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  panelScroll: { flexGrow: 0, flexShrink: 1 },
+  panelBody: { gap: 14 },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  thumb: { width: 76, height: 76, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  fill: { width: "100%", height: "100%" },
+  headText: { flex: 1, minWidth: 0, gap: 4 },
+  title: { fontSize: 20, lineHeight: 24 },
+  priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 8 },
+  price: { fontSize: 24, fontWeight: "700" },
+  compare: { fontSize: 13, textDecorationLine: "line-through" },
+  francs: { fontSize: 14 },
+  stockLine: { fontSize: 13, fontWeight: "600" },
+  seller: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12 },
+  avatar: { width: 36, height: 36, borderRadius: 18, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  initials: { fontSize: 14, fontWeight: "700", textAlign: "center" },
+  sellerName: { flexDirection: "row", alignItems: "center", gap: 6 },
+  sellerLabel: { flexShrink: 1, fontSize: 14, fontWeight: "600" },
+  badge: { flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  badgeText: { fontSize: 11, fontWeight: "700" },
+  sellerMeta: { fontSize: 12 },
+  shopLink: { fontSize: 13, fontWeight: "600" },
+  block: { gap: 8 },
+  blockLabel: { fontSize: 13, fontWeight: "600" },
+  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   swatchWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
     borderColor: "transparent",
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    minWidth: 36,
-    minHeight: 32,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    paddingHorizontal: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  chipText: { fontWeight: "700", fontSize: 12 },
-  soldOut: { opacity: 0.35 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { minWidth: 52, minHeight: 44, borderRadius: 10, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
+  chipText: { fontWeight: "600", fontSize: 15, textAlign: "center" },
+  soldOut: { opacity: 0.45 },
   soldOutText: { textDecorationLine: "line-through" },
-  stockHint: { fontSize: 11, fontWeight: "600" },
+  row: { flexDirection: "row", gap: 10 },
+  grow: { flex: 1 },
+  reception: { flex: 1, gap: 2, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
+  receptionHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  receptionLabel: { fontSize: 14, fontWeight: "600" },
+  receptionHint: { fontSize: 12 },
+  trust: { flexDirection: "row", alignItems: "center", gap: 8 },
+  trustText: { flex: 1, fontSize: 12 },
   ownNote: { fontSize: 13, lineHeight: 18, textAlign: "center", paddingVertical: 14 },
-  ctaStack: { gap: 8, paddingTop: 4 },
-  ctaRow: { flexDirection: "row", gap: 8 },
-  ctaThird: { flex: 1, minHeight: 48 },
-  buyNow: { minHeight: 52 },
-  bagOnly: { minHeight: 48 },
+  ctaStack: { gap: 10 },
+  bag: { width: 52, minHeight: 52, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   zoomRoot: {
     flex: 1,
     backgroundColor: "#000",

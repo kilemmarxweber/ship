@@ -33,6 +33,8 @@ export type WantedOffer = {
     lat?: number | null;
     lng?: number | null;
     isOccasionStall?: boolean;
+    /** Business validé par l'équipe Kuetu Shop. */
+    verified?: boolean;
   } | null;
   seller?: { id: string; name: string; image?: string | null } | null;
   kycApproved?: boolean;
@@ -62,6 +64,8 @@ export type WantedListItem = {
   category: string;
   quantity?: number | null;
   status?: string;
+  createdAt?: string;
+  expiresAt?: string;
   isOwner?: boolean;
   /** Auteur seulement : aucune offre reçue. */
   canEdit?: boolean;

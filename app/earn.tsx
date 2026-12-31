@@ -1,5 +1,5 @@
-import { CreatorEarnScreen } from "@/components/creator/CreatorEarnScreen";
+import { PromoteScreen } from "@/components/creator/PromoteScreen";
 
 export default function EarnRoute() {
-  return <CreatorEarnScreen />;
+  return <PromoteScreen />;
 }

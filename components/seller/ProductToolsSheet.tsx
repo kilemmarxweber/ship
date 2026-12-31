@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CommissionTab } from "@/components/creator/CommissionTab";
 import { BoostProgressCard } from "@/components/seller/boost/BoostProgressCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
@@ -40,6 +41,7 @@ const NO_TABS: readonly ProductToolsTab[] = [];
 
 type ToolProduct = {
   id: string;
+  shopId: string;
   title: string;
   priceCents: number;
   currency: string;
@@ -102,7 +104,6 @@ const DURATIONS = [
   { label: "14 jours", hours: 336 },
   { label: "30 jours", hours: 720 },
 ];
-const CREATOR_PERCENTS = [0, 5, 10, 15, 20];
 
 function tierFor(percent: number) {
   return TIERS.find((t) => percent >= t.min && percent <= t.max) ?? null;
@@ -293,7 +294,7 @@ function ToolsBody({
             ) : tab === "boost" ? (
               <BoostTab product={product} />
             ) : (
-              <CreatorTab
+              <CommissionTab
                 key={String(product.creatorCommissionBps ?? 0)}
                 product={product}
                 onChanged={onChanged}
@@ -878,112 +879,6 @@ function BoostTab({ product }: { product: ToolProduct }) {
         busy={busy}
         onCancel={() => setConfirm(false)}
         onConfirm={() => void pay()}
-      />
-    </>
-  );
-}
-
-/* ─── ShipCreator ───────────────────────────────────────────────────── */
-
-function CreatorTab({
-  product,
-  onChanged,
-}: {
-  product: ToolProduct;
-  onChanged?: () => void;
-}) {
-  const c = useColors();
-  const queryClient = useQueryClient();
-  const current = (product.creatorCommissionBps ?? 0) / 100;
-  const [percentText, setPercentText] = useState(String(current));
-  const [busy, setBusy] = useState(false);
-
-  const value = Math.min(
-    50,
-    Math.max(0, Number(percentText.replace(",", ".")) || 0),
-  );
-  const bps = Math.round(value * 100);
-  const perSale = Math.floor((product.priceCents * bps) / 10_000);
-
-  async function save() {
-    setBusy(true);
-    try {
-      await api(`/api/products/${product.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ creatorCommissionBps: bps }),
-      });
-      showToast(
-        bps > 0
-          ? `Produit ouvert aux créateurs (${value} %)`
-          : "Produit fermé aux créateurs",
-        "success",
-      );
-      await queryClient.invalidateQueries({
-        queryKey: ["product-tools", product.id],
-      });
-      onChanged?.();
-    } catch (error) {
-      showToast(friendlyError(error, "Commission non enregistrée"), "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <Text style={[styles.body, { color: c.textMuted }]}>
-        Les créateurs qui recommandent ton produit touchent une commission sur
-        chaque vente venue de leur lien. Elle est retenue sur ton crédit quand
-        l’argent est libéré.
-      </Text>
-      <View
-        style={[
-          styles.card,
-          current > 0 ? styles.okCard : { borderColor: HAIRLINE },
-        ]}
-      >
-        <Text style={[styles.cardTitle, { color: c.text }]}>
-          {current > 0
-            ? `Ouvert aux créateurs · ${current} %`
-            : "Fermé aux créateurs"}
-        </Text>
-      </View>
-
-      <Text style={[styles.label, { color: c.text }]}>Commission créateur</Text>
-      <View style={styles.row}>
-        <TextInput
-          value={percentText}
-          onChangeText={(v) =>
-            setPercentText(v.replace(/[^0-9.,]/g, "").slice(0, 5))
-          }
-          keyboardType="decimal-pad"
-          style={[
-            styles.percentInput,
-            { color: c.text, borderColor: HAIRLINE },
-          ]}
-          accessibilityLabel="Commission créateur en pourcentage"
-        />
-        <Text style={[styles.unit, { color: c.text }]}>%</Text>
-        <View style={styles.chips}>
-          {CREATOR_PERCENTS.map((p) => (
-            <Chip
-              key={p}
-              label={p === 0 ? "Fermer" : `${p} %`}
-              on={value === p}
-              onPress={() => setPercentText(String(p))}
-            />
-          ))}
-        </View>
-      </View>
-      <Text style={[styles.muted, { color: c.textMuted }]}>
-        {bps > 0
-          ? `Soit ${formatMoney(perSale, product.currency)} par vente au prix actuel (50 % maximum).`
-          : "À 0 %, le produit n’est pas proposé aux créateurs."}
-      </Text>
-      <Primary
-        label={busy ? "…" : "Enregistrer"}
-        disabled={busy || bps === (product.creatorCommissionBps ?? 0)}
-        onPress={() => void save()}
       />
     </>
   );

@@ -38,7 +38,7 @@ export default function PublishScreen() {
   const { T } = useWantedTheme();
   const insets = useSafeAreaInsets();
   const { token, allowed } = useRequireSession();
-  const params = useLocalSearchParams<{ mode?: string; shopId?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; shopId?: string; text?: string }>();
   const mode = typeof params.mode === "string" ? params.mode : undefined;
   const initialShopId =
     typeof params.shopId === "string" ? params.shopId : undefined;
@@ -123,7 +123,11 @@ export default function PublishScreen() {
             <ActivityIndicator color={c.primary} />
           </View>
         ) : mode === "wanted" ? (
-          <WantedFlow onBack={goWanted} />
+          <WantedFlow
+            key={typeof params.text === "string" ? params.text : ""}
+            initialText={typeof params.text === "string" ? params.text : undefined}
+            onBack={goWanted}
+          />
         ) : mode === "sell" && shops.isLoading ? (
           <View style={styles.center}>
             <ActivityIndicator color={c.primary} />
@@ -185,6 +189,15 @@ export default function PublishScreen() {
                 onPress={() => router.setParams({ mode: "sell" })}
               />
             )}
+            {hasShop && !buyerOnly ? (
+              <ChoiceCard
+                icon="videocam"
+                title="Ajout rapide"
+                subtitle="Filme, mets le prix, publie — puis le suivant"
+                delay={75}
+                onPress={() => router.push("/quick-product" as Href)}
+              />
+            ) : null}
             <ChoiceCard
               icon="search"
               tint={c.emerald}

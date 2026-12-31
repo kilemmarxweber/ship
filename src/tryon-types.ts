@@ -1,6 +1,6 @@
 /**
  * Contrat essayage aligné plan VTON §7 (`POST /api/v1/tryons`).
- * Provider `client-preview` = rendu géométrique local (Kwetu Shop actuel).
+ * Provider `client-preview` = rendu géométrique local (Kuetu Shop actuel).
  * Provider `hosted` = futur FASHN / FastAPI (non branché ici).
  */
 

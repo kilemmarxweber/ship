@@ -1,5 +1,5 @@
 /**
- * Administration du transport (équipe Kwetu Shop) : mêmes données et mêmes
+ * Administration du transport (équipe Kuetu Shop) : mêmes données et mêmes
  * actions que le site (`/api/admin/transport`, `/api/admin/shipments/stats`).
  * Le serveur vérifie les droits, les montants et les chevauchements.
  */

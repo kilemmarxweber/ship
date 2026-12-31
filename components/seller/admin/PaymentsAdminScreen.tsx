@@ -177,7 +177,7 @@ export function PaymentsAdminScreen() {
       <View>
         <Text style={[styles.title, { color: c.text }]}>Paiements</Text>
         <Text style={[styles.lead, { color: c.textMuted }]}>
-          Tout l’argent qui circule sur Kwetu Shop
+          Tout l’argent qui circule sur Kuetu Shop
         </Text>
       </View>
 
@@ -265,7 +265,7 @@ export function PaymentsAdminScreen() {
           ) : active.isError ? (
             <View style={styles.empty}>
               <Text style={[styles.emptyText, { color: c.textMuted }]}>
-                Chargement impossible. Vérifiez la connexion et que ce compte est de l’équipe Kwetu Shop.
+                Chargement impossible. Vérifiez la connexion et que ce compte est de l’équipe Kuetu Shop.
               </Text>
               <Pressable onPress={() => void active.refetch()}>
                 <Text style={[styles.retry, { color: c.primary }]}>Réessayer</Text>

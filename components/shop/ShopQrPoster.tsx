@@ -131,7 +131,7 @@ export function ShopQrPoster({
               source={POSTER_LOGO}
               style={{ width: s(64), height: s(64) }}
               contentFit="contain"
-              accessibilityLabel="Kwetu Shop"
+              accessibilityLabel="Kuetu Shop"
             />
           </View>
 

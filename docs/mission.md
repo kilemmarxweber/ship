@@ -1,14 +1,14 @@
-# MISSION MAJEURE : MISE À JOUR DU PROJET EXISTANT KWETU SHOP VERS KWETU SHOP 3.0
+# MISSION MAJEURE : MISE À JOUR DU PROJET EXISTANT KUETU SHOP VERS KUETU SHOP 3.0
 
 ## 1. CONTEXTE DU PROJET
 
-Tu interviens sur un projet existant nommé KWETU SHOP.
+Tu interviens sur un projet existant nommé KUETU SHOP.
 
-Ta mission est de faire évoluer l'application actuelle en ajoutant une nouvelle version majeure appelée KWETU SHOP 3.0.
+Ta mission est de faire évoluer l'application actuelle en ajoutant une nouvelle version majeure appelée KUETU SHOP 3.0.
 
 Cette mise à jour introduit un écosystème de connexion sociale et d'importation multicanale appelé SHIPCONNECT.
 
-L'objectif est de permettre aux utilisateurs de se connecter à Kwetu Shop avec leurs comptes existants et aux vendeurs de connecter leurs boutiques externes pour récupérer leurs produits et contenus professionnels autorisés.
+L'objectif est de permettre aux utilisateurs de se connecter à Kuetu Shop avec leurs comptes existants et aux vendeurs de connecter leurs boutiques externes pour récupérer leurs produits et contenus professionnels autorisés.
 
 IMPORTANT :
 Il ne s'agit PAS de créer une nouvelle application.
@@ -58,7 +58,7 @@ Un utilisateur peut se connecter avec Google sans connecter Google Merchant Cent
 
 Un utilisateur peut utiliser Facebook pour se connecter et connecter séparément une boutique TikTok Shop.
 
-Un vendeur peut connecter plusieurs plateformes à un même compte Kwetu Shop.
+Un vendeur peut connecter plusieurs plateformes à un même compte Kuetu Shop.
 
 ## 4. SOCIAL LOGIN : CONNEXION AVEC GOOGLE, TIKTOK ET FACEBOOK
 
@@ -91,11 +91,11 @@ FACEBOOK :
 
 ### Gestion des identités
 
-Un compte Kwetu Shop doit pouvoir associer plusieurs identités sociales.
+Un compte Kuetu Shop doit pouvoir associer plusieurs identités sociales.
 
 Exemple :
 
-Compte Kwetu Shop :
+Compte Kuetu Shop :
 
 - E-mail : utilisateur@example.com.
 - Identité Google : associée.
@@ -106,7 +106,7 @@ L'utilisateur peut ensuite se connecter avec n'importe quelle identité associé
 
 ### Gestion des comptes existants
 
-Si l'utilisateur possède déjà un compte Kwetu Shop :
+Si l'utilisateur possède déjà un compte Kuetu Shop :
 
 - Identifier son compte existant.
 - Proposer une liaison sécurisée.
@@ -189,9 +189,9 @@ Prévoir :
 
 - Sélection des vidéos.
 - Prévisualisation.
-- Association à un profil Kwetu Shop.
+- Association à un profil Kuetu Shop.
 - Association à des produits existants.
-- Création de publications Kwetu Shop lorsque les autorisations et droits le permettent.
+- Création de publications Kuetu Shop lorsque les autorisations et droits le permettent.
 
 Ne pas confondre TikTok Display API avec TikTok Shop API.
 
@@ -201,7 +201,7 @@ Ne pas prétendre récupérer les produits d'une boutique commerciale avec les s
 
 Créer une intégration professionnelle distincte pour les vendeurs TikTok Shop.
 
-Objectif : permettre à un commerçant qui possède déjà une boutique TikTok Shop de retrouver ses produits dans Kwetu Shop sans les saisir manuellement.
+Objectif : permettre à un commerçant qui possède déjà une boutique TikTok Shop de retrouver ses produits dans Kuetu Shop sans les saisir manuellement.
 
 Fonctionnalités :
 
@@ -299,7 +299,7 @@ Selon les autorisations officielles disponibles :
 - Récupérer les informations de profil autorisées.
 - Consulter les médias accessibles.
 - Prévisualiser les contenus.
-- Associer des médias aux produits Kwetu Shop.
+- Associer des médias aux produits Kuetu Shop.
 - Permettre leur utilisation dans Ship It lorsque les droits le permettent.
 
 Ne pas promettre l'importation automatique de tous les produits ou publications Instagram.
@@ -322,11 +322,11 @@ Cette intégration doit rester indépendante de l'authentification Google.
 
 Créer un moteur commun pour toutes les plateformes.
 
-Toutes les données importées doivent être normalisées au format interne de Kwetu Shop.
+Toutes les données importées doivent être normalisées au format interne de Kuetu Shop.
 
 Pour chaque produit, conserver :
 
-- Identifiant Kwetu Shop.
+- Identifiant Kuetu Shop.
 - Identifiant externe.
 - Plateforme source.
 - Boutique source.
@@ -359,11 +359,11 @@ Un même produit peut exister sur TikTok Shop et Facebook.
 
 Ne pas créer automatiquement deux produits identiques sans contrôle.
 
-Prévoir une correspondance entre produits externes et produits Kwetu Shop.
+Prévoir une correspondance entre produits externes et produits Kuetu Shop.
 
 Permettre au vendeur de :
 
-- Associer deux références au même produit Kwetu Shop.
+- Associer deux références au même produit Kuetu Shop.
 - Garder deux produits séparés.
 - Vérifier les différences de prix.
 - Vérifier les différences de variantes.
@@ -400,7 +400,7 @@ Prévoir un système de propriété des champs.
 
 Exemple :
 
-- Prix géré par Kwetu Shop.
+- Prix géré par Kuetu Shop.
 - Description synchronisée depuis TikTok.
 - Images synchronisées depuis Facebook.
 - Stock géré depuis le système principal du vendeur.
@@ -420,7 +420,7 @@ Permettre :
 - Sélectionner.
 - Consulter les métadonnées.
 - Associer une vidéo à un produit.
-- Créer une publication Kwetu Shop lorsque les conditions le permettent.
+- Créer une publication Kuetu Shop lorsque les conditions le permettent.
 
 Respecter :
 
@@ -440,14 +440,14 @@ Connecter les données importées aux modules commerciaux existants.
 
 Un produit importé doit pouvoir :
 
-- Apparaître dans la boutique Kwetu Shop.
+- Apparaître dans la boutique Kuetu Shop.
 - Être associé à une ShopCard.
 - Être associé à une vidéo Ship It.
 - Être présenté dans une publication.
 - Être utilisé dans une demande ShopNeeds.
 - Être proposé par un créateur affilié.
 
-Un produit ne doit pas être publié automatiquement dans Kwetu Shop sans validation du vendeur, sauf si celui-ci a explicitement activé une règle d'importation et de publication automatique.
+Un produit ne doit pas être publié automatiquement dans Kuetu Shop sans validation du vendeur, sauf si celui-ci a explicitement activé une règle d'importation et de publication automatique.
 
 Conserver la provenance du contenu et du produit.
 
@@ -508,7 +508,7 @@ Respecter les politiques de confidentialité et les demandes de suppression des 
 
 ## 17. DESIGN UX/UI
 
-Conserver l'identité visuelle existante de Kwetu Shop.
+Conserver l'identité visuelle existante de Kuetu Shop.
 
 Utiliser :
 
@@ -693,13 +693,13 @@ Fournir :
 
 ## DIRECTIVE FINALE
 
-KWETU SHOP 3.0 doit permettre à un utilisateur de rejoindre Kwetu Shop avec son compte Google, TikTok ou Facebook.
+KUETU SHOP 3.0 doit permettre à un utilisateur de rejoindre Kuetu Shop avec son compte Google, TikTok ou Facebook.
 
-Un vendeur doit pouvoir connecter ses boutiques TikTok Shop et Facebook Business, sélectionner ses catalogues et importer ses produits dans Kwetu Shop.
+Un vendeur doit pouvoir connecter ses boutiques TikTok Shop et Facebook Business, sélectionner ses catalogues et importer ses produits dans Kuetu Shop.
 
 Ces produits doivent ensuite pouvoir être utilisés dans les boutiques, ShopCard, Ship It, ShopNeeds et les autres modules commerciaux existants.
 
-L'objectif est de faire de Kwetu Shop un réseau commercial multicanal où les vendeurs retrouvent leur catalogue existant sans ressaisir manuellement leurs produits.
+L'objectif est de faire de Kuetu Shop un réseau commercial multicanal où les vendeurs retrouvent leur catalogue existant sans ressaisir manuellement leurs produits.
 
 COMMENCER PAR L'AUDIT DU PROJET EXISTANT.
 

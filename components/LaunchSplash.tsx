@@ -29,7 +29,7 @@ export function LaunchSplash({ onPaint }: { onPaint: () => void }) {
         source={require("@/assets/images/splash-icon.png")}
         style={{ width: logo, height: logo }}
         contentFit="contain"
-        accessibilityLabel="Kwetu Shop"
+        accessibilityLabel="Kuetu Shop"
       />
       <View
         style={[styles.brand, { bottom: Math.max(28, insets.bottom + 24) }]}

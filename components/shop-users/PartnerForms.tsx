@@ -142,7 +142,7 @@ export function CourierFormSheet({
   open: boolean;
   title: string;
   submitLabel: string;
-  /** Absent : nouveau livreur, un compte Kwetu Shop sera créé pour lui. */
+  /** Absent : nouveau livreur, un compte Kuetu Shop sera créé pour lui. */
   initial?: CourierDetail;
   zones: ZoneRef[];
   /** Ville proposée à un nouveau livreur : celle de sa société. */
@@ -224,7 +224,7 @@ export function CourierFormSheet({
       message={
         initial
           ? "Le numéro est aussi l’identifiant de connexion du livreur."
-          : "Un compte Kwetu Shop est créé avec ce numéro ; son mot de passe provisoire s’affiche ensuite."
+          : "Un compte Kuetu Shop est créé avec ce numéro ; son mot de passe provisoire s’affiche ensuite."
       }
       submitLabel={submitLabel}
       busy={busy}
@@ -351,7 +351,7 @@ function FreeAddress({ text }: { text: string | null }) {
 
 // ─── Partenaire ─────────────────────────────────────────────────────────────
 
-/** Infos du partenaire. `legal` : champs légaux (équipe Kwetu Shop) ; sans `initial` : nouveau partenaire. */
+/** Infos du partenaire. `legal` : champs légaux (équipe Kuetu Shop) ; sans `initial` : nouveau partenaire. */
 export function PartnerInfoSheet({
   open,
   initial,
@@ -425,7 +425,7 @@ export function PartnerInfoSheet({
     <FormSheet
       open={open}
       title={initial ? "Modifier les informations" : "Nouveau partenaire"}
-      message={legal ? undefined : "Le nom légal et les numéros d’enregistrement se modifient par l’équipe Kwetu Shop."}
+      message={legal ? undefined : "Le nom légal et les numéros d’enregistrement se modifient par l’équipe Kuetu Shop."}
       submitLabel={initial ? "Enregistrer" : "Créer"}
       busy={busy}
       dirty={dirty}
@@ -516,7 +516,7 @@ export function PartnerInfoSheet({
       {initial ? null : (
         <FormSection
           title="Accès à l’espace partenaire"
-          hint="Facultatif. Le responsable doit déjà avoir un compte Kwetu Shop avec ce numéro."
+          hint="Facultatif. Le responsable doit déjà avoir un compte Kuetu Shop avec ce numéro."
         >
           <PhoneInput
             label="Numéro du compte responsable"
@@ -571,7 +571,7 @@ export function ReasonSheet({
   );
 }
 
-/** Saisie d'un numéro de compte Kwetu Shop (ajout d'un responsable). */
+/** Saisie d'un numéro de compte Kuetu Shop (ajout d'un responsable). */
 export function PhoneSheet({
   open,
   title,

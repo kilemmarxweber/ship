@@ -1,7 +1,7 @@
 /**
  * Fiche partenaire : A. informations, B. livreurs, C. activité,
  * D. gestion du partenariat. Vue boutique (`shop`) en lecture seule ;
- * vue gestion pour l'équipe Kwetu Shop. Un responsable du partenaire voit son
+ * vue gestion pour l'équipe Kuetu Shop. Un responsable du partenaire voit son
  * espace de travail (`PartnerWorkspace`) : courses, livreurs, coordonnées.
  */
 import { Ionicons } from "@expo/vector-icons";
@@ -147,7 +147,7 @@ export function PartnerDetailScreen({
         });
       } else {
         showToast(
-          result.attached ? "Livreur rattaché à votre flotte" : "Livreur ajouté · relié à son compte Kwetu Shop",
+          result.attached ? "Livreur rattaché à votre flotte" : "Livreur ajouté · relié à son compte Kuetu Shop",
           "success",
         );
       }
@@ -327,7 +327,7 @@ export function PartnerDetailScreen({
                   />
                 ) : (
                   <Text style={[local.muted, { color: c.textMuted }]}>
-                    Ce partenaire et ses livreurs sont gérés par l’équipe Kwetu Shop et le partenaire lui-même.
+                    Ce partenaire et ses livreurs sont gérés par l’équipe Kuetu Shop et le partenaire lui-même.
                   </Text>
                 )}
               </>
@@ -384,7 +384,7 @@ export function PartnerDetailScreen({
               <PhoneSheet
                 open
                 title="Ajouter un responsable"
-                message="La personne doit avoir un compte Kwetu Shop avec ce numéro. Elle pourra gérer les livreurs du partenaire."
+                message="La personne doit avoir un compte Kuetu Shop avec ce numéro. Elle pourra gérer les livreurs du partenaire."
                 busy={busy}
                 onClose={() => setAddingManager(false)}
                 onSubmit={(phone) =>
@@ -411,7 +411,7 @@ export function PartnerDetailScreen({
       <ConfirmDialog
         open={removeMember !== null}
         title="Retirer ce responsable ?"
-        message={`${removeMember?.name ?? ""} n’aura plus accès à l’espace partenaire. Son compte Kwetu Shop n’est pas supprimé.`}
+        message={`${removeMember?.name ?? ""} n’aura plus accès à l’espace partenaire. Son compte Kuetu Shop n’est pas supprimé.`}
         confirmLabel="Retirer"
         busy={busy}
         onCancel={() => setRemoveMember(null)}
@@ -459,14 +459,14 @@ function ManageSection({
         </>
       ) : (
         <Text style={[local.muted, { color: c.textMuted }]}>
-          La suspension, la réactivation et la fin du partenariat se décident avec l’équipe Kwetu Shop.
+          La suspension, la réactivation et la fin du partenariat se décident avec l’équipe Kuetu Shop.
         </Text>
       )}
 
       <SectionTitle label="Responsables du partenaire" />
       <Card>
         {partner.members.length === 0 ? (
-          <Text style={[local.muted, { color: c.textMuted }]}>Aucun responsable : l’équipe Kwetu Shop gère seule.</Text>
+          <Text style={[local.muted, { color: c.textMuted }]}>Aucun responsable : l’équipe Kuetu Shop gère seule.</Text>
         ) : (
           partner.members.map((member) => (
             <View key={member.id} style={local.member}>

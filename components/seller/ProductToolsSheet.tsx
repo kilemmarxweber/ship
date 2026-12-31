@@ -668,7 +668,7 @@ function BoostTab({ product }: { product: ToolProduct }) {
         Ton produit apparaît en carte « Sponsorisé » dans le fil des clients de
         la zone choisie, et revient après 5 à 10 contenus parcourus, sans
         lasser. Seules les vues réelles (carte affichée au moins 1 s) comptent.
-        Payé avec ton solde Kwetu Shop.
+        Payé avec ton solde Kuetu Shop.
       </Text>
 
       {info.active.length ? (

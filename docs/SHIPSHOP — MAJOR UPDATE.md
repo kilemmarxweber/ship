@@ -1,14 +1,14 @@
-# KWETU SHOP — MAJOR UPDATE
+# KUETU SHOP — MAJOR UPDATE
 
 # SMART NOTIFICATION ENGINE + BOOST 2.0 + SHOPSTREAK + INTELLIGENT COMMERCE ENGAGEMENT
 
 Tu es un Principal Software Architect, Senior React Native Engineer, Senior Backend Engineer et Product Engineer spécialisé dans les marketplaces commerciales.
 
-Tu dois intervenir directement dans mon projet existant KWETU SHOP.
+Tu dois intervenir directement dans mon projet existant KUETU SHOP.
 
 ## CONTEXTE DU PROJET
 
-Kwetu Shop est une application marketplace développée en React Native pour Android et iOS.
+Kuetu Shop est une application marketplace développée en React Native pour Android et iOS.
 
 Le projet possède déjà des fonctionnalités métier, notamment :
 
@@ -421,7 +421,7 @@ Ne passe à la phase suivante qu'après avoir vérifié les critères d'acceptat
 
 ## LIVRABLE FINAL
 
-Je veux un système Kwetu Shop complet, évolutif, sécurisé, documenté et opérationnel sur Android et iOS.
+Je veux un système Kuetu Shop complet, évolutif, sécurisé, documenté et opérationnel sur Android et iOS.
 
 Le résultat doit comprendre :
 
@@ -442,7 +442,7 @@ Le résultat doit comprendre :
 
 CRITÈRE FINAL DE RÉUSSITE :
 
-Un utilisateur doit pouvoir recevoir une notification pertinente sur son téléphone lorsque Kwetu Shop détecte un événement qui le concerne, même lorsque l'application est fermée, sous réserve des permissions et conditions de livraison du système.
+Un utilisateur doit pouvoir recevoir une notification pertinente sur son téléphone lorsque Kuetu Shop détecte un événement qui le concerne, même lorsque l'application est fermée, sous réserve des permissions et conditions de livraison du système.
 
 Un vendeur doit pouvoir promouvoir ses produits et sa boutique grâce à un système Boost mesurable, transparent et respectueux des préférences des acheteurs.
 

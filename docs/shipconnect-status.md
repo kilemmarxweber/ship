@@ -1,6 +1,6 @@
 # ShopConnect — Statut fonctionnalités
 
-Mis à jour avec l’implémentation KWETU SHOP 3.0 (dual-repo).
+Mis à jour avec l’implémentation KUETU SHOP 3.0 (dual-repo).
 
 ## Opérationnel (dès clés env présentes)
 

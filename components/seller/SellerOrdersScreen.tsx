@@ -413,7 +413,7 @@ export function SellerOrdersScreen() {
             ) : null}
             {awaitingClient ? (
               <Text style={{ color: "#FBBF24", fontSize: 11 }}>
-                Remis : le client doit confirmer dans Kwetu Shop
+                Remis : le client doit confirmer dans Kuetu Shop
               </Text>
             ) : null}
             {o.loss ? (
@@ -602,7 +602,7 @@ export function SellerOrdersScreen() {
             </Pressable>
           ) : null}
         </View>
-        {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+        {/* Colis parti ou déjà remis : l'annulation se demande à Kuetu Shop. */}
         {mayCancel && !canCancel && o.status !== "CANCELLED" && o.status !== "REFUNDED" ? (
           <CancelRequestCard orderId={o.id} lazy={!withCourier} />
         ) : null}

@@ -33,7 +33,7 @@ const PREVIEW_PRODUCT: Product = {
   likedByMe: false,
   shop: {
     id: "preview-shop",
-    name: "Kwetu Shop Preview",
+    name: "Kuetu Shop Preview",
     slug: "preview",
   },
 };

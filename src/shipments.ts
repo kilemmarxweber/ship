@@ -230,7 +230,7 @@ export const ACTOR_LABEL: Record<ShipmentActor, string> = {
   SHOP: "boutique",
   PARTNER: "partenaire",
   COURIER: "livreur",
-  TEAM: "équipe Kwetu Shop",
+  TEAM: "équipe Kuetu Shop",
 };
 
 export type ShipmentQuoteView = {

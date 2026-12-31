@@ -92,7 +92,7 @@ export function signUpBlockedByAge() {
 }
 
 export const AGE_TOO_YOUNG_TEXT =
-  "Tu ne peux pas encore utiliser un compte Kwetu Shop.";
+  "Tu ne peux pas encore utiliser un compte Kuetu Shop.";
 
 export function saveBirthDate(dateOfBirth: string, country: string) {
   return api<{ ok: boolean }>("/api/account/birth-date", {

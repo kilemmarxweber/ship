@@ -79,7 +79,7 @@ export function providerLabel(id: string) {
   if (id === "ORANGE") return "Orange";
   if (id === "AIRTEL") return "Airtel";
   if (id === "CARD") return "Visa / Mastercard";
-  if (id === "INTERNAL") return "Solde Kwetu Shop";
+  if (id === "INTERNAL") return "Solde Kuetu Shop";
   return id;
 }
 

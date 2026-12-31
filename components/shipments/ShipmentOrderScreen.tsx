@@ -94,7 +94,7 @@ export function ShipmentOrderScreen({
           <ShipButton label="Voir et télécharger le reçu" icon="receipt" variant="ghost" onPress={onOpenReceipt} />
         ) : null}
         {received ? <OrderIssueBlock order={order} light={light} /> : null}
-        {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+        {/* Colis parti ou déjà remis : l'annulation se demande à Kuetu Shop. */}
         <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} />
       </ScrollView>
   );

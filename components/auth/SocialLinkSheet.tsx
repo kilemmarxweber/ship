@@ -34,7 +34,7 @@ import { useColors } from "@/src/use-colors";
 const ICON = { google: "logo-google", facebook: "logo-facebook" } as const;
 
 /**
- * Google/Facebook renvoie un e-mail qui a déjà un compte Kwetu Shop : au lieu
+ * Google/Facebook renvoie un e-mail qui a déjà un compte Kuetu Shop : au lieu
  * d'un refus, on propose de relier ce réseau au compte existant, une fois
  * prouvé qu'il est bien à toi (code e-mail, mot de passe, ou adresse déjà
  * vérifiée des deux côtés). Les erreurs restent dans la feuille : un toast
@@ -133,10 +133,10 @@ export function SocialLinkSheet({
     : step === "code"
       ? `Code à 6 chiffres envoyé à ${sentTo ?? hint}.`
       : step === "password"
-        ? `Mot de passe du compte Kwetu Shop ${hint}.`
+        ? `Mot de passe du compte Kuetu Shop ${hint}.`
         : info?.quick
-          ? `${hint} a déjà un compte Kwetu Shop, vérifié aussi par ${label}. Relie-les pour te connecter en un geste.`
-          : `Un compte Kwetu Shop utilise déjà ${hint}. Confirme que c’est le tien pour y relier ${label}.`;
+          ? `${hint} a déjà un compte Kuetu Shop, vérifié aussi par ${label}. Relie-les pour te connecter en un geste.`
+          : `Un compte Kuetu Shop utilise déjà ${hint}. Confirme que c’est le tien pour y relier ${label}.`;
 
   useBackLevel(step !== "choose", toChoice, { busy });
   return (

@@ -1,5 +1,5 @@
 /**
- * Jetons de mouvement Kwetu Shop : une seule source pour les durées, ressorts
+ * Jetons de mouvement Kuetu Shop : une seule source pour les durées, ressorts
  * et amplitudes. Valeurs courtes et sobres (Android entrée de gamme).
  */
 

@@ -1,4 +1,4 @@
-# Plan de correction --- Rejeu des transferts Kwetu Shop
+# Plan de correction --- Rejeu des transferts Kuetu Shop
 
 **Statut :** implémenté (backend `shop`) — comparaison centralisée, rejeu/`P2002` → 409, soldes contrepartie masqués ; tests unitaires inclus.
 

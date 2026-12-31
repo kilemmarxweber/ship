@@ -73,7 +73,7 @@ const LANGUAGES: { value: UserLocale; label: string; code: string }[] = [
   { value: "pt", label: "Português", code: "PT" },
 ];
 
-const LOGO = require("@/assets/images/kwetu-shop-logo.png");
+const LOGO = require("@/assets/images/kuetu-shop-logo.png");
 
 /** Boutons réseaux aux couleurs de chaque marque (même rendu clair/sombre). */
 const SOCIALS: {
@@ -581,7 +581,7 @@ function AuthSheetContent({
                   minimumFontScale={0.75}
                 >
                   {/* Inscription : le grand titre est dans le formulaire. */}
-                  <Text style={{ color: c.primary }}>Kwetu </Text>
+                  <Text style={{ color: c.primary }}>Kuetu </Text>
                   <Text style={{ color: c.emerald }}>Shop</Text>
                 </Text>
               </View>
@@ -596,7 +596,7 @@ function AuthSheetContent({
                 />
                 <View style={styles.brandText}>
                   <Text style={styles.wordmark} numberOfLines={1}>
-                    <Text style={{ color: c.primary }}>Kwetu </Text>
+                    <Text style={{ color: c.primary }}>Kuetu </Text>
                     <Text style={{ color: c.emerald }}>Shop</Text>
                   </Text>
                 </View>

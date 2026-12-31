@@ -114,7 +114,7 @@ export function PlatformRevenueScreen() {
             Bénéfices plateforme
           </Text>
           <Text style={[styles.lead, { color: c.textMuted }]}>
-            Entrées Kwetu Shop, coûts CinetPay et parts partenaires
+            Entrées Kuetu Shop, coûts CinetPay et parts partenaires
           </Text>
         </View>
         <Pressable
@@ -150,7 +150,7 @@ export function PlatformRevenueScreen() {
         <>
           <View style={styles.kpiGrid}>
             <Kpi
-              label="Net Kwetu Shop"
+              label="Net Kuetu Shop"
               value={formatMoney(totals?.netUsdCents ?? 0, "USD")}
               hint="Après CinetPay"
               color={c.emerald}

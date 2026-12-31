@@ -89,7 +89,7 @@ export function DeliveryTrackingScreen({
   async function share() {
     if (!view) return;
     await Share.share({
-      message: `Ma commande Kwetu Shop #${view.order.ref} chez ${view.shop.name} : ${view.stageLabel}.`,
+      message: `Ma commande Kuetu Shop #${view.order.ref} chez ${view.shop.name} : ${view.stageLabel}.`,
     }).catch(() => undefined);
   }
 
@@ -228,7 +228,7 @@ export function DeliveryTrackingScreen({
                   style={styles.contactBtn}
                   onPress={() => router.push(`/orders/${order.id}/chat` as Href)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Écrire à ${view.courier.name} dans Kwetu Shop`}
+                  accessibilityLabel={`Écrire à ${view.courier.name} dans Kuetu Shop`}
                 >
                   <Ionicons name="chatbubble-ellipses" size={18} color={BRAND.greenDeep} />
                   <Text style={styles.contactText}>Écrire</Text>
@@ -241,7 +241,7 @@ export function DeliveryTrackingScreen({
                   if (phone) {
                     void openWhatsApp(
                       phone,
-                      `Bonjour, je vous écris au sujet de ma commande Kwetu Shop « ${order.product.title} ».`,
+                      `Bonjour, je vous écris au sujet de ma commande Kuetu Shop « ${order.product.title} ».`,
                     );
                   }
                 }}
@@ -281,7 +281,7 @@ export function DeliveryTrackingScreen({
           ) : null}
           {handedOver ? <OrderIssueBlock order={order} light /> : null}
           <ComplaintBlock orderId={order.id} buyerId={order.buyerId} light />
-          {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+          {/* Colis parti ou déjà remis : l'annulation se demande à Kuetu Shop. */}
           <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} light />
 
           {(showQrFirst || details) && qrPayload && !handedOver && needsQr ? (

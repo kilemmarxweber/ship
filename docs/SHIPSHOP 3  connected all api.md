@@ -1,10 +1,10 @@
-# KWETU SHOP 3.0 — MODULE SHIPCONNECT
+# KUETU SHOP 3.0 — MODULE SHIPCONNECT
 
 ## Connexion sociale, liaison des comptes et importation des boutiques externes
 
 ### OBJECTIF
 
-Développer un module SHIPCONNECT dans le projet existant Kwetu Shop.
+Développer un module SHIPCONNECT dans le projet existant Kuetu Shop.
 
 Ce module doit permettre aux utilisateurs de connecter leurs comptes Google, TikTok et Facebook, puis aux vendeurs d'importer leurs produits et contenus professionnels depuis les plateformes externes lorsqu'une API officielle autorise cet accès.
 
@@ -18,14 +18,14 @@ Implémenter :
 - Connexion avec TikTok via Login Kit.
 - Connexion avec Facebook via Facebook Login.
 - Inscription simplifiée.
-- Liaison de plusieurs identités sociales à un seul compte Kwetu Shop.
+- Liaison de plusieurs identités sociales à un seul compte Kuetu Shop.
 - Déconnexion d'un fournisseur.
 - Gestion des comptes déjà existants.
 - Gestion des erreurs OAuth.
 - Gestion des sessions.
 
 RÈGLE :
-Ne jamais créer deux comptes Kwetu Shop automatiquement lorsqu'un utilisateur possède déjà un compte.
+Ne jamais créer deux comptes Kuetu Shop automatiquement lorsqu'un utilisateur possède déjà un compte.
 
 Si une identité sociale correspond à un compte existant, proposer une liaison sécurisée après vérification de la propriété du compte.
 
@@ -70,7 +70,7 @@ Prévoir :
 - Récupération des vidéos publiques autorisées.
 - Métadonnées des vidéos.
 - Importation des informations autorisées.
-- Association des vidéos à un profil Kwetu Shop.
+- Association des vidéos à un profil Kuetu Shop.
 - Possibilité de sélectionner les vidéos à afficher.
 
 Créer un connecteur TikTok Shop Partner API distinct.
@@ -126,7 +126,7 @@ Créer un moteur universel d'importation.
 
 Chaque produit importé doit conserver :
 
-- Son identifiant Kwetu Shop.
+- Son identifiant Kuetu Shop.
 - Son identifiant externe.
 - Sa plateforme source.
 - Son identifiant de boutique externe.
@@ -183,8 +183,8 @@ Permettre :
 - Prévisualisation.
 - Sélection.
 - Importation des métadonnées.
-- Association avec les produits Kwetu Shop.
-- Création de publications Kwetu Shop lorsque les droits et autorisations le permettent.
+- Association avec les produits Kuetu Shop.
+- Création de publications Kuetu Shop lorsque les droits et autorisations le permettent.
 
 Ne pas télécharger ou republier automatiquement les vidéos externes sans vérifier les droits, les autorisations et les conditions de la plateforme.
 
@@ -240,7 +240,7 @@ Créer :
 - Tableau de bord de synchronisation.
 - Gestion des autorisations.
 
-Respecter le design system Kwetu Shop : fond sombre, vert principal, orange secondaire et interface moderne responsive.
+Respecter le design system Kuetu Shop : fond sombre, vert principal, orange secondaire et interface moderne responsive.
 
 # MODULE 11 — TESTS
 

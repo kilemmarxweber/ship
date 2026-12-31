@@ -2,7 +2,7 @@
  * Réglages → Accès et utilisateurs : tous les comptes d'un partenaire de
  * livraison (responsables et livreurs) et ce que chacun peut faire.
  *
- * L'owner (et l'équipe Kwetu Shop) gère les responsables : ajout, rôle,
+ * L'owner (et l'équipe Kuetu Shop) gère les responsables : ajout, rôle,
  * retrait ; les responsables gèrent les livreurs. Le serveur vérifie chaque
  * action ; l'app n'affiche que les boutons utiles au rôle de la personne.
  */
@@ -224,7 +224,7 @@ function AccessDetail({ id }: { id: string }) {
   function askRemove(member: PartnerMember) {
     setPending({
       title: `Retirer l’accès de ${member.user.name} ?`,
-      message: "Il n’aura plus accès à l’espace de l’organisation. Son compte Kwetu Shop n’est pas supprimé.",
+      message: "Il n’aura plus accès à l’espace de l’organisation. Son compte Kuetu Shop n’est pas supprimé.",
       label: "Retirer l’accès",
       destructive: true,
       run: async () => {
@@ -269,7 +269,7 @@ function AccessDetail({ id }: { id: string }) {
                     tone={owner ? "violet" : "blue"}
                     icon={owner ? "ribbon" : "briefcase"}
                     label={
-                      role === "platform" ? "Équipe Kwetu Shop" : owner ? "Vous êtes owner" : "Vous êtes responsable"
+                      role === "platform" ? "Équipe Kuetu Shop" : owner ? "Vous êtes owner" : "Vous êtes responsable"
                     }
                   />
                 </View>
@@ -447,7 +447,7 @@ function AccessDetail({ id }: { id: string }) {
         <PhoneSheet
           open
           title="Ajouter un responsable"
-          message="La personne doit avoir un compte Kwetu Shop avec ce numéro. Elle pourra gérer les livreurs ; vous pourrez ensuite la nommer owner."
+          message="La personne doit avoir un compte Kuetu Shop avec ce numéro. Elle pourra gérer les livreurs ; vous pourrez ensuite la nommer owner."
           busy={busy}
           onClose={() => setAddingManager(false)}
           onSubmit={(phone) => void addManager(phone)}

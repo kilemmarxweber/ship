@@ -1,4 +1,4 @@
-# Kwetu Shop — Tests du motion system
+# Kuetu Shop — Tests du motion system
 
 ## 1. Automatiques (exécutés le 2026-12-04)
 

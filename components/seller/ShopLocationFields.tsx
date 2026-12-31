@@ -117,8 +117,8 @@ export function ShopLocationFields({
       if (!found) {
         showToast(
           place.city.name
-            ? `Kwetu Shop n’est pas encore disponible à ${place.city.name}`
-            : "Aucune ville Kwetu Shop à cet endroit : choisis-la dans la liste",
+            ? `Kuetu Shop n’est pas encore disponible à ${place.city.name}`
+            : "Aucune ville Kuetu Shop à cet endroit : choisis-la dans la liste",
           "error",
         );
         return;
@@ -198,7 +198,7 @@ export function ShopLocationFields({
           label={city?.name ?? ""}
           placeholder={!country ? "Choisis d’abord le pays" : closed ? "Aucune ville" : "Choisir la ville"}
           searchPlaceholder="Chercher une ville"
-          empty="Ville absente : Kwetu Shop n’y est pas encore disponible."
+          empty="Ville absente : Kuetu Shop n’y est pas encore disponible."
           loading={isFetching}
           onRetry={retry}
           onPick={pickCity}
@@ -210,7 +210,7 @@ export function ShopLocationFields({
         {showErrors && country && !city && !closed ? <Text style={styles.error}>Choisis la ville</Text> : null}
         {closed ? (
           <Text style={[styles.closed, { color: c.text }]}>
-            {country.name} : Kwetu Shop n’y est pas encore disponible. Tu ne peux pas y ouvrir de Business pour le moment.
+            {country.name} : Kuetu Shop n’y est pas encore disponible. Tu ne peux pas y ouvrir de Business pour le moment.
           </Text>
         ) : null}
         {data?.canEdit && country ? <AddCity country={country} search={citySearch} onAdded={pickCity} /> : null}

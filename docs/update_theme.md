@@ -1,6 +1,6 @@
-# MISSION : MISE À JOUR GLOBALE DU PROJET KWETU SHOP VERS LA VERSION 2.0
+# MISSION : MISE À JOUR GLOBALE DU PROJET KUETU SHOP VERS LA VERSION 2.0
 
-Tu interviens sur un projet existant nommé KWETU SHOP.
+Tu interviens sur un projet existant nommé KUETU SHOP.
 
 L'objectif est de faire évoluer l'application vers un réseau social commercial réunissant quatre acteurs : ACHETEURS, VENDEURS, CRÉATEURS et ARTISTES.
 
@@ -164,7 +164,7 @@ Ne pas créer un deuxième système de paiement ou de commande si un système fi
 
 ## ÉTAPE 9 : DESIGN UX/UI
 
-Conserver l'identité visuelle Kwetu Shop — **3 couleurs de base uniquement** :
+Conserver l'identité visuelle Kuetu Shop — **3 couleurs de base uniquement** :
 
 | Rôle   | HEX                                       | Usage                               |
 | ------ | ----------------------------------------- | ----------------------------------- |

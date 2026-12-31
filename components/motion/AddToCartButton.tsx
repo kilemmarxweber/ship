@@ -27,7 +27,7 @@ type Props = {
   outOfStockLabel?: string;
   outOfStock?: boolean;
   disabled?: boolean;
-  /** Dégradé du fond (vert Kwetu Shop par défaut). */
+  /** Dégradé du fond (vert Kuetu Shop par défaut). */
   gradient?: readonly [string, string];
   ink?: string;
   style?: StyleProp<ViewStyle>;

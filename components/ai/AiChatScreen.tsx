@@ -95,11 +95,11 @@ function leftTooLong() {
 
 /** Sujets « comment ça marche » proposés à l'accueil. */
 const QUICK_TOPICS = [
-  "C’est quoi Kwetu Shop ?",
+  "C’est quoi Kuetu Shop ?",
   "Comment acheter ?",
   "Quels moyens de paiement ?",
   "Comment se passe la livraison ?",
-  "Comment vendre sur Kwetu Shop ?",
+  "Comment vendre sur Kuetu Shop ?",
   "Comment fonctionne Je cherche ?",
 ];
 
@@ -410,7 +410,7 @@ export function AiChatScreen() {
             <View style={styles.onlineDot} />
           </View>
           <View>
-            <Text style={styles.title}>Assistant Kwetu Shop</Text>
+            <Text style={styles.title}>Assistant Kuetu Shop</Text>
             <Text style={styles.status}>
               {busy ? "écrit…" : "En ligne · réponse immédiate"}
             </Text>
@@ -447,14 +447,14 @@ export function AiChatScreen() {
                   source={ROBOT}
                   style={styles.robot}
                   contentFit="contain"
-                  accessibilityLabel="Assistant Kwetu Shop"
+                  accessibilityLabel="Assistant Kuetu Shop"
                 />
               </View>
 
               <View style={styles.welcomeBlock}>
                 <Text style={styles.welcomeHi}>Bonjour !</Text>
                 <Text style={styles.welcomeLead}>Je suis votre assistant</Text>
-                <Text style={styles.welcomeBrand}>Kwetu Shop 🤖</Text>
+                <Text style={styles.welcomeBrand}>Kuetu Shop 🤖</Text>
                 <Text style={styles.welcomeSub}>
                   Posez-moi une question, trouvez un produit{"\n"}ou demandez
                   conseil.

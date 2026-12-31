@@ -143,7 +143,7 @@ export function ShopBusinessEditor({
         <View style={styles.lockRow}>
           <Ionicons name="shield-checkmark" size={14} color="#0A84FF" />
           <Text style={[styles.hint, { color: c.textMuted }]}>
-            Vérifié par Kwetu Shop : contacte l’équipe pour changer ces informations.
+            Vérifié par Kuetu Shop : contacte l’équipe pour changer ces informations.
           </Text>
         </View>
       ) : null}

@@ -4,7 +4,7 @@
  * - Canaux Android (push-channels.ts) créés AVANT de demander le jeton : sur
  *   Android 13+ c'est ce qui fait apparaître la demande d'autorisation.
  * - iOS : push Expo → APNs, instantané même app fermée.
- * - Android : Kwetu Shop n'utilise pas Firebase, donc pas de jeton push. Le
+ * - Android : Kuetu Shop n'utilise pas Firebase, donc pas de jeton push. Le
  *   téléphone vient chercher ses notifications (push-inbox.ts) : immédiat app
  *   ouverte, différé (15 min au mieux) app fermée.
  * - La demande native n'est jamais faite au lancement : seulement après un
@@ -151,7 +151,7 @@ export async function canAskPushAgain() {
   return status.canAskAgain;
 }
 
-/** Réglages de Kwetu Shop changés : canaux Android recréés tout de suite. */
+/** Réglages de Kuetu Shop changés : canaux Android recréés tout de suite. */
 export { ensureChannels as applyAlertSettings } from "@/src/push-channels";
 /** Téléphone sans push (Android sans Firebase) : alertes différées app fermée. */
 export { isPullActive as isDelayedDelivery } from "@/src/push-inbox";
@@ -275,7 +275,7 @@ export async function markPushAsked() {
   await SecureStore.setItemAsync(ASKED_KEY, String(Date.now())).catch(() => undefined);
 }
 
-/** Page « Notifications » de Kwetu Shop dans les réglages du téléphone. */
+/** Page « Notifications » de Kuetu Shop dans les réglages du téléphone. */
 export async function openNotificationSettings() {
   const pkg = Constants.expoConfig?.android?.package;
   if (Platform.OS === "android" && pkg) {
@@ -293,11 +293,11 @@ export async function openNotificationSettings() {
 }
 
 /**
- * Android : sortir Kwetu Shop de l'« optimisation de la batterie ». Sur beaucoup
+ * Android : sortir Kuetu Shop de l'« optimisation de la batterie ». Sur beaucoup
  * de téléphones (Tecno, Infinix, itel, Xiaomi…) le système coupe les apps
- * fermées et retarde leurs notifications tant que Kwetu Shop n'y est pas exclu.
+ * fermées et retarde leurs notifications tant que Kuetu Shop n'y est pas exclu.
  *
- * Ouvre directement la fenêtre système « Autoriser Kwetu Shop à toujours
+ * Ouvre directement la fenêtre système « Autoriser Kuetu Shop à toujours
  * fonctionner en arrière-plan ? » (un seul tap sur « Autoriser »).
  * Si le téléphone ne la propose pas : liste des apps, puis réglages de l'app.
  *

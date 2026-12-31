@@ -300,7 +300,7 @@ export function ShopTeamScreen() {
                 <View style={[styles.card, styles.pad, { backgroundColor: c.card, borderColor: HAIRLINE, gap: 10 }]}>
                   <Text style={[styles.section, { color: c.text }]}>Inviter quelqu’un</Text>
                   <Text style={[styles.sub, { color: c.textMuted }]}>
-                    La personne doit déjà avoir un compte Kwetu Shop. Elle n’a aucun accès tant qu’elle n’a pas accepté.
+                    La personne doit déjà avoir un compte Kuetu Shop. Elle n’a aucun accès tant qu’elle n’a pas accepté.
                   </Text>
                   <View style={styles.tabs}>
                     {(

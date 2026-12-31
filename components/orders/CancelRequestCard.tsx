@@ -20,7 +20,7 @@ type CancelView = {
 };
 
 /**
- * Demande d'annulation à Kwetu Shop, quand l'annulation directe n'est plus
+ * Demande d'annulation à Kuetu Shop, quand l'annulation directe n'est plus
  * possible. N'affiche rien si la commande s'annule autrement.
  */
 export function CancelRequestCard({
@@ -78,7 +78,7 @@ export function CancelRequestCard({
         method: "POST",
         body: JSON.stringify({ reason: reason.trim(), ...(view?.role === "SHOP" ? { code } : {}) }),
       });
-      showToast("Demande envoyée à Kwetu Shop", "success");
+      showToast("Demande envoyée à Kuetu Shop", "success");
       setWriting(false);
       setReason("");
       await refresh();
@@ -139,7 +139,7 @@ export function CancelRequestCard({
         writing ? (
           <View style={{ gap: 8 }}>
             <Text style={[styles.text, { color: c.textMuted }]}>
-              {view.explanation} L’équipe Kwetu Shop décide.
+              {view.explanation} L’équipe Kuetu Shop décide.
             </Text>
             {view.role === "SHOP" ? (
               <View style={styles.chips}>

@@ -218,7 +218,7 @@ export function SellerDeliveryScreen() {
                 </View>
               ))}
               <Text style={{ color: c.textMuted, fontSize: 12 }}>
-                Ces tarifs servent seulement quand vos propres livreurs font la course (le transport vous revient, moins la commission Kwetu Shop). Sinon le tarif de la société de livraison s’applique.
+                Ces tarifs servent seulement quand vos propres livreurs font la course (le transport vous revient, moins la commission Kuetu Shop). Sinon le tarif de la société de livraison s’applique.
               </Text>
               {rates.length === 0 ? (
                 <Text style={{ color: c.textMuted, textAlign: "center" }}>

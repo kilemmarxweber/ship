@@ -16,9 +16,9 @@ const MESSAGES: Record<string, string> = {
   EMAIL_INVALID: "Cette adresse e-mail n’est pas valide.",
   PASSWORD_TOO_SHORT: "Le mot de passe doit contenir au moins 8 caractères.",
   PASSWORD_TOO_LONG: "Ce mot de passe est trop long.",
-  ACCOUNT_DISABLED: "Ce compte est désactivé. Contacte le support Kwetu Shop.",
+  ACCOUNT_DISABLED: "Ce compte est désactivé. Contacte le support Kuetu Shop.",
   BIRTHDATE_INVALID: "Cette date de naissance n’est pas valide (JJ/MM/AAAA).",
-  AGE_TOO_YOUNG: "Tu ne peux pas encore ouvrir un compte Kwetu Shop.",
+  AGE_TOO_YOUNG: "Tu ne peux pas encore ouvrir un compte Kuetu Shop.",
 };
 
 export function authErrorCode(cause: unknown) {

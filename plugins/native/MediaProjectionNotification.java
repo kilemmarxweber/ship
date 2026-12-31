@@ -18,7 +18,7 @@ import androidx.core.app.NotificationCompat;
  * Meet / WhatsApp style sticky notification while screen sharing:
  * - keeps FGS valid (required icon)
  * - red ongoing banner while broadcasting the phone screen
- * - tap → return to Kwetu Shop live
+ * - tap → return to Kuetu Shop live
  */
 class MediaProjectionNotification {
     private static final String TAG = MediaProjectionNotification.class.getSimpleName();
@@ -47,7 +47,7 @@ class MediaProjectionNotification {
 
         channel = new NotificationChannel(
                 ONGOING_CONFERENCE_CHANNEL_ID,
-                "Diffusion écran Kwetu Shop",
+                "Diffusion écran Kuetu Shop",
                 NotificationManager.IMPORTANCE_HIGH);
         channel.enableLights(true);
         channel.setLightColor(Color.RED);
@@ -97,7 +97,7 @@ class MediaProjectionNotification {
                 .setContentText("Les viewers voient ton téléphone en direct")
                 .setStyle(new NotificationCompat.BigTextStyle()
                         .bigText(
-                                "Diffusion en cours. Quitte Kwetu Shop librement — le bandeau rouge reste actif. Touche pour revenir au live."))
+                                "Diffusion en cours. Quitte Kuetu Shop librement — le bandeau rouge reste actif. Touche pour revenir au live."))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(0xFFDC2626)
                 .setColorized(true)

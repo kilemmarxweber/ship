@@ -97,7 +97,7 @@ function handleOf(user?: ProfileUser | null) {
   if (phone.length >= 4) return `@user${phone.slice(-6)}`;
   const mail = user?.email?.split("@")[0]?.replace(/[^a-zA-Z0-9]/g, "") ?? "";
   if (mail) return `@${mail.slice(0, 16).toLowerCase()}`;
-  return "@kwetushop";
+  return "@kuetushop";
 }
 
 /**
@@ -273,7 +273,7 @@ function CatalogProfile() {
   const counts = firstPage?.counts ?? null;
   const switching = catalogQ.isPlaceholderData;
   // Live : réservé au propriétaire d'une boutique (même règle que le serveur).
-  // L'admin Kwetu Shop voit toutes les boutiques, mais n'en a pas forcément une.
+  // L'admin Kuetu Shop voit toutes les boutiques, mais n'en a pas forcément une.
   const ownShops = user?.id
     ? shops.filter((shop) => shop.owner?.id === user.id)
     : [];

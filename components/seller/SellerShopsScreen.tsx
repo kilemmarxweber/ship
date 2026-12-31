@@ -58,7 +58,7 @@ type OrgMember = {
 const EMPTY_SHOPS: Shop[] = [];
 const EMPTY_PENDING: WaitingShop[] = [];
 const EMPTY_MEMBERS: OrgMember[] = [];
-/** L'équipe Kwetu Shop voit tous les Business : reçus par paquets. */
+/** L'équipe Kuetu Shop voit tous les Business : reçus par paquets. */
 const SHOPS_PAGE = 30;
 
 type ShopsPage = {

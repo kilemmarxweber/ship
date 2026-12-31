@@ -1,4 +1,4 @@
-# KWETU SHOP — PLAN DE MONITORING, DEBUGGING ET SÉCURITÉ
+# KUETU SHOP — PLAN DE MONITORING, DEBUGGING ET SÉCURITÉ
 
 ## PDR & TDR
 
@@ -114,9 +114,9 @@ Moniteurs (intervalle 5 minutes) :
 
 | Nom | URL |
 | --- | --- |
-| Kwetu Shop Web | `https://shipshop.klambocore.com` |
-| Kwetu Shop Health | `https://shipshop.klambocore.com/api/health` |
-| Kwetu Shop Ready | `https://shipshop.klambocore.com/api/ready` |
+| Kuetu Shop Web | `https://shipshop.klambocore.com` |
+| Kuetu Shop Health | `https://shipshop.klambocore.com/api/health` |
+| Kuetu Shop Ready | `https://shipshop.klambocore.com/api/ready` |
 
 Création via l’API UptimeRobot (clé hors Git) :
 

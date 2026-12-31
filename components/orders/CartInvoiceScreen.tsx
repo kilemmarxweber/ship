@@ -113,7 +113,7 @@ function invoiceHtml(invoice: Invoice) {
     body { font-family: -apple-system, Roboto, Arial, sans-serif; color: #111; margin: 24px; }
     table { width: 100%; border-collapse: collapse; } td { border-bottom: 1px solid #ddd; padding: 6px 4px; font-size: 12px; }
     h3 { margin: 18px 0 6px; font-size: 14px; }
-  </style></head><body><h2>KWETU SHOP · Facture</h2>
+  </style></head><body><h2>KUETU SHOP · Facture</h2>
   <div>${escapeHtml([invoice.reference, new Date(invoice.createdAt).toLocaleString("fr-FR")].filter(Boolean).join(" · "))}</div>
   ${shops}
   ${paid(invoice).collects ? `<div style="text-align:right">Collecte entre Business : ${escapeHtml(paid(invoice).collects!)}</div>` : ""}

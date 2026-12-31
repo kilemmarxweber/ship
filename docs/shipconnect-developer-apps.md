@@ -1,13 +1,13 @@
 # ShopConnect — Configuration des applications développeur
 
-Guide pour brancher Google, TikTok Login Kit et Meta (Facebook) sur Kwetu Shop.
+Guide pour brancher Google, TikTok Login Kit et Meta (Facebook) sur Kuetu Shop.
 Les secrets restent **uniquement** dans le backend `shop` (`.env`). Jamais dans l’app Expo.
 
 ## Architecture
 
 | Couche                   | Rôle                                                          |
 | ------------------------ | ------------------------------------------------------------- |
-| Mobile Expo (`Kwetu Shop`) | Boutons social, deep link `shipshop://auth/callback`          |
+| Mobile Expo (`Kuetu Shop`) | Boutons social, deep link `shipshop://auth/callback`          |
 | Backend Next.js (`shop`) | Better Auth OAuth, tokens chiffrés, APIs `/api/shipconnect/*` |
 | Prod API                 | `https://shipshop.klambocore.com`                             |
 

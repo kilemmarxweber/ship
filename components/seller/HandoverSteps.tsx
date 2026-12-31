@@ -237,8 +237,8 @@ export function HandoverSteps({
             </Text>
             <Text style={[styles.text, { color: c.textMuted }]}>
               {phase.buyerName
-                ? `${phase.buyerName} doit maintenant confirmer la réception dans Kwetu Shop.`
-                : "Le client doit maintenant confirmer la réception dans Kwetu Shop."}
+                ? `${phase.buyerName} doit maintenant confirmer la réception dans Kuetu Shop.`
+                : "Le client doit maintenant confirmer la réception dans Kuetu Shop."}
             </Text>
             {remaining > 0 ? (
               <Text style={[styles.text, styles.remaining, { color: c.text }]}>

@@ -1,4 +1,4 @@
-# L1 — Rapport d’audit CIS (Kwetu Shop)
+# L1 — Rapport d’audit CIS (Kuetu Shop)
 
 **Date :** 13 novembre 2026  
 **Référence :** `docs/Plan_Mise_a_jour_PDR_TDR_CIS.md` v2.1 (approuvé MOA)

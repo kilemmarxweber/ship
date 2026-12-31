@@ -153,7 +153,7 @@ Chaque média capturé ou importé est prévisualisé, puis envoyé via
 
 **Mapping d'implémentation ChipShop (lot actuel) :**
 
--   **Mobile Android / iOS :** application Expo `Kwetu Shop`
+-   **Mobile Android / iOS :** application Expo `Kuetu Shop`
     (`ArticleStudio`, `MediaStrip`, `pick-media` +
     `expo-image-picker`).
 -   **Web :** monolithe Next.js `Desktop/shop`

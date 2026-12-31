@@ -278,7 +278,7 @@ export function PartnerCampaignsScreen() {
             paddingVertical: 24,
           }}
         >
-          Réservé à l’owner Kwetu Shop.
+          Réservé à l’owner Kuetu Shop.
         </Text>
       ) : (
         <>

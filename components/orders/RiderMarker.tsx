@@ -14,7 +14,7 @@ import { BRAND } from "@/src/theme";
 const SIZE = 64;
 
 /**
- * Livreur à moto, vue de trois quarts, caisson Kwetu Shop à l'arrière.
+ * Livreur à moto, vue de trois quarts, caisson Kuetu Shop à l'arrière.
  * `facing` retourne l'illustration selon le cap (vers la gauche / droite),
  * plus lisible qu'une icône qui tourne sur elle-même.
  */

@@ -1,8 +1,8 @@
-# KWETU SHOP — GLOBAL MOTION & MICRO-INTERACTIONS SYSTEM
+# KUETU SHOP — GLOBAL MOTION & MICRO-INTERACTIONS SYSTEM
 
 ## 1. OBJECTIF
 
-Implémenter un système global d'animations professionnelles dans le projet Kwetu Shop existant (React Native / Expo Android).
+Implémenter un système global d'animations professionnelles dans le projet Kuetu Shop existant (React Native / Expo Android).
 
 Le travail doit améliorer la fluidité, les interactions, les transitions de navigation et le feedback visuel.
 
@@ -125,7 +125,7 @@ D. Performance :
 - Utiliser des clés stables.
 - Ne pas lancer plusieurs animations simultanées sur chaque élément.
 
-## 6. PHASE 5 — SYSTÈME DE BOUTONS KWETU SHOP
+## 6. PHASE 5 — SYSTÈME DE BOUTONS KUETU SHOP
 
 Créer un système de boutons réutilisables avec les variantes suivantes :
 
@@ -359,4 +359,4 @@ Commencer par l'audit, puis implémenter les composants centraux, ensuite intég
 
 Ne jamais remplacer les fonctionnalités métier par des animations visuelles.
 
-Le résultat attendu est une expérience Kwetu Shop premium, cohérente, rapide, élégante et stable sur Android.
+Le résultat attendu est une expérience Kuetu Shop premium, cohérente, rapide, élégante et stable sur Android.

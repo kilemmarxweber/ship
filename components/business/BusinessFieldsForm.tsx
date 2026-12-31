@@ -109,7 +109,7 @@ export function BusinessFieldsForm({
             <View key={field.key} style={styles.cell}>
               {label}
               {hint}
-              <Text style={[styles.hint, { color: c.textMuted }]}>Vue seulement par toi et l’équipe Kwetu Shop.</Text>
+              <Text style={[styles.hint, { color: c.textMuted }]}>Vue seulement par toi et l’équipe Kuetu Shop.</Text>
               <PhotoInput photos={photo} onChange={(list) => set(field.key, list[0])} gallery />
               {errorText}
             </View>

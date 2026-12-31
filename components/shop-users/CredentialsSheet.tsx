@@ -22,13 +22,13 @@ export function credentialsMessage(shown: ShownCredentials) {
   return [
     `Bonjour ${shown.name},`,
     shown.kind === "created"
-      ? "votre compte livreur Kwetu Shop est prêt."
-      : "voici votre nouveau mot de passe provisoire Kwetu Shop.",
+      ? "votre compte livreur Kuetu Shop est prêt."
+      : "voici votre nouveau mot de passe provisoire Kuetu Shop.",
     "",
     `Numéro : ${shown.login}`,
     `Mot de passe provisoire : ${shown.temporaryPassword}`,
     "",
-    "Connectez-vous dans l’application Kwetu Shop avec ce numéro. Vous devrez choisir votre propre mot de passe à la première connexion.",
+    "Connectez-vous dans l’application Kuetu Shop avec ce numéro. Vous devrez choisir votre propre mot de passe à la première connexion.",
   ].join("\n");
 }
 

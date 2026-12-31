@@ -57,7 +57,7 @@ export function ComplaintBlock({
       setOpen(false);
       setReason("");
       setDescription("");
-      showToast("Signalement envoyé à Kwetu Shop", "success");
+      showToast("Signalement envoyé à Kuetu Shop", "success");
     } catch (cause) {
       showToast(friendlyError(cause, "Envoi impossible"), "error");
     } finally {

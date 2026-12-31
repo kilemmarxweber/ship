@@ -326,7 +326,7 @@ export function OrderScreen({ orderId, track = false }: { orderId: string; track
 
       {handedOver ? <OrderIssueBlock order={order} light={colors === lightColors} /> : null}
 
-      {/* Colis parti ou déjà remis : l'annulation se demande à Kwetu Shop. */}
+      {/* Colis parti ou déjà remis : l'annulation se demande à Kuetu Shop. */}
       <CancelRequestCard key={`${order.id}-${order.status}`} orderId={order.id} />
 
       {order.checkoutId ? (

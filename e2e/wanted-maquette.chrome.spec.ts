@@ -69,7 +69,7 @@ test.describe("Maquette Je cherche", () => {
       "utf8",
     );
     expect(detail).toContain("J’ai ça");
-    // Le client ne voit jamais la commission de Kwetu Shop.
+    // Le client ne voit jamais la commission de Kuetu Shop.
     expect(detail).not.toMatch(/commission/i);
     expect(home).toContain("useWantedMarket");
     expect(market).toContain("Les articles les plus recherchés");

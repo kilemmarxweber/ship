@@ -1,15 +1,15 @@
-# KWETU SHOP — PLAN COMPLET UX/UI, DESIGN SYSTEM ET TESTS
+# KUETU SHOP — PLAN COMPLET UX/UI, DESIGN SYSTEM ET TESTS
 
-**Projet :** Kwetu Shop Mobile  
+**Projet :** Kuetu Shop Mobile  
 **Technologies :** Expo, React Native, TypeScript  
 **IDE :** Cursor  
-**Objectif :** obtenir une interface premium fidèle à l'identité visuelle actuelle de Kwetu Shop, avec un workflow professionnel de conception, développement et validation.
+**Objectif :** obtenir une interface premium fidèle à l'identité visuelle actuelle de Kuetu Shop, avec un workflow professionnel de conception, développement et validation.
 
 ---
 
 # 1. OBJECTIF DE LA MISSION
 
-Améliorer progressivement l'application mobile Kwetu Shop en prenant comme référence la maquette visuelle fournie.
+Améliorer progressivement l'application mobile Kuetu Shop en prenant comme référence la maquette visuelle fournie.
 
 Il ne s'agit pas de créer une nouvelle application ni de remplacer l'identité existante.
 
@@ -26,7 +26,7 @@ Il faut moderniser et harmoniser les écrans existants tout en préservant :
 
 L'approche doit être progressive : audit, design system, refonte écran par écran, tests et validation.
 
-# 2. IDENTITÉ VISUELLE KWETU SHOP
+# 2. IDENTITÉ VISUELLE KUETU SHOP
 
 La capture fournie par le propriétaire constitue la référence visuelle principale.
 
@@ -246,7 +246,7 @@ Un rapport comprenant :
 
 **Ne modifier aucun fichier avant d'avoir présenté cet audit.**
 
-# 6. PHASE 1 — DESIGN SYSTEM KWETU SHOP
+# 6. PHASE 1 — DESIGN SYSTEM KUETU SHOP
 
 Créer ou consolider le Design System en fonction de l'architecture existante.
 
@@ -555,7 +555,7 @@ Ne pas accepter un écran uniquement parce que le test fonctionnel passe.
 
 Chaque écran doit respecter :
 
-- identité visuelle Kwetu Shop ;
+- identité visuelle Kuetu Shop ;
 - navigation cohérente ;
 - action principale identifiable ;
 - texte non tronqué ;
@@ -592,7 +592,7 @@ Chaque lot doit être testable et réversible.
 
 Tu es un ingénieur frontend senior spécialisé en UX/UI mobile, React Native et Expo.
 
-Tu travailles sur le projet Kwetu Shop existant.
+Tu travailles sur le projet Kuetu Shop existant.
 
 La capture fournie par le propriétaire est la référence visuelle principale.
 
@@ -644,7 +644,7 @@ Ne modifie aucun fichier avant d'avoir présenté les constats et le premier lot
 
 Commence par :
 
-**LOT 0 — AUDIT UX/UI KWETU SHOP**
+**LOT 0 — AUDIT UX/UI KUETU SHOP**
 
 Livrer :
 
@@ -683,7 +683,7 @@ Ordre de réalisation :
 14. Rétention automatique.
 15. Tests complets et validation.
 
-**Objectif final :** obtenir une application Kwetu Shop cohérente, premium, rapide, accessible et fidèle à son identité visuelle, sans régression fonctionnelle ou de sécurité.
+**Objectif final :** obtenir une application Kuetu Shop cohérente, premium, rapide, accessible et fidèle à son identité visuelle, sans régression fonctionnelle ou de sécurité.
 
 ---
 

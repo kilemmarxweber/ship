@@ -1,7 +1,7 @@
 export type UserTheme = "light" | "dark";
 
 /**
- * Identité Kwetu Shop — 3 couleurs de base (refs marketing) :
+ * Identité Kuetu Shop — 3 couleurs de base (refs marketing) :
  * Noir · Vert confiance · Orange action.
  */
 export type ThemeColors = {

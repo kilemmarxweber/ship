@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const shopWeb = process.env.SHOP_WEB_URL ?? "http://localhost:3000";
 const expoWeb = process.env.EXPO_WEB_URL ?? "http://localhost:8081";
 
-test.describe("Kwetu Shop MVP+ smoke (Chrome)", () => {
+test.describe("Kuetu Shop MVP+ smoke (Chrome)", () => {
   test("shop Analytics admin charge", async ({ page }) => {
     const res = await page.goto(`${shopWeb}/shops/admin/analytics`, {
       waitUntil: "domcontentloaded",

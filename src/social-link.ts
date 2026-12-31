@@ -1,7 +1,7 @@
 import { api } from "@/src/api";
 import type { SocialProvider } from "@/src/social-auth";
 
-/** Connexion Google/Facebook dont l'e-mail a déjà un compte Kwetu Shop. */
+/** Connexion Google/Facebook dont l'e-mail a déjà un compte Kuetu Shop. */
 export type SocialLinkStatus = {
   provider: Extract<SocialProvider, "google" | "facebook">;
   /** k•••@gmail.com */

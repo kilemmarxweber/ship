@@ -1,11 +1,11 @@
 # Plan de mise à jour du PDR et des TDR
 
-## Projet : Customer Intelligence System (CIS) — Kwetu Shop
+## Projet : Customer Intelligence System (CIS) — Kuetu Shop
 
-**Version :** 2.1 — Alignée stack Kwetu Shop  
+**Version :** 2.1 — Alignée stack Kuetu Shop  
 **Date :** 13 novembre 2026  
 **Statut :** **Approuvé MOA** (13 nov. 2026) — **MVP CIS livré en code** (phases 1–7 ; ranking flag off)  
-**Documents liés :** `docs/PDR.md`, `docs/TDR.md`, dépôt web `shop`, app Expo `Kwetu Shop`
+**Documents liés :** `docs/PDR.md`, `docs/TDR.md`, dépôt web `shop`, app Expo `Kuetu Shop`
 
 ---
 
@@ -13,7 +13,7 @@
 
 Ce document définit le plan de mise à jour du Plan de Développement du
 Projet (PDR) et des Termes de Référence (TDR) pour intégrer un
-**Customer Intelligence System (CIS)** à **Kwetu Shop**, sans reconstruire
+**Customer Intelligence System (CIS)** à **Kuetu Shop**, sans reconstruire
 le backend ni l’application.
 
 ### 1.1 Socle technique réel (imposé)
@@ -26,13 +26,13 @@ le backend ni l’application.
 | Offline mobile     | **SQLite** (`shipshop-offline.db`)                 | Snapshots feed, outbox, `media_cache` — déjà en place         |
 | Authentification   | **Better Auth** + bearer (`Authorization: Bearer`) | Cookie web inchangé ; **pas** un JWT custom maison            |
 | Dashboard          | **Next.js** (même app `shop`)                      | Écrans admin existants `/api/admin/*` à étendre               |
-| Chat               | Conversations Kwetu Shop `/api/conversations`        | Uniquement le chat in-app                                     |
+| Chat               | Conversations Kuetu Shop `/api/conversations`        | Uniquement le chat in-app                                     |
 | Live               | LiveKit via `/api/growth/lives/*`                  | Hors périmètre CIS sauf événements « vue live produit »       |
 | Paiements          | CinetPay (clés serveur uniquement)                 | Hors CIS ; les événements « achat » viennent des commandes    |
 
 ### 1.2 Finalité CIS
 
-Convertir les interactions commerciales **réalisées dans Kwetu Shop** et
+Convertir les interactions commerciales **réalisées dans Kuetu Shop** et
 **volontairement autorisées** par les clients en profils d’intérêt,
 indicateurs et recommandations pour le fil **Pour toi**, la recherche et
 le pilotage commercial.
@@ -42,7 +42,7 @@ le pilotage commercial.
 Le CIS **ne doit pas** :
 
 - espionner SMS, e-mails, WhatsApp, Messenger, Chrome ou apps tierces ;
-- surveiller le téléphone hors de Kwetu Shop ;
+- surveiller le téléphone hors de Kuetu Shop ;
 - lire les conversations privées sans consentement explicite et finalité
   documentée ;
 - collecter contacts, micro, fichiers ou localisation sans nécessité et
@@ -58,7 +58,7 @@ tout marché où le service est exploité).
 
 ## 2. Contexte et justification
 
-Kwetu Shop dispose déjà de sources riches : vues produit (fil Pour toi),
+Kuetu Shop dispose déjà de sources riches : vues produit (fil Pour toi),
 likes, follows, panier, commandes, recherches (`q` / `category`),
 messages vendeur, wanted, lives.
 
@@ -71,7 +71,7 @@ les structure pour :
 3. fournir un pilotage agrégé aux admins / vendeurs habilités.
 
 La mise à jour du PDR formalise cette intégration **dans** `shop` +
-`Kwetu Shop`, sans second backend.
+`Kuetu Shop`, sans second backend.
 
 ## 3. Objectif général
 
@@ -89,7 +89,7 @@ les paiements et le live.
 3. Réutiliser SQLite mobile (outbox / sync) pour le hors-ligne.
 4. Agréger préférences et scores d’intérêt **explicables** (pas des
    « probabilités d’achat » improvisées).
-5. Analyser uniquement les messages **Kwetu Shop** explicitement partagés
+5. Analyser uniquement les messages **Kuetu Shop** explicitement partagés
    pour l’analyse.
 6. Produire des recommandations branchées sur le catalogue et le fil
    existants (`GET /api/products`, ranking).
@@ -105,7 +105,7 @@ les paiements et le live.
   `shop` (mêmes API).
 - File locale d’événements (SQLite outbox existante ou table dédiée
   `cis_event_outbox`) + sync idempotente vers Postgres.
-- Profilage par catégories / attributs catalogue Kwetu Shop.
+- Profilage par catégories / attributs catalogue Kuetu Shop.
 - Segmentation documentée (règles métier, pas boîte noire).
 - Recommandations injectées dans Pour toi / recherche (feature flag).
 - Dashboard admin : indicateurs agrégés, profils autorisés, audit.
@@ -123,7 +123,7 @@ les paiements et le live.
 
 ### 5.3 Événements cibés (mapping initial)
 
-| Événement CIS        | Source Kwetu Shop actuelle                                |
+| Événement CIS        | Source Kuetu Shop actuelle                                |
 | -------------------- | ------------------------------------------------------- |
 | `product_view`       | Ouverture / dwell d’une card Pour toi ou fiche          |
 | `product_like`       | `POST/DELETE /api/products/{id}/like`                   |
@@ -137,7 +137,7 @@ les paiements et le live.
 ## 6. Architecture technique cible (alignée)
 
 ```
-Kwetu Shop (Expo)
+Kuetu Shop (Expo)
   collecte CIS + outbox SQLite
         |  Authorization: Bearer (Better Auth)
         v
@@ -270,12 +270,12 @@ validation métier.
 ## 14. Intitulé de la mission
 
 **Audit, conception, développement, intégration et déploiement du
-Customer Intelligence System (CIS) au sein de Kwetu Shop** (app Expo
+Customer Intelligence System (CIS) au sein de Kuetu Shop** (app Expo
 Android/iOS + backend Next.js `shop` + PostgreSQL + Better Auth).
 
 ## 15. Contexte de la mission
 
-Kwetu Shop est une place de marché vidéo (RDC) : fil produit, lives
+Kuetu Shop est une place de marché vidéo (RDC) : fil produit, lives
 LiveKit, commandes, portefeuille CinetPay, messages, wanted. Le backend
 et l’app native existent. La mission intègre le CIS **sans perturber**
 commerce, auth, paiements ni live.
@@ -292,7 +292,7 @@ catalogue et au fil, dashboard admin dans Next.js `shop`.
 
 ### 17.1 Audit technique
 
-- App Expo (`Kwetu Shop`) : feed, cart, search, offline SQLite, session.
+- App Expo (`Kuetu Shop`) : feed, cart, search, offline SQLite, session.
 - Backend `shop` : routes `/api/*`, Prisma, Better Auth, rôles.
 - Chat `/api/conversations`, ranking produits, admin existant.
 - Risques de régression et plan d’intégration CIS.
@@ -349,7 +349,7 @@ catalogue et au fil, dashboard admin dans Next.js `shop`.
 1. Identité via session Better Auth vérifiée serveur.
 2. Rôles admin contrôlés serveur (pas seulement UI).
 3. Mots de passe : hachage Better Auth (jamais en clair).
-4. **TLS 1.3 en transit** (exigence exacte, adaptée Kwetu Shop) :
+4. **TLS 1.3 en transit** (exigence exacte, adaptée Kuetu Shop) :
    - Tout trafic **prod / staging** entre l’app Expo (iOS/Android), le
      site `shop` (navigateur) et les routes Next.js `/api/*` (y compris
      `/api/cis/*`, Better Auth, médias distants) passe en **HTTPS** avec
@@ -383,7 +383,7 @@ catalogue et au fil, dashboard admin dans Next.js `shop`.
 
 | Réf. | Livrable          | Contenu minimal                                        |
 | ---- | ----------------- | ------------------------------------------------------ |
-| L1   | Rapport d’audit   | État Kwetu Shop, risques, plan d’intégration             |
+| L1   | Rapport d’audit   | État Kuetu Shop, risques, plan d’intégration             |
 | L2   | Architecture CIS  | Schémas, flux, feature flags                           |
 | L3   | Modèle de données | Migrations Prisma + doc                                |
 | L4   | API CIS           | Routes `/api/cis/*`, validation, OpenAPI ou équivalent |
@@ -418,7 +418,7 @@ Better Auth / authz, intégration IA, tests, déploiement.
 
 ## 22. Gouvernance
 
-- Kick-off (périmètre + accès repos `shop` et `Kwetu Shop`).
+- Kick-off (périmètre + accès repos `shop` et `Kuetu Shop`).
 - Point hebdo + démo par phase.
 - Changements de scope documentés.
 - Prod uniquement après recette MOA.
@@ -487,7 +487,7 @@ ci-dessous restent à renseigner pour l’exploitation et le contrat.)_
 
 ## Conclusion
 
-La version **2.1** ancre le CIS dans **Kwetu Shop tel qu’il existe** :
+La version **2.1** ancre le CIS dans **Kuetu Shop tel qu’il existe** :
 Expo (iOS/Android), Next.js `shop`, PostgreSQL/Prisma, Better Auth,
 SQLite offline déjà présent, dashboard admin Next, chat in-app uniquement.
 

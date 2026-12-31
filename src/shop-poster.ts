@@ -3,7 +3,7 @@ import { qrSvgMarkup } from "@/src/qr";
 import { trustWords, type ShopKind } from "@/src/shop-words";
 import { BRAND } from "@/src/theme";
 
-export const POSTER_LOGO = require("@/assets/images/kwetu-shop-logo.png") as number;
+export const POSTER_LOGO = require("@/assets/images/kuetu-shop-logo.png") as number;
 
 export type ShopPosterData = {
   name: string;
@@ -34,12 +34,12 @@ export const POSTER_SLOGAN = "« La créativité devient une opportunité. »";
 export const POSTER_STEPS = [
   { n: "1", label: "Ouvre la caméra", color: POSTER_COLORS.orange },
   { n: "2", label: "Vise le code", color: POSTER_COLORS.green },
-  { n: "3", label: "Commande sur Kwetu Shop", color: POSTER_COLORS.orange },
+  { n: "3", label: "Commande sur Kuetu Shop", color: POSTER_COLORS.orange },
 ] as const;
 
 export function posterBadge(data: ShopPosterData) {
   const words = trustWords(data.kind);
-  return data.verified ? words.verifiedBy : words.onKwetu;
+  return data.verified ? words.verifiedBy : words.onKuetu;
 }
 
 export function posterPitch(data: ShopPosterData) {
@@ -117,7 +117,7 @@ body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-se
 ${logo ? `<img class="logo" src="${logo}"/>` : ""}</div>
 <div class="body">
 <div class="intro"><div class="txt"><div class="title">Scanne-moi !</div><div class="pitch">${escapeHtml(posterPitch(data))}</div></div>
-${brand ? `<img class="brand" src="${brand}" alt="Kwetu Shop"/>` : ""}</div>
+${brand ? `<img class="brand" src="${brand}" alt="Kuetu Shop"/>` : ""}</div>
 <div class="qrwrap"><div class="qrbox">${qr}<div class="dot">K</div></div>
 <div class="url">${escapeHtml(posterShortUrl(data.url))}</div></div>
 <div class="steps">${steps}</div>

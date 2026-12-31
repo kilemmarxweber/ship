@@ -131,7 +131,7 @@ export function DeliveryChatScreen({ orderId }: { orderId: string }) {
           ? { name: `${data.buyer.name} et ${data.courier?.name ?? "le livreur"}`, image: null }
           : null;
   const phone = data?.role === "buyer" ? (data.courier?.phone ?? null) : null;
-  const intro = data ? `Bonjour, je vous écris au sujet de ma commande Kwetu Shop « ${data.order.title} ».` : "";
+  const intro = data ? `Bonjour, je vous écris au sujet de ma commande Kuetu Shop « ${data.order.title} ».` : "";
 
   return (
     <KeyboardAvoidingView
@@ -279,7 +279,7 @@ function noticeText(data: DeliveryChat) {
 function closedText(data: DeliveryChat) {
   if (data.role === "company") return "Lecture seule : seuls le client et le livreur écrivent.";
   if (!data.open) return "La course est terminée : la discussion est fermée.";
-  return "Ce livreur n’a pas l’app Kwetu Shop : appelez-le ou écrivez-lui sur WhatsApp.";
+  return "Ce livreur n’a pas l’app Kuetu Shop : appelez-le ou écrivez-lui sur WhatsApp.";
 }
 
 function Bubble({ row, data, dark }: { row: DeliveryChatMessage; data: DeliveryChat; dark: boolean }) {

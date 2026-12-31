@@ -96,7 +96,7 @@ export function ShopCard({
   const city = places?.cities.find((item) => item.id === shop.cityId)?.name ?? "";
   const address = [shop.address, shop.quartier, shop.commune, city].filter(Boolean).join(", ");
   const pro = isShopPro(shop);
-  /** Réglages, argent, ShopPro : propriétaire (ou équipe Kwetu Shop) seulement. */
+  /** Réglages, argent, ShopPro : propriétaire (ou équipe Kuetu Shop) seulement. */
   const owns = shopCan(shop, "owner");
   const role = isTeamShop(shop) ? (shop.myRole as ShopRole) : null;
   const [leaving, setLeaving] = useState(false);

@@ -30,9 +30,9 @@ const DOCS = [
   },
   {
     slug: "lexique",
-    file: "06_Lexique_Kwetu_Shop.md",
-    title: "Lexique Kwetu Shop",
-    label: "Lexique Kwetu Shop",
+    file: "06_Lexique_Kuetu_Shop.md",
+    title: "Lexique Kuetu Shop",
+    label: "Lexique Kuetu Shop",
   },
   {
     slug: "shiprewards",

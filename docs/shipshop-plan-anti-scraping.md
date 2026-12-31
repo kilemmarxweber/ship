@@ -1,16 +1,16 @@
-# Kwetu Shop — Plan anti-scraping et anti-bot
+# Kuetu Shop — Plan anti-scraping et anti-bot
 
 ## Architecture Next.js (web/API) + React Native (Android/iOS)
 
 **Statut :** Phases 2 + 5 (Security Center) faites — Anubis staging préparé (snippet Nginx) — attestation native reportée  
-**Périmètre :** protection du catalogue, de la recherche, des boutiques, des profils et des API Kwetu Shop.  
+**Périmètre :** protection du catalogue, de la recherche, des boutiques, des profils et des API Kuetu Shop.  
 **Principe :** appliquer les contrôles d'autorisation et de limitation côté serveur. Les contrôles du client mobile sont complémentaires et ne constituent jamais une frontière de sécurité.
 
 ---
 
 ## 0. Adaptations au dépôt réel (inventaire)
 
-| Élément plan        | Réalité Kwetu Shop                           | Décision                                             |
+| Élément plan        | Réalité Kuetu Shop                           | Décision                                             |
 | ------------------- | ------------------------------------------ | ---------------------------------------------------- |
 | Redis distribué     | Absent (VPS + Postgres + PM2)              | **Postgres** `ApiThrottle` + repli mémoire           |
 | `middleware.ts`     | Next 16 → `src/proxy.ts` (CORS)            | Garde explicite `enforceApiSecurity` dans les routes |
@@ -151,7 +151,7 @@ shop/
 ├── infrastructure/anubis/README.md
 └── prisma/… ApiThrottle, SecurityEvent, SecurityRestriction
 
-Kwetu Shop/
+Kuetu Shop/
 └── src/security/
     ├── secure-session.ts
     ├── device-integrity.ts

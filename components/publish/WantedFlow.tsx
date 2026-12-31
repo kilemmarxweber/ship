@@ -180,7 +180,7 @@ export function WantedFlow({
       if (code === "permission") {
         Alert.alert(
           "Autorisation requise",
-          "Kwetu Shop n’a pas encore l’accès à ta position. Autorise la localisation pour cette application.",
+          "Kuetu Shop n’a pas encore l’accès à ta position. Autorise la localisation pour cette application.",
           [
             { text: "Plus tard", style: "cancel" },
             {

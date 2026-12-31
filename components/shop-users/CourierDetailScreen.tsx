@@ -1,7 +1,7 @@
 /**
  * Fiche livreur. Vue boutique (`shop`) : lecture seule, courses de la
  * boutique. Vue partenaire (`partner`) : toutes ses courses et les actions
- * réservées au partenaire et à l'équipe Kwetu Shop ; un responsable du
+ * réservées au partenaire et à l'équipe Kuetu Shop ; un responsable du
  * partenaire n'y voit que ce qui sert au travail, avec un filtre par date.
  */
 import { Ionicons } from "@expo/vector-icons";
@@ -78,7 +78,7 @@ export function CourierDetailScreen() {
         ? partnersApi.courier(partnerId, id)
         : { courier: (await shopUsersApi.courier(shopId, id)).courier, role: "shop" as const },
   });
-  // Zones proposées et rôle de celui qui consulte (owner, responsable, Kwetu Shop).
+  // Zones proposées et rôle de celui qui consulte (owner, responsable, Kuetu Shop).
   const zonesQ = useQuery({
     queryKey: ["partner-zones", token ?? "guest", partnerId],
     enabled: Boolean(token && manage),
@@ -138,11 +138,11 @@ export function CourierDetailScreen() {
     });
   }
 
-  /** Compte Kwetu Shop pour un livreur ajouté avant la création automatique. */
+  /** Compte Kuetu Shop pour un livreur ajouté avant la création automatique. */
   function askCreateAccount(courier: CourierDetail) {
     setPending({
       title: "Créer le compte de ce livreur ?",
-      message: `Un compte Kwetu Shop est créé avec le numéro ${courier.phone} et un mot de passe provisoire à lui transmettre. S’il a déjà un compte avec ce numéro, il est simplement relié.`,
+      message: `Un compte Kuetu Shop est créé avec le numéro ${courier.phone} et un mot de passe provisoire à lui transmettre. S’il a déjà un compte avec ce numéro, il est simplement relié.`,
       label: "Créer le compte",
       destructive: false,
       run: async () => {
@@ -152,7 +152,7 @@ export function CourierDetailScreen() {
           setCredentials({ ...result.credentials, name: courier.name, kind: "created" });
           return "Compte créé";
         }
-        return "Livreur relié à son compte Kwetu Shop";
+        return "Livreur relié à son compte Kuetu Shop";
       },
     });
   }
@@ -193,7 +193,7 @@ export function CourierDetailScreen() {
     setPending({
       title: "Voulez-vous vraiment retirer ce livreur de ce partenaire ?",
       message:
-        "Il redevient livreur indépendant. Son compte Kwetu Shop, ses courses en cours et son historique sont conservés.",
+        "Il redevient livreur indépendant. Son compte Kuetu Shop, ses courses en cours et son historique sont conservés.",
       label: "Retirer",
       destructive: true,
       run: async () => {
@@ -252,7 +252,7 @@ export function CourierDetailScreen() {
               ) : null}
               {manage ? <InfoRow icon="home" label="Adresse" value={courier.address} /> : null}
               {role === "partner" ? (
-                <InfoRow icon="key" label="Compte Kwetu Shop" value={accountLabel(courier, role)} />
+                <InfoRow icon="key" label="Compte Kuetu Shop" value={accountLabel(courier, role)} />
               ) : null}
               {role === "partner" ? null : (
                 <>
@@ -264,7 +264,7 @@ export function CourierDetailScreen() {
                   <InfoRow icon="calendar" label="Inscrit le" value={formatDay(courier.joinedAt)} />
                   <InfoRow
                     icon="person-circle"
-                    label="Compte Kwetu Shop"
+                    label="Compte Kuetu Shop"
                     value={manage ? accountLabel(courier, role) : courier.hasAccount ? "Relié" : "Pas encore relié"}
                   />
                 </>
@@ -319,7 +319,7 @@ export function CourierDetailScreen() {
                 {courier.hasAccount ? null : (
                   <ActionButton
                     icon="person-add"
-                    label="Créer son compte Kwetu Shop"
+                    label="Créer son compte Kuetu Shop"
                     tone="green"
                     onPress={() => askCreateAccount(courier)}
                   />
@@ -337,7 +337,7 @@ export function CourierDetailScreen() {
                 {role === "platform" ? (
                   <ActionButton
                     icon={courier.suspended ? "shield-checkmark" : "ban"}
-                    label={courier.suspended ? "Lever la suspension Kwetu Shop" : "Suspendre (Kwetu Shop)"}
+                    label={courier.suspended ? "Lever la suspension Kuetu Shop" : "Suspendre (Kuetu Shop)"}
                     tone={courier.suspended ? "green" : "red"}
                     onPress={() =>
                       courier.suspended
@@ -450,7 +450,7 @@ function accountLabel(courier: CourierDetail, role: string) {
   if (courier.accountCreatedBy === "partner") {
     return role === "partner" ? "Créé par votre organisation" : "Créé par son partenaire";
   }
-  if (courier.accountCreatedBy === "platform") return "Créé par Kwetu Shop";
+  if (courier.accountCreatedBy === "platform") return "Créé par Kuetu Shop";
   return "Compte personnel du livreur";
 }
 

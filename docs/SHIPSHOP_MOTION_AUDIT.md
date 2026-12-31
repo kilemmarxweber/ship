@@ -1,4 +1,4 @@
-# Kwetu Shop — Audit mouvement & micro-interactions
+# Kuetu Shop — Audit mouvement & micro-interactions
 
 Date : 2026-12-04 · Périmètre : application Expo (`app/`, `components/`, `src/`).
 

@@ -1,4 +1,4 @@
-# Kwetu Shop — Implémentation du motion system
+# Kuetu Shop — Implémentation du motion system
 
 ## 1. Architecture
 

@@ -69,7 +69,7 @@ export function CisConsentSettings() {
           Recommandations personnalisées
         </Text>
         <Text style={[styles.hint, { color: c.textMuted }]}>
-          Utilise tes vues, likes et achats dans Kwetu Shop pour mieux te
+          Utilise tes vues, likes et achats dans Kuetu Shop pour mieux te
           proposer. Jamais tes SMS ni tes autres apps.
         </Text>
         {status === null ? (

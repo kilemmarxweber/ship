@@ -80,8 +80,8 @@ export function PendingBusinessCard({ shop, onChanged }: { shop: WaitingShop; on
 
       <Text style={[styles.text, { color: c.textMuted }]}>
         {rejected
-          ? "Corrige ton dossier puis renvoie-le : l’équipe Kwetu Shop le revérifie."
-          : `L’équipe Kwetu Shop vérifie les documents de ${thisShop(shop.businessType)}. Tu seras prévenu dès que tout est validé ; d’ici là, rien n’est visible ni ouvert aux achats.`}
+          ? "Corrige ton dossier puis renvoie-le : l’équipe Kuetu Shop le revérifie."
+          : `L’équipe Kuetu Shop vérifie les documents de ${thisShop(shop.businessType)}. Tu seras prévenu dès que tout est validé ; d’ici là, rien n’est visible ni ouvert aux achats.`}
       </Text>
       {rejected && shop.verificationNote ? (
         <View style={styles.note}>

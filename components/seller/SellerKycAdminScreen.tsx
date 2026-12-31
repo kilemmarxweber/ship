@@ -150,7 +150,7 @@ export function SellerKycAdminScreen() {
         <ActivityIndicator color={c.primary} />
       ) : denied ? (
         <Text style={{ color: c.textMuted, textAlign: "center", paddingVertical: 24 }}>
-          Réservé à l’owner ou à un admin Kwetu Shop.
+          Réservé à l’owner ou à un admin Kuetu Shop.
         </Text>
       ) : dossiers.length === 0 ? (
         <Text style={{ color: c.textMuted, textAlign: "center", paddingVertical: 24 }}>

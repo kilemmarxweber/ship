@@ -55,7 +55,7 @@ const MAIN_CATEGORIES_MAX = 8;
 
 const STEPS = [
   { label: "Type", title: "Quel type d’établissement ?", hint: "Les questions suivantes s’adaptent à ton choix." },
-  { label: "Identité", title: "Nom et identité", hint: "Le nom est unique sur Kwetu Shop." },
+  { label: "Identité", title: "Nom et identité", hint: "Le nom est unique sur Kuetu Shop." },
   { label: "Activité", title: "Ton activité", hint: "Seulement ce qui compte pour ce type d’établissement." },
   { label: "Adresse", title: "Coordonnées et adresse", hint: "La ville décide des livraisons possibles." },
   { label: "Horaires", title: "Horaires d’ouverture", hint: "Montrés aux clients sur leurs commandes." },
@@ -155,7 +155,7 @@ export function OnboardFlow({ onBack, onCreated }: { onBack: () => void; onCreat
     const text =
       noShop ??
       closedShop ??
-      `Il faut avoir ${sellerAge.minAge} ans dans ton pays pour vendre sur Kwetu Shop. Ton compte reste actif : tu peux acheter, suivre des Business et commander.`;
+      `Il faut avoir ${sellerAge.minAge} ans dans ton pays pour vendre sur Kuetu Shop. Ton compte reste actif : tu peux acheter, suivre des Business et commander.`;
     return (
       <ScrollView contentContainerStyle={styles.wrap}>
         <IconBackButton color={c.text} onPress={onBack} />
@@ -355,7 +355,7 @@ function BusinessWizard({
         queryClient.invalidateQueries({ queryKey: ["me"] }),
       ]);
       showToast(
-        created.pending ? "Business envoyé : l’équipe Kwetu Shop vérifie tes documents" : "Business créé",
+        created.pending ? "Business envoyé : l’équipe Kuetu Shop vérifie tes documents" : "Business créé",
         "success",
       );
       onCreated();
@@ -543,7 +543,7 @@ function BusinessWizard({
           <Text style={styles.label}>
             Catégories d’articles<Text style={styles.optional}> (facultatif, {MAIN_CATEGORIES_MAX} au plus)</Text>
           </Text>
-          <Text style={styles.hint}>Les clients te trouvent dans ces rayons de Kwetu Shop.</Text>
+          <Text style={styles.hint}>Les clients te trouvent dans ces rayons de Kuetu Shop.</Text>
           {CATEGORY_GROUPS.map((group) => (
             <View key={group.title} style={styles.cell}>
               <Text style={[styles.groupTitle, { color: c.textMuted }]}>{group.title}</Text>
@@ -691,7 +691,7 @@ function BusinessWizard({
           <View style={styles.notice}>
             <Ionicons name="shield-checkmark-outline" size={20} color="#0A84FF" />
             <Text style={[styles.noticeText, { color: c.text }]}>
-              Un établissement « {type.label} » est vérifié par l’équipe Kwetu Shop avant d’ouvrir. Tu seras
+              Un établissement « {type.label} » est vérifié par l’équipe Kuetu Shop avant d’ouvrir. Tu seras
               prévenu dès que tes documents sont validés ; d’ici là, il n’est ni visible ni ouvert aux achats.
             </Text>
           </View>

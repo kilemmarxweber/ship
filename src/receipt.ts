@@ -132,7 +132,7 @@ td.v { text-align: right; font-weight: 700; }
 .foot { text-align: center; color: #5B6B63; font-size: 11px; margin-top: 18px; line-height: 1.5; }
 </style></head><body><div class="card">
 <div class="head"><div class="check"><svg viewBox="0 0 24 24" width="32" height="32"><path fill="${BRAND.green}" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
-<div><div class="brand">KWETU SHOP</div><div class="title">${escapeHtml(receiptTitle(data))}</div><div class="ref">Commande #${escapeHtml(data.ref)}</div></div></div>
+<div><div class="brand">KUETU SHOP</div><div class="title">${escapeHtml(receiptTitle(data))}</div><div class="ref">Commande #${escapeHtml(data.ref)}</div></div></div>
 <div class="body">
 <div class="product">${image ? `<img src="${image}"/>` : ""}<div><div class="t">${escapeHtml(data.productTitle)}</div><div class="s">${escapeHtml(data.shopName)}</div></div></div>
 <table>${rows}</table>
@@ -140,6 +140,6 @@ td.v { text-align: right; font-weight: 700; }
 <table>${lines}</table>
 <div class="total"><span class="l">Total payé</span><span class="v">${escapeHtml(amounts.total)}</span></div>
 <div class="stamp">✓ Colis reçu et confirmé par le client · Paiement versé au Business</div>
-<div class="foot">Paiement protégé par Kwetu Shop : l’argent reste bloqué jusqu’à la confirmation du client.<br/>Document généré depuis l’application Kwetu Shop.</div>
+<div class="foot">Paiement protégé par Kuetu Shop : l’argent reste bloqué jusqu’à la confirmation du client.<br/>Document généré depuis l’application Kuetu Shop.</div>
 </div></div></body></html>`;
 }

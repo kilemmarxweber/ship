@@ -67,7 +67,7 @@ export function LegalIndexScreen() {
         Conditions et politiques
       </Text>
       <Text style={[styles.intro, { color: c.textMuted }]}>
-        Les règles de Kwetu Shop, ce que nous faisons de tes données, et les mots
+        Les règles de Kuetu Shop, ce que nous faisons de tes données, et les mots
         de l’app expliqués simplement. La version française fait foi.
       </Text>
       <View style={[styles.card, { backgroundColor: c.card }]}>
@@ -78,7 +78,7 @@ export function LegalIndexScreen() {
       </View>
       <View style={[styles.card, { backgroundColor: c.card }]}>
         <Text style={[styles.cardTitle, { color: c.text }]}>
-          Comprendre Kwetu Shop
+          Comprendre Kuetu Shop
         </Text>
         {HELP_SLUGS.map((slug) => (
           <DocRow key={slug} slug={slug} />

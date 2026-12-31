@@ -200,7 +200,7 @@ export function TransactionsAdminScreen() {
             )}
 
             {query.isError ? (
-              <Text style={[styles.empty, { color: c.textMuted }]}>Réservé à l’équipe Kwetu Shop.</Text>
+              <Text style={[styles.empty, { color: c.textMuted }]}>Réservé à l’équipe Kuetu Shop.</Text>
             ) : query.isLoading ? (
               <ActivityIndicator color={c.primary} />
             ) : rows.length === 0 ? (

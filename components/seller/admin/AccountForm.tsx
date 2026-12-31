@@ -72,7 +72,7 @@ export function AccountForm({ account, actions }: { account: Account; actions: A
     <>
       {team ? (
         <Text style={[styles.note, { color: c.textMuted }]}>
-          Compte de l’équipe Kwetu Shop : son nom et son contact ne se modifient pas ici.
+          Compte de l’équipe Kuetu Shop : son nom et son contact ne se modifient pas ici.
         </Text>
       ) : (
         <>

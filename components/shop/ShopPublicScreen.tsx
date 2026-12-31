@@ -387,7 +387,7 @@ export function ShopPublicScreen() {
       : (shop?.name ?? "votre Business");
     const url = whatsAppUrl(
       phone,
-      `Bonjour, je vous contacte depuis Kwetu Shop à propos de ${about}.
+      `Bonjour, je vous contacte depuis Kuetu Shop à propos de ${about}.
 ${shopUrl}`,
     );
     if (!url) {
@@ -401,7 +401,7 @@ ${shopUrl}`,
     if (!shop) return;
     try {
       await Share.share({
-        message: `Découvre ${shop.name} sur Kwetu Shop\n${shopUrl}`,
+        message: `Découvre ${shop.name} sur Kuetu Shop\n${shopUrl}`,
         url: shopUrl,
       });
     } catch {
@@ -899,7 +899,7 @@ ${shopUrl}`,
                     ]}
                     onPress={() => void messageSeller()}
                     accessibilityRole="button"
-                    accessibilityLabel="Message dans Kwetu Shop"
+                    accessibilityLabel="Message dans Kuetu Shop"
                   >
                     <Ionicons
                       name="chatbubble-ellipses"

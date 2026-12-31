@@ -346,7 +346,7 @@ export default function PublishedProductScreen() {
     const url = `${apiOrigin()}/product/${product.id}`;
     try {
       await Share.share({
-        message: `${product.title} sur Kwetu Shop\n${url}`,
+        message: `${product.title} sur Kuetu Shop\n${url}`,
         url,
       });
     } catch {
@@ -613,8 +613,8 @@ export default function PublishedProductScreen() {
               </View>
               <Text style={ui.hint}>
                 {sold > 0
-                  ? `${sold} déjà vendu${sold > 1 ? "s" : ""} · paiement protégé par Kwetu Shop`
-                  : "Paiement protégé par Kwetu Shop jusqu’à la réception"}
+                  ? `${sold} déjà vendu${sold > 1 ? "s" : ""} · paiement protégé par Kuetu Shop`
+                  : "Paiement protégé par Kuetu Shop jusqu’à la réception"}
               </Text>
             </View>
 

@@ -116,7 +116,7 @@ export function QrCard({
       <View style={styles.warn}>
         <MaterialCommunityIcons name="alert-circle-outline" size={16} color={BRAND.orange} />
         <Text style={[styles.warnText, { color: c.text }]}>
-          Montre ce code seulement en face à face. Kwetu Shop ne te le demandera jamais par
+          Montre ce code seulement en face à face. Kuetu Shop ne te le demandera jamais par
           message ou par appel.
         </Text>
       </View>

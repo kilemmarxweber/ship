@@ -55,7 +55,7 @@ export default function ShipConnectImportScreen() {
   async function importSelected() {
     const targetShop = shopId ?? shops.data?.shops?.[0]?.id ?? null;
     if (!targetShop) {
-      showToast("Aucun Business Kwetu Shop", "error");
+      showToast("Aucun Business Kuetu Shop", "error");
       return;
     }
     if (!chosen.length) {
@@ -106,7 +106,7 @@ export default function ShipConnectImportScreen() {
         }}
       >
         <Text style={[styles.hint, { color: c.textMuted }]}>
-          Les produits arrivent en DRAFT. Choisis ton Business Kwetu Shop puis
+          Les produits arrivent en DRAFT. Choisis ton Business Kuetu Shop puis
           sélectionne.
         </Text>
 

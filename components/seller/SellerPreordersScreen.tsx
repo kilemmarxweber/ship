@@ -715,11 +715,11 @@ export function SellerPreordersScreen() {
   const access = !dash
     ? null
     : !dash.featureEnabled
-      ? "La précommande n’est pas encore ouverte sur Kwetu Shop. Tes précommandes payées continuent jusqu’à la remise."
+      ? "La précommande n’est pas encore ouverte sur Kuetu Shop. Tes précommandes payées continuent jusqu’à la remise."
       : shop && !shop.verified
         ? "Précommande réservée aux vendeurs vérifiés : fais valider ton identité vendeur (KYC) pour en envoyer."
         : shop && !shop.canPreorder
-          ? `${trustWords(shop.businessType).verifiedShort} : l’équipe Kwetu Shop active la précommande pour les vendeurs pilotes.`
+          ? `${trustWords(shop.businessType).verifiedShort} : l’équipe Kuetu Shop active la précommande pour les vendeurs pilotes.`
           : null;
 
   return (

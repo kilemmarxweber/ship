@@ -1177,7 +1177,7 @@ export function SellFlow({
 
 /** Tailles utiles à la catégorie ; une taille déjà cochée reste visible. */
 function sizeGroups(category: string, picked: string[]) {
-  const none = ["Tech", "Aliment", "Beauté", "Parfum", "Savon", "Lotion", "Coiffure", "Livres", "Gaming"];
+  const none = ["Tech", "Aliment", "Beauté", "Parfum", "Savon", "Lotion", "Coiffure", "Santé", "Livres", "Gaming"];
   const unsized = none.includes(category);
   return {
     clothing:

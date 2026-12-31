@@ -18,6 +18,8 @@ import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
 import { chosenLabel } from "@/src/options";
 import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
+import { OrderLotsText } from "@/components/orders/OrderLotsText";
+import type { OrderLotLine } from "@/src/lots";
 
 type Line = {
   id: string;
@@ -25,6 +27,8 @@ type Line = {
   /** Accompagnements, suppléments et instructions ; absents avec un ancien serveur. */
   options?: { name: string; priceCents: number }[];
   buyerNote?: string | null;
+  /** Lots vendus (numéro, péremption) : traçabilité. */
+  lots?: OrderLotLine[];
   image: string | null;
   currency: string;
   status: string;
@@ -220,6 +224,7 @@ export function CartInvoiceScreen({ checkoutId }: { checkoutId: string }) {
                       {line.title}
                     </Text>
                     <OrderOptionsText options={line.options} buyerNote={line.buyerNote} />
+                    <OrderLotsText lots={line.lots} />
                     <Text style={muted}>
                       {line.parcel ? `Colis ${line.parcel}${line.collected ? " · chez le livreur" : ""} · ` : ""}
                       {lineState(line)}

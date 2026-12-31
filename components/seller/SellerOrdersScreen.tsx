@@ -3,6 +3,8 @@ import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
 import { variantLabel } from "@/src/variant";
 import { OrderOptionsText } from "@/components/orders/OrderOptionsText";
+import { OrderLotsText } from "@/components/orders/OrderLotsText";
+import type { OrderLotLine } from "@/src/lots";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -101,6 +103,8 @@ type VendorOrder = {
   /** Accompagnements, suppléments et instructions du client. */
   selectedOptions?: unknown;
   buyerNote?: string | null;
+  /** Lots vendus (numéro, péremption) : traçabilité. */
+  lots?: OrderLotLine[];
   product: { title: string; images: string[] };
   buyer: { name: string; phone: string | null };
   courier: {
@@ -393,6 +397,7 @@ export function SellerOrdersScreen() {
               <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }} numberOfLines={1}>{variantLabel(o)}</Text>
             ) : null}
             <OrderOptionsText options={o.selectedOptions} buyerNote={o.buyerNote} />
+            <OrderLotsText lots={o.lots} />
             <Text style={{ color: c.textMuted, fontSize: 11 }}>
               {o.buyer.name} ·{" "}
               {o.contactPhone || o.buyer.phone || "—"}

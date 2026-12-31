@@ -45,6 +45,7 @@ import { usePrefs } from "@/src/prefs";
 import { toggleProductFavorite } from "@/src/product-like";
 import { useSession } from "@/src/session";
 import { productInStock, productStock, stockLabel } from "@/src/stock";
+import { expiryLabel } from "@/src/lots";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
@@ -146,6 +147,9 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const variant = findVariant(variants, color, size);
   // Article à variantes : prix et stock de la variante choisie.
   const left = variants.length ? Math.max(0, stock > 0 ? (variant?.quantity ?? 0) : 0) : stock;
+  // Suivi par lot : péremption de l'unité qui sera remise.
+  const [expiries, setExpiries] = useState<Record<string, string>>({});
+  const expiry = expiryLabel(expiries[variants.length ? (variant?.variantKey ?? "-") : ""]);
   /** Options lues sur la fiche (le fil ne les envoie pas) et choix du client. */
   const [optionGroups, setOptionGroups] = useState<ProductOptionGroup[]>([]);
   const [optionIds, setOptionIds] = useState<string[]>([]);
@@ -188,6 +192,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         own?: boolean;
         variants?: ProductVariant[];
         optionGroups?: unknown;
+        expiries?: Record<string, string>;
       };
     }>(`/api/products/${product.id}`)
       .then((data) => {
@@ -197,6 +202,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
         const list = data.product.variants ?? [];
         setVariants(list);
         setOptionGroups(parseOptionGroups(data.product.optionGroups));
+        setExpiries(data.product.expiries ?? {});
         // La première variante en stock est proposée.
         const pick = firstVariant(list);
         if (pick) {
@@ -807,6 +813,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             <Text style={[styles.stockHint, { color: "#ff8a8a" }]}>
               {stockLabel(0)}
             </Text>
+          ) : expiry ? (
+            <Text style={[styles.stockHint, { color: c.textMuted }]}>Péremption : {expiry}</Text>
           ) : null}
 
           {own ? (

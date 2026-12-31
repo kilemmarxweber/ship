@@ -63,6 +63,7 @@ import {
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { findVariant, firstVariant, optionInStock, variantKey } from "@/src/variants";
+import { expiryLabel } from "@/src/lots";
 import { optionsState, parseOptionGroups } from "@/src/options";
 import { ProductOptionsPicker } from "@/components/product/ProductOptionsPicker";
 import { usePartnerAccount } from "@/src/work-account";
@@ -180,6 +181,8 @@ export default function PublishedProductScreen() {
     : hasVariants
       ? productStock({ status: product.status, quantity: variant?.quantity ?? 0 })
       : productStock(product);
+  // Suivi par lot : péremption de l'unité qui sera remise.
+  const expiry = expiryLabel(product?.expiries?.[hasVariants ? (variant?.variantKey ?? "-") : ""]);
   // Options (accompagnements, suppléments) : propres à l'article affiché.
   const optionGroups = useMemo(() => parseOptionGroups(product?.optionGroups), [product?.optionGroups]);
   const [optionChoice, setOptionChoice] = useState<{ id: string; ids: string[]; note: string } | null>(null);
@@ -655,6 +658,13 @@ export default function PublishedProductScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={G.green} />
               </Pressable>
+            ) : null}
+
+            {expiry && stock > 0 ? (
+              <View style={[ui.card, ui.attrRow]}>
+                <Ionicons name="calendar-outline" size={18} color={G.green} />
+                <Text style={ui.attrText}>Péremption : {expiry}</Text>
+              </View>
             ) : null}
 
             {product.attributeLines?.length ? (

@@ -86,6 +86,7 @@ import {
   type LocalSoundtrackClip,
 } from "@/src/soundtrack";
 import { friendlyError } from "@/src/errors";
+import { LOT_CATEGORIES, lotsHref } from "@/src/lots";
 
 type Tab = "all" | "ACTIVE" | "DRAFT" | "HIDDEN" | "SOLD";
 
@@ -318,7 +319,8 @@ export function SellerProductsScreen() {
       : {
           ...(editing.variants?.length ? { variants: [] } : {}),
           priceCents: priceToCents(priceText),
-          quantity: parseInt(qtyText || "0", 10) || 0,
+          // Suivi par lot : le stock ne se change que par les lots.
+          ...(editing.lotTracking ? {} : { quantity: parseInt(qtyText || "0", 10) || 0 }),
         };
     setBusy(true);
     try {
@@ -709,7 +711,13 @@ export function SellerProductsScreen() {
                       {can(item, "catalog.write") || can(item, "stock.write") ? (
                         <Pressable
                           disabled={busy}
-                          onPress={() => (can(item, "catalog.write") ? openEdit(item) : setStockOf(item))}
+                          onPress={() =>
+                            can(item, "catalog.write")
+                              ? openEdit(item)
+                              : item.lotTracking
+                                ? router.push(lotsHref(item.id))
+                                : setStockOf(item)
+                          }
                           style={[
                             styles.chip,
                             { backgroundColor: "rgba(127,127,140,0.14)" },
@@ -718,6 +726,21 @@ export function SellerProductsScreen() {
                           <Ionicons name={can(item, "catalog.write") ? "pencil" : "layers-outline"} size={13} color={c.text} />
                           <Text style={[styles.chipText, { color: c.text }]}>
                             {can(item, "catalog.write") ? "Modifier" : "Stock"}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+
+                      {can(item, "stock.write") && (item.lotTracking || LOT_CATEGORIES.has(item.category ?? "")) ? (
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => router.push(lotsHref(item.id))}
+                          style={[styles.chip, { backgroundColor: "rgba(127,127,140,0.14)" }]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Lots et péremption de ${item.title}`}
+                        >
+                          <Ionicons name="calendar-outline" size={13} color={c.text} />
+                          <Text style={[styles.chipText, { color: c.text }]}>
+                            {item.lotTracking ? "Lots" : "Lots et péremption"}
                           </Text>
                         </Pressable>
                       ) : null}
@@ -1003,14 +1026,18 @@ export function SellerProductsScreen() {
                     keyboardType="number-pad"
                     value={qtyText}
                     onChangeText={setQtyText}
+                    editable={!editing?.lotTracking}
                     style={[
                       styles.input,
                       {
-                        color: c.text,
+                        color: editing?.lotTracking ? c.textMuted : c.text,
                         backgroundColor: "rgba(127,127,140,0.12)",
                       },
                     ]}
                   />
+                  {editing?.lotTracking ? (
+                    <Text style={{ color: c.textMuted, fontSize: 11 }}>Suivi par lot</Text>
+                  ) : null}
                 </View>
                 )}
               </View>

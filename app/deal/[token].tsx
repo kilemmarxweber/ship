@@ -19,7 +19,8 @@ import { CityPicker } from "@/components/ui/CityPicker";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { ShipButton } from "@/components/ui/ShipButton";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { NO_CITY, type CityChoice } from "@/src/cities";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
@@ -182,7 +183,7 @@ export default function DealPayScreen() {
     );
   }
 
-  const image = mediaUrl(deal.product.images[0]);
+  const image = coverOf(deal.product.images);
   const accent = preorder ? BRAND.orange : BRAND.green;
   const unitDiscount = Math.round(deal.discountCents / Math.max(1, deal.quantity));
   const variant = variantLabel(deal);

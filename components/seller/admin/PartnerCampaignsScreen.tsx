@@ -20,7 +20,8 @@ import {
     type AdminProductHit,
 } from "@/components/seller/admin/AdminProductPicker";
 import { PagedMore } from "@/components/ui/PagedMore";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { formatMoney } from "@/src/format";
 import { useLeaveGuard } from "@/src/nav/back";
 import { useSession } from "@/src/session";
@@ -80,7 +81,7 @@ function StoryPreview({
   mediaUrl: string | null;
   template: StoryTemplateId;
 }) {
-  const cover = mediaUrl(uri);
+  const cover = uri ? coverOf([uri]) : null;
   return (
     <View style={styles.preview}>
       {cover ? (

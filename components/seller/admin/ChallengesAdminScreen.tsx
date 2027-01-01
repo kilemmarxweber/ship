@@ -22,6 +22,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, apiOrigin, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { useChanged, useLeaveGuard } from "@/src/nav/back";
 import { priceToCents, sanitizePriceInput } from "@/src/product-options";
 import { useSession } from "@/src/session";
@@ -434,7 +435,7 @@ export function ChallengesAdminScreen() {
 
   function renderRow(row: ChallengeRow, ended = false) {
     const cover =
-      mediaUrl(row.product?.images[0]) ||
+      coverOf(row.product?.images) ||
       mediaUrl(row.productTeaser?.image) ||
       null;
     return (

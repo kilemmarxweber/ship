@@ -23,6 +23,7 @@ import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/src/me";
+import { coverOf } from "@/src/media";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
 import {
@@ -43,7 +44,7 @@ type OfferRow = {
   requestId: string;
   requestTitle: string;
   currency?: string;
-  cover?: string;
+  cover?: string | null;
   offer: WantedOffer;
 };
 
@@ -138,7 +139,7 @@ export function WantedHomePane({
         requestId: req.id,
         requestTitle: req.title,
         currency: req.currency,
-        cover: offer.images?.[0] ?? req.images?.[0],
+        cover: coverOf(offer.images) ?? coverOf(req.images),
         offer,
       })),
   );
@@ -312,7 +313,7 @@ export function WantedHomePane({
       ) : (
         (showAllMine ? mine : mine.slice(0, 2)).map((item) => {
           const offers = wantedOfferCount(item);
-          const cover = item.images[0];
+          const cover = coverOf(item.images);
           const active = wantedIsOpen(item);
           const maxLabel = formatMoney(item.budgetCents, item.currency);
           return (

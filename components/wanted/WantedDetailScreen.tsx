@@ -28,6 +28,7 @@ import { SheetReduce } from "@/components/ui/SheetReduce";
 import { WantedNeedView } from "@/components/wanted/WantedNeedView";
 import { WantedOfferForm } from "@/components/wanted/WantedOfferForm";
 import { api, ApiError, apiPayment, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { askConfirm } from "@/src/confirm";
 import { NO_CITY, reverseGeo, useCommunes, type CityChoice } from "@/src/cities";
 import { useGuardedClose } from "@/src/nav/back";
@@ -615,9 +616,9 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
                 },
               ]}
             >
-              {row.images?.[0] ? (
+              {coverOf(row.images) ? (
                 <Image
-                  source={{ uri: mediaUrl(row.images[0]) ?? row.images[0] }}
+                  source={{ uri: coverOf(row.images) ?? undefined }}
                   style={styles.offerPhoto}
                   contentFit="cover"
                 />

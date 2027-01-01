@@ -22,6 +22,7 @@ import { IconBackButton } from "@/components/ui/IconBackButton";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api, ApiError, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { friendlyError } from "@/src/errors";
 import { formatMoneyShort } from "@/src/format";
 import { useBackLevel, useChanged } from "@/src/nav/back";
@@ -239,7 +240,7 @@ export function SellerPreordersScreen() {
   }
 
   function dealCard(row: PreorderRow) {
-    const image = mediaUrl(row.product.images[0]);
+    const image = coverOf(row.product.images);
     const variant = variantLabel(row);
     const stage = row.stage ?? "SUPPLY_PENDING";
     const eta = etaLabel(row.estimatedReadyAt);

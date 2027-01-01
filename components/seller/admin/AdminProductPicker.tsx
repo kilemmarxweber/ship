@@ -11,7 +11,8 @@ import {
 } from "react-native";
 
 import { SearchField } from "@/components/ui/SearchField";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { formatMoney } from "@/src/format";
 import { HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -65,7 +66,7 @@ export function AdminProductPicker({
   }, [open, q]);
 
   if (selected) {
-    const cover = mediaUrl(selected.images[0]);
+    const cover = coverOf(selected.images);
     return (
       <View
         style={[
@@ -149,7 +150,7 @@ export function AdminProductPicker({
                 </Text>
               ) : (
                 hits.map((p) => {
-                  const cover = mediaUrl(p.images[0]);
+                  const cover = coverOf(p.images);
                   return (
                     <Pressable
                       key={p.id}

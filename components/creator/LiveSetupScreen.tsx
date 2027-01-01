@@ -25,7 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BagArt } from "@/components/creator/LiveArt";
 import { Modal } from "@/components/ui/Modal";
-import { api, mediaUrl } from "@/src/api";
+import { api } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useGrowthLive } from "@/src/growth-live";
@@ -256,7 +257,7 @@ export function LiveSetupScreen() {
               ) : (
                 rows.map((row) => {
                   const rank = picks.indexOf(row.id);
-                  const thumb = mediaUrl(row.images?.[0]);
+                  const thumb = coverOf(row.images);
                   return (
                     <Pressable
                       key={row.id}

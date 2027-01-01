@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { formatMoney } from "@/src/format";
 import { showcaseRows } from "@/src/live-showcase";
 import type { Product } from "@/src/types";
@@ -379,7 +380,7 @@ export function LiveProductsSheet({
                   }}
                   contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
                   renderItem={({ item }) => {
-                    const thumb = mediaUrl(item.images?.[0]);
+                    const thumb = coverOf(item.images);
                     const isPresented = item.id === presentedProductId;
                     const buying = buyingId === item.id;
                     return (
@@ -478,7 +479,7 @@ export function LivePresentedCard({
   const { rows } = useLiveCatalog({ liveId, shopId, seed, featured });
   const row = rows.find((item) => item.id === productId);
   if (!row) return null;
-  const thumb = mediaUrl(row.images?.[0]);
+  const thumb = coverOf(row.images);
   return (
     <Pressable
       style={styles.card}
@@ -538,7 +539,7 @@ function ProductExplain({
   onBuy?: () => void;
 }) {
   const photos = product.images.filter((url) => !/\.(mp4|webm|mov)/i.test(url));
-  const cover = mediaUrl(photos[0] ?? product.images[0]);
+  const cover = coverOf(product.images);
 
   return (
     <View style={{ flexShrink: 1, minHeight: 280 }}>

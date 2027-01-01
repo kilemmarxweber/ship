@@ -67,7 +67,8 @@ export function LivePassPrices() {
       <Text style={{ color: c.text, fontWeight: "800" }}>Forfaits des directs ($ US)</Text>
       <Text style={{ color: c.textMuted, fontSize: 12 }}>
         Après 5 minutes gratuites : billet de l’événement ou forfait. 0 = forfait non proposé. La part des artistes
-        est versée à la fin du forfait, le reste revient à Kuetu Shop.
+        est versée à la fin du forfait, le reste revient à Kuetu Shop. Organisateur sans compte : Kuetu Shop garde
+        aussi sa part, à lui reverser.
       </Text>
       <View style={styles.row}>
         {field("Jour", day, setDay)}

@@ -15,7 +15,9 @@ export function EventVideo({ url, token, onDisconnected }: EventVideoProps) {
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const closed = useRef(onDisconnected);
-  closed.current = onDisconnected;
+  useEffect(() => {
+    closed.current = onDisconnected;
+  }, [onDisconnected]);
 
   useEffect(() => {
     let left = false;

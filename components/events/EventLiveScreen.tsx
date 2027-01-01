@@ -36,12 +36,9 @@ function useLiveRoom(eventId: string, info: LiveInfo | undefined, watching: bool
   const paid = Boolean(info?.paid);
 
   useEffect(() => {
-    if (paid) setOver(false);
-  }, [paid]);
-
-  useEffect(() => {
     if (!watching) return;
     let alive = true;
+    let until: number | null = null;
     const join = async () => {
       try {
         const data = await api<LiveJoin>(`/api/events/${eventId}/live`, { method: "POST" });
@@ -52,7 +49,8 @@ function useLiveRoom(eventId: string, info: LiveInfo | undefined, watching: bool
           return;
         }
         setMessage(null);
-        setDeadline(data.previewRemainingMs == null ? null : Date.now() + data.previewRemainingMs);
+        until = data.previewRemainingMs == null ? null : Date.now() + data.previewRemainingMs;
+        setDeadline(until);
         const { url, token } = data;
         setVideo((current) => current ?? { url, token });
       } catch (error) {
@@ -67,7 +65,16 @@ function useLiveRoom(eventId: string, info: LiveInfo | undefined, watching: bool
     };
     void join();
     const beat = setInterval(() => void join(), 20_000);
-    const tick = setInterval(() => setNow(Date.now()), 500);
+    // Fin des minutes gratuites : coupure et écran de paiement.
+    const tick = setInterval(() => {
+      setNow(Date.now());
+      if (until === null || Date.now() < until) return;
+      until = null;
+      setVideo(null);
+      setDeadline(null);
+      setOver(true);
+      reload();
+    }, 500);
     return () => {
       alive = false;
       clearInterval(beat);
@@ -78,14 +85,6 @@ function useLiveRoom(eventId: string, info: LiveInfo | undefined, watching: bool
   }, [eventId, watching, paid, reload]);
 
   const remaining = deadline === null ? null : Math.max(0, deadline - now);
-  useEffect(() => {
-    if (remaining !== 0) return;
-    setVideo(null);
-    setDeadline(null);
-    setOver(true);
-    reload();
-  }, [remaining, reload]);
-
   const lost = useCallback(() => setVideo(null), []);
   return { video, remaining, over, message, lost };
 }

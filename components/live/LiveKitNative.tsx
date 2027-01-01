@@ -73,21 +73,19 @@ import {
     Pressable,
     StyleSheet,
     Text,
-    useWindowDimensions,
     View,
 } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LiveCameraSheet } from "@/components/live/LiveCameraSheet";
 import { LiveFilterOverlay } from "@/components/live/LiveFilterOverlay";
+import { FilterStrip } from "@/components/live/LiveFilterStrip";
 import {
     LiveScreenShareSheet,
     type LiveScreenShareMode,
 } from "@/components/live/LiveScreenShareSheet";
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 import {
-    AR_FILTERS,
     filterNeedsFacePose,
     isArFilterId,
 } from "@/src/live-ar-filters";
@@ -379,10 +377,14 @@ const LookCtx = createContext<{
   pick: (id: string) => void;
   isHost: boolean;
   pose: FacePose | null;
+  filtersOpen: boolean;
+  toggleFilters: () => void;
 }>({
   look: "studio",
   pick: () => undefined,
   isHost: false,
+  filtersOpen: false,
+  toggleFilters: () => undefined,
   pose: null,
 });
 
@@ -408,6 +410,8 @@ function LiveLookProvider({
   children: ReactNode;
 }) {
   const [localLook, setLocalLook] = useState("studio");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const toggleFilters = useCallback(() => setFiltersOpen((value) => !value), []);
   const { send, message } = useDataChannel("ss-filter");
   const faceChannel = useDataChannel("ss-face");
 
@@ -453,8 +457,8 @@ function LiveLookProvider({
   );
 
   const lookValue = useMemo(
-    () => ({ look, pick, isHost, pose: null as FacePose | null }),
-    [isHost, look, pick],
+    () => ({ look, pick, isHost, pose: null as FacePose | null, filtersOpen, toggleFilters }),
+    [isHost, look, pick, filtersOpen, toggleFilters],
   );
 
   return <LookCtx.Provider value={lookValue}>{children}</LookCtx.Provider>;
@@ -1345,79 +1349,27 @@ function LiveKitVideoInner({
   );
 }
 
-/** Icônes looks historiques ; les AR overlays utilisent l’emoji du catalogue. */
-const FILTER_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  none: "close-circle-outline",
-  naturel: "sunny-outline",
-  studio: "sparkles-outline",
-  doux: "flower-outline",
-  vivid: "flash-outline",
-  cinema: "film-outline",
-  noir: "moon-outline",
-};
-
 export function LiveFilterBar() {
-  const { look, pick, isHost } = useContext(LookCtx);
-  const { width } = useWindowDimensions();
-  const [open, setOpen] = useState(false);
+  const { isHost, filtersOpen, toggleFilters } = useContext(LookCtx);
   if (!isHost) return null;
-  const menuWidth = Math.max(200, Math.min(width - 100, 340));
 
   return (
-    <View style={styles.studioWrap} collapsable={false}>
-      {open ? (
-        <View
-          style={[styles.studioMenuShell, { width: menuWidth }]}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-          collapsable={false}
-        >
-          <ScrollView
-            horizontal
-            nestedScrollEnabled
-            directionalLockEnabled
-            disableIntervalMomentum
-            keyboardShouldPersistTaps="handled"
-            showsHorizontalScrollIndicator
-            bounces
-            overScrollMode="always"
-            style={styles.studioMenuScroll}
-            contentContainerStyle={styles.studioMenu}
-          >
-            {AR_FILTERS.map((item) => {
-              const on = look === item.id;
-              const icon = FILTER_ICONS[item.id];
-              return (
-                <Pressable
-                  key={item.id}
-                  accessibilityLabel={item.name}
-                  onPress={() => pick(item.id)}
-                  style={[styles.filterChip, on && styles.filterChipOn]}
-                >
-                  {icon ? (
-                    <Ionicons
-                      name={icon}
-                      size={18}
-                      color={on ? "#05140F" : "#fff"}
-                    />
-                  ) : (
-                    <Text style={styles.filterEmoji}>{item.emoji}</Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
-      <Pressable
-        style={[styles.avBtn, open && styles.studioBtnOn]}
-        onPress={() => setOpen((value) => !value)}
-        accessibilityLabel="Galerie filtres"
-      >
-        <Ionicons name="color-filter" size={20} color="#fff" />
-      </Pressable>
-    </View>
+    <Pressable
+      style={[styles.avBtn, filtersOpen && styles.studioBtnOn]}
+      onPress={toggleFilters}
+      accessibilityLabel="Galerie filtres"
+      accessibilityState={{ expanded: filtersOpen }}
+    >
+      <Ionicons name="color-filter" size={20} color="#fff" />
+    </Pressable>
   );
+}
+
+/** Bande ouverte par le bouton ci-dessus, placée par l'écran au-dessus de la saisie. */
+export function LiveFilterStrip({ insetRight }: { insetRight?: number }) {
+  const { look, pick, isHost, filtersOpen } = useContext(LookCtx);
+  if (!isHost || !filtersOpen) return null;
+  return <FilterStrip value={look} onPick={pick} insetRight={insetRight} />;
 }
 
 export function LiveScreenShareHost({
@@ -2074,53 +2026,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(251,191,36,0.55)",
     backgroundColor: "rgba(251,191,36,0.16)",
   },
-  studioWrap: {
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "visible",
-    zIndex: 20,
-  },
   studioBtnOn: {
     borderColor: "#00D68F",
     backgroundColor: "rgba(0,214,143,0.22)",
   },
-  studioMenuShell: {
-    position: "absolute",
-    right: 52,
-    bottom: 0,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
-    overflow: "hidden",
-    zIndex: 30,
-  },
-  studioMenuScroll: {
-    flexGrow: 0,
-    height: 48,
-  },
-  studioMenu: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingRight: 10,
-    minHeight: 48,
-  },
-  filterChip: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterChipOn: {
-    backgroundColor: "#00D68F",
-    borderColor: "#00D68F",
-  },
-  filterEmoji: { fontSize: 16 },
 });

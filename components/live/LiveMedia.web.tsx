@@ -25,6 +25,10 @@ export function LiveFilterBar() {
   return null;
 }
 
+export function LiveFilterStrip(_props: { insetRight?: number }) {
+  return null;
+}
+
 export function LiveHostAvButtons(_props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;

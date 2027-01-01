@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
+import { showcaseRows } from "@/src/live-showcase";
 import type { Product } from "@/src/types";
 
 type CatalogRow = {
@@ -326,6 +327,24 @@ export function LiveProductsSheet({
                       ? "Fais défiler et choisis. Touche « Suivre le vendeur » pour revoir sa présentation."
                       : "Fais défiler le Business et achète quand tu veux."}
               </Text>
+              {isHost && showcaseRows(liveId, rows).length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.show} contentContainerStyle={styles.showRow}>
+                  <Text style={[styles.hint, styles.showLabel]}>À montrer</Text>
+                  {showcaseRows(liveId, rows).map((row) => (
+                    <Pressable
+                      key={row.id}
+                      onPress={() => openDetail(row)}
+                      style={[styles.showChip, row.id === presentedProductId && styles.rowPresented]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Présenter ${row.title}`}
+                    >
+                      <Text style={styles.showText} numberOfLines={1}>
+                        {row.title}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
               {viewer && !following && presentedProductId && presentedTitle ? (
                 <Pressable
                   style={styles.banner}
@@ -731,6 +750,11 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   rowPresented: { borderColor: "rgba(0,214,143,0.7)" },
+  show: { flexGrow: 0 },
+  showRow: { gap: 8 },
+  showLabel: { alignSelf: "center" },
+  showChip: { maxWidth: 180, minHeight: 36, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)", paddingHorizontal: 14 },
+  showText: { color: "#fff", fontSize: 12, fontWeight: "800" },
   presentedTag: {
     color: "#00D68F",
     fontWeight: "800",

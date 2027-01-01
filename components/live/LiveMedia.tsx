@@ -32,6 +32,12 @@ export function LiveFilterBar() {
   return <Native.LiveFilterBar />;
 }
 
+export function LiveFilterStrip(props: { insetRight?: number }) {
+  const Native = useNativeLive();
+  if (!Native) return null;
+  return <Native.LiveFilterStrip {...props} />;
+}
+
 export function LiveHostAvButtons(props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;

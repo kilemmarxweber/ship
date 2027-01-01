@@ -11,7 +11,7 @@ import {
 import { Image } from "expo-image";
 import { useKeepAwake } from "expo-keep-awake";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -39,6 +39,7 @@ import {
 } from "@/components/live/LiveLikeRise";
 import {
     LiveCatalogSync,
+    LiveFilterStrip,
     LiveHostAvButtons,
     LiveKitVideo,
     LiveScreenShareBanner,
@@ -48,6 +49,7 @@ import {
     LivePresentedCard,
     LiveProductsSheet,
 } from "@/components/live/LiveProductsSheet";
+import { PromoterHeader, PromoterPanel, usePromoterLive } from "@/components/live/PromoterHost";
 import { LiveViewersSheet } from "@/components/live/LiveViewersSheet";
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -224,7 +226,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     !hostDenied &&
     live &&
     ((me.data?.id && live.user?.id === me.data.id) ||
-      (shop?.id &&
+      // Live d'un promoteur : le Business présenté n'en est pas le diffuseur.
+      (!live.creatorPromo &&
+        shop?.id &&
         isSellerOfShop(me.data, {
           id: shop.id,
           ownerUserId: live.user?.id,
@@ -232,6 +236,10 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   );
   const ended = live?.status === "ENDED";
   const paused = live?.status === "PAUSED";
+  // Promoteur diffusant pour un autre Business : sa propre vue (ShopCreator).
+  const promoterHost = isHost && Boolean(live?.creatorPromo);
+  const promo = usePromoterLive(liveId, promoterHost && !ended);
+  const [panelHeight, setPanelHeight] = useState(0);
   const hostPending = Boolean(token && me.isLoading && !hostDenied);
   const showPaused = paused && !isHost && !hostPending;
   const shopName = shop?.name?.trim() || "Business";
@@ -382,6 +390,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   useEffect(() => {
     if (!ended) return;
     void queryClient.invalidateQueries({ queryKey: ["lives"] });
+    void queryClient.invalidateQueries({ queryKey: ["growth-lives"] });
   }, [ended, queryClient]);
 
   useEffect(() => {
@@ -680,8 +689,11 @@ export function LiveScreen({ liveId }: { liveId: string }) {
         body: JSON.stringify({ action: "end" }),
       });
       void queryClient.invalidateQueries({ queryKey: ["lives"] });
+      // Le studio repropose « Préparer mon live », pas ce live fini.
+      void queryClient.removeQueries({ queryKey: ["growth-lives"] });
       Keyboard.dismiss();
-      router.replace("/");
+      // Le promoteur va voir ce que son direct lui rapporte.
+      router.replace(promoterHost ? "/gains" as Href : "/");
     } catch (cause) {
       showToast(
         cause instanceof Error ? friendlyError(cause) : "Fin du live impossible",
@@ -822,60 +834,75 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     ),
   ];
   const composerBottom = keyboardHeight > 0 ? keyboardHeight : 0;
+  // Clavier ouvert : le catalogue laisse la place à la saisie.
+  const showPanel = promoterHost && !ended && keyboardHeight === 0;
   const room = (
     <>
       {live && !ended ? <LiveKeepAwake /> : null}
       <View style={styles.root} collapsable={false}>
-        <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-          {shopAvatar ? (
-            <Image source={{ uri: shopAvatar }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatar} />
-          )}
-          <Text style={styles.shopName} numberOfLines={1}>
-            {shopName}
-          </Text>
-          <Pressable
-            onPress={() => void onStopPress()}
-            accessibilityRole="button"
-            accessibilityLabel={
-              ended
-                ? "Live terminé, quitter"
-                : isHost
-                  ? "Arrêter le live"
-                  : "Quitter le live"
-            }
-            style={[
-              styles.livePill,
-              showPaused && { backgroundColor: "#F59E0B" },
-              ended && { backgroundColor: "rgba(255,255,255,0.28)" },
-            ]}
-          >
-            <Ionicons name={ended ? "radio" : "stop"} size={11} color="#fff" />
-            <Text style={styles.livePillText}>{ended ? "FINI" : "STOP"}</Text>
-          </Pressable>
-          <View style={styles.metaPill}>
-            <Ionicons name="time-outline" size={12} color="#fff" />
-            <Text style={styles.metaText}>{formatLiveClock(elapsed)}</Text>
-          </View>
-          <Pressable
-            style={styles.metaPill}
-            onPress={() => setViewersOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Voir les spectateurs"
-          >
-            <Ionicons name="eye" size={12} color="#fff" />
-            <Text style={styles.metaText}>
-              {compactCount(
-                localViewerCount ?? live.viewerCount ?? live.viewerPeak ?? 0,
-              )}
+        {promoterHost ? (
+          <PromoterHeader
+            top={insets.top}
+            name={live.user?.name?.trim() || "Promoteur"}
+            shopName={shopName}
+            state={ended ? "ended" : paused ? "paused" : "live"}
+            viewers={localViewerCount ?? live.viewerCount ?? live.viewerPeak ?? 0}
+            data={promo.data}
+            onFinish={() => void onStopPress()}
+            onViewers={() => setViewersOpen(true)}
+          />
+        ) : (
+          <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
+            {shopAvatar ? (
+              <Image source={{ uri: shopAvatar }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatar} />
+            )}
+            <Text style={styles.shopName} numberOfLines={1}>
+              {shopName}
             </Text>
-          </Pressable>
-        </View>
+            <Pressable
+              onPress={() => void onStopPress()}
+              accessibilityRole="button"
+              accessibilityLabel={
+                ended
+                  ? "Live terminé, quitter"
+                  : isHost
+                    ? "Arrêter le live"
+                    : "Quitter le live"
+              }
+              style={[
+                styles.livePill,
+                showPaused && { backgroundColor: "#F59E0B" },
+                ended && { backgroundColor: "rgba(255,255,255,0.28)" },
+              ]}
+            >
+              <Ionicons name={ended ? "radio" : "stop"} size={11} color="#fff" />
+              <Text style={styles.livePillText}>{ended ? "FINI" : "STOP"}</Text>
+            </Pressable>
+            <View style={styles.metaPill}>
+              <Ionicons name="time-outline" size={12} color="#fff" />
+              <Text style={styles.metaText}>{formatLiveClock(elapsed)}</Text>
+            </View>
+            <Pressable
+              style={styles.metaPill}
+              onPress={() => setViewersOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Voir les spectateurs"
+            >
+              <Ionicons name="eye" size={12} color="#fff" />
+              <Text style={styles.metaText}>
+                {compactCount(
+                  localViewerCount ?? live.viewerCount ?? live.viewerPeak ?? 0,
+                )}
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
         {isHost && !ended ? (
           <View
-            style={[styles.guestQueue, { top: insets.top + 58 }]}
+            style={[styles.guestQueue, { top: insets.top + (promoterHost ? 108 : 58) }]}
             pointerEvents="box-none"
           >
             <LiveGuestQueue
@@ -1022,7 +1049,8 @@ export function LiveScreen({ liveId }: { liveId: string }) {
             styles.bottom,
             {
               bottom: composerBottom,
-              paddingBottom: composerBottom > 0 ? 8 : insets.bottom + 8,
+              // Le panneau du promoteur gère lui-même le bas de l'écran.
+              paddingBottom: showPanel ? 0 : composerBottom > 0 ? 8 : insets.bottom + 8,
             },
           ]}
           pointerEvents="box-none"
@@ -1043,7 +1071,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               onBuy={partner ? undefined : (product) => void openBuy(product)}
             />
           ) : null}
-          {live.creatorPromo ? (
+          {live.creatorPromo && !isHost ? (
             <View style={styles.promoPill}>
               <Text style={styles.metaText}>
                 {live.user?.name?.trim() || "Le promoteur"} touche une
@@ -1054,6 +1082,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           {chatVisible ? (
             <LiveComments chats={chats} hostUserId={live.user?.id} />
           ) : null}
+
+          {/* Filtres du diffuseur ; avec le panneau, la colonne de boutons descend à droite. */}
+          {!ended ? <LiveFilterStrip insetRight={showPanel ? 150 : 0} /> : null}
 
           <View style={styles.composerRow}>
             <Pressable
@@ -1082,6 +1113,20 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               <Ionicons name="send" size={18} color="#00D68F" />
             </Pressable>
           </View>
+          {showPanel ? (
+            <PromoterPanel
+              shopName={shopName}
+              data={promo.data}
+              loading={promo.isLoading}
+              presentedId={presentedProductId}
+              bottom={insets.bottom}
+              onHeight={setPanelHeight}
+              onPresent={(productId) => {
+                setLocalPresented(productId);
+                void hostPost({ action: "catalog", open: Boolean(productId), presentedProductId: productId });
+              }}
+            />
+          ) : null}
         </View>
 
         <View
@@ -1091,26 +1136,30 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               bottom:
                 (composerBottom > 0 ? composerBottom : insets.bottom) + 118,
             },
+            // Panneau ouvert : la colonne se replie au lieu de sortir de l'écran.
+            showPanel && [styles.railAbovePanel, { top: insets.top + 108, bottom: panelHeight + 68 }],
           ]}
           pointerEvents="box-none"
         >
-          <Pressable
-            style={styles.railBtn}
-            onPress={() => {
-              if (!isHost) {
-                // Le viewer ouvre la boutique quand il veut ; il suit le
-                // vendeur seulement si celui-ci montre sa liste.
-                setViewerSheet({ open: true, follow: sharedCatalog });
-                return;
-              }
-              setBagOpen(true);
-              void hostPost({ action: "catalog", open: true });
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Produits du Business"
-          >
-            <Ionicons name="bag-handle" size={20} color="#fff" />
-          </Pressable>
+          {promoterHost ? null : (
+            <Pressable
+              style={styles.railBtn}
+              onPress={() => {
+                if (!isHost) {
+                  // Le viewer ouvre la boutique quand il veut ; il suit le
+                  // vendeur seulement si celui-ci montre sa liste.
+                  setViewerSheet({ open: true, follow: sharedCatalog });
+                  return;
+                }
+                setBagOpen(true);
+                void hostPost({ action: "catalog", open: true });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Produits du Business"
+            >
+              <Ionicons name="bag-handle" size={20} color="#fff" />
+            </Pressable>
+          )}
           {!isHost ? (
             <Pressable style={styles.railBtn} onPress={() => void sendLike()}>
               <Ionicons name="heart" size={22} color="#FF5BA0" />
@@ -1633,6 +1682,13 @@ const styles = StyleSheet.create({
     overflow: "visible",
     zIndex: 40,
     elevation: 40,
+  },
+  railAbovePanel: {
+    width: 152,
+    flexDirection: "column",
+    flexWrap: "wrap-reverse",
+    justifyContent: "flex-end",
+    alignContent: "flex-start",
   },
   railBtn: {
     width: 44,

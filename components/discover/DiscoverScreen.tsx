@@ -1177,15 +1177,14 @@ const makeStyles = (c: ThemeColors) =>
     marginBottom: 16,
     minHeight: 44,
   },
+  // La recherche passe sous le titre, comme sur téléphone.
   topLarge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 18,
+    gap: 12,
     paddingHorizontal: LARGE_MARGIN,
     marginBottom: 16,
   },
   heroLarge: { paddingHorizontal: 0, marginBottom: 0 },
-  searchLarge: { flex: 1, marginHorizontal: 0, marginBottom: 0 },
+  searchLarge: { marginHorizontal: 0, marginBottom: 0 },
   challengeCard: {
     marginHorizontal: 16,
     marginBottom: 16,

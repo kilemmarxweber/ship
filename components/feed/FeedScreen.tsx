@@ -188,18 +188,23 @@ const LARGE_HEAD_H = 58;
 const LARGE_RAIL_W = 64;
 /** Rond sombre derrière les boutons : lisibles sur une photo claire. */
 const LARGE_DISC = "rgba(12,12,16,0.5)";
-/** Carte assez large pour poser les boutons à côté de la carte d'achat. */
-const LARGE_BESIDE_MIN = 360;
-/** Hauteur de la colonne complète ; en dessous, IA et favori sont retirés. */
-const LARGE_RAIL_H = 404;
+/** Colonne au-dessus de la carte d'achat : bas normal, puis au plus serré. */
+const LARGE_RAIL_BOTTOM = 122;
+const LARGE_RAIL_BOTTOM_MIN = 104;
+/** Hauteur de la colonne : complète, serrée, serrée sans IA ni favori. */
+const LARGE_RAIL_H = 410;
+const LARGE_RAIL_DENSE_H = 342;
+const LARGE_RAIL_SHORT_H = 238;
+/** Bouton cadeau d'un live, en plus dans la colonne. */
+const LARGE_RAIL_GIFT_H = 34;
 
 /**
  * Grand écran : où vont les boutons et ce que garde la carte d'achat, selon la
  * taille de la carte (277 dp de large sur un écran de 600, 489 au plus).
  */
 function largeCardLayout(cardW: number, cardH: number) {
-  const beside =
-    cardW >= LARGE_BESIDE_MIN || cardH - 122 - LARGE_HEAD_H < LARGE_RAIL_H * 0.65;
+  // Carte trop basse pour les boutons au-dessus de la carte d'achat : à côté.
+  const beside = cardH < LARGE_RAIL_BOTTOM_MIN + LARGE_RAIL_SHORT_H;
   const buyW = cardW - 12 - (beside ? LARGE_RAIL_W : 12);
   const thumb = buyW >= 330;
   // Place du texte : sans les marges, le bouton Acheter et la photo.
@@ -214,7 +219,32 @@ function largeCardLayout(cardW: number, cardH: number) {
     bare: textW < 115,
     /** Carte basse (écran partagé) : couleurs et tailles restent à la fiche. */
     options: cardH >= 430,
-    shortRail: cardH - (beside ? 12 : 122) - LARGE_HEAD_H < LARGE_RAIL_H,
+  };
+}
+
+/**
+ * Grand écran : colonne des boutons d'une carte. Elle reste au-dessus de la
+ * carte d'achat ; quand la hauteur manque, elle se resserre, puis retire IA et
+ * favori. `goLive` : la pastille LIVE du vendeur occupe le haut à droite.
+ */
+function largeRailLayout(cardH: number, beside: boolean, goLive: boolean, gift: boolean) {
+  const room =
+    cardH -
+    (beside ? 12 : LARGE_RAIL_BOTTOM_MIN) -
+    (goLive ? 48 : 12) -
+    (gift ? LARGE_RAIL_GIFT_H : 0);
+  const dense = room < LARGE_RAIL_H;
+  const short = room < LARGE_RAIL_DENSE_H;
+  const need = short ? LARGE_RAIL_SHORT_H : dense ? LARGE_RAIL_DENSE_H : LARGE_RAIL_H;
+  const lift = Math.max(
+    0,
+    Math.min(LARGE_RAIL_BOTTOM - LARGE_RAIL_BOTTOM_MIN, room - need),
+  );
+  return {
+    bottom: beside ? 12 : LARGE_RAIL_BOTTOM_MIN + lift,
+    dense,
+    short,
+    disc: dense ? 38 : 44,
   };
 }
 
@@ -337,7 +367,13 @@ function OfflineConnLoader() {
   );
 }
 
-function AiChatRailButton({ onPress }: { onPress: () => void }) {
+function AiChatRailButton({
+  dense,
+  onPress,
+}: {
+  dense?: boolean;
+  onPress: () => void;
+}) {
   const pulse = useSharedValue(0);
   useEffect(() => {
     pulse.value = withRepeat(
@@ -359,10 +395,10 @@ function AiChatRailButton({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel="IA Chat"
       onPress={onPress}
-      style={styles.aiRailHit}
+      style={[styles.aiRailHit, dense && styles.aiRailHitDense]}
     >
-      <Animated.View style={[styles.aiRailRing, ringStyle]} />
-      <Animated.View style={[styles.aiRailBtn, btnStyle]}>
+      <Animated.View style={[styles.aiRailRing, dense && styles.aiRailDense, ringStyle]} />
+      <Animated.View style={[styles.aiRailBtn, dense && styles.aiRailDense, btnStyle]}>
         <Ionicons name="sparkles" size={18} color="#fff" />
       </Animated.View>
     </Pressable>
@@ -1580,6 +1616,8 @@ export function FeedScreen() {
             <FlashList
               ref={listRef}
               key={`${tab}:${token ?? "guest"}`}
+              // Mêmes propriétés flex dans les deux cas : FlashList pose `flex: 1`
+              // dessous, et en retirer une au redimensionnement efface le reste.
               style={
                 large
                   ? {
@@ -1592,7 +1630,7 @@ export function FeedScreen() {
                       marginTop: headH,
                       alignSelf: "center",
                     }
-                  : { height, width }
+                  : { flexGrow: 1, flexShrink: 1, flexBasis: 0, height, width }
               }
               numColumns={cols}
               // Nombre impair d'articles : le dernier, seul, est au milieu.
@@ -1690,6 +1728,9 @@ export function FeedScreen() {
                 );
                 const liveOn = Boolean(live);
                 const showGoLive = canSeeGoLive && !liveOn;
+                const rail = cardLayout
+                  ? largeRailLayout(cardH, cardLayout.beside, showGoLive, liveOn)
+                  : null;
                 const viewers = live
                   ? (live.viewerCount ?? live.viewerPeak ?? 0)
                   : (item.shop.followersCount ?? item.viewsCount ?? 0);
@@ -1917,11 +1958,13 @@ export function FeedScreen() {
                       style={[
                         styles.rail,
                         large && styles.railLarge,
-                        { bottom: cardLayout?.beside ? 12 : bottom + 118 },
+                        rail?.dense && styles.railDense,
+                        { bottom: rail ? rail.bottom : bottom + 118 },
                       ]}
                     >
-                      {cardLayout?.shortRail ? null : (
+                      {rail?.short ? null : (
                         <AiChatRailButton
+                          dense={rail?.dense}
                           onPress={() =>
                             token
                               ? router.push(
@@ -1931,12 +1974,12 @@ export function FeedScreen() {
                           }
                         />
                       )}
-                      <View style={styles.avatarWrap}>
+                      <View style={[styles.avatarWrap, rail?.dense && styles.avatarWrapDense]}>
                         <ShopLiveAvatar
                           live={liveOn}
                           logoUrl={item.shop.logoUrl}
                           name={item.shop.name}
-                          size={44}
+                          size={rail?.disc ?? 44}
                           story={hasStory}
                           accentColor={colors.buyEnd}
                           accessibilityLabel={
@@ -1952,6 +1995,7 @@ export function FeedScreen() {
                             followed
                               ? styles.avatarActionSend
                               : styles.avatarActionFollow,
+                            rail?.dense && styles.avatarActionDense,
                           ]}
                           hitSlop={8}
                           accessibilityRole="button"
@@ -1985,7 +2029,7 @@ export function FeedScreen() {
                           liked={item.likedByMe}
                           onToggle={() => toggleLike(item)}
                           size={large ? 24 : 28}
-                          diameter={large ? 44 : 40}
+                          diameter={rail?.disc ?? 40}
                           background={large ? LARGE_DISC : undefined}
                           likedColor={colors.buyStart}
                         />
@@ -1996,7 +2040,7 @@ export function FeedScreen() {
                         />
                       </View>
                       <RailButton
-                        round={large}
+                        disc={rail?.disc}
                         icon="chatbubble"
                         label={compactCount(item.commentsCount)}
                         onPress={() =>
@@ -2005,14 +2049,14 @@ export function FeedScreen() {
                       />
                       {/* Petit écran avec cadeau de live : pas la place,
                           le favori reste dans la fiche. */}
-                      {cardLayout?.shortRail || (liveOn && height < 700) ? null : (
+                      {rail?.short || (liveOn && height < 700) ? null : (
                         <View style={styles.railBtn}>
                           <FavoriteButton
                             kind="favorite"
                             liked={Boolean(item.favoritedByMe)}
                             onToggle={() => toggleFavorite(item)}
                             size={large ? 22 : 26}
-                            diameter={large ? 44 : 34}
+                            diameter={rail?.disc ?? 34}
                             background={large ? LARGE_DISC : undefined}
                           />
                           <AnimatedCounter
@@ -2023,7 +2067,7 @@ export function FeedScreen() {
                         </View>
                       )}
                       <RailButton
-                        round={large}
+                        disc={rail?.disc}
                         icon="arrow-redo"
                         label={compactCount(item.sharesCount ?? 0)}
                         onPress={() => void shareProduct(item)}
@@ -2625,22 +2669,22 @@ function RailButton({
   icon,
   label,
   filled,
-  round,
+  disc,
   color = "#fff",
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   filled?: boolean;
-  /** Grand écran : icône dans un rond sombre de 44. */
-  round?: boolean;
+  /** Grand écran : icône dans un rond sombre de ce diamètre. */
+  disc?: number;
   color?: string;
   onPress: () => void;
 }) {
   const glyph = (
     <Ionicons
       name={filled ? icon : (`${icon}-outline` as typeof icon)}
-      size={round ? 22 : 28}
+      size={disc ? 22 : 28}
       color={color}
       style={styles.shadowIcon}
     />
@@ -2653,7 +2697,11 @@ function RailButton({
       pressedOpacity={1}
       accessibilityRole="button"
     >
-      {round ? <View style={styles.railDisc}>{glyph}</View> : glyph}
+      {disc ? (
+        <View style={[styles.railDisc, { width: disc, height: disc }]}>{glyph}</View>
+      ) : (
+        glyph
+      )}
       <Text style={styles.railLabel}>{label}</Text>
     </PressableScale>
   );
@@ -2993,6 +3041,7 @@ const styles = StyleSheet.create({
     width: 52,
   },
   railLarge: { right: 6, gap: 6 },
+  railDense: { gap: 3 },
   railBtn: { alignItems: "center", width: 52, gap: 2 },
   railDisc: {
     width: 44,
@@ -3017,6 +3066,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  aiRailHitDense: { height: 40, marginBottom: 2 },
+  aiRailDense: { width: 38, height: 38 },
   aiRailRing: {
     position: "absolute",
     width: 44,
@@ -3046,6 +3097,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingBottom: 14,
   },
+  avatarWrapDense: { paddingBottom: 4 },
   avatarAction: {
     position: "absolute",
     bottom: 14,
@@ -3059,6 +3111,7 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     zIndex: 2,
   },
+  avatarActionDense: { bottom: 4 },
   avatarActionFollow: { backgroundColor: colors.buyStart },
   avatarActionSend: { backgroundColor: colors.emeraldDeep },
   meta: { position: "absolute", left: 12, right: 58 },

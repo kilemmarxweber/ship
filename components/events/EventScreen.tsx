@@ -22,6 +22,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EventPoster } from "@/components/events/EventPoster";
+import { LiveEntry } from "@/components/events/LiveEntry";
 import { haptic } from "@/src/animations/haptics";
 import { api, apiPayment } from "@/src/api";
 import { formatMoney } from "@/src/format";
@@ -259,6 +260,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 {row.description}
               </Text>
             ) : null}
+
+            <LiveEntry eventId={row.id} />
 
             <Text style={[styles.section, { color: c.text }]}>
               {partner ? "Billets" : "Choisis ton billet"}

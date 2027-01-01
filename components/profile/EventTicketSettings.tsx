@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { EventPoster } from "@/components/events/EventPoster";
+import { LivePassPrices } from "@/components/events/LivePassPrices";
 import { SearchField } from "@/components/ui/SearchField";
 import { api, apiUpload, mediaUrl } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
@@ -479,6 +480,8 @@ export function EventTicketSettings() {
           </Text>
         </View>
       </View>
+
+      <LivePassPrices />
 
       <ScrollView
         horizontal

@@ -75,7 +75,7 @@ export function SellerMessagingScreen() {
     setBusy(true);
     try {
       await api("/api/messaging/config", {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify(form),
       });
       showToast("Config messaging enregistrée", "success");

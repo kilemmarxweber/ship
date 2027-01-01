@@ -25,6 +25,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { askConfirm } from "@/src/confirm";
 import { formatMoney } from "@/src/format";
 import { goBack } from "@/src/nav/back";
@@ -580,10 +581,10 @@ export function AiChatScreen() {
                         onPress={() => router.push(`/product/${p.id}` as Href)}
                       >
                         <View style={styles.productMedia}>
-                          {p.images?.[0] ? (
+                          {coverOf(p.images) ? (
                             <Image
                               source={{
-                                uri: mediaUrl(p.images[0]) ?? p.images[0],
+                                uri: coverOf(p.images) ?? undefined,
                               }}
                               style={styles.productImg}
                               contentFit="cover"

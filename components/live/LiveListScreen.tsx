@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, mediaUrl } from "@/src/api";
+import { coverOf } from "@/src/media";
 import { formatMoney } from "@/src/format";
 
 type LiveRow = {
@@ -77,11 +78,12 @@ export function LiveListScreen() {
               router.push({ pathname: "/live/[id]", params: { id: live.id } })
             }
           >
-            {live.user.image || live.product?.images?.[0] ? (
+            {live.user.image || coverOf(live.product?.images) ? (
               <Image
                 source={{
                   uri:
-                    mediaUrl(live.user.image || live.product?.images?.[0]) ??
+                    mediaUrl(live.user.image) ??
+                    coverOf(live.product?.images) ??
                     undefined,
                 }}
                 style={styles.face}

@@ -708,11 +708,8 @@ export function DiscoverScreen() {
               .filter((live) => live.status !== "ENDED")
               .slice(0, 12)
               .map((live) => {
-                const rawCover =
-                  live.product?.images?.[0] || live.user?.image || null;
-                const cover = rawCover
-                  ? (mediaUrl(rawCover) ?? rawCover)
-                  : null;
+                const cover =
+                  coverOf(live.product?.images) ?? mediaUrl(live.user?.image);
                 const host =
                   live.hostLabel ||
                   (live.shop?.name && live.user?.name
@@ -918,7 +915,7 @@ export function DiscoverScreen() {
                 <View style={styles.story}>
                   {story.mediaUrl ? (
                     <Image
-                      source={{ uri: mediaUrl(story.mediaUrl) ?? undefined }}
+                      source={{ uri: coverOf([story.mediaUrl]) ?? undefined }}
                       style={StyleSheet.absoluteFill}
                       contentFit="cover"
                     />

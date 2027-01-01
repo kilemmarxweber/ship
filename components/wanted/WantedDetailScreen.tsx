@@ -1,3 +1,4 @@
+import { useLargeurPage } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import {
     Switch,
     Text,
     TextInput,
-    useWindowDimensions,
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -97,7 +97,7 @@ function offerStatusLabel(status: string) {
 export function WantedDetailScreen({ requestId }: { requestId: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useLargeurPage();
   const me = useMe();
   const token = useSession((state) => state.token);
   const openAuth = useSession((state) => state.openAuth);

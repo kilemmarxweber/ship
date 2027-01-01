@@ -9,6 +9,9 @@ const LARGE_MIN_HEIGHT = 480;
 const WIDE_MIN_WIDTH = 840;
 /** Au-delà, le contenu reste centré. */
 export const CONTENT_MAX = 1024;
+/** Colonne d'une page sans barre du bas, comme « Publier » : étroite, puis large dès 900. */
+const COLUMN_NARROW = 640;
+const COLUMN_WIDE_FROM = 900;
 
 /** Grand écran : bord de la page, espace entre les cartes, coins. */
 export const LARGE_MARGIN = 16;
@@ -28,6 +31,8 @@ export function ecranOf(width: number, height: number) {
     large,
     /** Largeur du contenu centré. */
     content,
+    /** Largeur d'une page sans barre du bas (voir components/layout/Colonne). */
+    column: !large ? width : Math.min(width, width >= COLUMN_WIDE_FROM ? CONTENT_MAX : COLUMN_NARROW),
     /** Colonnes de Découvrir. */
     columns: !large ? 2 : width >= WIDE_MIN_WIDTH ? 4 : 3,
   };

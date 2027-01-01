@@ -52,6 +52,9 @@ const light: typeof dark = {
   onAccent: "#050806",
 };
 
+/** Fond de page de la maquette, pour les marges de la colonne sur grand écran. */
+export const MAQUETTE_BG = { dark: dark.bg, light: light.bg };
+
 const TITLE = "SpaceGrotesk_700Bold";
 
 export function useMaquette() {

@@ -16,11 +16,11 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useLargeurPage } from "@/components/layout/Colonne";
 import { CourierScreen } from "@/components/courier/CourierScreen";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import {
@@ -147,7 +147,7 @@ export function ProfileScreen({ tab }: { tab?: boolean } = {}) {
 function CatalogProfile() {
   const insets = useSafeAreaInsets();
   const c = useColors();
-  const { width } = useWindowDimensions();
+  const width = useLargeurPage();
   const queryClient = useQueryClient();
   const { token, allowed } = useRequireSession();
   const [settingsOpen, setSettingsOpen] = useState(false);

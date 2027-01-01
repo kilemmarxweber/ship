@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useLargeurPage } from "@/components/layout/Colonne";
 import { BuySheet } from "@/components/feed/BuySheet";
 import { ShopQrButton } from "@/components/shop/ShopQrButton";
 import { ShopReel } from "@/components/shop/ShopReel";
@@ -114,7 +115,8 @@ export function ShopPublicScreen() {
   const productsY = useRef(0);
   const rowHeight = useRef(0);
   const lastScrollY = useRef(0);
-  const { width: screenW, height: screenH } = useWindowDimensions();
+  const screenW = useLargeurPage();
+  const { height: screenH } = useWindowDimensions();
   /** null = présentation + grille ; sinon index de la carte du mur. */
   const [reelIndex, setReelIndex] = useState<number | null>(null);
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);

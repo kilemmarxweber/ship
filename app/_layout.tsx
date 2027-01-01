@@ -29,6 +29,7 @@ import { EmailClaimHost } from "@/components/auth/EmailClaimHost";
 import { NotificationsSetupHost } from "@/components/inbox/NotificationsSetupHost";
 import { CallReturnFrame } from "@/components/calls/CallReturnBar";
 import { LaunchSplash } from "@/components/LaunchSplash";
+import { CadrePage } from "@/components/layout/Colonne";
 import { ProductWallCaptureHost } from "@/components/media/ProductWallCaptureHost";
 import { MontageRenderCard } from "@/components/montage/MontageRenderCard";
 import { SwipeBack } from "@/components/nav/SwipeBack";
@@ -56,6 +57,11 @@ import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
 import { onShopWrite } from "@/src/api";
 import { useEcran } from "@/src/useEcran";
 import { MY_SHOPS_KEY } from "@/src/my-shops";
+
+/** Chaque page : son ouverture progressive, et sa colonne sur grand écran. */
+function screenLayout(props: Parameters<typeof progressiveScreenLayout>[0]) {
+  return <CadrePage route={props.route.name}>{progressiveScreenLayout(props)}</CadrePage>;
+}
 
 // Écran d'erreur traduit — jamais de stack / message système en prod.
 export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
@@ -248,7 +254,7 @@ function RootLayout() {
         {/* Doigt depuis le bord gauche = flèche Retour, sur tous les écrans. */}
         <SwipeBack>
         <Stack
-          screenLayout={progressiveScreenLayout}
+          screenLayout={screenLayout}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: palette.background },

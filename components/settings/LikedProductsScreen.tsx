@@ -8,10 +8,10 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useLargeurPage } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { api, mediaUrl } from "@/src/api";
 import { formatMoney } from "@/src/format";
@@ -48,7 +48,7 @@ export function LikedProductsScreen({
   const spec = LISTS[list];
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useLargeurPage();
   const token = useSession((state) => state.token);
   const tile = (width - GAP * (COLS - 1)) / COLS;
 

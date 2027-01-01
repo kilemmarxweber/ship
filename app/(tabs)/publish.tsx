@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PendingBusinessCard, type WaitingShop } from "@/components/business/PendingBusinessCard";
+import { Colonne } from "@/components/layout/Colonne";
 import { OnboardFlow } from "@/components/publish/OnboardFlow";
 import { PublishChooser } from "@/components/publish/PublishChooser";
 import { SellFlow, type SellShop } from "@/components/publish/SellFlow";
@@ -88,12 +89,14 @@ export default function PublishScreen() {
   if (sellStudio) {
     return (
       <View style={[styles.flex, { backgroundColor: c.background }]}>
-        <SellFlow
-          shops={shopList}
-          initialShopId={initialShopId ?? shops.data?.mainShopId ?? undefined}
-          onBack={goChooser}
-          onNeedShop={() => router.setParams({ mode: "sell" })}
-        />
+        <Colonne fond={T.bg}>
+          <SellFlow
+            shops={shopList}
+            initialShopId={initialShopId ?? shops.data?.mainShopId ?? undefined}
+            onBack={goChooser}
+            onNeedShop={() => router.setParams({ mode: "sell" })}
+          />
+        </Colonne>
       </View>
     );
   }
@@ -102,6 +105,8 @@ export default function PublishScreen() {
   const choosing = allowed && mode !== "wanted" && mode !== "sell";
 
   return (
+    // Sans barre du bas : même colonne que le choix « publier » (qui a la sienne).
+    <Colonne fond={mode === "wanted" ? T.bg : c.background} actif={immersive}>
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: mode === "wanted" ? T.bg : c.background }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -168,6 +173,7 @@ export default function PublishScreen() {
         )}
       </View>
     </KeyboardAvoidingView>
+    </Colonne>
   );
 }
 

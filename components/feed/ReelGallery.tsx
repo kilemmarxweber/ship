@@ -11,13 +11,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
 
+import { useLargeurPage } from "@/components/layout/Colonne";
 import { ReelCover, ReelVideo } from "@/components/feed/ReelVideo";
 import { isVideoUrl } from "@/src/api";
 import { colors } from "@/src/theme";
@@ -132,7 +132,7 @@ function ReelGalleryContent({
   const dragging = useRef(false);
   const resumeAt = useRef(0);
   const [index, setIndex] = useState(0);
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useLargeurPage();
 
   const canCarousel = urls.length > 1;
   const currentIsVideo = canCarousel && isVideoUrl(urls[index] ?? "");

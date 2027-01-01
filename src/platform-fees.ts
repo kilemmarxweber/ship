@@ -51,7 +51,7 @@ export const REVENUE_GROUPS: { label: string; sources: string[] }[] = [
   { label: "Recharges et retraits", sources: ["deposit", "withdrawal", "transferExternal", "transferInternal"] },
   { label: "ShopBoost et ShopPro", sources: ["boost", "pro"] },
   { label: "Publicité", sources: ["ads"] },
-  { label: "Cadeaux et billets", sources: ["gift", "ticket"] },
+  { label: "Cadeaux et billets", sources: ["gift", "ticket", "livePass"] },
   { label: "Autres", sources: ["challenges", "other"] },
 ];
 
@@ -73,6 +73,7 @@ export const REVENUE_SOURCE_LABELS: Record<string, string> = {
   pro: "Abonnements ShopPro",
   gift: "Cadeaux",
   ads: "Publicité",
+  livePass: "Forfaits direct",
   challenges: "Défis",
   other: "Autres",
 };

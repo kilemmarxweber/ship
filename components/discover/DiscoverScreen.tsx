@@ -31,6 +31,7 @@ import {
 } from "@/components/discover/DiscoverEventCarousel";
 import { StoryViewer } from "@/components/discover/StoryViewer";
 import { BusinessEntriesRow } from "@/components/discover/BusinessEntriesRow";
+import { TodayLives } from "@/components/events/TodayLives";
 import { BuySheet } from "@/components/feed/Sheets";
 import { ProductWallImage } from "@/components/media/ProductWallImage";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
@@ -619,6 +620,29 @@ export function DiscoverScreen() {
         />
       </View>
 
+      {!searching ? <TodayLives /> : null}
+
+      {!searching && (eventRows.length > 0 || liveEvents.isPending) ? (
+        <View style={styles.section}>
+          <Text style={styles.kicker}>Concerts & billets</Text>
+          {eventRows.length ? (
+            <DiscoverEventCarousel
+              events={eventRows}
+              cardWidth={eventCardW}
+              cardHeight={eventCardH}
+              active={focused && storyIndex === null && !buyProduct}
+              priceLabel={eventPriceLabel}
+              onOpen={(event) => router.push(`/events/${event.id}` as Href)}
+            />
+          ) : (
+            <DiscoverEventCarouselSkeleton
+              cardWidth={eventCardW}
+              cardHeight={eventCardH}
+            />
+          )}
+        </View>
+      ) : null}
+
       {/* Boutiques, restaurants, pharmacies… : l'annuaire des Business. */}
       {!searching ? <BusinessEntriesRow /> : null}
 
@@ -697,27 +721,6 @@ export function DiscoverScreen() {
                 );
               })}
           </ScrollView>
-        </View>
-      ) : null}
-
-      {!searching && (eventRows.length > 0 || liveEvents.isPending) ? (
-        <View style={styles.section}>
-          <Text style={styles.kicker}>Concerts & billets</Text>
-          {eventRows.length ? (
-            <DiscoverEventCarousel
-              events={eventRows}
-              cardWidth={eventCardW}
-              cardHeight={eventCardH}
-              active={focused && storyIndex === null && !buyProduct}
-              priceLabel={eventPriceLabel}
-              onOpen={(event) => router.push(`/events/${event.id}` as Href)}
-            />
-          ) : (
-            <DiscoverEventCarouselSkeleton
-              cardWidth={eventCardW}
-              cardHeight={eventCardH}
-            />
-          )}
         </View>
       ) : null}
 

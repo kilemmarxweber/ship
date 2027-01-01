@@ -335,7 +335,7 @@ async function nativeUpload(
 
 type PaymentInit = RequestInit & {
   idempotencyKey: string;
-  replayScope?: "CHECKOUT" | "ORDER" | "WITHDRAW" | "GIFT" | "TICKET";
+  replayScope?: "CHECKOUT" | "ORDER" | "WITHDRAW" | "GIFT" | "TICKET" | "LIVE_PASS";
 };
 
 export function apiPayment<T>(path: string, init: PaymentInit & { pin?: PinContext }): Promise<T> {

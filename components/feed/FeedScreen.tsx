@@ -49,6 +49,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MyLivesChip } from "@/components/events/MyLives";
 import { NearbyShopsCard } from "@/components/feed/NearbyShopsCard";
 import { ChallengesBoardCard } from "@/components/growth/ChallengesBoardCard";
 import {
@@ -2111,6 +2112,8 @@ export function FeedScreen() {
           </View>
         </ReelSafeArea.Provider>
       )}
+
+      {tab === "following" ? <MyLivesChip top={insets.top + 54} /> : null}
 
       <View
         style={[

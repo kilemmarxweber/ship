@@ -15,12 +15,11 @@ import {
     Text,
     View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PendingBusinessCard, type WaitingShop } from "@/components/business/PendingBusinessCard";
-import { ChoiceCard } from "@/components/publish/ChoiceCard";
 import { OnboardFlow } from "@/components/publish/OnboardFlow";
+import { PublishChooser } from "@/components/publish/PublishChooser";
 import { SellFlow, type SellShop } from "@/components/publish/SellFlow";
 import { WantedFlow } from "@/components/publish/WantedFlow";
 import { useWantedTheme } from "@/components/wanted/wanted-theme";
@@ -99,6 +98,9 @@ export default function PublishScreen() {
     );
   }
 
+  /** Le choix « Que veux-tu publier ? » : il occupe tout l'écran, bords compris. */
+  const choosing = allowed && mode !== "wanted" && mode !== "sell";
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: mode === "wanted" ? T.bg : c.background }]}
@@ -114,11 +116,12 @@ export default function PublishScreen() {
               ? Math.max(insets.bottom, 16) + 16
               : insets.bottom + 88,
           },
+          choosing && styles.edge,
           // « Je cherche » : même fond et mêmes marges que son panneau.
           mode === "wanted" && { backgroundColor: T.bg, paddingHorizontal: 16 },
         ]}
       >
-        {!allowed ? (
+        {!allowed || (choosing && shops.isLoading) ? (
           <View style={styles.center}>
             <ActivityIndicator color={c.primary} />
           </View>
@@ -161,52 +164,7 @@ export default function PublishScreen() {
             onCreated={() => router.setParams({ mode: "sell" })}
           />
         ) : (
-          <View style={styles.chooser}>
-            <Animated.View
-              entering={FadeInDown.springify().damping(16)}
-              style={styles.hero}
-            >
-              <Text style={[styles.kicker, { color: c.primary }]}>
-                Publication
-              </Text>
-              <Text style={[styles.title, { color: c.text }]}>
-                Que veux-tu publier ?
-              </Text>
-              <Text
-                style={[styles.text, { color: c.textMuted, textAlign: "left" }]}
-              >
-                {buyerOnly
-                  ? "Demande ce que tu cherches : les vendeurs te répondent."
-                  : "Publie un article, ou demande ce que tu cherches — tout le monde voit les demandes."}
-              </Text>
-            </Animated.View>
-            {buyerOnly ? null : (
-              <ChoiceCard
-                icon="bag-add"
-                title="Publier un article"
-                subtitle="Photos ou vidéos, son, prix — puis tu publies"
-                delay={40}
-                onPress={() => router.setParams({ mode: "sell" })}
-              />
-            )}
-            {hasShop && !buyerOnly ? (
-              <ChoiceCard
-                icon="videocam"
-                title="Ajout rapide"
-                subtitle="Filme, mets le prix, publie — puis le suivant"
-                delay={75}
-                onPress={() => router.push("/quick-product" as Href)}
-              />
-            ) : null}
-            <ChoiceCard
-              icon="search"
-              tint={c.emerald}
-              title="Je cherche"
-              subtitle="Budget, neuf ou occasion — les Business te répondent"
-              delay={110}
-              onPress={() => router.setParams({ mode: "wanted" })}
-            />
-          </View>
+          <PublishChooser hasShop={hasShop} buyerOnly={buyerOnly} />
         )}
       </View>
     </KeyboardAvoidingView>
@@ -220,18 +178,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 },
-  chooser: { gap: 14, marginTop: 8 },
+  edge: { paddingHorizontal: 0, paddingBottom: 0 },
   waiting: { gap: 14, paddingBottom: 24 },
   waitingButton: { minHeight: 50, borderRadius: 16, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   waitingBack: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   waitingButtonText: { alignSelf: "stretch", textAlign: "center", fontWeight: "800" },
-  hero: { gap: 8, marginBottom: 4 },
-  kicker: {
-    fontWeight: "800",
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-  },
   title: { fontSize: 26, fontWeight: "800" },
   text: {
     lineHeight: 22,

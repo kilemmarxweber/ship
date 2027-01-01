@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
     ActivityIndicator,
     FlatList,
@@ -27,6 +27,7 @@ import { LiveFilterOverlay } from "@/components/live/LiveFilterOverlay";
 import { AR_FILTERS } from "@/src/live-ar-filters";
 import { MANNEQUINS } from "@/src/product-filters";
 import { showToast } from "@/src/toast";
+import { startWebRecording, type WebRecording } from "@/src/web-recorder";
 import { useLiveFacePose } from "@/src/use-live-face-pose";
 import { friendlyError } from "@/src/errors";
 
@@ -36,6 +37,8 @@ export type PublishCameraCapture = {
   uri: string;
   fileName: string;
   mimeType: string;
+  /** Millisecondes, quand on la connaît (vidéo filmée dans le navigateur). */
+  duration?: number;
 };
 
 type ModeItem = {
@@ -59,6 +62,8 @@ const CAMERA_FILTERS = AR_FILTERS.filter((f) => f.enabled).slice(0, 10);
 
 type Props = {
   initialMode?: PublishCameraModeId;
+  /** Caméra ouverte au départ (l'avant par défaut). */
+  initialFacing?: "front" | "back";
   onClose: () => void;
   onCaptured: (asset: PublishCameraCapture) => void;
   onOpenSound?: () => void;
@@ -116,6 +121,7 @@ function ModeLabel({
 
 export function PublishCameraScreen({
   initialMode = "photo",
+  initialFacing = "front",
   onClose,
   onCaptured,
   onOpenSound,
@@ -125,7 +131,11 @@ export function PublishCameraScreen({
   const cameraRef = useRef<CameraView>(null);
   const listRef = useRef<Animated.FlatList<ModeItem>>(null);
   const [permission, requestPermission] = useCameraPermissions();
-  const [facing, setFacing] = useState<"front" | "back">("front");
+  const [facing, setFacing] = useState<"front" | "back">(initialFacing);
+  /** Sans texte à ajouter, pas de mode « TEXTE ». */
+  const modes = onTexte ? MODES : MODES.filter((item) => item.kind !== "texte");
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
+  const webRecording = useRef<WebRecording | null>(null);
   const [modeId, setModeId] = useState<PublishCameraModeId>(initialMode);
   const [filterId, setFilterId] = useState("none");
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -149,11 +159,14 @@ export function PublishCameraScreen({
     () =>
       Math.max(
         0,
-        MODES.findIndex((m) => m.id === modeId),
+        modes.findIndex((m) => m.id === modeId),
       ),
-    [modeId],
+    [modeId, modes],
   );
-  const activeMode = MODES[modeIndex] ?? MODES[3]!;
+  const activeMode = modes[modeIndex] ?? MODES[3]!;
+
+  // Caméra fermée pendant qu'elle filme : on arrête, sans rien garder.
+  useEffect(() => () => webRecording.current?.cancel(), []);
 
   useEffect(() => {
     if (permission && !permission.granted) void requestPermission();
@@ -221,8 +234,8 @@ export function PublishCameraScreen({
   }) {
     const x = e.nativeEvent.contentOffset.x;
     const index = Math.round(x / MODE_W);
-    const clamped = Math.max(0, Math.min(MODES.length - 1, index));
-    const next = MODES[clamped]!;
+    const clamped = Math.max(0, Math.min(modes.length - 1, index));
+    const next = modes[clamped]!;
     if (next.id !== modeId) selectMode(next.id, clamped, false);
     else {
       listRef.current?.scrollToOffset({
@@ -265,6 +278,11 @@ export function PublishCameraScreen({
       } finally {
         setBusy(false);
       }
+      return;
+    }
+
+    if (Platform.OS === "web") {
+      await shootWebVideo(activeMode.duration ?? 60);
       return;
     }
 
@@ -311,6 +329,32 @@ export function PublishCameraScreen({
     }
   }
 
+  /** Navigateur : premier appui pour filmer, deuxième pour arrêter. */
+  async function shootWebVideo(maxSeconds: number) {
+    if (webRecording.current) {
+      webRecording.current.stop();
+      return;
+    }
+    const video = (rootRef.current as unknown as HTMLElement | null)?.querySelector("video");
+    const stream = video?.srcObject;
+    if (!(stream instanceof MediaStream)) {
+      showToast("Caméra en cours d’ouverture…", "info");
+      return;
+    }
+    try {
+      const recording = await startWebRecording(stream, maxSeconds);
+      webRecording.current = recording;
+      setRecording(true);
+      const filmed = await recording.done;
+      if (filmed) onCaptured(filmed);
+    } catch (cause) {
+      showToast(friendlyError(cause, "Enregistrement impossible"), "error");
+    } finally {
+      webRecording.current = null;
+      setRecording(false);
+    }
+  }
+
   function renderMode({ item, index }: ListRenderItemInfo<ModeItem>) {
     return (
       <ModeLabel
@@ -354,7 +398,7 @@ export function PublishCameraScreen({
   const cameraMode = activeMode.kind === "video" ? "video" : "picture";
 
   return (
-    <View style={styles.root}>
+    <View ref={rootRef} style={styles.root}>
       <CameraView
         key={`${cameraMode}-${facing}`}
         ref={cameraRef}
@@ -386,14 +430,16 @@ export function PublishCameraScreen({
           >
             <Ionicons name="close" size={28} color="#FFFFFF" />
           </Pressable>
-          <Pressable
-            style={styles.soundPill}
-            onPress={onOpenSound}
-            accessibilityLabel="Ajouter un son"
-          >
-            <Ionicons name="musical-notes" size={14} color="#FFFFFF" />
-            <Text style={styles.soundText}>Ajouter un son</Text>
-          </Pressable>
+          {onOpenSound ? (
+            <Pressable
+              style={styles.soundPill}
+              onPress={onOpenSound}
+              accessibilityLabel="Ajouter un son"
+            >
+              <Ionicons name="musical-notes" size={14} color="#FFFFFF" />
+              <Text style={styles.soundText}>Ajouter un son</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => {
               setCameraReady(false);
@@ -479,7 +525,7 @@ export function PublishCameraScreen({
           <Animated.FlatList
             ref={listRef}
             horizontal
-            data={MODES}
+            data={modes}
             keyExtractor={(m) => m.id}
             renderItem={renderMode}
             showsHorizontalScrollIndicator={false}

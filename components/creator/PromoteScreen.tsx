@@ -10,7 +10,7 @@ import { ShareEarnSheet } from "@/components/creator/ShareEarnSheet";
 import { BackCircle, MButton, useMaquette } from "@/components/maquette/kit";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, ApiError, mediaUrl } from "@/src/api";
-import { percentLabel, type PromoProduct, type ShareableProduct } from "@/src/creator";
+import { percentLabel, type PromoProduct, type ShareableProduct, PROMO_NAME } from "@/src/creator";
 import { creatorGain, setCreatorCode } from "@/src/creator-link";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
@@ -19,7 +19,7 @@ import { useSession } from "@/src/session";
 import { categoryLabel } from "@/src/theme";
 import { usePaged } from "@/src/use-paged";
 
-/** « Gagne sans stock » : les articles dont le Business partage le prix avec le promoteur. */
+/** « Partage et gagne » : les articles dont le Business partage le prix avec le promoteur. */
 export function PromoteScreen() {
   const insets = useSafeAreaInsets();
   const m = useMaquette();
@@ -66,7 +66,7 @@ export function PromoteScreen() {
         <BackCircle m={m} />
         <View style={styles.head}>
           <View style={styles.grow}>
-            <Text style={[styles.title, m.title, { color: m.text }]}>Gagne sans stock</Text>
+            <Text style={[styles.title, m.title, { color: m.text }]}>{PROMO_NAME}</Text>
             <Text style={[styles.lead, { color: m.muted }]}>Choisis un produit, partage-le, touche ta part</Text>
           </View>
           <Pressable

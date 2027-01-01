@@ -25,12 +25,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackCircle, MButton, useMaquette } from "@/components/maquette/kit";
 import { AttributeFields } from "@/components/publish/AttributeFields";
 import { CategoryPicker } from "@/components/publish/CategoryPicker";
+import { PublishCameraScreen, type PublishCameraCapture } from "@/components/publish/PublishCameraScreen";
 import type { SellShop } from "@/components/publish/SellFlow";
 import { SizeOptions } from "@/components/publish/SizeOptions";
 import { ApiError, api, apiUpload, isVideoUrl, mediaUrl } from "@/src/api";
 import { UserFacingError, friendlyError } from "@/src/errors";
 import { MY_SHOPS_KEY, myShopsQuery } from "@/src/my-shops";
-import { useLeaveGuard } from "@/src/nav/back";
+import { useBackLevel, useLeaveGuard } from "@/src/nav/back";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
 import { pickFromCamera, pickMediaLibrary } from "@/src/pick-media";
@@ -50,6 +51,7 @@ import { categories, categoryLabel } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { Product } from "@/src/types";
 import { appendUploadFile } from "@/src/upload-file";
+import { canRecordWeb } from "@/src/web-recorder";
 import { usePartnerAccount } from "@/src/work-account";
 
 type Shop = SellShop & ShopTeamAccess & { _count?: { products?: number } };
@@ -205,6 +207,8 @@ function QuickProductForm({
   const run = useRef(0);
 
   useLeaveGuard({ busy });
+  const [cameraOpen, setCameraOpen] = useState(false);
+  useBackLevel(cameraOpen, () => setCameraOpen(false));
 
   const shop = shops.find((item) => item.id === shopId) ?? shops.find((item) => item.id === mainShopId) ?? shops[0];
   const money: AppCurrency = currency ?? (shop?.currency as AppCurrency | undefined) ?? "USD";
@@ -297,7 +301,13 @@ function QuickProductForm({
     void send(next);
   }
 
+  /** Comme la publication détaillée : caméra du téléphone sur Android, écran caméra ailleurs. */
   async function pick(source: "camera" | "gallery") {
+    // Un navigateur qui ne sait pas filmer ici garde le sélecteur du système.
+    if (source === "camera" && Platform.OS !== "android" && (Platform.OS !== "web" || canRecordWeb())) {
+      setCameraOpen(true);
+      return;
+    }
     try {
       const [asset] =
         source === "camera"
@@ -307,6 +317,12 @@ function QuickProductForm({
     } catch (cause) {
       showToast(friendlyError(cause, source === "camera" ? "Caméra indisponible" : "Fichier illisible"), "error");
     }
+  }
+
+  function filmed(shot: PublishCameraCapture) {
+    setCameraOpen(false);
+    const type = shot.mimeType.startsWith("video/") ? "video" : "image";
+    take({ ...shot, type, width: 0, height: 0 });
   }
 
   useEffect(() => {
@@ -429,276 +445,288 @@ function QuickProductForm({
   ];
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.flex, { backgroundColor: m.bg }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.page,
-          { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) + 8 },
-        ]}
+    <View style={styles.flex}>
+      <KeyboardAvoidingView
+        style={[styles.flex, { backgroundColor: m.bg }]}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={styles.header}>
-          <BackCircle m={m} />
-          <View style={styles.grow}>
-            <View style={styles.headline}>
-              <Text style={[styles.title, m.title, { color: m.text }]} numberOfLines={1}>
-                Nouveau produit
-              </Text>
-              {rank !== null ? (
-                <Text style={[styles.hint, { color: m.muted }]}>
-                  {rank <= FIRST_GOAL ? `Produit ${rank} sur ${FIRST_GOAL}` : `Produit ${rank}`}
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.page,
+            { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) + 8 },
+          ]}
+        >
+          <View style={styles.header}>
+            <BackCircle m={m} />
+            <View style={styles.grow}>
+              <View style={styles.headline}>
+                <Text style={[styles.title, m.title, { color: m.text }]} numberOfLines={1}>
+                  Nouveau produit
                 </Text>
-              ) : null}
-            </View>
-            {rank !== null && rank <= FIRST_GOAL ? (
-              <View style={[styles.track, { backgroundColor: m.track }]}>
-                <View style={[styles.bar, { width: `${(rank / FIRST_GOAL) * 100}%`, backgroundColor: m.green }]} />
+                {rank !== null ? (
+                  <Text style={[styles.hint, { color: m.muted }]}>
+                    {rank <= FIRST_GOAL ? `Produit ${rank} sur ${FIRST_GOAL}` : `Produit ${rank}`}
+                  </Text>
+                ) : null}
               </View>
-            ) : null}
-          </View>
-        </View>
-
-          <Pressable
-            disabled={shops.length < 2}
-            onPress={() => setShopsOpen((open) => !open)}
-            style={[styles.banner, { backgroundColor: m.greenSoft }]}
-            accessibilityRole={shops.length > 1 ? "button" : undefined}
-            accessibilityLabel={`Publié chez ${shop.name}`}
-          >
-            <Ionicons name="storefront-outline" size={16} color={m.green} />
-            <Text style={[styles.bannerText, { color: m.greenText }]} numberOfLines={1}>
-              Publié chez {shop.name}
-            </Text>
-            {shops.length > 1 ? (
-              <Ionicons name={shopsOpen ? "chevron-up" : "chevron-down"} size={16} color={m.greenText} />
-            ) : null}
-          </Pressable>
-        {shopsOpen ? (
-          <View style={styles.chips}>
-            {shops.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => {
-                  setShopId(item.id);
-                  setCurrency((item.currency as AppCurrency | undefined) ?? null);
-                  setShopsOpen(false);
-                }}
-                style={chip(item.id === shop.id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: item.id === shop.id }}
-              >
-                <Text style={[styles.chipText, { color: m.text }]} numberOfLines={1}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-
-        <View style={styles.media}>
-          <Pressable
-            onPress={() => void pick("camera")}
-            style={[styles.tile, { backgroundColor: m.panel }]}
-            accessibilityRole="button"
-            accessibilityLabel={hasMedia ? "Filmer de nouveau" : "Filmer le produit"}
-          >
-            {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-            {!hasMedia ? (
-              <Ionicons name="videocam" size={28} color={m.text} />
-            ) : isVideo ? (
-              <Ionicons name="play" size={24} color="#fff" />
-            ) : null}
-            {media?.durationMs ? (
-              <View style={styles.duration}>
-                <Text style={styles.durationText}>{clock(media.durationMs)}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-          <View style={styles.mediaBody}>
-            <Text style={[styles.strong, { color: m.text }]}>
-              {!hasMedia ? "Filme ton produit" : isVideo ? "Vidéo du produit" : "Photo du produit"}
-            </Text>
-            {hasMedia && upload.state !== "failed" ? (
-              <View style={[styles.track, { backgroundColor: m.track }]}>
-                <View style={[styles.bar, { width: `${percent}%`, backgroundColor: m.orange }]} />
-              </View>
-            ) : null}
-            <Text style={[styles.status, { color: upload.state === "failed" ? m.orangeSoft : m.muted }]}>{status}</Text>
-            <View style={styles.actions}>
-              <Pressable onPress={() => void pick("camera")} style={outline} accessibilityRole="button">
-                <Text style={[styles.smallText, { color: m.text }]}>{hasMedia && isVideo ? "Refilmer" : "Filmer"}</Text>
-              </Pressable>
-              <Pressable onPress={() => void pick("gallery")} style={outline} accessibilityRole="button">
-                <Text style={[styles.smallText, { color: m.text }]}>Galerie</Text>
-              </Pressable>
-              {upload.state === "failed" && media?.uri ? (
-                <Pressable onPress={() => void send(media)} style={outline} accessibilityRole="button">
-                  <Text style={[styles.smallText, { color: m.text }]}>Réessayer</Text>
-                </Pressable>
+              {rank !== null && rank <= FIRST_GOAL ? (
+                <View style={[styles.track, { backgroundColor: m.track }]}>
+                  <View style={[styles.bar, { width: `${(rank / FIRST_GOAL) * 100}%`, backgroundColor: m.green }]} />
+                </View>
               ) : null}
             </View>
           </View>
-        </View>
 
-        <View style={styles.block}>
-          <Text style={label}>Titre</Text>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Ex. Robe en wax, coupe droite"
-            placeholderTextColor={m.muted}
-            maxLength={120}
-            accessibilityLabel="Titre"
-            style={field}
-          />
-        </View>
-
-        <View style={styles.block}>
-          <Text style={label}>Prix</Text>
-          <View style={styles.row}>
-            <TextInput
-              value={price}
-              onChangeText={(next) => setPrice(sanitizePriceInput(next.replace(",", ".")))}
-              placeholder="0"
-              placeholderTextColor={m.muted}
-              keyboardType="decimal-pad"
-              accessibilityLabel="Prix"
-              style={[field, styles.price, styles.grow, { color: m.green }]}
-            />
-            <View style={[styles.currencies, { borderColor: m.border }]}>
-              {(["USD", "CDF", ...(money === "KW" ? ["KW" as const] : [])] as AppCurrency[]).map((item) => {
-                const on = money === item;
-                return (
-                  <Pressable
-                    key={item}
-                    onPress={() => setCurrency(item)}
-                    style={[styles.currency, on && { backgroundColor: m.green }]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={item}
-                  >
-                    <Text style={[styles.currencyText, { color: on ? m.onAccent : m.text }]}>
-                      {item === "USD" ? "$" : item === "CDF" ? "FC" : "Kz"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.block}>
-          <Text style={label}>Catégorie</Text>
-          <View style={styles.chips}>
-            {chips.map((name) => (
-              <Pressable
-                key={name}
-                onPress={() => chooseCategory(name)}
-                style={chip(category === name)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: category === name }}
-              >
-                <Text style={[styles.chipText, { color: m.text }]}>{categoryLabel(name)}</Text>
-              </Pressable>
-            ))}
             <Pressable
-              onPress={() => setCategoriesOpen((open) => !open)}
-              style={chip(false)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: categoriesOpen }}
+              disabled={shops.length < 2}
+              onPress={() => setShopsOpen((open) => !open)}
+              style={[styles.banner, { backgroundColor: m.greenSoft }]}
+              accessibilityRole={shops.length > 1 ? "button" : undefined}
+              accessibilityLabel={`Publié chez ${shop.name}`}
             >
-              <Text style={[styles.chipText, { color: m.muted }]}>Autres…</Text>
+              <Ionicons name="storefront-outline" size={16} color={m.green} />
+              <Text style={[styles.bannerText, { color: m.greenText }]} numberOfLines={1}>
+                Publié chez {shop.name}
+              </Text>
+              {shops.length > 1 ? (
+                <Ionicons name={shopsOpen ? "chevron-up" : "chevron-down"} size={16} color={m.greenText} />
+              ) : null}
             </Pressable>
-          </View>
-          {categoriesOpen ? <CategoryPicker options={categoryOptions} value={category} onChange={chooseCategory} /> : null}
-        </View>
-
-        <View style={styles.columns}>
-          {sizeConfig ? (
-            <View style={[styles.block, styles.grow]}>
-              <Text style={label}>{sizeConfig.label}</Text>
-              <Pressable
-                onPress={() => setSizesOpen((open) => !open)}
-                style={[styles.box, { borderColor: m.border }]}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: sizesOpen }}
-                accessibilityLabel={`${sizeConfig.label} : ${sizes.join(", ") || "aucune"}`}
-              >
-                <Text style={[styles.strong, styles.grow, { color: sizes.length ? m.text : m.muted }]} numberOfLines={1}>
-                  {sizes.join(" · ") || "Choisir"}
-                </Text>
-                <Ionicons name={sizesOpen ? "chevron-up" : "chevron-down"} size={16} color={m.muted} />
-              </Pressable>
+          {shopsOpen ? (
+            <View style={styles.chips}>
+              {shops.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => {
+                    setShopId(item.id);
+                    setCurrency((item.currency as AppCurrency | undefined) ?? null);
+                    setShopsOpen(false);
+                  }}
+                  style={chip(item.id === shop.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: item.id === shop.id }}
+                >
+                  <Text style={[styles.chipText, { color: m.text }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
           ) : null}
-          <View style={[styles.block, styles.grow]}>
-            <Text style={label}>Stock</Text>
-            <View style={[styles.box, styles.stepper, { borderColor: m.border }]}>
-              <Pressable
-                onPress={() => setQuantity((value) => Math.max(1, value - 1))}
-                style={styles.step}
-                accessibilityRole="button"
-                accessibilityLabel="Retirer une pièce"
-              >
-                <Ionicons name="remove" size={20} color={m.text} />
-              </Pressable>
-              <Text style={[styles.count, { color: m.text }]}>{quantity}</Text>
-              <Pressable
-                onPress={() => setQuantity((value) => Math.min(9999, value + 1))}
-                style={styles.step}
-                accessibilityRole="button"
-                accessibilityLabel="Ajouter une pièce"
-              >
-                <Ionicons name="add" size={20} color={m.text} />
-              </Pressable>
+
+          <View style={styles.media}>
+            <Pressable
+              onPress={() => void pick("camera")}
+              style={[styles.tile, { backgroundColor: m.panel }]}
+              accessibilityRole="button"
+              accessibilityLabel={hasMedia ? "Filmer de nouveau" : "Filmer le produit"}
+            >
+              {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+              {!hasMedia ? (
+                <Ionicons name="videocam" size={28} color={m.text} />
+              ) : isVideo ? (
+                <Ionicons name="play" size={24} color="#fff" />
+              ) : null}
+              {media?.durationMs ? (
+                <View style={styles.duration}>
+                  <Text style={styles.durationText}>{clock(media.durationMs)}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <View style={styles.mediaBody}>
+              <Text style={[styles.strong, { color: m.text }]}>
+                {!hasMedia ? "Filme ton produit" : isVideo ? "Vidéo du produit" : "Photo du produit"}
+              </Text>
+              {hasMedia && upload.state !== "failed" ? (
+                <View style={[styles.track, { backgroundColor: m.track }]}>
+                  <View style={[styles.bar, { width: `${percent}%`, backgroundColor: m.orange }]} />
+                </View>
+              ) : null}
+              <Text style={[styles.status, { color: upload.state === "failed" ? m.orangeSoft : m.muted }]}>{status}</Text>
+              <View style={styles.actions}>
+                <Pressable onPress={() => void pick("camera")} style={outline} accessibilityRole="button">
+                  <Text style={[styles.smallText, { color: m.text }]}>{hasMedia && isVideo ? "Refilmer" : "Filmer"}</Text>
+                </Pressable>
+                <Pressable onPress={() => void pick("gallery")} style={outline} accessibilityRole="button">
+                  <Text style={[styles.smallText, { color: m.text }]}>Galerie</Text>
+                </Pressable>
+                {upload.state === "failed" && media?.uri ? (
+                  <Pressable onPress={() => void send(media)} style={outline} accessibilityRole="button">
+                    <Text style={[styles.smallText, { color: m.text }]}>Réessayer</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           </View>
-        </View>
-        {sizeConfig && sizesOpen ? <SizeOptions config={sizeConfig} value={sizes} onChange={setSizes} look={look} /> : null}
 
-        {required.length ? (
-          <AttributeFields
-            fields={required}
-            value={attrs}
-            onChange={(key, next) =>
-              setAttrs((before) => {
-                const after = { ...before };
-                if (next === undefined) delete after[key];
-                else after[key] = next;
-                return after;
-              })
-            }
-            look={look}
+          <View style={styles.block}>
+            <Text style={label}>Titre</Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Ex. Robe en wax, coupe droite"
+              placeholderTextColor={m.muted}
+              maxLength={120}
+              accessibilityLabel="Titre"
+              style={field}
+            />
+          </View>
+
+          <View style={styles.block}>
+            <Text style={label}>Prix</Text>
+            <View style={styles.row}>
+              <TextInput
+                value={price}
+                onChangeText={(next) => setPrice(sanitizePriceInput(next.replace(",", ".")))}
+                placeholder="0"
+                placeholderTextColor={m.muted}
+                keyboardType="decimal-pad"
+                accessibilityLabel="Prix"
+                style={[field, styles.price, styles.grow, { color: m.green }]}
+              />
+              <View style={[styles.currencies, { borderColor: m.border }]}>
+                {(["USD", "CDF", ...(money === "KW" ? ["KW" as const] : [])] as AppCurrency[]).map((item) => {
+                  const on = money === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      onPress={() => setCurrency(item)}
+                      style={[styles.currency, on && { backgroundColor: m.green }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={item}
+                    >
+                      <Text style={[styles.currencyText, { color: on ? m.onAccent : m.text }]}>
+                        {item === "USD" ? "$" : item === "CDF" ? "FC" : "Kz"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.block}>
+            <Text style={label}>Catégorie</Text>
+            <View style={styles.chips}>
+              {chips.map((name) => (
+                <Pressable
+                  key={name}
+                  onPress={() => chooseCategory(name)}
+                  style={chip(category === name)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: category === name }}
+                >
+                  <Text style={[styles.chipText, { color: m.text }]}>{categoryLabel(name)}</Text>
+                </Pressable>
+              ))}
+              <Pressable
+                onPress={() => setCategoriesOpen((open) => !open)}
+                style={chip(false)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: categoriesOpen }}
+              >
+                <Text style={[styles.chipText, { color: m.muted }]}>Autres…</Text>
+              </Pressable>
+            </View>
+            {categoriesOpen ? <CategoryPicker options={categoryOptions} value={category} onChange={chooseCategory} /> : null}
+          </View>
+
+          <View style={styles.columns}>
+            {sizeConfig ? (
+              <View style={[styles.block, styles.grow]}>
+                <Text style={label}>{sizeConfig.label}</Text>
+                <Pressable
+                  onPress={() => setSizesOpen((open) => !open)}
+                  style={[styles.box, { borderColor: m.border }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: sizesOpen }}
+                  accessibilityLabel={`${sizeConfig.label} : ${sizes.join(", ") || "aucune"}`}
+                >
+                  <Text style={[styles.strong, styles.grow, { color: sizes.length ? m.text : m.muted }]} numberOfLines={1}>
+                    {sizes.join(" · ") || "Choisir"}
+                  </Text>
+                  <Ionicons name={sizesOpen ? "chevron-up" : "chevron-down"} size={16} color={m.muted} />
+                </Pressable>
+              </View>
+            ) : null}
+            <View style={[styles.block, styles.grow]}>
+              <Text style={label}>Stock</Text>
+              <View style={[styles.box, styles.stepper, { borderColor: m.border }]}>
+                <Pressable
+                  onPress={() => setQuantity((value) => Math.max(1, value - 1))}
+                  style={styles.step}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retirer une pièce"
+                >
+                  <Ionicons name="remove" size={20} color={m.text} />
+                </Pressable>
+                <Text style={[styles.count, { color: m.text }]}>{quantity}</Text>
+                <Pressable
+                  onPress={() => setQuantity((value) => Math.min(9999, value + 1))}
+                  style={styles.step}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajouter une pièce"
+                >
+                  <Ionicons name="add" size={20} color={m.text} />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+          {sizeConfig && sizesOpen ? <SizeOptions config={sizeConfig} value={sizes} onChange={setSizes} look={look} /> : null}
+
+          {required.length ? (
+            <AttributeFields
+              fields={required}
+              value={attrs}
+              onChange={(key, next) =>
+                setAttrs((before) => {
+                  const after = { ...before };
+                  if (next === undefined) delete after[key];
+                  else after[key] = next;
+                  return after;
+                })
+              }
+              look={look}
+            />
+          ) : null}
+
+          <View style={[styles.reception, { backgroundColor: m.surface }]}>
+            <View style={[styles.receptionRow, { borderBottomWidth: 1, borderBottomColor: m.track }]}>
+              <Text style={[styles.receptionText, { color: m.text }]}>Livraison proposée au panier</Text>
+              <Ionicons name="checkmark-circle" size={22} color={m.green} />
+            </View>
+            <View style={styles.receptionRow}>
+              <Text style={[styles.receptionText, { color: m.text }]}>Retrait sur place proposé aussi</Text>
+              <Ionicons name="checkmark-circle" size={22} color={m.green} />
+            </View>
+          </View>
+
+          <View style={styles.footer}>
+            <Text style={[styles.draft, { color: m.muted }]}>Brouillon enregistré sur le téléphone, même hors ligne</Text>
+            <MButton m={m} label="Publier" onPress={() => void publish(false)} busy={busy} />
+            <MButton m={m} kind="link" label="Publier et filmer le suivant" onPress={() => void publish(true)} disabled={busy} height={36} />
+            <Pressable
+              onPress={() => router.push(`/publish?mode=sell&shopId=${encodeURIComponent(shop.id)}` as Href)}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.draft, { color: m.muted }]}>Plusieurs photos, son, montage : publication détaillée</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {cameraOpen ? (
+        <View style={StyleSheet.absoluteFill}>
+          <PublishCameraScreen
+            initialMode="60s"
+            initialFacing="back"
+            onClose={() => setCameraOpen(false)}
+            onCaptured={filmed}
           />
-        ) : null}
-
-        <View style={[styles.reception, { backgroundColor: m.surface }]}>
-          <View style={[styles.receptionRow, { borderBottomWidth: 1, borderBottomColor: m.track }]}>
-            <Text style={[styles.receptionText, { color: m.text }]}>Livraison proposée au panier</Text>
-            <Ionicons name="checkmark-circle" size={22} color={m.green} />
-          </View>
-          <View style={styles.receptionRow}>
-            <Text style={[styles.receptionText, { color: m.text }]}>Retrait sur place proposé aussi</Text>
-            <Ionicons name="checkmark-circle" size={22} color={m.green} />
-          </View>
         </View>
-
-        <View style={styles.footer}>
-          <Text style={[styles.draft, { color: m.muted }]}>Brouillon enregistré sur le téléphone, même hors ligne</Text>
-          <MButton m={m} label="Publier" onPress={() => void publish(false)} busy={busy} />
-          <MButton m={m} kind="link" label="Publier et filmer le suivant" onPress={() => void publish(true)} disabled={busy} height={36} />
-          <Pressable
-            onPress={() => router.push(`/publish?mode=sell&shopId=${encodeURIComponent(shop.id)}` as Href)}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.draft, { color: m.muted }]}>Plusieurs photos, son, montage : publication détaillée</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      ) : null}
+    </View>
   );
 }
 

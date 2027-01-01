@@ -59,3 +59,21 @@ export type PromoShop = {
 
 /** 750 → « 7,5 % ». */
 export const percentLabel = (bps: number) => `${String(bps / 100).replace(".", ",")} %`;
+
+/** Ce que le promoteur voit pendant son propre direct. */
+export type PromoLive = {
+  orders: number;
+  /** Commission en attente, une ligne par devise. */
+  pending: { currency: string; cents: number }[];
+  products: {
+    id: string;
+    title: string;
+    images: string[];
+    priceCents: number;
+    currency?: string;
+    creatorCommissionBps: number;
+  }[];
+};
+
+/** Nom de la promotion d’articles sans stock (menu « publier » et son écran). */
+export const PROMO_NAME = "Partage et gagne";

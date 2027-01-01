@@ -48,7 +48,7 @@ async function show(page: Page, name: string, url: string | null, expected: (str
 
 test("Promotrice : produits à partager, gains, lives", async ({ page }) => {
   await signIn(page, "awa");
-  await show(page, "05-gagne-sans-stock", "/earn", ["Gagne sans stock", "Tailleur pantalon chic"]);
+  await show(page, "05-gagne-sans-stock", "/earn", ["Partage et gagne", "Tailleur pantalon chic"]);
   await page.getByLabel("Partager Tailleur pantalon chic").first().click();
   await show(page, "06-partage", null, [/par vente/, "Ton lien personnel"]);
   await show(page, "08-mes-gains", "/gains", ["Mes gains", /25,35/, /13,95/, "Mes ventes"]);

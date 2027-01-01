@@ -3,8 +3,11 @@ import { Image } from "expo-image";
 
 import { api, mediaUrl } from "@/src/api";
 import { eventPosterUrl } from "@/src/event-poster";
+import { snapshotGet, snapshotSet } from "@/src/offline/db";
 import type { PublicEvent } from "@/src/tickets";
 
+/** Dernière liste reçue, gardée sur le téléphone. */
+const SNAP = "public-events";
 /** Affiches téléchargées d'avance : la première carte apparaît sans fondu vide. */
 const PREFETCH_POSTERS = 3;
 
@@ -26,11 +29,23 @@ export const publicEventsQuery = {
   queryFn: async () => {
     const data = await api<{ events: PublicEvent[] }>("/api/events");
     prefetchPosters(data.events ?? []);
+    snapshotSet(SNAP, data.events ?? []);
     return data;
   },
   staleTime: 60_000,
   gcTime: 24 * 60 * 60 * 1000,
 };
+
+/**
+ * Au lancement : la liste de la dernière fois s'affiche sans attendre le réseau,
+ * marquée périmée pour être rafraîchie aussitôt.
+ */
+export function restorePublicEvents(client: QueryClient) {
+  const events = snapshotGet<PublicEvent[]>(SNAP);
+  if (!events?.length || client.getQueryData(publicEventsQuery.queryKey)) return;
+  client.setQueryData(publicEventsQuery.queryKey, { events }, { updatedAt: 0 });
+  prefetchPosters(events);
+}
 
 export function prefetchPublicEvents(client: QueryClient) {
   return client.prefetchQuery(publicEventsQuery).catch(() => undefined);

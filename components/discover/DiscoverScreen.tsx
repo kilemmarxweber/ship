@@ -769,7 +769,7 @@ export function DiscoverScreen() {
       {!searching && highlights.length ? (
         <View style={styles.section}>
           <Text style={styles.sectionHead}>À la une</Text>
-          <View style={styles.highlightGrid}>
+          <View style={[styles.highlightGrid, large && styles.highlightRow]}>
             {highlights.slice(0, large ? columns : 4).map((item, index) => {
               const urls = mediaList(
                 item.images?.length
@@ -786,11 +786,10 @@ export function DiscoverScreen() {
                   key={item.id}
                   style={[
                     styles.highlight,
-                    large && {
-                      width:
-                        (content - LARGE_MARGIN * 2 - 10 * (columns - 1)) /
-                        columns,
-                    },
+                    // Même largeur que les cartes de la grille, sur une seule rangée :
+                    // s'il manque quelques points (barre de défilement de Chrome),
+                    // elles rétrécissent, aucune ne passe à la ligne.
+                    large && { width: colW, flexShrink: 1, minWidth: 0 },
                   ]}
                   onPress={() =>
                     router.push({
@@ -1047,6 +1046,8 @@ export function DiscoverScreen() {
         data={products}
         masonry
         numColumns={columns}
+        // Grand écran : la barre de Chrome prendrait sur la largeur des cartes.
+        showsVerticalScrollIndicator={!large}
         style={
           large
             ? { width: content - LARGE_INSET * 2, alignSelf: "center" }
@@ -1365,6 +1366,7 @@ const makeStyles = (c: ThemeColors) =>
     paddingHorizontal: 16,
     marginTop: 10,
   },
+  highlightRow: { flexWrap: "nowrap", gap: LARGE_GAP },
   highlight: {
     width: "47.5%",
     aspectRatio: 3 / 4,

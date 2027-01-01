@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, useIsFocused, type Href } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   NativeScrollEvent,
@@ -11,7 +11,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -43,9 +42,11 @@ import { mediaList, videoPoster, withoutVideoPosters } from "@/src/media";
 import { useGuardedClose } from "@/src/nav/back";
 import { saveCartLine } from "@/src/offline/writes";
 import { toggleProductFavorite } from "@/src/product-like";
+import { usePrefs } from "@/src/prefs";
 import { useReception, type Reception } from "@/src/reception";
 import { useSession } from "@/src/session";
 import { openShopPage } from "@/src/shop-nav";
+import { LARGE_BACKGROUND, LARGE_GAP, LARGE_MARGIN, LARGE_RADIUS, useEcran } from "@/src/useEcran";
 import { shopNoun } from "@/src/shop-words";
 import { productInStock, productStock, stockLabel } from "@/src/stock";
 import { expiryLabel } from "@/src/lots";
@@ -95,8 +96,14 @@ export function BuySheet(props: BuySheetProps) {
 
 function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, large, content } = useEcran();
+  /**
+   * Grand écran : photo à gauche, achat à droite, une moitié chacun.
+   * Téléphone : la photo prend toute la largeur, l'achat est dessous.
+   */
+  const photoW = large ? Math.floor((content - LARGE_MARGIN * 2 - LARGE_GAP) / 2) : windowWidth;
   const c = useColors();
+  const darkTheme = usePrefs((state) => state.theme) !== "light";
   const m = useMaquette();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
@@ -480,11 +487,15 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
     if (imageTotal <= 0) return 0;
     return Math.max(
       0,
-      Math.min(imageTotal - 1, Math.round(x / Math.max(1, windowWidth))),
+      Math.min(imageTotal - 1, Math.round(x / Math.max(1, photoW))),
     );
   }
 
   function onGalleryScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    // Fold qu'on ouvre : la galerie s'élargit avant ses photos et revient un
+    // instant au début. Ce n'est pas un geste, la photo choisie reste.
+    const shown = e.nativeEvent.layoutMeasurement.width;
+    if (Math.abs(shown - photoW) > photoW * 0.1) return;
     const next = pageFromOffset(e.nativeEvent.contentOffset.x);
     if (next !== imageIndex) setImageIndex(next);
   }
@@ -501,6 +512,19 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       galleryRef.current?.scrollToIndex({ index: at, animated: false });
     }
   }
+
+  // Plié, déplié ou tourné : la même photo reste en face, dans la carte et le zoom.
+  const sizeRef = useRef({ photoW, windowWidth });
+  useLayoutEffect(() => {
+    const before = sizeRef.current;
+    sizeRef.current = { photoW, windowWidth };
+    if (before.photoW !== photoW) {
+      galleryRef.current?.scrollToOffset({ offset: imageIndex * photoW, animated: false });
+    }
+    if (before.windowWidth !== windowWidth) {
+      zoomListRef.current?.scrollToOffset({ offset: zoomIndex * windowWidth, animated: false });
+    }
+  }, [photoW, windowWidth, imageIndex, zoomIndex]);
 
   const busy = pending || buying || chatting || reserving;
   const close = useGuardedClose(onClose, { busy: pending || buying || reserving });
@@ -540,11 +564,17 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       statusBarTranslucent
       onRequestClose={close}
     >
-      <View style={[styles.root, { backgroundColor: c.background }]}>
+      <View
+        style={[
+          styles.root,
+          { backgroundColor: large && darkTheme ? LARGE_BACKGROUND : c.background },
+          large && [styles.rootLarge, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }],
+        ]}
+      >
         <ToastHost />
 
         <View
-          style={styles.hero}
+          style={[styles.hero, large && [styles.heroLarge, { width: photoW }]]}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
             if (h > 0 && h !== heroH) setHeroH(h);
@@ -563,8 +593,8 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
               onMomentumScrollEnd={onGalleryScroll}
               scrollEventThrottle={16}
               getItemLayout={(_, index) => ({
-                length: windowWidth,
-                offset: windowWidth * index,
+                length: photoW,
+                offset: photoW * index,
                 index,
               })}
               renderItem={({ item, index }) =>
@@ -572,18 +602,18 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
                   <BuyVideo
                     uri={item}
                     active={focused && !zoomOpen && index === imageIndex}
-                    width={windowWidth}
+                    width={photoW}
                     height={heroH}
                   />
                 ) : (
                   <Pressable
                     onPress={() => openZoom(index)}
                     accessibilityLabel={`Image ${index + 1} sur ${imageTotal}`}
-                    style={{ width: windowWidth, height: heroH }}
+                    style={{ width: photoW, height: heroH }}
                   >
                     <ProductWallImage
                       uri={item}
-                      style={{ width: windowWidth, height: heroH }}
+                      style={{ width: photoW, height: heroH }}
                       recyclingKey={`buy-${item}`}
                     />
                   </Pressable>
@@ -593,7 +623,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
           ) : (
             <View
               style={{
-                width: windowWidth,
+                width: photoW,
                 height: heroH,
                 backgroundColor: c.card,
               }}
@@ -604,7 +634,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
             pointerEvents="box-none"
             style={[
               styles.heroChrome,
-              { paddingTop: insets.top + 6, paddingHorizontal: 14 },
+              { paddingTop: large ? 10 : insets.top + 6, paddingHorizontal: 14 },
             ]}
           >
             <Pressable
@@ -693,10 +723,11 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
               maxHeight: Math.round(windowHeight * 0.7),
               paddingBottom: Math.max(16, insets.bottom + 8),
             },
+            large && [styles.panelLarge, { width: photoW, borderColor: m.line }],
           ]}
         >
-          <Grip m={m} />
-          <ScrollView style={styles.panelScroll} contentContainerStyle={styles.panelBody} showsVerticalScrollIndicator={false}>
+          {large ? null : <Grip m={m} />}
+          <ScrollView style={[styles.panelScroll, large && styles.panelScrollLarge]} contentContainerStyle={styles.panelBody} showsVerticalScrollIndicator={false}>
             <View style={styles.head}>
               <View style={[styles.thumb, { backgroundColor: m.tile }]}>
                 {photos[0] ? (
@@ -1113,6 +1144,7 @@ function ChromeIcon({
 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden" },
+  rootLarge: { flexDirection: "row", justifyContent: "center", gap: LARGE_GAP },
   videoPaused: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
@@ -1134,6 +1166,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0E0E14",
     overflow: "hidden",
   },
+  heroLarge: { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: "auto", borderRadius: LARGE_RADIUS },
   heroChrome: {
     ...StyleSheet.absoluteFill,
     flexDirection: "row",
@@ -1206,7 +1239,18 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     zIndex: 2,
   },
+  panelLarge: {
+    maxHeight: "100%",
+    marginTop: 0,
+    paddingTop: 20,
+    paddingBottom: 20,
+    borderRadius: LARGE_RADIUS,
+    borderTopLeftRadius: LARGE_RADIUS,
+    borderTopRightRadius: LARGE_RADIUS,
+    borderWidth: 1,
+  },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
+  panelScrollLarge: { flexGrow: 1 },
   panelBody: { gap: 14 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
   thumb: { width: 76, height: 76, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center" },

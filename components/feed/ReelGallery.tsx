@@ -39,6 +39,7 @@ function SlideMedia({
   loop,
   onEnded,
   full = false,
+  fill = false,
 }: {
   uri: string;
   poster?: string | null;
@@ -48,15 +49,16 @@ function SlideMedia({
   loop?: boolean;
   onEnded?: () => void;
   full?: boolean;
+  fill?: boolean;
 }) {
   if (!isVideoUrl(uri)) {
-    return <ReelCover uri={uri} />;
+    return <ReelCover uri={uri} fill={fill} />;
   }
   // Poster stays mounted under the video so play/pause never flashes black.
   // Le lecteur reste monté en pause : reprise immédiate, sans rechargement.
   return (
     <View style={styles.placeholder}>
-      {poster && !isVideoUrl(poster) ? <ReelCover uri={poster} /> : null}
+      {poster && !isVideoUrl(poster) ? <ReelCover uri={poster} fill={fill} /> : null}
       {active ? (
         <ReelVideo
           uri={uri}
@@ -66,7 +68,7 @@ function SlideMedia({
           onEnded={onEnded}
           keep={full}
           badge={full}
-          fitWide={full}
+          fitWide={full && !fill}
           backdrop={poster && !isVideoUrl(poster) ? poster : null}
         />
       ) : null}
@@ -104,6 +106,11 @@ type ReelGalleryProps = {
   dotsBottom: number;
   restartToken: string | number;
   poster?: string | null;
+  /**
+   * Carte du fil sur grand écran : elle n'occupe qu'une partie de la largeur
+   * mais reste une carte du fil (vidéo gardée), remplie sans bandes.
+   */
+  fill?: boolean;
 };
 
 function ReelGalleryContent({
@@ -116,6 +123,7 @@ function ReelGalleryContent({
   dotsBottom,
   poster,
   swipeRef,
+  fill = false,
 }: ReelGalleryProps) {
   const scrollRef = useRef<{
     scrollTo: (opts: { x: number; y?: number; animated?: boolean }) => void;
@@ -130,6 +138,17 @@ function ReelGalleryContent({
   const currentIsVideo = canCarousel && isVideoUrl(urls[index] ?? "");
   // Une vidéo qui joue ne se fait pas défiler, ni sur l'image ni sur le texte.
   const canSwipe = canCarousel && (!currentIsVideo || !playing);
+
+  // Appareil plié, déplié ou tourné : la même image reste en face.
+  const lastWidth = useRef(width);
+  useEffect(() => {
+    if (lastWidth.current === width) return;
+    lastWidth.current = width;
+    scrollRef.current?.scrollTo({
+      x: indexRef.current * width,
+      animated: false,
+    });
+  }, [width]);
 
   const goNext = useCallback(() => {
     if (!canCarousel) return;
@@ -191,7 +210,7 @@ function ReelGalleryContent({
   if (urls.length === 0) {
     return <View style={[styles.frame, { width, height }]} />;
   }
-  const full = width >= screenWidth * FULL_SHARE;
+  const full = fill || width >= screenWidth * FULL_SHARE;
 
   if (!canCarousel) {
     const only = urls[0];
@@ -204,6 +223,7 @@ function ReelGalleryContent({
           playing={playing}
           muted={muted}
           full={full}
+          fill={fill}
         />
       </Pressable>
     );
@@ -243,6 +263,7 @@ function ReelGalleryContent({
               loop={false}
               onEnded={playing && index === slide ? goNext : undefined}
               full={full}
+              fill={fill}
             />
           </Pressable>
         ))}

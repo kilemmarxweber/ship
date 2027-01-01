@@ -628,9 +628,12 @@ function QuickPreview({ uri }: { uri: string }) {
  */
 export function ReelCover({
   uri,
+  fill = false,
   onRatio,
 }: {
   uri: string;
+  /** Grand écran : la photo remplit la carte, jamais de bandes autour. */
+  fill?: boolean;
   /** Proportions de la photo, une fois lue (lecteur de la vidéo produit). */
   onRatio?: (ratio: number) => void;
 }) {
@@ -645,7 +648,7 @@ export function ReelCover({
   const frameH = frame?.h ?? window.height;
   const ratio =
     ratioCache.get(uri) ?? (measured?.uri === uri ? measured.ratio : null);
-  const wide = reelNeedsContain(ratio, frameW / Math.max(frameH, 1));
+  const wide = !fill && reelNeedsContain(ratio, frameW / Math.max(frameH, 1));
   const known = ratio !== null;
   // Photo entière : toujours dans la zone libre (sous l'en-tête, au-dessus de
   // la carte produit), quelle que soit la taille du téléphone. Sur un petit

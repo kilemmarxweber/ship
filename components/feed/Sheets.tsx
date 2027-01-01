@@ -27,6 +27,7 @@ import { requestOrQueue } from "@/src/offline/writes";
 import { openReport } from "@/src/report";
 import { usePrefs } from "@/src/prefs";
 import { useSession } from "@/src/session";
+import { useEcran } from "@/src/useEcran";
 import { colors, HAIRLINE } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { CommentItem, Product } from "@/src/types";
@@ -50,6 +51,9 @@ function commentAge(iso: string) {
     month: "short",
   });
 }
+
+/** Largeur des commentaires sur grand écran. */
+const COMMENTS_MAX = 720;
 
 export function CommentsSheet({
   product,
@@ -95,6 +99,7 @@ function CommentsBody({
   onDeleted?: (productId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { large, width } = useEcran();
   const c = useColors();
   const dark = usePrefs((state) => state.theme) !== "light";
   const token = useSession((state) => state.token);
@@ -300,6 +305,8 @@ function CommentsBody({
           paddingTop: insets.top + 4,
           backgroundColor: c.background,
         },
+        // Grand écran : une colonne lisible au milieu, pas des lignes de 1280.
+        large && { paddingHorizontal: Math.max(16, (width - COMMENTS_MAX) / 2) },
       ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}

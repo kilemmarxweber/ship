@@ -54,6 +54,7 @@ import { progressiveScreenLayout, sameRouteId } from "@/src/screen-open";
 import { watchStoreUpdates } from "@/src/updates";
 import { WorkAccountSync, restorePartnerAccount } from "@/src/work-account";
 import { onShopWrite } from "@/src/api";
+import { useEcran } from "@/src/useEcran";
 import { MY_SHOPS_KEY } from "@/src/my-shops";
 
 // Écran d'erreur traduit — jamais de stack / message système en prod.
@@ -124,6 +125,11 @@ function RootLayout() {
   const palette = paletteOf(theme);
   // Transitions natives (thread UI) ; aucune si animations réduites.
   const motionOn = useMotionEnabled();
+  /**
+   * Tablette, Fold ouvert : l'écran tourne. Téléphone, Fold fermé : portrait,
+   * comme avant (app.json laisse libre, le verrou est ici).
+   */
+  const { large } = useEcran();
   const [showLaunch, setShowLaunch] = useState(true);
   usePushNotifications(queryClient);
   const bootReady = useRef(false);
@@ -249,6 +255,7 @@ function RootLayout() {
             // Navigation : glissement + fondu, retour natif au geste.
             animation: motionOn ? "ios_from_right" : "none",
             gestureEnabled: true,
+            orientation: large ? "default" : "portrait_up",
             animationDuration: DURATION.slow - 60,
           }}
         >
@@ -269,7 +276,8 @@ function RootLayout() {
           <Stack.Screen name="pin-reset/[token]" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="auth/callback" />
           <Stack.Screen name="community" dangerouslySingular={sameRouteId} />
-          <Stack.Screen name="live" />
+          {/* Le direct reste en portrait, sur tous les appareils. */}
+          <Stack.Screen name="live" options={{ orientation: "portrait_up" }} />
           <Stack.Screen name="kyc" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="wallet" dangerouslySingular={sameRouteId} />
           <Stack.Screen name="orders" />

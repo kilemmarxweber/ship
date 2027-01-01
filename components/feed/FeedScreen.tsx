@@ -30,7 +30,6 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type NativeScrollEvent,
@@ -114,7 +113,12 @@ import { compactCount, formatMoney } from "@/src/format";
 import { useInbox } from "@/src/inbox";
 import { matchOpenLive } from "@/src/live";
 import { isSellerOfShop, useMe } from "@/src/me";
-import { coverOf, mediaList, stillOf } from "@/src/media";
+import {
+  coverOf,
+  mediaList,
+  productHasAudio,
+  stillOf,
+} from "@/src/media";
 import { aheadIndexes, prefetchImages } from "@/src/media-prefetch";
 import { kvGet, kvSet } from "@/src/offline/db";
 import { feedQueryKey } from "@/src/offline/keys";
@@ -133,11 +137,21 @@ import { useStoryShops } from "@/src/shop-stories";
 import { useResetOnTabLeave } from "@/src/use-reset-on-tab-leave";
 import { useWheelPaging } from "@/src/use-wheel-paging";
 import { stockAlertColor, stockFraction } from "@/src/stock";
+import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { colors, lightColors } from "@/src/theme";
 import { showToast } from "@/src/toast";
 import type { FeedPage, GrowthSurface, LiveTeaser, Product } from "@/src/types";
 import { useColors } from "@/src/use-colors";
 import { usePrefs } from "@/src/prefs";
+import {
+  CONTENT_MAX,
+  LARGE_BACKGROUND,
+  LARGE_GAP,
+  LARGE_MARGIN,
+  LARGE_ORANGE,
+  LARGE_RADIUS,
+  useEcran,
+} from "@/src/useEcran";
 import {
   fetchWantedFeed,
   useWantedOfferSync,
@@ -167,6 +181,42 @@ const NATIVE_PULL = Platform.OS === "android";
 const DOUBLE_TAP_MS = 350;
 /** Après un double appui, chaque appui rapproché relance des cœurs. */
 const LIKE_COMBO_MS = 600;
+
+/** Grand écran : hauteur de l'en-tête, posé au-dessus des cartes. */
+const LARGE_HEAD_H = 58;
+/** Grand écran : colonne des boutons ronds, à droite de chaque carte. */
+const LARGE_RAIL_W = 64;
+/** Rond sombre derrière les boutons : lisibles sur une photo claire. */
+const LARGE_DISC = "rgba(12,12,16,0.5)";
+/** Carte assez large pour poser les boutons à côté de la carte d'achat. */
+const LARGE_BESIDE_MIN = 360;
+/** Hauteur de la colonne complète ; en dessous, IA et favori sont retirés. */
+const LARGE_RAIL_H = 404;
+
+/**
+ * Grand écran : où vont les boutons et ce que garde la carte d'achat, selon la
+ * taille de la carte (277 dp de large sur un écran de 600, 489 au plus).
+ */
+function largeCardLayout(cardW: number, cardH: number) {
+  const beside =
+    cardW >= LARGE_BESIDE_MIN || cardH - 122 - LARGE_HEAD_H < LARGE_RAIL_H * 0.65;
+  const buyW = cardW - 12 - (beside ? LARGE_RAIL_W : 12);
+  const thumb = buyW >= 330;
+  // Place du texte : sans les marges, le bouton Acheter et la photo.
+  const textW = buyW - 131 - (thumb ? 64 : 0);
+  return {
+    beside,
+    thumb,
+    compare: textW >= 135,
+    /** Réduction : à côté du prix barré, à sa place, ou pas du tout. */
+    promo: textW >= 185 || (textW >= 115 && textW < 135),
+    /** Texte très étroit : bouton sans icône, le prix reste entier. */
+    bare: textW < 115,
+    /** Carte basse (écran partagé) : couleurs et tailles restent à la fiche. */
+    options: cardH >= 430,
+    shortRail: cardH - (beside ? 12 : 122) - LARGE_HEAD_H < LARGE_RAIL_H,
+  };
+}
 
 type Box = { x: number; y: number; width: number; height: number };
 type ViewNode = ComponentRef<typeof View>;
@@ -330,7 +380,28 @@ export function FeedScreen() {
   const c = useColors();
   const darkTheme = usePrefs((state) => state.theme) !== "light";
   const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
+  const ecran = useEcran();
+  const { height, width, large } = ecran;
+  const { barBody } = useTabBarMetrics();
+  /**
+   * Tablette, Fold ouvert : une page = deux cartes côte à côte, sous l'en-tête
+   * et au-dessus de la barre. Téléphone : une page = une carte plein écran.
+   */
+  const cols = large ? 2 : 1;
+  const headH = insets.top + LARGE_HEAD_H;
+  const pageH = large
+    ? Math.max(1, height - headH - barBody - insets.bottom)
+    : height;
+  const cardW = large
+    ? Math.floor((ecran.content - LARGE_MARGIN * 2 - LARGE_GAP) / 2)
+    : width;
+  const cardH = large ? pageH - LARGE_GAP : height;
+  const cardLayout = large ? largeCardLayout(cardW, cardH) : null;
+  /** Place d'une carte dans le fil : celle de sa page. */
+  const pageOffset = useCallback(
+    (index: number) => Math.floor(index / cols) * pageH,
+    [cols, pageH],
+  );
   // Petits téléphones : en-tête et carte produit plus compacts.
   const compact = width < 400;
   const tiny = width < 350;
@@ -568,7 +639,12 @@ export function FeedScreen() {
     weaveMemory,
     nearbyShops,
   ]);
+  /** Carte regardée. Grand écran : celle des deux qui a le son. */
   const active = Math.min(activeState.index, Math.max(0, feedRows.length - 1));
+  const activePage = Math.floor(active / cols);
+  /** Cartes de la page affichée, de la première à la dernière. */
+  const pageStart = activePage * cols;
+  const pageEnd = Math.min(pageStart + cols, feedRows.length) - 1;
   // Autre page ou autre onglet : l'appui en attente ne vaut plus.
   useEffect(() => {
     const pending = lastTap.current;
@@ -613,7 +689,7 @@ export function FeedScreen() {
     setRowsSeen({
       rows: feedRows,
       context,
-      anchorOffset: moved >= 0 && height > 0 ? moved * height : null,
+      anchorOffset: moved >= 0 && height > 0 ? pageOffset(moved) : null,
     });
     if (moved >= 0) setActiveState({ rowCount: feedRows.length, index: moved });
   }
@@ -625,18 +701,34 @@ export function FeedScreen() {
     });
   }, [rowsSeen]);
 
+  // Appareil plié, déplié, tourné ou écran partagé : le même produit reste à
+  // l'écran. Téléphone : rien à replacer, la page garde sa taille.
+  const placed = useRef({ cols, pageH });
+  useEffect(() => {
+    const before = placed.current;
+    placed.current = { cols, pageH };
+    if (before.cols === cols && (before.pageH === pageH || cols === 1)) return;
+    const offset = pageOffset(active);
+    const place = () =>
+      listRef.current?.scrollToOffset({ offset, animated: false });
+    place();
+    // La liste mesure ses cartes à leur nouvelle taille, puis on recale.
+    const timers = [60, 240].map((wait) => setTimeout(place, wait));
+    return () => timers.forEach(clearTimeout);
+  }, [active, cols, pageH, pageOffset]);
+
   // Cartes déjà montrées (jusqu'à la suivante) : gardées en tête si la 1re
   // page est rechargée automatiquement.
   useEffect(() => {
     if (!isReelTab) return;
     const ids: string[] = [];
-    const last = Math.min(active + 1, feedRows.length - 1);
+    const last = Math.min(pageEnd + 1, feedRows.length - 1);
     for (let index = 0; index <= last; index += 1) {
       const row = feedRows[index];
       if (row?.kind === "item") ids.push(row.item.id);
     }
     feedHeadIds.current.set(feedKeyId, ids);
-  }, [active, feedRows, feedKeyId, isReelTab]);
+  }, [pageEnd, feedRows, feedKeyId, isReelTab]);
 
   // Ouverture sur le cache hors ligne (1 page) : un seul recalage silencieux
   // par fil, qui garde la carte visible en tête — plus de « flash ».
@@ -673,6 +765,14 @@ export function FeedScreen() {
     isReelTab && dwellRow?.kind === "item" ? dwellRow.item.boost : null,
     focused && !storyOpen && !buyProduct,
   );
+  // Grand écran : la carte d'à côté, muette, est aussi entièrement visible.
+  const besideRow = large
+    ? feedRows[active === pageStart ? pageStart + 1 : pageStart]
+    : undefined;
+  useBoostImpression(
+    isReelTab && besideRow?.kind === "item" ? besideRow.item.boost : null,
+    focused && !storyOpen && !buyProduct,
+  );
 
   const remainingProductsByRow = useMemo(() => {
     const remaining = new Array<number>(feedRows.length);
@@ -686,11 +786,13 @@ export function FeedScreen() {
 
   useEffect(() => {
     const row = feedRows[active];
-    if (row?.kind !== "item") return;
-    kvSet("lastProductId", row.item.id);
+    if (row?.kind === "item") kvSet("lastProductId", row.item.id);
     // Vu ici → passe derrière à la prochaine ouverture (Pour toi).
-    if (tab === "foryou") markFeedSeen(row.item.id);
-  }, [active, feedRows, tab]);
+    if (tab !== "foryou") return;
+    for (const shown of feedRows.slice(pageStart, pageEnd + 1)) {
+      if (shown.kind === "item") markFeedSeen(shown.item.id);
+    }
+  }, [active, pageStart, pageEnd, feedRows, tab]);
 
   /** Après publication : ouvrir Pour toi et scroller jusqu’à l’article. */
   useEffect(() => {
@@ -705,14 +807,14 @@ export function FeedScreen() {
     );
     if (index < 0) return;
     focusHandled.current = focusId;
-    const offset = index * height;
+    const offset = pageOffset(index);
     const timer = setTimeout(() => {
       setActive(index);
       listRef.current?.scrollToOffset({ offset, animated: true });
       router.setParams({ focus: "" });
     }, 60);
     return () => clearTimeout(timer);
-  }, [focusId, focused, tab, feedRows, height, setActive]);
+  }, [focusId, focused, tab, feedRows, pageOffset, setActive]);
 
   /**
    * « Découvrir ShipFeed » (page « Compte créé ! ») : ouvrir sur Pour toi.
@@ -729,32 +831,33 @@ export function FeedScreen() {
   }, [feedParam, focused, setActive]);
 
   useEffect(() => {
-    const row = feedRows[active];
-    if (row?.kind !== "item") return;
-    const item = row.item;
-    trackCisEvent({
-      type: "product_view",
-      productId: item.id,
-      shopId: item.shop?.id,
-      category: item.category,
-      payload: { source: "feed", tab },
-    });
-  }, [active, feedRows, tab]);
+    for (const row of feedRows.slice(pageStart, pageEnd + 1)) {
+      if (row.kind !== "item") continue;
+      const item = row.item;
+      trackCisEvent({
+        type: "product_view",
+        productId: item.id,
+        shopId: item.shop?.id,
+        category: item.category,
+        payload: { source: "feed", tab },
+      });
+    }
+  }, [pageStart, pageEnd, feedRows, tab]);
 
   // Comme TikTok : les 4 prochains produits dans le sens du geste (le plus
   // proche d'abord) + le précédent sont déjà en mémoire avant le swipe.
   // Vidéo : son affiche .jpg, pour ne jamais voir d'écran noir.
-  const lastActive = useRef(active);
+  const lastStart = useRef(pageStart);
   useEffect(() => {
-    const direction: 1 | -1 = active < lastActive.current ? -1 : 1;
-    lastActive.current = active;
+    const direction: 1 | -1 = pageStart < lastStart.current ? -1 : 1;
+    lastStart.current = pageStart;
     const order = [
-      ...aheadIndexes(active, active, direction, 4, feedRows.length),
+      ...aheadIndexes(pageStart, pageEnd, direction, 4, feedRows.length),
       ...aheadIndexes(
-        active,
-        active,
+        pageStart,
+        pageEnd,
         direction === 1 ? -1 : 1,
-        1,
+        cols,
         feedRows.length,
       ),
     ];
@@ -764,7 +867,7 @@ export function FeedScreen() {
         return row?.kind === "item" ? stillOf(row.item.images) : null;
       }),
     );
-  }, [active, feedRows]);
+  }, [pageStart, pageEnd, cols, feedRows]);
 
   function selectTab(next: FeedTab) {
     setTab(next);
@@ -826,13 +929,16 @@ export function FeedScreen() {
 
   const settleCard = useCallback(
     (offsetY: number) => {
-      if (!isReelTab || height <= 0) return;
-      const last = Math.max(0, feedRows.length - 1);
-      const next = Math.max(0, Math.min(last, Math.round(offsetY / height)));
-      setActive((current) => (current === next ? current : next));
+      if (!isReelTab || pageH <= 0) return;
+      const last = Math.max(0, Math.ceil(feedRows.length / cols) - 1);
+      const page = Math.max(0, Math.min(last, Math.round(offsetY / pageH)));
+      // Même page : le son reste à la carte qui l'a. Nouvelle : à gauche.
+      setActive((current) =>
+        Math.floor(current / cols) === page ? current : page * cols,
+      );
       setPaused(false);
     },
-    [height, isReelTab, feedRows.length, setActive],
+    [cols, pageH, isReelTab, feedRows.length, setActive],
   );
 
   const onMomentumScrollEnd = useCallback(
@@ -844,21 +950,21 @@ export function FeedScreen() {
   // Web : molette / trackpad → exactement une carte par geste.
   const stepReel = useCallback(
     (direction: 1 | -1) => {
-      const last = Math.max(0, feedRows.length - 1);
-      const next = Math.max(0, Math.min(last, active + direction));
-      if (direction === -1 && active === 0) {
+      const last = Math.max(0, Math.ceil(feedRows.length / cols) - 1);
+      const next = Math.max(0, Math.min(last, activePage + direction));
+      if (direction === -1 && activePage === 0) {
         void refreshFeed();
         return;
       }
-      if (next === active) return;
-      setActive(next);
+      if (next === activePage) return;
+      setActive(next * cols);
       setPaused(false);
       listRef.current?.scrollToOffset({
-        offset: next * height,
+        offset: next * pageH,
         animated: true,
       });
     },
-    [active, feedRows.length, height, setActive, refreshFeed],
+    [activePage, cols, feedRows.length, pageH, setActive, refreshFeed],
   );
 
   // Abonnements : chaque entrée (depuis un autre onglet) démarre au premier
@@ -875,7 +981,7 @@ export function FeedScreen() {
       onReturn: () => {
         if (!isReelTab || height <= 0) return;
         listRef.current?.scrollToOffset({
-          offset: active * height,
+          offset: pageOffset(active),
           animated: false,
         });
       },
@@ -923,6 +1029,9 @@ export function FeedScreen() {
   const feedExtraData = useMemo(
     () => ({
       active,
+      cols,
+      cardW,
+      cardH,
       paused,
       muted,
       focused,
@@ -941,6 +1050,9 @@ export function FeedScreen() {
       active,
       busyChallengeId,
       buyProduct,
+      cardH,
+      cardW,
+      cols,
       expandedCaptionId,
       focused,
       inboxOpen,
@@ -1104,6 +1216,23 @@ export function FeedScreen() {
     setMuted(false);
   }
 
+  /** Grand écran : la carte muette d'à côté prend le son, sans défiler. */
+  function giveSound(index: number) {
+    setActive(index);
+    setPaused(false);
+    setMuted(false);
+  }
+
+  function tapMedia(index: number) {
+    if (large && index !== active) giveSound(index);
+    else toggleMediaPlay();
+  }
+
+  function toggleSound(index: number) {
+    if (large && index !== active) giveSound(index);
+    else setMuted((value) => !value);
+  }
+
   /**
    * Appui sur le mur : image, nom de la boutique, couleurs, tailles,
    * description ou son. Un appui seul fait `single` après un court délai ;
@@ -1149,7 +1278,7 @@ export function FeedScreen() {
     if (!requireAuth()) return;
     haptic("toggleOn");
     measureNode(pageNodes.current.get(product.id), (page) => {
-      const frame = page ?? { x: 0, y: 0, width, height };
+      const frame = page ?? { x: 0, y: 0, width: cardW, height: cardH };
       measureNode(likeNodes.current.get(product.id), (button) => {
         launchHearts({
           productId: product.id,
@@ -1353,12 +1482,20 @@ export function FeedScreen() {
     }
   }
 
-  const bottom = 72 + insets.bottom;
+  // Grand écran : la barre et l'en-tête sont hors des cartes.
+  const bottom = large ? 4 : 72 + insets.bottom;
   // Zone libre du mur : sous l’en-tête, au-dessus de la carte produit.
   const reelSafe = useMemo(
-    () => ({ top: insets.top + 52, bottom: bottom + 100 }),
-    [insets.top, bottom],
+    () =>
+      large
+        ? { top: 4, bottom: bottom + 100 }
+        : { top: insets.top + 52, bottom: bottom + 100 },
+    [insets.top, bottom, large],
   );
+  const chipTop = large ? 12 : insets.top + 58;
+  const pageSize = large
+    ? [styles.page, styles.pageLarge, { height: cardH, width: cardW }]
+    : [styles.page, { height, width }];
 
   const wantedHeaderPad = insets.top + 58;
   // En-tête posé sur une vidéo : texte blanc. Sinon (connexion, chargement,
@@ -1369,21 +1506,32 @@ export function FeedScreen() {
     !((feed.isLoading || !sessionReady) && products.length === 0) &&
     !(feed.isError && products.length === 0) &&
     feedRows.length > 0;
-  const headTint = reelsShown ? "#fff" : c.text;
-  const plainTab = reelsShown
+  // Grand écran : l'en-tête est sur le fond de la page, il suit le thème.
+  const headOnVideo = reelsShown && !large;
+  const headTint = headOnVideo ? "#fff" : c.text;
+  const plainTab = headOnVideo
     ? null
     : { color: c.textMuted, textShadowColor: "transparent" };
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor: large && darkTheme ? LARGE_BACKGROUND : c.background,
+        },
+      ]}
+    >
       {tab === "search" ? (
-        <WantedHomePane
-          items={wantedItems}
-          loading={wanted.isLoading}
-          error={wanted.isError}
-          onRetry={() => void wanted.refetch()}
-          paddingTop={wantedHeaderPad}
-        />
+        <View style={large ? [styles.wantedLarge, { width: ecran.content }] : styles.wanted}>
+          <WantedHomePane
+            items={wantedItems}
+            loading={wanted.isLoading}
+            error={wanted.isError}
+            onRetry={() => void wanted.refetch()}
+            paddingTop={wantedHeaderPad}
+          />
+        </View>
       ) : tab === "following" && !token ? (
         <View style={styles.center}>
           <Text style={[styles.emptyTitle, { color: c.text }]}>Abonnements</Text>
@@ -1417,13 +1565,13 @@ export function FeedScreen() {
             ref={reelRef}
             style={[styles.reel, { height }]}
             onTouchStart={(event) => {
-              touchStart.current = active === 0 ? touchPoint(event) : null;
+              touchStart.current = activePage === 0 ? touchPoint(event) : null;
             }}
             onTouchEnd={(event) => {
               const start = touchStart.current;
               touchStart.current = null;
               const end = touchPoint(event);
-              if (!start || !end || active !== 0) return;
+              if (!start || !end || activePage !== 0) return;
               const dy = end.y - start.y;
               const dx = Math.abs(end.x - start.x);
               if (dy > PULL_REFRESH_PX && dx < dy / 2) void refreshFeed();
@@ -1432,13 +1580,33 @@ export function FeedScreen() {
             <FlashList
               ref={listRef}
               key={`${tab}:${token ?? "guest"}`}
-              style={{ height, width }}
+              style={
+                large
+                  ? {
+                      // La liste s'étire d'office : hauteur d'une page, pas plus.
+                      flexGrow: 0,
+                      flexShrink: 0,
+                      flexBasis: pageH,
+                      height: pageH,
+                      width: (cardW + LARGE_GAP) * 2,
+                      marginTop: headH,
+                      alignSelf: "center",
+                    }
+                  : { height, width }
+              }
+              numColumns={cols}
+              // Nombre impair d'articles : le dernier, seul, est au milieu.
+              overrideItemLayout={(layout, _row, index, columns) => {
+                if (columns > 1 && index % columns === 0 && index === feedRows.length - 1) {
+                  layout.span = columns;
+                }
+              }}
               refreshControl={
                 NATIVE_PULL && isReelTab ? (
                   <RefreshControl
                     refreshing={refreshing}
                     onRefresh={() => void refreshFeed()}
-                    progressViewOffset={reelSafe.top + 40}
+                    progressViewOffset={large ? 20 : reelSafe.top + 40}
                     colors={[colors.emerald]}
                     progressBackgroundColor="#11161C"
                   />
@@ -1446,13 +1614,13 @@ export function FeedScreen() {
               }
               data={feedRows}
               pagingEnabled={false}
-              snapToInterval={isReelTab ? height : undefined}
+              snapToInterval={isReelTab ? pageH : undefined}
               snapToAlignment="start"
               // Un geste = un produit : pas d'inertie qui saute une carte.
               disableIntervalMomentum={isReelTab}
               decelerationRate={isReelTab ? "fast" : "normal"}
-              drawDistance={isReelTab ? height : 280}
-              maxItemsInRecyclePool={2}
+              drawDistance={isReelTab ? pageH : 280}
+              maxItemsInRecyclePool={2 * cols}
               bounces={false}
               overScrollMode="never"
               showsVerticalScrollIndicator={false}
@@ -1476,11 +1644,11 @@ export function FeedScreen() {
               renderItem={({ item: row, index }) => {
                 if (row.kind === "nearby") {
                   return (
-                    <View style={[styles.page, { height, width }]}>
+                    <View style={pageSize}>
                       <NearbyShopsCard
                         shops={row.shops}
                         top={reelSafe.top}
-                        bottom={bottom}
+                        bottom={large ? 12 : bottom}
                       />
                     </View>
                   );
@@ -1496,11 +1664,11 @@ export function FeedScreen() {
                     ),
                   ];
                   return (
-                    <View style={[styles.page, { height, width }]}>
+                    <View style={pageSize}>
                       <ChallengesBoardCard
                         challenges={board}
                         top={reelSafe.top}
-                        bottom={bottom}
+                        bottom={large ? 12 : bottom}
                         busyId={busyChallengeId}
                         onJoin={(challenge) =>
                           void joinChallenge(challenge.id, challenge.event?.id)
@@ -1553,12 +1721,19 @@ export function FeedScreen() {
                   hasStory ? setStoryShop(item.shop) : openShop();
                 // Carte affichée + suivante (préchargée en pause) : la lecture
                 // démarre dès l'arrivée à l'écran, sans attendre le réseau.
-                const isCurrent = index === active;
-                const mountMedia = isCurrent || index === active + 1;
+                // Grand écran : les deux cartes de la page jouent, une a le son.
+                const cardPage = Math.floor(index / cols);
+                const isCurrent = cardPage === activePage;
+                const hasSound = index === active;
+                // Page suivante : seule sa 1re carte (celle qui aura le son) est
+                // préparée, pour ne pas occuper quatre décodeurs vidéo.
+                const mountMedia =
+                  isCurrent ||
+                  (cardPage === activePage + 1 && index % cols === 0);
                 // Fiche d'achat ou cloche ouverte : le son du fil s'arrête, puis reprend au même endroit.
                 const mediaPlaying =
                   isCurrent &&
-                  !paused &&
+                  !(paused && hasSound) &&
                   !storyOpen &&
                   !buyProduct &&
                   !inboxOpen &&
@@ -1567,21 +1742,21 @@ export function FeedScreen() {
                   <View
                     ref={keepNode(pageNodes, item.id)}
                     collapsable={false}
-                    style={[styles.page, { height, width }]}
+                    style={pageSize}
                   >
                     {still ? (
                       <View
                         style={StyleSheet.absoluteFill}
                         pointerEvents="none"
                       >
-                        <ReelCover uri={still} />
+                        <ReelCover uri={still} fill={large} />
                       </View>
                     ) : null}
                     {mountMedia && montage ? (
                       <Pressable
                         style={StyleSheet.absoluteFill}
                         onPress={(event) =>
-                          onWallTap(item, event, toggleMediaPlay)
+                          onWallTap(item, event, () => tapMedia(index))
                         }
                         accessibilityLabel={`Vidéo de ${item.title}`}
                       >
@@ -1590,7 +1765,7 @@ export function FeedScreen() {
                           images={slides.map((url) => mediaUrl(url) ?? url)}
                           playing={mediaPlaying}
                           showTexts={false}
-                          framing="reel"
+                          framing={large ? "fill" : "reel"}
                           logoUri={
                             item.shop.logoUrl
                               ? (mediaUrl(item.shop.logoUrl) ?? item.shop.logoUrl)
@@ -1605,11 +1780,16 @@ export function FeedScreen() {
                         urls={slides}
                         playing={mediaPlaying}
                         // Vidéo mixée : la musique est dans le fichier, le son reste actif.
-                        muted={muted || (Boolean(item.soundtrack?.audioUrl) && !allVideosMixed(item.images))}
-                        width={width}
-                        height={height}
+                        muted={
+                          muted ||
+                          (large && !hasSound) ||
+                          (Boolean(item.soundtrack?.audioUrl) && !allVideosMixed(item.images))
+                        }
+                        fill={large}
+                        width={cardW}
+                        height={cardH}
                         onTap={(event) =>
-                          onWallTap(item, event, toggleMediaPlay)
+                          onWallTap(item, event, () => tapMedia(index))
                         }
                         dotsBottom={bottom + 100}
                         restartToken={item.id}
@@ -1619,7 +1799,7 @@ export function FeedScreen() {
                       <Pressable
                         style={StyleSheet.absoluteFill}
                         onPress={(event) =>
-                          onWallTap(item, event, toggleMediaPlay)
+                          onWallTap(item, event, () => tapMedia(index))
                         }
                       />
                     )}
@@ -1629,7 +1809,8 @@ export function FeedScreen() {
                           mediaUrl(item.soundtrack.audioUrl) ??
                           item.soundtrack.audioUrl
                         }
-                        playing={mediaPlaying}
+                        // Deux cartes à l'écran : une seule musique à la fois.
+                        playing={mediaPlaying && (!large || hasSound)}
                         muted={muted}
                         startMs={item.soundtrackStartMs ?? 0}
                       />
@@ -1659,8 +1840,43 @@ export function FeedScreen() {
                         </Animated.View>
                       ) : null}
                     </View>
+                    {large && productHasAudio(item) ? (
+                      <Pressable
+                        onPress={() => toggleSound(index)}
+                        style={styles.soundChip}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          hasSound && !muted
+                            ? "Son activé, couper le son"
+                            : "Muet, activer le son"
+                        }
+                      >
+                        <Ionicons
+                          name={
+                            hasSound && !muted
+                              ? "volume-high-outline"
+                              : "volume-mute-outline"
+                          }
+                          size={17}
+                          color="#fff"
+                        />
+                        <Text style={styles.soundChipText}>
+                          {hasSound && !muted ? "Son activé" : "Muet"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     {tendance ? (
-                      <View style={[styles.trend, { top: insets.top + 58 }]}>
+                      <View
+                        style={[
+                          styles.trend,
+                          {
+                            top:
+                              large && productHasAudio(item)
+                                ? chipTop + 52
+                                : chipTop,
+                          },
+                        ]}
+                      >
                         <Ionicons name="flame" size={14} color="#ffb020" />
                         <Text style={styles.trendText}>Tendance</Text>
                       </View>
@@ -1671,7 +1887,7 @@ export function FeedScreen() {
                         disabled={startingLiveId === item.id}
                         style={[
                           styles.liveCluster,
-                          { top: insets.top + 58 },
+                          { top: chipTop },
                           startingLiveId === item.id && styles.liveBusy,
                         ]}
                       >
@@ -1698,17 +1914,23 @@ export function FeedScreen() {
                       visible={isCurrent}
                       from="right"
                       delay={120}
-                      style={[styles.rail, { bottom: bottom + 118 }]}
+                      style={[
+                        styles.rail,
+                        large && styles.railLarge,
+                        { bottom: cardLayout?.beside ? 12 : bottom + 118 },
+                      ]}
                     >
-                      <AiChatRailButton
-                        onPress={() =>
-                          token
-                            ? router.push(
-                                `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
-                              )
-                            : openAuth()
-                        }
-                      />
+                      {cardLayout?.shortRail ? null : (
+                        <AiChatRailButton
+                          onPress={() =>
+                            token
+                              ? router.push(
+                                  `/ai-chat?product=${encodeURIComponent(item.id)}&shop=${encodeURIComponent(item.shop.slug)}` as Href,
+                                )
+                              : openAuth()
+                          }
+                        />
+                      )}
                       <View style={styles.avatarWrap}>
                         <ShopLiveAvatar
                           live={liveOn}
@@ -1762,8 +1984,9 @@ export function FeedScreen() {
                           productId={item.id}
                           liked={item.likedByMe}
                           onToggle={() => toggleLike(item)}
-                          size={28}
-                          diameter={40}
+                          size={large ? 24 : 28}
+                          diameter={large ? 44 : 40}
+                          background={large ? LARGE_DISC : undefined}
                           likedColor={colors.buyStart}
                         />
                         <AnimatedCounter
@@ -1773,6 +1996,7 @@ export function FeedScreen() {
                         />
                       </View>
                       <RailButton
+                        round={large}
                         icon="chatbubble"
                         label={compactCount(item.commentsCount)}
                         onPress={() =>
@@ -1781,14 +2005,15 @@ export function FeedScreen() {
                       />
                       {/* Petit écran avec cadeau de live : pas la place,
                           le favori reste dans la fiche. */}
-                      {liveOn && height < 700 ? null : (
+                      {cardLayout?.shortRail || (liveOn && height < 700) ? null : (
                         <View style={styles.railBtn}>
                           <FavoriteButton
                             kind="favorite"
                             liked={Boolean(item.favoritedByMe)}
                             onToggle={() => toggleFavorite(item)}
-                            size={26}
-                            diameter={34}
+                            size={large ? 22 : 26}
+                            diameter={large ? 44 : 34}
+                            background={large ? LARGE_DISC : undefined}
                           />
                           <AnimatedCounter
                             value={item.favoritesCount ?? 0}
@@ -1798,6 +2023,7 @@ export function FeedScreen() {
                         </View>
                       )}
                       <RailButton
+                        round={large}
                         icon="arrow-redo"
                         label={compactCount(item.sharesCount ?? 0)}
                         onPress={() => void shareProduct(item)}
@@ -1818,7 +2044,11 @@ export function FeedScreen() {
                       id={row.key}
                       visible={isCurrent}
                       delay={60}
-                      style={[styles.meta, { bottom: bottom + 100 }]}
+                      style={[
+                        styles.meta,
+                        large && { right: LARGE_RAIL_W + 4 },
+                        { bottom: bottom + 100 },
+                      ]}
                     >
                       {/* Toute la zone de texte compte pour le double appui. */}
                       <GestureDetector
@@ -1892,8 +2122,9 @@ export function FeedScreen() {
                                 {compactCount(item.viewsCount ?? 0)} vues
                               </Text>
                             )}
-                            {(item.colors?.length ?? 0) > 0 ||
-                            (item.sizes?.length ?? 0) > 0 ? (
+                            {(!cardLayout || cardLayout.options) &&
+                            ((item.colors?.length ?? 0) > 0 ||
+                              (item.sizes?.length ?? 0) > 0) ? (
                               <View style={styles.optionsBlock}>
                                 {(item.colors?.length ?? 0) > 0 ? (
                                   <View style={styles.optionsRow}>
@@ -1944,9 +2175,7 @@ export function FeedScreen() {
                             <Pressable
                               style={styles.soundRow}
                               onPress={(event) =>
-                                onWallTap(item, event, () =>
-                                  setMuted((value) => !value),
-                                )
+                                onWallTap(item, event, () => toggleSound(index))
                               }
                             >
                               <SoundCreditText
@@ -1967,11 +2196,16 @@ export function FeedScreen() {
                       style={[
                         styles.card,
                         !darkTheme && styles.cardLight,
+                        cardLayout && {
+                          left: 12,
+                          right: cardLayout.beside ? LARGE_RAIL_W : 12,
+                        },
                         { bottom: bottom + 8 },
                       ]}
                     >
-                      {/* Photo : fiche de l'article, comme dans la boutique. */}
-                      <Pressable
+                      {/* Photo : fiche de l'article, comme dans la boutique.
+                          Carte étroite : pas la place, le titre y mène. */}
+                      {cardLayout && !cardLayout.thumb ? null : <Pressable
                         onPress={() => {
                           trackBoost(item.boost, "click");
                           router.push({
@@ -2005,7 +2239,7 @@ export function FeedScreen() {
                             />
                           </View>
                         )}
-                      </Pressable>
+                      </Pressable>}
                       <GestureDetector
                         gesture={gallerySwipe(galleries, item.id)}
                         touchAction="pan-y"
@@ -2047,7 +2281,7 @@ export function FeedScreen() {
                             >
                               {formatMoney(item.priceCents, item.currency)}
                             </Text>
-                            {!compact &&
+                            {(cardLayout ? cardLayout.compare : !compact) &&
                             item.compareAtCents &&
                             item.compareAtCents > item.priceCents ? (
                               <Text
@@ -2057,7 +2291,8 @@ export function FeedScreen() {
                                 {formatMoney(item.compareAtCents, item.currency)}
                               </Text>
                             ) : null}
-                            {promo ? (
+                            {promo &&
+                            (!cardLayout || cardLayout.promo) ? (
                               <Text style={styles.badge} numberOfLines={1}>
                                 -{promo}%
                               </Text>
@@ -2078,15 +2313,22 @@ export function FeedScreen() {
                         ]}
                       >
                         <LinearGradient
-                          colors={[colors.buyStart, colors.buyEnd]}
+                          colors={
+                            large
+                              ? [LARGE_ORANGE, LARGE_ORANGE]
+                              : [colors.buyStart, colors.buyEnd]
+                          }
                           start={{ x: 0, y: 0.5 }}
                           end={{ x: 1, y: 0.5 }}
                           style={[
                             styles.buy,
+                            large && styles.buyLarge,
                             compact && { paddingHorizontal: tiny ? 11 : 13 },
                           ]}
                         >
-                          <Ionicons name="bag-handle" size={16} color="#000" />
+                          {cardLayout?.bare ? null : (
+                            <Ionicons name="bag-handle" size={16} color="#000" />
+                          )}
                           <Text
                             style={[styles.buyText, tiny && { fontSize: 13 }]}
                           >
@@ -2104,7 +2346,10 @@ export function FeedScreen() {
               <View
                 pointerEvents="none"
                 accessibilityLabel="Chargement"
-                style={[styles.refreshPill, { top: reelSafe.top + 44 }]}
+                style={[
+                  styles.refreshPill,
+                  { top: large ? headH + 20 : reelSafe.top + 44 },
+                ]}
               >
                 <ActivityIndicator size="small" color="#fff" />
               </View>
@@ -2113,21 +2358,31 @@ export function FeedScreen() {
         </ReelSafeArea.Provider>
       )}
 
-      {tab === "following" ? <MyLivesChip top={insets.top + 54} /> : null}
+      {tab !== "following" ? null : large ? (
+        // À droite des cartes : à gauche et au milieu, il cacherait le son.
+        <View
+          pointerEvents="box-none"
+          style={[styles.livesChip, { top: headH + 12, width: cardW * 2 }]}
+        >
+          <MyLivesChip />
+        </View>
+      ) : (
+        <MyLivesChip top={insets.top + 54} />
+      )}
 
       <View
         style={[
           styles.header,
           {
-            paddingTop: insets.top + 6,
+            paddingTop: insets.top + (large ? 0 : 6),
             backgroundColor:
               tab === "search" ? (darkTheme ? "#05080D" : c.background) : "transparent",
           },
         ]}
         pointerEvents="box-none"
       >
-        <View style={styles.headerRow}>
-          <View style={styles.headerSide}>
+        <View style={[styles.headerRow, large && styles.headerRowLarge]}>
+          <View style={[styles.headerSide, large && styles.headerSideLarge]}>
             {tab === "search" ? (
               <Pressable
                 accessibilityRole="button"
@@ -2153,7 +2408,13 @@ export function FeedScreen() {
               </>
             )}
           </View>
-          <View style={[styles.headerTabs, compact && { gap: tiny ? 6 : 9 }]}>
+          <View
+            style={[
+              styles.headerTabs,
+              compact && { gap: tiny ? 6 : 9 },
+              large && styles.headerTabsLarge,
+            ]}
+          >
             {tab === "search" ? (
               <Text
                 style={[
@@ -2166,7 +2427,7 @@ export function FeedScreen() {
             ) : (
               <>
                 <Pressable
-                  style={styles.tabSlot}
+                  style={[styles.tabSlot, large && styles.tabSlotLarge]}
                   onPress={() => {
                     if (!token) {
                       openAuth();
@@ -2180,7 +2441,9 @@ export function FeedScreen() {
                       styles.tab,
                       tabSize,
                       plainTab,
+                      large && styles.tabLarge,
                       tab === "following" && styles.tabOn,
+                      large && tab === "following" && { color: c.text },
                     ]}
                     numberOfLines={1}
                   >
@@ -2188,7 +2451,7 @@ export function FeedScreen() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  style={styles.tabSlot}
+                  style={[styles.tabSlot, large && styles.tabSlotLarge]}
                   onPress={() => selectTab("foryou")}
                 >
                   <Text
@@ -2197,7 +2460,9 @@ export function FeedScreen() {
                       styles.tabCenter,
                       tabCenterSize,
                       plainTab,
+                      large && styles.tabLarge,
                       tab === "foryou" && styles.tabOn,
+                      large && tab === "foryou" && { color: c.text },
                     ]}
                     numberOfLines={1}
                   >
@@ -2205,11 +2470,16 @@ export function FeedScreen() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  style={styles.tabSlot}
+                  style={[styles.tabSlot, large && styles.tabSlotLarge]}
                   onPress={() => selectTab("search")}
                 >
                   <Text
-                    style={[styles.tab, tabSize, plainTab]}
+                    style={[
+                      styles.tab,
+                      tabSize,
+                      plainTab,
+                      large && styles.tabLarge,
+                    ]}
                     numberOfLines={1}
                   >
                     Je cherche
@@ -2218,7 +2488,9 @@ export function FeedScreen() {
               </>
             )}
           </View>
-          <View style={styles.headerActions}>
+          <View
+            style={[styles.headerActions, large && styles.headerActionsLarge]}
+          >
             {tab === "search" ? (
               <Pressable
                 hitSlop={8}
@@ -2249,13 +2521,17 @@ export function FeedScreen() {
                 <Pressable
                   hitSlop={8}
                   onPress={() => (token ? setInboxOpen(true) : openAuth())}
-                  style={styles.iconHit}
+                  style={[
+                    styles.iconHit,
+                    large && styles.iconHitLarge,
+                    large && { backgroundColor: c.cardElevated, borderColor: c.cardBorder },
+                  ]}
                 >
                   <Ionicons
                     name="notifications-outline"
                     size={22}
                     color={headTint}
-                    style={styles.shadowIcon}
+                    style={headOnVideo || !large ? styles.shadowIcon : null}
                   />
                   {token && inboxBadge > 0 ? (
                     <View
@@ -2276,7 +2552,11 @@ export function FeedScreen() {
                   onPress={() =>
                     token ? router.push("/profile" as Href) : openAuth()
                   }
-                  style={styles.iconHit}
+                  style={[
+                    styles.iconHit,
+                    large && styles.iconHitLarge,
+                    large && { backgroundColor: c.cardElevated, borderColor: c.cardBorder },
+                  ]}
                   accessibilityLabel="Profil"
                 >
                   {avatarUri ? (
@@ -2291,7 +2571,7 @@ export function FeedScreen() {
                       name="person-circle-outline"
                       size={24}
                       color={headTint}
-                      style={styles.shadowIcon}
+                      style={headOnVideo || !large ? styles.shadowIcon : null}
                     />
                   )}
                 </Pressable>
@@ -2345,15 +2625,26 @@ function RailButton({
   icon,
   label,
   filled,
+  round,
   color = "#fff",
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   filled?: boolean;
+  /** Grand écran : icône dans un rond sombre de 44. */
+  round?: boolean;
   color?: string;
   onPress: () => void;
 }) {
+  const glyph = (
+    <Ionicons
+      name={filled ? icon : (`${icon}-outline` as typeof icon)}
+      size={round ? 22 : 28}
+      color={color}
+      style={styles.shadowIcon}
+    />
+  );
   return (
     <PressableScale
       style={styles.railBtn}
@@ -2362,12 +2653,7 @@ function RailButton({
       pressedOpacity={1}
       accessibilityRole="button"
     >
-      <Ionicons
-        name={filled ? icon : (`${icon}-outline` as typeof icon)}
-        size={28}
-        color={color}
-        style={styles.shadowIcon}
-      />
+      {round ? <View style={styles.railDisc}>{glyph}</View> : glyph}
       <Text style={styles.railLabel}>{label}</Text>
     </PressableScale>
   );
@@ -2402,6 +2688,33 @@ const styles = StyleSheet.create({
   page: {
     overflow: "hidden",
   },
+  pageLarge: {
+    alignSelf: "center",
+    marginHorizontal: LARGE_GAP / 2,
+    marginBottom: LARGE_GAP,
+    borderRadius: LARGE_RADIUS,
+    backgroundColor: "#16161C",
+  },
+  wanted: { flex: 1 },
+  wantedLarge: { flex: 1, alignSelf: "center" },
+  livesChip: {
+    position: "absolute",
+    alignSelf: "center",
+    alignItems: "flex-end",
+  },
+  soundChip: {
+    position: "absolute",
+    left: 12,
+    top: 12,
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: "rgba(12,12,16,0.62)",
+  },
+  soundChipText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   media: {
     ...StyleSheet.absoluteFill,
     width: "100%",
@@ -2494,6 +2807,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 8,
   },
+  headerRowLarge: {
+    width: "100%",
+    maxWidth: CONTENT_MAX,
+    height: LARGE_HEAD_H,
+    alignSelf: "center",
+    paddingHorizontal: LARGE_MARGIN,
+  },
+  // Même largeur des deux côtés : les onglets restent au milieu.
+  headerSideLarge: { width: 96, paddingLeft: 0 },
+  headerActionsLarge: { width: 96, gap: 8 },
+  headerTabsLarge: { gap: 26, alignItems: "center" },
   headerSide: {
     width: 36,
     alignItems: "flex-start",
@@ -2537,6 +2861,12 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: "center",
     justifyContent: "center",
+  },
+  iconHitLarge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
   },
   headerAvatar: {
     width: 28,
@@ -2585,6 +2915,13 @@ const styles = StyleSheet.create({
   },
   tabCenter: {
     fontSize: 16,
+  },
+  tabSlotLarge: { minHeight: 44, justifyContent: "center", paddingVertical: 0 },
+  tabLarge: {
+    fontSize: 15,
+    lineHeight: 24,
+    paddingBottom: 3,
+    textShadowColor: "transparent",
   },
   tabOn: {
     color: colors.primary,
@@ -2655,7 +2992,16 @@ const styles = StyleSheet.create({
     gap: 8,
     width: 52,
   },
+  railLarge: { right: 6, gap: 6 },
   railBtn: { alignItems: "center", width: 52, gap: 2 },
+  railDisc: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: LARGE_DISC,
+  },
   railLabel: {
     color: "#fff",
     fontSize: 12,
@@ -2934,5 +3280,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
+  buyLarge: { minHeight: 44 },
   buyText: { color: "#000", fontWeight: "900", fontSize: 14 },
 });

@@ -41,8 +41,11 @@ import type { Focus, MontageTransition, ShotMotion } from "@/src/montage/templat
 const FULL: Focus = { x: 0.5, y: 0.5, zoom: 1 };
 const BRAND_ORANGE = "#FF6600";
 
-/** Cadrage des photos fixes de l'écran : studio (mur) ou fil (plein écran). */
-type Framing = "wall" | "reel";
+/**
+ * Cadrage des photos fixes de l'écran : studio (mur), fil (plein écran) ou
+ * carte du fil sur grand écran (remplie, sans bandes).
+ */
+type Framing = "wall" | "reel" | "fill";
 
 /** Proportions des photos déjà chargées (largeur / hauteur). */
 const photoRatios = new Map<string, number>();
@@ -282,6 +285,7 @@ function Layer({
   const entire =
     seg.kind === "cut" &&
     ratio !== null &&
+    framing !== "fill" &&
     (framing === "reel" ? reelNeedsContain(ratio, w / Math.max(h, 1)) : ratio > 1);
 
   // En pause (ou devenu le plan précédent), le cadrage reste figé.
@@ -464,7 +468,9 @@ function PhotoShot({
     photoRatios.set(uri, ratio);
     onRatio(ratio);
   };
-  if (framing === "reel") return <ReelCover uri={uri} onRatio={report} />;
+  if (framing !== "wall") {
+    return <ReelCover uri={uri} fill={framing === "fill"} onRatio={report} />;
+  }
   return (
     <ProductWallImage
       uri={uri}

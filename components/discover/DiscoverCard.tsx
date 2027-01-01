@@ -27,6 +27,7 @@ import { prefetchImages } from "@/src/media-prefetch";
 import { thumbUrl } from "@/src/media-thumb";
 import { colors } from "@/src/theme";
 import type { Product } from "@/src/types";
+import { LARGE_ORANGE, useEcran } from "@/src/useEcran";
 import { usePartnerAccount } from "@/src/work-account";
 
 const PROMO_YELLOW = "#FFD600";
@@ -80,6 +81,7 @@ export function DiscoverCard({
     if (playing) prefetchImages(galleryKey.split("|"));
   }, [playing, galleryKey]);
   const partner = usePartnerAccount();
+  const { large } = useEcran();
   const audio = productHasAudio(product);
   const hasVideo = urls.some((url) => isVideoUrl(url));
   const inStock = productInStock(product);
@@ -316,7 +318,11 @@ export function DiscoverCard({
               accessibilityLabel={`Acheter ${product.title}`}
             >
               <LinearGradient
-                colors={[colors.buyStart, colors.buyEnd]}
+                colors={
+                  large
+                    ? [LARGE_ORANGE, LARGE_ORANGE]
+                    : [colors.buyStart, colors.buyEnd]
+                }
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={styles.buyFill}

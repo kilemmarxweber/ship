@@ -16,7 +16,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,6 +50,7 @@ import {
   flattenUniqueProducts,
   isLocalFeedCursor,
   normalizeFeedPage,
+  productRowKey,
   safeNextCursor,
 } from "@/src/product-normalize";
 import { useSession } from "@/src/session";
@@ -66,6 +66,12 @@ import {
   type ThemeColors,
 } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import {
+  LARGE_BACKGROUND,
+  LARGE_GAP,
+  LARGE_MARGIN,
+  useEcran,
+} from "@/src/useEcran";
 import { openShopPage } from "@/src/shop-nav";
 import type { PublicEvent } from "@/src/tickets";
 import { showToast } from "@/src/toast";
@@ -100,6 +106,12 @@ function challengeCoverUris(challenge: GrowthChallenge) {
     .map((value) => mediaUrl(value) ?? value);
 }
 
+/**
+ * Grand écran : chaque case porte la moitié de l'espace entre les cartes. La
+ * liste perd donc ce qui manque pour que les bords soient à 16.
+ */
+const LARGE_INSET = LARGE_MARGIN - LARGE_GAP / 2;
+
 function DiscoverChallengeBanner({
   challenge,
   onJoin,
@@ -108,13 +120,14 @@ function DiscoverChallengeBanner({
   onJoin: () => void;
 }) {
   const styles = useStyles();
+  const { large } = useEcran();
   const [coverIndex, setCoverIndex] = useState(0);
   const covers = useMemo(() => challengeCoverUris(challenge), [challenge]);
   const partner = usePartnerAccount();
   const cover = covers[coverIndex];
 
   return (
-    <View style={styles.challengeBanner}>
+    <View style={[styles.challengeBanner, large && styles.challengeWide]}>
       <LinearGradient
         colors={["#102A33", "#101621", "#28150F"]}
         start={{ x: 0, y: 0 }}
@@ -235,7 +248,9 @@ export function DiscoverScreen() {
   const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  /** Grand écran : 3 ou 4 colonnes, contenu centré. Téléphone : 2, inchangé. */
+  const { width, height, large, columns, content } = useEcran();
+  const darkTheme = usePrefs((state) => state.theme) !== "light";
   const focused = useIsFocused();
   const token = useSession((state) => state.token);
   const online = useOnline();
@@ -418,8 +433,12 @@ export function DiscoverScreen() {
   /** Cards concert/billet — même esprit que Challenge du jour (maquette). */
   const eventCardW = Math.min(440, Math.round(width - 32));
   const eventCardH = Math.round(eventCardW * (9 / 16));
-  const colW = width / 2 - 12;
-  const colH = colW * 1.42;
+  const colW = large
+    ? (content - LARGE_MARGIN * 2 - LARGE_GAP * (columns - 1)) / columns
+    : width / 2 - 12;
+  const colH = colW * (large ? 1.5 : 1.42);
+  /** Hauteur d'une rangée de la grille, espace compris. */
+  const rowH = colH + (large ? LARGE_GAP : GRID_PADDING * 2);
   // 8 cases d'avance (4 rangées) dans le sens du défilement.
   const prefetchVisible = useWallPrefetch(products, (item) =>
     discoverCardCover(item, colW),
@@ -461,14 +480,35 @@ export function DiscoverScreen() {
       reveal.scrolledTo(offset + height);
       if (!headerHeight.current) return;
       const below = offset + height - headerHeight.current;
-      const rows = Math.ceil(below / (colH + GRID_PADDING * 2) - 0.25);
+      const rows = Math.ceil(below / rowH - 0.25);
       if (rows > 0) {
-        reveal.show(products.slice(0, rows * 2).map((item) => item.id));
+        reveal.show(products.slice(0, rows * columns).map((item) => item.id));
       }
     },
-    [colH, height, products, reveal],
+    [columns, height, products, reveal, rowH],
   );
   useEffect(() => revealTo(listOffset.current), [revealTo]);
+
+  // Appareil plié ou déplié : le même article reste en haut de la grille.
+  const gridBefore = useRef({ columns, rowH });
+  useEffect(() => {
+    const before = gridBefore.current;
+    gridBefore.current = { columns, rowH };
+    if (before.columns === columns) return;
+    const row = Math.round((listOffset.current - headerHeight.current) / before.rowH);
+    if (row < 0) return;
+    const first = row * before.columns;
+    // L'en-tête et les cases reprennent d'abord leur nouvelle taille.
+    const timers = [80, 320].map((wait) =>
+      setTimeout(() => {
+        listRef.current?.scrollToOffset({
+          offset: headerHeight.current + Math.floor(first / columns) * rowH,
+          animated: false,
+        });
+      }, wait),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [columns, rowH]);
 
   const onViewableItemsChanged = useCallback(
     ({
@@ -604,19 +644,19 @@ export function DiscoverScreen() {
 
   const header = (
     <View
-      style={{ paddingTop: insets.top + 8 }}
+      style={[{ paddingTop: insets.top + 8 }, large && styles.headLarge]}
       onLayout={(event) => {
         headerHeight.current = event.nativeEvent.layout.height;
         revealTo(listOffset.current);
       }}
     >
-      <View>
-        <Text style={styles.hero}>Découvrir</Text>
+      <View style={large ? styles.topLarge : null}>
+        <Text style={[styles.hero, large && styles.heroLarge]}>Découvrir</Text>
         <SearchField
           value={query}
           onChangeText={setQuery}
           placeholder="Rechercher un produit, vendeur…"
-          style={styles.search}
+          style={[styles.search, large && styles.searchLarge]}
         />
       </View>
 
@@ -730,7 +770,7 @@ export function DiscoverScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionHead}>À la une</Text>
           <View style={styles.highlightGrid}>
-            {highlights.slice(0, 4).map((item, index) => {
+            {highlights.slice(0, large ? columns : 4).map((item, index) => {
               const urls = mediaList(
                 item.images?.length
                   ? item.images
@@ -744,7 +784,14 @@ export function DiscoverScreen() {
               return (
                 <Pressable
                   key={item.id}
-                  style={styles.highlight}
+                  style={[
+                    styles.highlight,
+                    large && {
+                      width:
+                        (content - LARGE_MARGIN * 2 - 10 * (columns - 1)) /
+                        columns,
+                    },
+                  ]}
                   onPress={() =>
                     router.push({
                       pathname: "/product/[id]",
@@ -989,13 +1036,25 @@ export function DiscoverScreen() {
   );
 
   return (
-    <View style={styles.root}>
+    <View
+      style={[
+        styles.root,
+        large && darkTheme && { backgroundColor: LARGE_BACKGROUND },
+      ]}
+    >
       <FlashList
         ref={listRef}
         data={products}
         masonry
-        numColumns={2}
-        keyExtractor={(item) => item.id}
+        numColumns={columns}
+        style={
+          large
+            ? { width: content - LARGE_INSET * 2, alignSelf: "center" }
+            : undefined
+        }
+        // Un article sponsorisé revenu plus loin a sa propre clé : avec l'id seul,
+        // l'une des deux cases restait vide.
+        keyExtractor={productRowKey}
         ListHeaderComponent={header}
         contentContainerStyle={{
           paddingBottom: 96 + insets.bottom,
@@ -1040,14 +1099,14 @@ export function DiscoverScreen() {
         // Page suivante en route : cases de chargement au lieu du vide.
         ListFooterComponent={
           feed.isFetchingNextPage ? (
-            <ProductGridSkeleton columns={2} rows={1} style={styles.skeleton} />
+            <ProductGridSkeleton columns={columns} rows={1} style={styles.skeleton} />
           ) : null
         }
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={GRID_VIEWABILITY}
         ListEmptyComponent={
           feed.isLoading ? (
-            <ProductGridSkeleton columns={2} rows={2} style={styles.skeleton} />
+            <ProductGridSkeleton columns={columns} rows={2} style={styles.skeleton} />
           ) : feed.isError ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>Découvrir indisponible</Text>
@@ -1070,7 +1129,7 @@ export function DiscoverScreen() {
               scope={reveal}
               id={item.id}
               from="grow"
-              style={styles.gridItem}
+              style={large ? styles.gridItemLarge : styles.gridItem}
             >
               <DiscoverCard
                 product={item}
@@ -1120,6 +1179,15 @@ const makeStyles = (c: ThemeColors) =>
     marginBottom: 16,
     minHeight: 44,
   },
+  topLarge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
+    paddingHorizontal: LARGE_MARGIN,
+    marginBottom: 16,
+  },
+  heroLarge: { paddingHorizontal: 0, marginBottom: 0 },
+  searchLarge: { flex: 1, marginHorizontal: 0, marginBottom: 0 },
   challengeCard: {
     marginHorizontal: 16,
     marginBottom: 16,
@@ -1133,6 +1201,8 @@ const makeStyles = (c: ThemeColors) =>
     overflow: "hidden",
     backgroundColor: "#111722",
   },
+  // Grand écran : une bande, pas une image de la hauteur de l'écran.
+  challengeWide: { aspectRatio: 3 },
   challengeFallback: {
     position: "absolute",
     inset: 0,
@@ -1476,6 +1546,9 @@ const makeStyles = (c: ThemeColors) =>
     textAlign: "center",
   },
   gridItem: { padding: GRID_PADDING },
+  gridItemLarge: { padding: LARGE_GAP / 2 },
+  // L'en-tête garde la largeur du contenu, la liste est un peu plus étroite.
+  headLarge: { marginHorizontal: -LARGE_INSET },
   skeleton: { paddingHorizontal: 12, paddingTop: 12 },
   emptyBox: {
     alignItems: "center",

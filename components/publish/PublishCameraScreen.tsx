@@ -4,12 +4,12 @@ import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    Dimensions,
     FlatList,
     Platform,
     Pressable,
     StyleSheet,
     Text,
+    useWindowDimensions,
     View,
     type ListRenderItemInfo,
 } from "react-native";
@@ -54,7 +54,6 @@ const MODES: ModeItem[] = [
 ];
 
 const MODE_W = 88;
-const { width: SCREEN_W } = Dimensions.get("window");
 
 const CAMERA_FILTERS = AR_FILTERS.filter((f) => f.enabled).slice(0, 10);
 
@@ -135,7 +134,8 @@ export function PublishCameraScreen({
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(Platform.OS === "web");
   const scrollX = useSharedValue(0);
-  const [modeListW, setModeListW] = useState(SCREEN_W);
+  const { width: windowW } = useWindowDimensions();
+  const [modeListW, setModeListW] = useState(windowW);
   const modePad = Math.max(0, (modeListW - MODE_W) / 2);
   const { pose } = useLiveFacePose({ enabled: true, hz: 20 });
 

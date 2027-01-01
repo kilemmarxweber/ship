@@ -27,6 +27,7 @@ import { syncAppBadge } from "@/src/push";
 import { progressiveScreenLayout } from "@/src/screen-open";
 import { useSession } from "@/src/session";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
+import { useEcran } from "@/src/useEcran";
 import { usePrefs } from "@/src/prefs";
 import { BRAND } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -119,6 +120,9 @@ function TabBarShape({ plain }: { plain?: boolean }) {
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const metrics = useTabBarMetrics();
+  const ecran = useEcran();
+  /** Grand écran : les onglets restent groupés au centre, la barre va au bord. */
+  const barSide = (ecran.width - ecran.content) / 2;
   const t = useT();
   /** Partenaire : société, Découvrir, portefeuille et messages seulement. */
   const partner = usePartnerAccount();
@@ -172,13 +176,14 @@ export default function TabLayout() {
             bottom: 0,
             height: barHeight,
             paddingTop: 0,
+            ...(ecran.large ? { paddingHorizontal: barSide } : null),
             paddingBottom: Math.max(insets.bottom, 8),
             backgroundColor: "transparent",
             borderTopWidth: 0,
             elevation: 0,
             overflow: "visible" as const,
           },
-    [hideTabBar, barHeight, insets.bottom],
+    [hideTabBar, barHeight, barSide, ecran.large, insets.bottom],
   );
 
   return (
@@ -194,6 +199,8 @@ export default function TabLayout() {
         tabBarInactiveTintColor:
           theme === "dark" ? "rgba(255,255,255,0.48)" : "rgba(15,15,22,0.5)",
         tabBarShowLabel: true,
+        // Sans ce choix, le nom passe à droite de l'icône dès 768 de large.
+        ...(ecran.large ? { tabBarLabelPosition: "below-icon" as const } : null),
         tabBarBackground: hideTabBar ? undefined : () => <TabBarShape plain={partner} />,
         tabBarStyle,
         tabBarLabelStyle: {

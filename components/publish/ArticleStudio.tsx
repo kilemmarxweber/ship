@@ -6,12 +6,12 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -299,7 +299,8 @@ function EmptyCaptureStrip({
   const scrollX = useSharedValue(EMPTY_START_INDEX * EMPTY_MODE_W);
   const pulse = useSharedValue(0);
   // Largeur réelle de la bande : l'élément choisi reste pile au centre.
-  const [stripW, setStripW] = useState(Dimensions.get("window").width);
+  const { width: windowW } = useWindowDimensions();
+  const [stripW, setStripW] = useState(windowW);
   const itemW = chipWidth(stripW);
   const pad = Math.max(0, (stripW - itemW) / 2);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

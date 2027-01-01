@@ -1,4 +1,4 @@
-import { useWindowDimensions } from "react-native";
+import { useEcran } from "@/src/useEcran";
 
 const BASE_WIDTH = 390;
 
@@ -9,8 +9,9 @@ export function tabBarScale(width: number) {
   return Math.min(1.55, 1 + (raw - 1) * 0.42);
 }
 
-export function tabBarMetrics(width: number) {
-  const scale = tabBarScale(width);
+/** `large` (tablette, Fold ouvert) : barre de téléphone, sans grossir. */
+export function tabBarMetrics(width: number, large = false) {
+  const scale = large ? 1 : tabBarScale(width);
   const fab = Math.round(56 * scale);
   const gap = Math.round(9 * scale);
   return {
@@ -30,6 +31,6 @@ export function tabBarMetrics(width: number) {
 }
 
 export function useTabBarMetrics() {
-  const { width } = useWindowDimensions();
-  return tabBarMetrics(width);
+  const { width, large } = useEcran();
+  return tabBarMetrics(width, large);
 }

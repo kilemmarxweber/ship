@@ -109,6 +109,8 @@ export type LiveDetail = {
     slug?: string;
     logoUrl?: string | null;
   } | null;
+  /** Articles choisis avant le direct, dans l'ordre : en tête de la liste. */
+  showcaseProductIds?: string[];
   catalogProducts?: {
     id: string;
     title: string;

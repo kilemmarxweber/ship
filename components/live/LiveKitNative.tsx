@@ -74,6 +74,8 @@ import {
     StyleSheet,
     Text,
     View,
+    type StyleProp,
+    type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -107,6 +109,7 @@ import {
     getActiveScreenShareLiveId,
     setActiveScreenShareLiveId,
 } from "@/src/live-share-session";
+import { liveFacing } from "@/src/live-facing";
 import {
     normalizeStageLayout,
     type LiveStageLayoutId,
@@ -380,7 +383,7 @@ const LookCtx = createContext<{
   filtersOpen: boolean;
   toggleFilters: () => void;
 }>({
-  look: "studio",
+  look: "none",
   pick: () => undefined,
   isHost: false,
   filtersOpen: false,
@@ -409,7 +412,7 @@ function LiveLookProvider({
   isHost: boolean;
   children: ReactNode;
 }) {
-  const [localLook, setLocalLook] = useState("studio");
+  const [localLook, setLocalLook] = useState("none");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const toggleFilters = useCallback(() => setFiltersOpen((value) => !value), []);
   const { send, message } = useDataChannel("ss-filter");
@@ -917,7 +920,10 @@ export function LiveKitRoomGate({
   const [room] = useState(
     () => new Room(buildLiveRoomOptions(DEFAULT_LIVE_QUALITY)),
   );
-  const [settings, setSettings] = useState(CAPTURE_START);
+  const [settings, setSettings] = useState<CaptureSettings>(() => ({
+    ...CAPTURE_START,
+    facing: isHost ? liveFacing() : "user",
+  }));
   const captureApi = useMemo(
     () => ({
       settings,
@@ -1582,6 +1588,60 @@ function LiveScreenShareBannerInner({ liveId }: { liveId?: string }) {
   );
 }
 
+/** Caméra avant / arrière, dans la barre du haut du direct. */
+export function LiveFlipButton(props: { style?: StyleProp<ViewStyle> }) {
+  const room = useLiveRoomOrNull();
+  if (!room) return null;
+  return <LiveFlipButtonInner {...props} />;
+}
+
+function LiveFlipButtonInner({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { isScreenShareEnabled, localParticipant } = useLocalParticipant();
+  const { isHost } = useContext(LookCtx);
+  const manager = useContext(QualityManagerCtx);
+  const { settings, change } = useContext(CaptureCtx);
+  const [busy, setBusy] = useState(false);
+
+  const flip = () => {
+    const track = liveCameraTrack(localParticipant);
+    if (busy) return;
+    if (!track || isScreenShareEnabled) {
+      showToast("Allume la caméra pour la retourner", "info");
+      return;
+    }
+    setBusy(true);
+    void (async () => {
+      try {
+        const facing = await switchLiveCamera(track, settings.facing, isHost);
+        if (facing === settings.facing) {
+          showToast("L’autre caméra ne s’ouvre pas", "info");
+        }
+        change({ facing });
+        manager?.refresh();
+      } catch {
+        showToast("Caméra indisponible sur cet appareil", "error");
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  return (
+    <Pressable
+      style={[style, busy && styles.avBtnBusy]}
+      onPress={flip}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={
+        settings.facing === "user" ? "Passer à la caméra arrière" : "Passer à la caméra avant"
+      }
+      accessibilityState={{ disabled: busy }}
+    >
+      <Ionicons name="camera-reverse" size={19} color="#fff" />
+    </Pressable>
+  );
+}
+
 export function LiveHostAvButtons(props: {
   onCamera: (enabled: boolean) => void;
   onMic: (enabled: boolean) => void;
@@ -1624,30 +1684,6 @@ function LiveHostAvButtonsInner({
     return manager.subscribe(() => bump((n) => n + 1));
   }, [manager, sheetOpen]);
 
-  const flip = () => {
-    const track = liveCameraTrack(localParticipant);
-    if (busy) return;
-    if (!track || isScreenShareEnabled) {
-      showToast("Allume la caméra pour la retourner", "info");
-      return;
-    }
-    setBusy(true);
-    void (async () => {
-      try {
-        const facing = await switchLiveCamera(track, settings.facing, isHost);
-        if (facing === settings.facing) {
-          showToast("L’autre caméra ne s’ouvre pas", "info");
-        }
-        change({ facing });
-        manager?.refresh();
-      } catch {
-        showToast("Caméra indisponible sur cet appareil", "error");
-      } finally {
-        setBusy(false);
-      }
-    })();
-  };
-
   const pickSound = (sound: LiveSoundMode) => {
     if (busy || sound === settings.sound) return;
     change({ sound });
@@ -1669,19 +1705,6 @@ function LiveHostAvButtonsInner({
   return (
     <>
       <View style={styles.avPair}>
-        <Pressable
-          style={[styles.avBtn, styles.avBtnSide, busy && styles.avBtnBusy]}
-          onPress={flip}
-          accessibilityRole="button"
-          accessibilityLabel={
-            settings.facing === "user"
-              ? "Passer à la caméra arrière"
-              : "Passer à la caméra avant"
-          }
-          accessibilityState={{ disabled: busy }}
-        >
-          <Ionicons name="camera-reverse" size={21} color="#fff" />
-        </Pressable>
       <Pressable
         style={[
           styles.avBtn,

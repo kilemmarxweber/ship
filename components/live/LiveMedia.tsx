@@ -1,3 +1,5 @@
+import type { StyleProp, ViewStyle } from "react-native";
+
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 import { useNativeLive } from "@/src/live-native";
 
@@ -36,6 +38,12 @@ export function LiveFilterStrip(props: { insetRight?: number }) {
   const Native = useNativeLive();
   if (!Native) return null;
   return <Native.LiveFilterStrip {...props} />;
+}
+
+export function LiveFlipButton(props: { style?: StyleProp<ViewStyle> }) {
+  const Native = useNativeLive();
+  if (!Native) return null;
+  return <Native.LiveFlipButton {...props} />;
 }
 
 export function LiveHostAvButtons(props: {

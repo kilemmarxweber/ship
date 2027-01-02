@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { api, mediaUrl } from "@/src/api";
@@ -56,6 +57,7 @@ export function PromoterHeader({
   data,
   onFinish,
   onViewers,
+  tool,
 }: {
   top: number;
   name: string;
@@ -65,6 +67,8 @@ export function PromoterHeader({
   data?: PromoLive;
   onFinish: () => void;
   onViewers: () => void;
+  /** Bouton de caméra, aligné avec « Finir ». */
+  tool?: ReactNode;
 }) {
   const pending = data?.pending.length
     ? data.pending.map((row) => formatMoney(row.cents, row.currency)).join(" + ")
@@ -86,6 +90,7 @@ export function PromoterHeader({
         <View style={[styles.badge, state === "paused" && { backgroundColor: C.orange }, state === "ended" && { backgroundColor: C.line }]}>
           <Text style={styles.badgeText}>{state === "live" ? "EN DIRECT" : state === "paused" ? "EN PAUSE" : "FINI"}</Text>
         </View>
+        {tool}
         <Pressable
           onPress={onFinish}
           style={styles.finish}

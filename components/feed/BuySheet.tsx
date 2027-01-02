@@ -33,6 +33,7 @@ import { Modal } from "@/components/ui/Modal";
 import { haptic } from "@/src/animations/haptics";
 import { SCALE } from "@/src/animations/motion.tokens";
 import { api, isVideoUrl, mediaUrl } from "@/src/api";
+import type { LiveCheckoutLine } from "@/src/cart-in-live";
 import { shareProductLink } from "@/src/creator-link";
 import { parseCart } from "@/src/cart";
 import { cartQueryKey } from "@/src/cart-store";
@@ -86,6 +87,8 @@ type BuySheetProps = {
   product: Product | null;
   onClose: () => void;
   onAdded: () => void;
+  /** Direct : « Acheter » paie par-dessus la vidéo au lieu d'ouvrir le panier. */
+  onCheckout?: (line: LiveCheckoutLine) => void;
 };
 
 export function BuySheet(props: BuySheetProps) {
@@ -94,7 +97,7 @@ export function BuySheet(props: BuySheetProps) {
   return <BuySheetContent key={props.product?.id ?? "closed"} {...props} />;
 }
 
-function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
+function BuySheetContent({ product, onClose, onAdded, onCheckout }: BuySheetProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight, large, content } = useEcran();
   /**
@@ -239,7 +242,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       .catch(() => undefined);
   }, [product]);
 
-  async function addToBag(): Promise<boolean> {
+  async function addToBag(notify = true): Promise<boolean> {
     if (!product) return false;
     if (!token) {
       openAuth();
@@ -292,7 +295,7 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
       });
       // Le panier reprend le mode de réception choisi ici.
       useReception.setState({ wanted: reception });
-      onAdded();
+      if (notify) onAdded();
       return true;
     } catch (cause) {
       showToast(
@@ -322,8 +325,10 @@ function BuySheetContent({ product, onClose, onAdded }: BuySheetProps) {
   async function onBuyNow() {
     setBuying(true);
     try {
-      const ok = await addToBag();
-      if (ok) leaveFor("/(tabs)/cart" as Href);
+      const ok = await addToBag(!onCheckout);
+      if (!ok) return;
+      if (onCheckout && product) onCheckout({ productId: product.id, color, size });
+      else leaveFor("/(tabs)/cart" as Href);
     } finally {
       setBuying(false);
     }

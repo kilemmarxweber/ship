@@ -1,3 +1,5 @@
+import type { StyleProp, ViewStyle } from "react-native";
+
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 
 export function useLiveAudioSession() {}
@@ -26,6 +28,10 @@ export function LiveFilterBar() {
 }
 
 export function LiveFilterStrip(_props: { insetRight?: number }) {
+  return null;
+}
+
+export function LiveFlipButton(_props: { style?: StyleProp<ViewStyle> }) {
   return null;
 }
 

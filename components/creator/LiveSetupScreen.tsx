@@ -30,6 +30,7 @@ import { coverOf } from "@/src/media";
 import { friendlyError } from "@/src/errors";
 import { formatMoney } from "@/src/format";
 import { useGrowthLive } from "@/src/growth-live";
+import { liveFacing, setLiveFacing } from "@/src/live-facing";
 import { setShowcase } from "@/src/live-showcase";
 import { goBack, usePageBack } from "@/src/nav/back";
 import { useRequireSession } from "@/src/require-session";
@@ -50,7 +51,7 @@ export function LiveSetupScreen() {
   const queryClient = useQueryClient();
   const { allowed } = useRequireSession();
   const { shopId: wantedShopId } = useLocalSearchParams<{ shopId?: string }>();
-  const { me, shops, canGoLive } = useGrowthLive();
+  const { me, shops, canGoLive, activeLive } = useGrowthLive();
   const [permission, requestPermission] = useCameraPermissions();
 
   const [title, setTitle] = useState("");
@@ -59,6 +60,7 @@ export function LiveSetupScreen() {
   const [picks, setPicks] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [facing, setFacing] = useState(liveFacing);
   /** Le live ouvre la caméra à son tour : l'aperçu la rend d'abord. */
   const [leaving, setLeaving] = useState(false);
   usePageBack(undefined, "/creator" as Href);
@@ -100,6 +102,7 @@ export function LiveSetupScreen() {
           allowGuests,
           shopId: shop.id,
           ...(chosen[0] ? { productId: chosen[0].id } : {}),
+          ...(chosen.length ? { productIds: chosen.map((row) => row.id) } : {}),
         }),
       });
       if (!data.live?.id) throw new Error("Live impossible");
@@ -118,7 +121,8 @@ export function LiveSetupScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {camera ? <CameraView style={StyleSheet.absoluteFill} facing="front" /> : null}
+      {/* Sans filtre, comme au départ du direct. */}
+      {camera ? <CameraView style={StyleSheet.absoluteFill} facing={facing === "user" ? "front" : "back"} /> : null}
 
       <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
         <Pressable
@@ -132,6 +136,22 @@ export function LiveSetupScreen() {
         <View style={styles.preview}>
           <Text style={styles.previewText}>Aperçu, personne ne te voit</Text>
         </View>
+        {camera ? (
+          <Pressable
+            onPress={() => {
+              const next = facing === "user" ? "environment" : "user";
+              setLiveFacing(next);
+              setFacing(next);
+            }}
+            style={styles.close}
+            accessibilityRole="button"
+            accessibilityLabel={facing === "user" ? "Passer à la caméra arrière" : "Passer à la caméra avant"}
+          >
+            <Ionicons name="camera-reverse" size={22} color="#fff" />
+          </Pressable>
+        ) : (
+          <View style={styles.spacer} />
+        )}
       </View>
 
       {/* Tant que la caméra n'est pas autorisée : le dessin, posé sur le panneau. */}
@@ -223,6 +243,12 @@ export function LiveSetupScreen() {
             />
           </View>
 
+          {activeLive ? (
+            <Text style={styles.hint}>
+              Tu as déjà un live ouvert : il sera fermé quand tu lances celui-ci.
+            </Text>
+          ) : null}
+
           <Pressable
             disabled={disabled}
             onPress={() => void start()}
@@ -300,6 +326,7 @@ const styles = StyleSheet.create({
   art: { marginBottom: 22 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 12 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: INK, alignItems: "center", justifyContent: "center" },
+  spacer: { width: 44, height: 44 },
   preview: { flexShrink: 1, borderRadius: 999, backgroundColor: INK, paddingHorizontal: 14, paddingVertical: 9 },
   previewText: { color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "center", paddingHorizontal: 2 },
   sheet: {

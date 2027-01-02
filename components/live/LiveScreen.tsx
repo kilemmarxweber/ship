@@ -1,3 +1,4 @@
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { askConfirm } from "@/src/confirm";
 import { safeBack } from "@/src/nav";
@@ -40,11 +41,13 @@ import {
 import {
     LiveCatalogSync,
     LiveFilterStrip,
+    LiveFlipButton,
     LiveHostAvButtons,
     LiveKitVideo,
     LiveScreenShareBanner,
     LiveScreenShareHost,
 } from "@/components/live/LiveMedia";
+import { LiveCheckoutSheet } from "@/components/live/LiveCheckoutSheet";
 import {
     LivePresentedCard,
     LiveProductsSheet,
@@ -54,6 +57,7 @@ import { LiveViewersSheet } from "@/components/live/LiveViewersSheet";
 import { LiveWaiting } from "@/components/live/LiveWaiting";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, ApiError, apiOrigin, apiPayment, mediaUrl } from "@/src/api";
+import type { LiveCheckoutLine } from "@/src/cart-in-live";
 import { compactCount, formatMoney } from "@/src/format";
 import {
     formatLiveClock,
@@ -90,6 +94,7 @@ function LiveKeepAwake() {
 }
 
 export function LiveScreen({ liveId }: { liveId: string }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const token = useSession((state) => state.token);
@@ -100,6 +105,8 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const [buyProduct, setBuyProduct] = useState<Product | null>(null);
   /** Produit dont la fiche complète (tailles, couleurs) se charge. */
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  /** Paiement ouvert par-dessus le direct. */
+  const [checkout, setCheckout] = useState<LiveCheckoutLine | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   /**
    * Liste produits côté viewer : ouverte par lui (sac) ou quand le vendeur
@@ -557,6 +564,13 @@ export function LiveScreen({ liveId }: { liveId: string }) {
     setBuyProduct(full);
   }
 
+  function endCheckout(paid: boolean) {
+    setCheckout(null);
+    // Abandon : la liste d'où l'on venait se rouvre. Payé : retour à la vidéo.
+    if (!paid && resumeSheet) setViewerSheet({ open: true, follow: resumeSheet.follow });
+    setResumeSheet(null);
+  }
+
   function closeBuy() {
     setBuyProduct(null);
     if (resumeSheet) {
@@ -756,7 +770,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   // fermer, l'ouvrir lui-même (sac) et la parcourir quand il veut.
   if (!isHost && lastShared !== sharedCatalog) {
     setLastShared(sharedCatalog);
-    if (sharedCatalog && !viewerSheet.open && !buyProduct && !resumeSheet) {
+    if (sharedCatalog && !viewerSheet.open && !buyProduct && !resumeSheet && !checkout) {
       setViewerSheet({ open: true, follow: true });
     } else if (!sharedCatalog && viewerSheet.follow) {
       setViewerSheet({ open: false, follow: false });
@@ -836,6 +850,10 @@ export function LiveScreen({ liveId }: { liveId: string }) {
   const composerBottom = keyboardHeight > 0 ? keyboardHeight : 0;
   // Clavier ouvert : le catalogue laisse la place à la saisie.
   const showPanel = promoterHost && !ended && keyboardHeight === 0;
+  /** Navigateur (ou build sans vidéo) : la vidéo ne viendra pas. */
+  const noVideo = Boolean(!ended && token && sfu && !rtcAvailable);
+  /** Ma caméra est dans le direct : le retournement est en haut. */
+  const filming = canPublish && (isHost || onStageGuest) && !ended;
   const room = (
     <>
       {live && !ended ? <LiveKeepAwake /> : null}
@@ -850,6 +868,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
             data={promo.data}
             onFinish={() => void onStopPress()}
             onViewers={() => setViewersOpen(true)}
+            tool={filming ? <LiveFlipButton style={styles.flipBtnPromoter} /> : null}
           />
         ) : (
           <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
@@ -897,6 +916,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
                 )}
               </Text>
             </Pressable>
+            {filming ? <LiveFlipButton style={styles.flipBtn} /> : null}
           </View>
         )}
 
@@ -963,13 +983,17 @@ export function LiveScreen({ liveId }: { liveId: string }) {
             </Text>
           </View>
         ) : null}
-        {!ended && token && sfu && !rtcAvailable ? (
+        {noVideo && !paused ? (
           <View style={styles.statusBox} pointerEvents="box-none">
-            <Text style={styles.statusTitle}>
-              Caméra et micro indisponibles
+            <Text style={[styles.statusTitle, styles.statusCenter]}>
+              {Platform.OS === "web" ? "Pas de vidéo dans le navigateur" : "Caméra et micro indisponibles"}
             </Text>
             <Text style={styles.statusBody}>
-              Relance le build de développement pour activer la vidéo
+              {Platform.OS !== "web"
+                ? "Relance le build de développement pour activer la vidéo"
+                : isHost
+                  ? "Pour filmer ton live, ouvre Kuetu Shop sur ton téléphone."
+                  : "Pour voir la vidéo, ouvre Kuetu Shop sur ton téléphone. Le chat et les achats marchent ici."}
             </Text>
           </View>
         ) : null}
@@ -1017,7 +1041,10 @@ export function LiveScreen({ liveId }: { liveId: string }) {
             lastTap.current = now;
           }}
         >
-          {sfuReady ? (
+          {/* Sans vidéo possible : le message ci-dessus reste seul au centre. */}
+          {noVideo ? (
+            <View style={styles.stage} />
+          ) : sfuReady ? (
             <LiveKitVideo
               isHost={isHost}
               hostUserId={live.user?.id}
@@ -1158,6 +1185,9 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               accessibilityLabel="Produits du Business"
             >
               <Ionicons name="bag-handle" size={20} color="#fff" />
+              {!isHost && live.showcaseProductIds?.length ? (
+                <Text style={styles.railCount}>{live.showcaseProductIds.length}</Text>
+              ) : null}
             </Pressable>
           )}
           {!isHost ? (
@@ -1367,6 +1397,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
           presentedProductId={presentedProductId}
           scrollY={catalogScrollY}
           seed={live.catalogProducts}
+          showcaseIds={live.showcaseProductIds}
           follow={!isHost && viewerSheet.follow && sharedCatalog}
           hostSharing={sharedCatalog}
           buyingId={buyingId}
@@ -1437,6 +1468,7 @@ export function LiveScreen({ liveId }: { liveId: string }) {
               style={[
                 styles.layoutSheet,
                 { paddingBottom: Math.max(insets.bottom, 14) + 8 },
+                fenetre.feuille,
               ]}
             >
               <SheetReduce onPress={() => setLayoutPickerOpen(false)} />
@@ -1488,8 +1520,15 @@ export function LiveScreen({ liveId }: { liveId: string }) {
             </View>
           </View>
         </Modal>
+        {checkout ? (
+          <LiveCheckoutSheet line={checkout} keyboardHeight={keyboardHeight} onClose={endCheckout} />
+        ) : null}
         <BuySheet
           product={buyProduct}
+          onCheckout={(line) => {
+            setBuyProduct(null);
+            setCheckout(line);
+          }}
           onClose={closeBuy}
           onAdded={() => {
             closeBuy();
@@ -1566,6 +1605,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.14)",
   },
+  flipBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flipBtnPromoter: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   livePill: {
     backgroundColor: colors.live,
     borderRadius: 999,
@@ -1608,6 +1663,7 @@ const styles = StyleSheet.create({
     zIndex: 16,
   },
   statusTitle: { color: "#fff", fontSize: 22, fontWeight: "800" },
+  statusCenter: { alignSelf: "stretch", textAlign: "center" },
   statusBody: {
     color: "rgba(255,255,255,0.72)",
     textAlign: "center",

@@ -76,6 +76,7 @@ import { usePrefs } from "@/src/prefs";
 import { useTabBarMetrics } from "@/src/tab-bar-metrics";
 import { palettes, type ThemeColors } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
+import type { CartInLive } from "@/src/cart-in-live";
 import { showToast } from "@/src/toast";
 import { friendlyError } from "@/src/errors";
 
@@ -121,7 +122,8 @@ type QuoteAnswer = {
 };
 const NO_TRIPS: Trip[] = [];
 
-export default function CartScreen() {
+/** `live` : panier ouvert par-dessus un direct, sans barre d'onglets. */
+export default function CartScreen({ live }: { live?: CartInLive } = {}) {
   const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -207,7 +209,15 @@ export default function CartScreen() {
 
   // Article payé seul ; absent ou retiré entre-temps : tout le panier.
   const [onlyId, setOnlyId] = useState<string | null>(null);
-  const single = payload.paySingle ? (payload.items.find((item) => item.id === onlyId) ?? null) : null;
+  // Depuis un direct : l'article acheté est payé seul, tant qu'on ne choisit pas autre chose.
+  // Reconnu par son article, pas par l'identifiant de ligne (il change à l'envoi).
+  const [picked, setPicked] = useState(false);
+  const liveRows = live ? payload.items.filter((item) => item.productId === live.line.productId) : [];
+  const liveRow =
+    liveRows.find((item) => item.optionColor === live?.line.color && item.optionSize === live?.line.size) ??
+    liveRows[0];
+  const onlyWanted = live && !picked ? (liveRow?.id ?? null) : onlyId;
+  const single = payload.paySingle ? (payload.items.find((item) => item.id === onlyWanted) ?? null) : null;
   const paying = single ? [single] : payload.items;
   const payingCents = single ? single.product.priceCents * single.quantity : payload.totalCents;
   const cartItemIds = single ? [single.id] : undefined;
@@ -547,14 +557,18 @@ export default function CartScreen() {
         path = "/orders";
       }
     }
-    showToast(
+    const message =
       fulfillmentType === "PICKUP"
         ? "Payé — présente le QR au Business"
         : allLater
           ? "Payé — le Business va peser ton colis"
-          : "Payé — suis le colis et le QR de remise",
-      "success",
-    );
+          : "Payé — suis le colis et le QR de remise";
+    // Dans un direct, on reste sur la vidéo : la feuille annonce le paiement.
+    if (live) {
+      live.onPaid({ message, path });
+      return;
+    }
+    showToast(message, "success");
     router.push(path);
   }
 
@@ -722,24 +736,37 @@ export default function CartScreen() {
   }
 
   // Au-dessus de la barre et du bouton central, qui en dépasse (plus haut sur tablette).
-  const dockPad = Math.max(10, insets.bottom) + tabBar.barBody + tabBar.fab / 2 - tabBar.cy + 4;
+  const dockPad = live
+    ? Math.max(10, insets.bottom) + 4
+    : Math.max(10, insets.bottom) + tabBar.barBody + tabBar.fab / 2 - tabBar.cy + 4;
 
   return (
     <View
       style={[
         styles.wrap,
         {
-          paddingTop: insets.top + 12,
-          paddingBottom: filledCart ? 0 : insets.bottom + 78,
+          paddingTop: live ? 14 : insets.top + 12,
+          paddingBottom: filledCart ? 0 : insets.bottom + (live ? 12 : 78),
         },
       ]}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Panier</Text>
+        <Text style={styles.title}>{live ? "Payer" : "Panier"}</Text>
         {payload.count > 0 ? (
           <View style={styles.countPill}>
             <Text style={styles.countText}>{payload.count}</Text>
           </View>
+        ) : null}
+        {live ? (
+          <Pressable
+            onPress={live.onClose}
+            style={styles.closeLive}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Revenir au live"
+          >
+            <Ionicons name="close" size={24} color={c.text} />
+          </Pressable>
         ) : null}
       </View>
 
@@ -791,7 +818,14 @@ export default function CartScreen() {
                     }
                     onRemove={() => void removeItem(item)}
                     paidAlone={single?.id === item.id}
-                    onPayOnly={canPayOne && !item.own ? () => setOnlyId(single?.id === item.id ? null : item.id) : undefined}
+                    onPayOnly={
+                      canPayOne && !item.own
+                        ? () => {
+                            setPicked(true);
+                            setOnlyId(single?.id === item.id ? null : item.id);
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </View>
@@ -1225,6 +1259,7 @@ const makeStyles = (c: ThemeColors, dark: boolean) =>
     marginBottom: 14,
   },
   title: { color: c.text, fontSize: 28, fontWeight: "800" },
+  closeLive: { marginLeft: "auto", width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   countPill: {
     minWidth: 24,
     height: 24,

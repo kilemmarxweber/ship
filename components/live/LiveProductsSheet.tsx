@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api, mediaUrl } from "@/src/api";
@@ -92,6 +93,7 @@ export function LiveProductsSheet({
   presentedProductId,
   scrollY = 0,
   seed,
+  showcaseIds,
   follow = false,
   hostSharing = false,
   buyingId,
@@ -110,6 +112,8 @@ export function LiveProductsSheet({
   presentedProductId?: string | null;
   scrollY?: number;
   seed?: CatalogRow[];
+  /** Articles choisis pour ce direct, dans l'ordre. */
+  showcaseIds?: string[];
   /** Viewer : suit le défilement et le produit montrés par le vendeur. */
   follow?: boolean;
   /** Viewer : le vendeur montre sa liste en ce moment. */
@@ -123,6 +127,7 @@ export function LiveProductsSheet({
   onBuy?: (product: Product) => void;
   onFollowChange?: (follow: boolean) => void;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const [selectedDetail, setSelectedDetail] = useState<{
     id: string;
@@ -135,7 +140,16 @@ export function LiveProductsSheet({
   const listRef = useRef<FlatList<CatalogRow>>(null);
   const viewH = useRef(1);
   const contentH = useRef(1);
-  const { rows, loading } = useLiveCatalog({ liveId, shopId, seed, featured });
+  const { rows: catalogRows, loading } = useLiveCatalog({ liveId, shopId, seed, featured });
+  // La sélection du direct d'abord, le reste du Business ensuite.
+  const { rows, picks } = useMemo(() => {
+    const chosen = (showcaseIds ?? []).flatMap((id) => catalogRows.find((row) => row.id === id) ?? []);
+    if (!chosen.length) return { rows: catalogRows, picks: chosen };
+    const ids = new Set(chosen.map((row) => row.id));
+    return { rows: [...chosen, ...catalogRows.filter((row) => !ids.has(row.id))], picks: chosen };
+  }, [catalogRows, showcaseIds]);
+  // Ancien direct sans sélection au serveur : celle gardée sur l'appareil.
+  const toShow = picks.length ? picks : showcaseRows(liveId, rows);
 
   const viewer = !isHost;
   const following = viewer && follow;
@@ -243,7 +257,7 @@ export function LiveProductsSheet({
           accessibilityRole="button"
           accessibilityLabel="Fermer la liste des produits"
         />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }, fenetre.feuille]}>
           <SheetReduce onPress={detail ? closeDetail : closeSheet} />
           {detail ? (
             <ProductExplain
@@ -328,10 +342,10 @@ export function LiveProductsSheet({
                       ? "Fais défiler et choisis. Touche « Suivre le vendeur » pour revoir sa présentation."
                       : "Fais défiler le Business et achète quand tu veux."}
               </Text>
-              {isHost && showcaseRows(liveId, rows).length ? (
+              {isHost && toShow.length ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.show} contentContainerStyle={styles.showRow}>
                   <Text style={[styles.hint, styles.showLabel]}>À montrer</Text>
-                  {showcaseRows(liveId, rows).map((row) => (
+                  {toShow.map((row) => (
                     <Pressable
                       key={row.id}
                       onPress={() => openDetail(row)}
@@ -379,11 +393,21 @@ export function LiveProductsSheet({
                     contentH.current = h;
                   }}
                   contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
-                  renderItem={({ item }) => {
+                  renderItem={({ item, index }) => {
                     const thumb = coverOf(item.images);
+                    // Titre au-dessus du premier article de chaque partie.
+                    const section = !picks.length
+                      ? null
+                      : index === 0
+                        ? "Sélection du live"
+                        : index === picks.length
+                          ? "Autres articles du Business"
+                          : null;
                     const isPresented = item.id === presentedProductId;
                     const buying = buyingId === item.id;
                     return (
+                      <View style={styles.entry}>
+                      {section ? <Text style={styles.section}>{section}</Text> : null}
                       <Pressable
                         style={[styles.row, isPresented && styles.rowPresented]}
                         onPress={() => openDetail(item)}
@@ -436,6 +460,7 @@ export function LiveProductsSheet({
                           </Pressable>
                         ) : null}
                       </Pressable>
+                      </View>
                     );
                   }}
                   ListEmptyComponent={
@@ -751,6 +776,8 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   rowPresented: { borderColor: "rgba(0,214,143,0.7)" },
+  entry: { gap: 8 },
+  section: { color: "#00D68F", fontSize: 12, fontWeight: "800", textTransform: "uppercase" },
   show: { flexGrow: 0 },
   showRow: { gap: 8 },
   showLabel: { alignSelf: "center" },

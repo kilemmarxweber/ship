@@ -12,7 +12,7 @@ import { LivePaywall } from "@/components/events/LivePaywall";
 import { LiveStudio } from "@/components/events/LiveStudio";
 import { api, ApiError, mediaUrl } from "@/src/api";
 import { friendlyError } from "@/src/errors";
-import { liveInfoQuery, type LiveInfo, type LiveJoin } from "@/src/event-live";
+import { eventDay, liveInfoQuery, startsTime, type LiveInfo, type LiveJoin } from "@/src/event-live";
 import { eventPosterUrl } from "@/src/event-poster";
 import { goBack } from "@/src/nav/back";
 import { useSession } from "@/src/session";
@@ -107,9 +107,6 @@ export function EventLiveScreen({ eventId }: { eventId: string }) {
 
   const event = info?.event;
   const poster = event ? eventPosterUrl(event.imageUrl, event.id) : null;
-  const starts = event
-    ? new Date(event.startsAt).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })
-    : "";
 
   const notice = (title: string, text: string, action?: ReactNode) => (
     <>
@@ -164,16 +161,24 @@ export function EventLiveScreen({ eventId }: { eventId: string }) {
       if (!info.paid) paywall = "Continuer sans coupure";
     }
   } else if (info.state === "REPLAY") {
+    const onSale = (info.passes.replayCents ?? 0) > 0;
     screen = info.replayUrl ? (
       <Replay url={mediaUrl(info.replayUrl)!} />
+    ) : !token ? (
+      notice(
+        "Rediffusion",
+        onSale ? "Connecte-toi pour la revoir." : "Connecte-toi avec le compte qui a payé pour la revoir.",
+        <Pressable onPress={openAuth} style={styles.signIn} accessibilityRole="button">
+          <Text style={styles.signInText}>Se connecter</Text>
+        </Pressable>,
+      )
     ) : (
       notice(
         "Rediffusion",
-        token
-          ? "Réservée à ceux qui avaient un billet ou un forfait pour ce direct."
-          : "Connecte-toi avec le compte qui a payé pour la revoir.",
+        onSale ? "Paie une fois pour revoir cet événement." : "Réservée à ceux qui avaient un billet ou un forfait pour ce direct.",
       )
     );
+    if (token && !info.replayUrl && onSale) paywall = "Revoir cet événement";
   } else {
     screen = notice(
       "Le direct est terminé",
@@ -202,7 +207,9 @@ export function EventLiveScreen({ eventId }: { eventId: string }) {
           <Text style={{ color: c.textMuted }}>
             {event.organizerName} · {[event.venue, event.city].filter(Boolean).join(", ")}
           </Text>
-          <Text style={{ color: c.textMuted }}>{starts}</Text>
+          <Text style={{ color: c.text, fontWeight: "800" }}>
+            Début : {eventDay(event.startsAt)} à {startsTime(event.startsAt)}
+          </Text>
           {info.paid && !info.staff ? (
             <Pressable onPress={() => router.push("/events/mine" as Href)} accessibilityRole="link">
               <Text style={{ color: c.emerald, fontWeight: "700" }}>
@@ -211,7 +218,7 @@ export function EventLiveScreen({ eventId }: { eventId: string }) {
             </Pressable>
           ) : null}
           {paywall ? <LivePaywall info={info} title={paywall} onPaid={reload} /> : null}
-          {info.staff ? <LiveStudio eventId={event.id} onChange={reload} /> : null}
+          {info.staff ? <LiveStudio eventId={event.id} startsAt={event.startsAt} onChange={reload} /> : null}
           <Pressable
             onPress={() => router.push(`/events/${event.id}` as Href)}
             style={styles.eventLink}

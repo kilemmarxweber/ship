@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 
 import { api, apiOrigin } from "@/src/api";
+import { eventDay, startsTime } from "@/src/event-live";
 import { friendlyError } from "@/src/errors";
 import { showToast } from "@/src/toast";
 import { useColors } from "@/src/use-colors";
@@ -31,7 +32,15 @@ function confirmEnd(run: () => void) {
 }
 
 /** Organisateur : annoncer le direct et brancher la caméra professionnelle. */
-export function LiveStudio({ eventId, onChange }: { eventId: string; onChange: () => void }) {
+export function LiveStudio({
+  eventId,
+  startsAt,
+  onChange,
+}: {
+  eventId: string;
+  startsAt: string;
+  onChange: () => void;
+}) {
   const c = useColors();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -79,6 +88,9 @@ export function LiveStudio({ eventId, onChange }: { eventId: string; onChange: (
       {!studio.enabled ? (
         <>
           <Text style={muted}>Annonce le direct pour afficher le bouton sur la fiche, puis l’alerte le jour même.</Text>
+          <Text style={{ color: c.text, fontWeight: "800" }}>
+            Date du direct : {eventDay(startsAt)} à {startsTime(startsAt)} (début de l’événement)
+          </Text>
           {button("Annoncer le direct", () => void act("announce"))}
         </>
       ) : null}

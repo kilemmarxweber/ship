@@ -19,13 +19,19 @@ export function LivePaywall({ info, title, onPaid }: { info: LiveInfo; title: st
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const { passes, ticket, event } = info;
-  const offers = [
-    { kind: "DAY" as const, label: "Forfait jour", hint: "Tous les directs pendant 24 h", cents: passes.dayCents },
-    { kind: "MONTH" as const, label: "Forfait mois", hint: "Tous les directs pendant 30 jours", cents: passes.monthCents },
-  ].filter((offer) => offer.cents > 0);
+  // Un forfait pris aujourd'hui n'ouvre pas un événement passé : seule la rediffusion se vend.
+  const replay = info.state === "REPLAY";
+  const offers = (
+    replay
+      ? [{ kind: "REPLAY" as const, label: "Revoir cet événement", hint: "La rediffusion, sans limite", cents: passes.replayCents ?? 0 }]
+      : [
+          { kind: "DAY" as const, label: "Forfait jour", hint: "Tous les directs pendant 24 h", cents: passes.dayCents },
+          { kind: "MONTH" as const, label: "Forfait mois", hint: "Tous les directs pendant 30 jours", cents: passes.monthCents },
+        ]
+  ).filter((offer) => offer.cents > 0);
   const ticketCents = ticket.onSale ? ticket.fromCents : null;
 
-  async function buy(kind: "DAY" | "MONTH", cents: number) {
+  async function buy(kind: "DAY" | "MONTH" | "REPLAY", cents: number) {
     if (busy) return;
     if (!accepted) {
       haptic("warning");
@@ -33,20 +39,22 @@ export function LivePaywall({ info, title, onPaid }: { info: LiveInfo; title: st
       return;
     }
     setBusy(true);
-    const intent = `live-pass:${kind}`;
+    // La clé d'un achat de rediffusion est propre à l'événement.
+    const eventId = kind === "REPLAY" ? event.id : undefined;
+    const intent = eventId ? `live-pass:${kind}:${eventId}` : `live-pass:${kind}`;
     try {
       const key = await paymentIdempotencyKey(intent);
       await apiPayment("/api/live-passes", {
         method: "POST",
         idempotencyKey: key,
         replayScope: "LIVE_PASS",
-        pin: { title: "Forfait direct", amounts: [{ currency: "USD", cents }] },
-        body: JSON.stringify({ kind, acceptedNonRefundable: true }),
+        pin: { title: eventId ? "Revoir l’événement" : "Forfait direct", amounts: [{ currency: "USD", cents }] },
+        body: JSON.stringify({ kind, eventId, acceptedNonRefundable: true }),
       });
       await clearPaymentIdempotencyKey(intent);
       void queryClient.invalidateQueries({ queryKey: ["wallet"] });
       haptic("success");
-      showToast("Forfait activé", "success");
+      showToast(eventId ? "Rediffusion débloquée" : "Forfait activé", "success");
       onPaid();
     } catch (error) {
       haptic("error");
@@ -112,7 +120,9 @@ export function LivePaywall({ info, title, onPaid }: { info: LiveInfo; title: st
             {accepted ? <Text style={{ color: "#04140E", fontWeight: "900" }}>✓</Text> : null}
           </View>
           <Text style={{ flex: 1, color: c.textMuted, fontSize: 12 }}>
-            Un forfait payé n’est pas remboursable. Un direct annulé le prolonge d’un jour.
+            {replay
+              ? "Une rediffusion payée n’est pas remboursable."
+              : "Un forfait payé n’est pas remboursable. Un direct annulé le prolonge d’un jour."}
           </Text>
         </Pressable>
       ) : null}

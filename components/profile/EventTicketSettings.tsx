@@ -755,6 +755,9 @@ export function EventTicketSettings() {
             text={c.text}
             muted={c.textMuted}
           />
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>
+            Début = date et heure de lancement, aussi celles du direct.
+          </Text>
           <DateTimeFields
             label="Fin"
             date={endDate}

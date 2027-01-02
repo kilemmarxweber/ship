@@ -4,24 +4,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { mediaUrl } from "@/src/api";
+import { eventWhen } from "@/src/event-live";
 import { eventPosterTone, eventPosterUrl } from "@/src/event-poster";
 import type { PublicEvent } from "@/src/tickets";
 import { usePartnerAccount } from "@/src/work-account";
-
-function formatWhen(iso: string) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString("fr-FR", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
 
 export function DiscoverEventCard({
   event,
@@ -41,8 +27,8 @@ export function DiscoverEventCard({
     mediaUrl(eventPosterUrl(event.imageUrl, event.id)) ??
     eventPosterUrl(event.imageUrl, event.id);
   const tone = eventPosterTone(event.id);
-  const when = formatWhen(event.startsAt);
-  const place = [event.venue, event.city].filter(Boolean).join(" · ");
+  const when = eventWhen(event.startsAt);
+  const place = [event.organizerName, event.venue, event.city].filter(Boolean).join(" · ");
   const badge =
     event.organizerKind === "ORGANIZATION" ? "CONCERT" : "ÉVÉNEMENT";
 
@@ -81,11 +67,20 @@ export function DiscoverEventCard({
         <Text style={styles.badgeText}>{badge}</Text>
       </View>
 
+      {event.liveEnabled ? (
+        <View style={styles.liveBadge}>
+          <Text style={styles.badgeText}>● DIRECT</Text>
+        </View>
+      ) : null}
+
       <View style={styles.copy}>
-        <Text style={styles.kicker} numberOfLines={1}>
-          {event.organizerName || "Organisateur"}
-          {when ? ` · ${when}` : ""}
-        </Text>
+        <View style={styles.whenRow}>
+          <Ionicons name="calendar" size={13} color="#fff" />
+          <Text style={styles.when} numberOfLines={1}>
+            {event.liveEnabled ? "Direct : " : ""}
+            {when}
+          </Text>
+        </View>
         <Text style={styles.title} numberOfLines={2}>
           {event.title}
         </Text>
@@ -145,6 +140,16 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0.6,
   },
+  liveBadge: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    zIndex: 2,
+    backgroundColor: "#dc2626",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   copy: {
     position: "absolute",
     left: 0,
@@ -155,11 +160,8 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     gap: 4,
   },
-  kicker: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 11,
-    fontWeight: "700",
-  },
+  whenRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  when: { flexShrink: 1, color: "#fff", fontSize: 13, fontWeight: "800" },
   title: {
     color: "#fff",
     fontSize: 18,

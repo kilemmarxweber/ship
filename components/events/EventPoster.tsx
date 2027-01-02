@@ -62,7 +62,7 @@ export function EventPoster({
       />
       <View style={styles.badge}>
         <Text style={styles.badgeText}>
-          {kind === "ORGANIZATION" ? "ORG" : "LIVE"}
+          {kind === "ORGANIZATION" ? "CONCERT" : "ÉVÉNEMENT"}
         </Text>
       </View>
       {priceLabel || buyLabel ? (

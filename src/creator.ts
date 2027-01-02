@@ -55,10 +55,24 @@ export type PromoShop = {
   slug: string;
   logoUrl: string | null;
   status: "PENDING" | "ACCEPTED" | "REFUSED" | "REVOKED" | null;
+  /** Ma part une fois accepté, en live et par lien (null : le taux de chaque article). */
+  liveCommissionBps?: number | null;
+  /** Part sur les articles en promotion (null : la part habituelle). */
+  promoBps?: number | null;
 };
 
 /** 750 → « 7,5 % ». */
 export const percentLabel = (bps: number) => `${String(bps / 100).replace(".", ",")} %`;
+
+/** Ce que touche un promoteur accepté, en une phrase (null : pas de part fixée). */
+export function shareText(agreedBps: number | null | undefined, promoBps: number | null | undefined) {
+  const parts = [
+    agreedBps == null ? null : `${percentLabel(agreedBps)} par vente`,
+    promoBps == null ? null : promoBps === 0 ? "rien sur les promotions" : `${percentLabel(promoBps)} sur les promotions`,
+  ].filter(Boolean);
+  // Espace insécable : « 5 % » ne se coupe pas en fin de ligne.
+  return parts.length ? parts.join(" · ").replaceAll(" %", "\u00a0%") : null;
+}
 
 /** Ce que le promoteur voit pendant son propre direct. */
 export type PromoLive = {

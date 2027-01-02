@@ -188,7 +188,7 @@ export function CommissionTab({ product, onChanged }: { product: CommissionProdu
         <View style={styles.option}>
           <View style={styles.grow}>
             <Text style={[styles.liveText, { color: m.text }]}>Vente en live avec mon catalogue</Text>
-            <Text style={[styles.meta, { color: m.muted }]}>Tu acceptes chaque promoteur avant son premier live.</Text>
+            <Text style={[styles.meta, { color: m.muted }]}>Tu acceptes chaque promoteur et tu fixes sa part. Elle vaut aussi pour ses liens.</Text>
           </View>
         </View>
       </View>

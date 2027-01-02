@@ -9,7 +9,7 @@ import { BackCircle, MButton, useMaquette } from "@/components/maquette/kit";
 import { PagedMore } from "@/components/ui/PagedMore";
 import { api, ApiError, mediaUrl } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
-import type { PromoShop } from "@/src/creator";
+import { shareText, type PromoShop } from "@/src/creator";
 import { friendlyError } from "@/src/errors";
 import { useSession } from "@/src/session";
 import { showToast } from "@/src/toast";
@@ -50,7 +50,7 @@ export function PromoterShopsScreen() {
         title: shop.status === "ACCEPTED" ? `Ne plus présenter ${shop.name} ?` : "Retirer ta demande ?",
         message:
           shop.status === "ACCEPTED"
-            ? "Ton direct en cours pour ce Business s’arrête. Tes liens restent valables."
+            ? "Ton direct en cours pour ce Business s’arrête. Tes liens restent valables, au taux de chaque article."
             : `${shop.name} ne la verra plus.`,
         confirmLabel: shop.status === "ACCEPTED" ? "Arrêter" : "Retirer",
         cancelLabel: "Retour",
@@ -107,6 +107,7 @@ export function PromoterShopsScreen() {
         const logo = shop.logoUrl ? mediaUrl(shop.logoUrl) : null;
         const accepted = shop.status === "ACCEPTED";
         const pending = shop.status === "PENDING";
+        const share = shareText(shop.liveCommissionBps, shop.promoBps);
         return (
           <View
             key={shop.id}
@@ -131,6 +132,7 @@ export function PromoterShopsScreen() {
                   {STATUS[shop.status]}
                 </Text>
               ) : null}
+              {share ? <Text style={[styles.small, { color: m.muted }]}>{share}</Text> : null}
               {accepted || pending ? (
                 <Pressable
                   onPress={() => void act(shop, true)}

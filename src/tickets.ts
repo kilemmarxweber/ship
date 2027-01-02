@@ -25,6 +25,10 @@ export type PublicEvent = {
   organizerName: string;
   startsAt: string;
   endsAt: string;
+  /** Événement diffusé en direct (absent : ancien serveur). */
+  liveEnabled?: boolean;
+  /** Terminé : plus de billet à vendre (absent : ancien serveur). */
+  over?: boolean;
   accessNote: string | null;
   ticketTypes: PublicTicketType[];
   organizerUserId?: string;

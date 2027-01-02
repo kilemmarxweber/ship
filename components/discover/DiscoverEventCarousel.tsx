@@ -148,11 +148,7 @@ export function DiscoverEventCarousel({
             accessibilityRole="button"
             accessibilityLabel="Événement précédent"
             onPress={() => goTo(indexRef.current - 1)}
-            style={[
-              styles.arrow,
-              styles.arrowLeft,
-              { top: cardHeight / 2 - 18 },
-            ]}
+            style={[styles.arrow, styles.arrowLeft]}
           >
             <Ionicons name="chevron-back" size={20} color="#fff" />
           </Pressable>
@@ -160,11 +156,7 @@ export function DiscoverEventCarousel({
             accessibilityRole="button"
             accessibilityLabel="Événement suivant"
             onPress={() => goTo(indexRef.current + 1)}
-            style={[
-              styles.arrow,
-              styles.arrowRight,
-              { top: cardHeight / 2 - 18 },
-            ]}
+            style={[styles.arrow, styles.arrowRight]}
           >
             <Ionicons name="chevron-forward" size={20} color="#fff" />
           </Pressable>
@@ -195,6 +187,8 @@ const styles = StyleSheet.create({
   strip: { paddingHorizontal: 16, gap: GAP, flexDirection: "row" },
   arrow: {
     position: "absolute",
+    // Sous les badges, au-dessus de la date et du titre de l'événement.
+    top: 40,
     width: 36,
     height: 36,
     borderRadius: 18,

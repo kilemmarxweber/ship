@@ -7,7 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { mediaUrl } from "@/src/api";
 import { eventPosterUrl } from "@/src/event-poster";
-import { myLivesQuery, type LiveState } from "@/src/event-live";
+import { eventWhen, myLivesQuery, type LiveState, type MyLives } from "@/src/event-live";
 import { goBack } from "@/src/nav/back";
 import { useSession } from "@/src/session";
 import { useColors } from "@/src/use-colors";
@@ -41,6 +41,20 @@ export function MyLivesChip({ top }: { top?: number }) {
       </Pressable>
     </View>
   );
+}
+
+type Row = MyLives["events"][number];
+
+/** En direct, puis à venir (le plus proche en tête), puis ce qui est passé. */
+function grouped(events: Row[]) {
+  return [
+    { title: "En direct maintenant", rows: events.filter((event) => event.state === "LIVE") },
+    {
+      title: "À venir",
+      rows: events.filter((event) => event.state === "SOON").sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    },
+    { title: "Rediffusions et passés", rows: events.filter((event) => event.state !== "LIVE" && event.state !== "SOON") },
+  ].filter((group) => group.rows.length);
 }
 
 export function MyLivesScreen() {
@@ -84,7 +98,10 @@ export function MyLivesScreen() {
               {new Date(pass.endsAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}
             </Text>
           ))}
-          {query.data.events.map((event) => {
+          {grouped(query.data.events).map((group) => (
+          <View key={group.title} style={{ gap: 10 }}>
+          <Text style={[styles.group, { color: c.text }]}>{group.title}</Text>
+          {group.rows.map((event) => {
             const poster = eventPosterUrl(event.imageUrl, event.id);
             return (
               <Pressable
@@ -99,8 +116,9 @@ export function MyLivesScreen() {
                     {event.title}
                   </Text>
                   <Text style={{ color: c.textMuted, fontSize: 12 }} numberOfLines={1}>
-                    {event.organizerName} · {new Date(event.startsAt).toLocaleDateString("fr-FR")}
+                    {event.organizerName}
                   </Text>
+                  <Text style={{ color: c.text, fontSize: 12, fontWeight: "700" }}>{eventWhen(event.startsAt)}</Text>
                 </View>
                 <Text
                   style={[
@@ -115,6 +133,8 @@ export function MyLivesScreen() {
               </Pressable>
             );
           })}
+          </View>
+          ))}
           {!query.data.events.length ? (
             <Text style={{ color: c.textMuted }}>Rien pour l’instant. Un billet ou un forfait payé apparaît ici.</Text>
           ) : null}
@@ -140,6 +160,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: "800" },
   signIn: { minHeight: 46, alignItems: "center", justifyContent: "center", borderRadius: 12 },
   pass: { padding: 10, borderRadius: 12, overflow: "hidden" },
+  group: { fontSize: 16, fontWeight: "800", marginTop: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 16, borderWidth: 1 },
   poster: { width: 56, height: 56, borderRadius: 12 },
   state: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: "hidden", fontSize: 12, fontWeight: "800" },

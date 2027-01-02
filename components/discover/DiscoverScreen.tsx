@@ -45,7 +45,8 @@ import { coverOf, mediaList, productHasAudio } from "@/src/media";
 import { useOnline } from "@/src/offline/network";
 import { persistDiscover } from "@/src/offline/persist";
 import { haptic } from "@/src/animations/haptics";
-import { prefetchEvent, publicEventsQuery } from "@/src/public-events";
+import { EventSearchResults } from "@/components/events/EventSearchResults";
+import { eventSearchQuery, prefetchEvent, publicEventsQuery, upcomingEvents } from "@/src/public-events";
 import {
   flattenUniqueProducts,
   isLocalFeedCursor,
@@ -345,7 +346,7 @@ export function DiscoverScreen() {
   }, [debounced, category, token, feed.data]);
 
   const liveEvents = useQuery(publicEventsQuery);
-  const eventRows = liveEvents.data?.events ?? [];
+  const eventRows = upcomingEvents(liveEvents.data?.events ?? []);
 
   const wallet = useQuery({
     queryKey: ["wallet", token ?? "guest"],
@@ -395,6 +396,8 @@ export function DiscoverScreen() {
   });
 
   const searching = Boolean(debounced);
+  const eventSearch = useQuery(eventSearchQuery(debounced, token));
+  const eventHits = searching ? (eventSearch.data?.events ?? []) : [];
   const products = useMemo(
     () => flattenUniqueProducts(feed.data?.pages),
     [feed.data],
@@ -660,11 +663,13 @@ export function DiscoverScreen() {
         />
       </View>
 
+      {searching ? <EventSearchResults events={eventHits} /> : null}
+
       {!searching ? <TodayLives /> : null}
 
       {!searching && (eventRows.length > 0 || liveEvents.isPending) ? (
         <View style={styles.section}>
-          <Text style={styles.kicker}>Concerts & billets</Text>
+          <Text style={styles.kicker}>Événements à venir</Text>
           {eventRows.length ? (
             <DiscoverEventCarousel
               events={eventRows}
@@ -761,7 +766,9 @@ export function DiscoverScreen() {
         </View>
       ) : null}
 
-      {searching ? <Text style={styles.sectionHead}>Résultats</Text> : null}
+      {searching && (products.length > 0 || !eventHits.length) ? (
+        <Text style={styles.sectionHead}>Résultats</Text>
+      ) : null}
 
       {!searching && highlights.length ? (
         <View style={styles.section}>
@@ -1115,7 +1122,7 @@ export function DiscoverScreen() {
                 <Text style={styles.retryText}>Réessayer</Text>
               </Pressable>
             </View>
-          ) : (
+          ) : eventHits.length ? null : (
             <Text style={styles.emptyText}>Aucun résultat</Text>
           )
         }

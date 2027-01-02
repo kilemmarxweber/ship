@@ -22,9 +22,11 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EventPoster } from "@/components/events/EventPoster";
+import { EventWhen } from "@/components/events/EventWhen";
 import { LiveEntry } from "@/components/events/LiveEntry";
 import { haptic } from "@/src/animations/haptics";
 import { api, apiPayment } from "@/src/api";
+import { eventWhen } from "@/src/event-live";
 import { formatMoney } from "@/src/format";
 import { convertCents, eventFxRates } from "@/src/fx";
 import { useT } from "@/src/i18n";
@@ -218,8 +220,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
             organizerName={row.organizerName}
             kind={row.organizerKind}
             tall
-            priceLabel={fromCents != null ? `dès ${price(fromCents)}` : null}
-            buyLabel={partner ? null : "Acheter billet"}
+            priceLabel={fromCents != null && !row.over ? `dès ${price(fromCents)}` : null}
+            buyLabel={partner || row.over ? null : "Acheter billet"}
             style={styles.cover}
           />
         ) : (
@@ -255,6 +257,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 {[row.venue, row.city].filter(Boolean).join(", ")}
               </Text>
             </View>
+            <EventWhen startsAt={row.startsAt} live={row.liveEnabled && !row.over} />
             {row.description ? (
               <Text style={{ color: c.textMuted, lineHeight: 20 }}>
                 {row.description}
@@ -263,6 +266,14 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
             <LiveEntry eventId={row.id} />
 
+            {row.over ? (
+              <View style={[styles.closed, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
+                <Text style={{ color: c.text, fontWeight: "800", textAlign: "center" }}>
+                  Événement terminé : les billets ne sont plus en vente.
+                </Text>
+              </View>
+            ) : (
+              <>
             <Text style={[styles.section, { color: c.text }]}>
               {partner ? "Billets" : "Choisis ton billet"}
             </Text>
@@ -323,9 +334,11 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 ? ` · prix affichés en ${displayCurrency}`
                 : ""}
             </Text>
+              </>
+            )}
 
             <Animated.View
-              style={[policyAnim, partner && styles.gone]}
+              style={[policyAnim, (partner || row.over) && styles.gone]}
               onLayout={(e) => {
                 policyY.current = e.nativeEvent.layout.y;
               }}
@@ -401,7 +414,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
       <View
         style={[
           styles.bar,
-          partner && styles.gone,
+          (partner || row?.over) && styles.gone,
           {
             paddingBottom: insets.bottom + 12,
             backgroundColor: c.background,
@@ -412,6 +425,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.textMuted, fontSize: 12 }} numberOfLines={1}>
             {selectedType?.name ?? "Billet"}
+            {row ? ` · ${eventWhen(row.startsAt)}` : ""}
           </Text>
           <Text style={{ color: c.text, fontSize: 18, fontWeight: "800" }}>
             {selectedType ? price(selectedType.priceCents) : "…"}
@@ -447,6 +461,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
 const styles = StyleSheet.create({
   gone: { display: "none" },
+  closed: { padding: 14, borderRadius: 14, borderWidth: 1 },
   cover: { width: "100%", height: 240, borderRadius: 20 },
   kicker: { fontSize: 12, textTransform: "uppercase", fontWeight: "700" },
   title: { fontSize: 24, fontWeight: "800", includeFontPadding: false },

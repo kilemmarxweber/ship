@@ -36,6 +36,36 @@ export const publicEventsQuery = {
   gcTime: 24 * 60 * 60 * 1000,
 };
 
+/** Seuls les événements pas encore finis sont mis en avant (même avec une liste gardée). */
+export const upcomingEvents = (events: PublicEvent[]) =>
+  events.filter((event) => new Date(event.endsAt).getTime() > Date.now());
+
+/** Événement trouvé par la recherche : à venir, ou passé mais payé par le compte. */
+export type EventHit = {
+  id: string;
+  title: string;
+  imageUrl: string | null;
+  organizerName: string;
+  venue: string;
+  city: string;
+  startsAt: string;
+  liveEnabled: boolean;
+  over: boolean;
+  hasReplay: boolean;
+  replayCents?: number;
+  paid: boolean;
+  organizer: boolean;
+};
+
+export const eventSearchQuery = (q: string, token: string | null) => ({
+  queryKey: ["event-search", token ?? "guest", q.trim()] as const,
+  queryFn: () => api<{ events: EventHit[] }>(`/api/events/search?q=${encodeURIComponent(q.trim())}`),
+  enabled: q.trim().length >= 2,
+  staleTime: 30_000,
+  // Ancien serveur sans cette route : la section reste simplement absente.
+  retry: false,
+});
+
 /**
  * Au lancement : la liste de la dernière fois s'affiche sans attendre le réseau,
  * marquée périmée pour être rafraîchie aussitôt.

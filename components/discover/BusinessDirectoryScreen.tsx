@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { SearchField } from "@/components/ui/SearchField";
 import { mediaUrl } from "@/src/api";
@@ -53,6 +54,7 @@ const SORT_LABELS: Record<DirectorySort, string> = {
  * filtres (ville, commune, type, articles, prix, ouvert, livraison, près de moi).
  */
 export function BusinessDirectoryScreen({ initialEntry }: { initialEntry?: MarketEntryId }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [filters, setFilters] = useState<DirectoryFilters>(() => (initialEntry ? { entry: initialEntry } : {}));
@@ -278,9 +280,9 @@ export function BusinessDirectoryScreen({ initialEntry }: { initialEntry?: Marke
       />
 
       <Modal visible={Boolean(current)} transparent animationType="slide" onRequestClose={() => setSheet(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setSheet(null)} accessibilityLabel="Fermer" />
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={() => setSheet(null)} accessibilityLabel="Fermer" />
         {current ? (
-          <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 16 }]}>
+          <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
             <Text style={[styles.sheetTitle, { color: c.text }]}>{current.title}</Text>
             <ScrollView style={{ maxHeight: 420 }}>
               {current.items.map((option) => {

@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CommentsSheet } from "@/components/feed/Sheets";
+import { useFenetre } from "@/components/layout/Colonne";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -77,6 +78,7 @@ export function NotificationsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -245,6 +247,7 @@ export function NotificationsSheet({
             style={[
               styles.sheet,
               { paddingBottom: Math.max(16, insets.bottom) },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={onClose} color={c.fieldBorder} />

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Grip, MButton, useMaquette } from "@/components/maquette/kit";
 import { Modal } from "@/components/ui/Modal";
 import { QrCode } from "@/components/ui/QrCode";
@@ -28,6 +29,7 @@ export function ShareEarnSheet({ product, onClose }: { product: ShareableProduct
 }
 
 function Body({ product, onClose }: { product: ShareableProduct; onClose: () => void }) {
+  const fenetre = useFenetre();
   const m = useMaquette();
   const insets = useSafeAreaInsets();
   const [qr, setQr] = useState(false);
@@ -92,7 +94,7 @@ function Body({ product, onClose }: { product: ShareableProduct; onClose: () => 
   return (
     <View style={styles.wrap}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { backgroundColor: m.surface, borderColor: m.line }]}>
+      <View style={[styles.sheet, { backgroundColor: m.surface, borderColor: m.line }, fenetre.feuille]}>
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 20 }]}>
           <Grip m={m} />
           <View style={styles.block}>

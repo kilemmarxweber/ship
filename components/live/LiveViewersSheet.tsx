@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { compactCount } from "@/src/format";
@@ -31,6 +32,7 @@ export function LiveViewersSheet({
   qualifiedCount: number;
   viewers: LiveViewer[];
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const online = viewers.filter((row) => row.online);
   const past = viewers.filter((row) => !row.online && row.qualified);
@@ -45,7 +47,7 @@ export function LiveViewersSheet({
     >
       <View style={styles.frame}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }, fenetre.feuille]}>
           <SheetReduce onPress={onClose} />
           <View style={styles.head}>
             <View style={styles.badge}>

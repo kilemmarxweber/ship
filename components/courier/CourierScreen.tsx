@@ -28,6 +28,7 @@ import {
   type CourierRun,
   type CourierTransfer,
 } from "@/components/courier/MissionCards";
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { QrCode } from "@/components/ui/QrCode";
 import { DateFilter } from "@/components/deliveries/DateFilter";
@@ -830,6 +831,7 @@ function DeliverSheet({
   onClose: () => void;
   onDone: (job: Job, proofUrl: string | null) => Promise<void>;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const styles = useStyles();
   const [code, setCode] = useState("");
@@ -895,8 +897,8 @@ function DeliverSheet({
 
   return (
     <Modal transparent animationType="slide" visible onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} />
-      <View style={styles.modal}>
+      <Pressable style={[styles.backdrop, fenetre.fond]} onPress={close} />
+      <View style={[styles.modal, fenetre.feuille]}>
         <Text style={styles.modalTitle}>Remettre le colis</Text>
         <Text style={styles.modalHint}>
           Demande au client d’ouvrir sa commande, puis scanne son QR ou saisis le code affiché dessous.
@@ -959,6 +961,7 @@ function IncidentSheet({
   onClose: () => void;
   onSubmit: (job: Job, type: string, note: string, photo: string | null, stop: boolean) => Promise<void>;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const styles = useStyles();
   const [type, setType] = useState<string | null>(null);
@@ -982,8 +985,8 @@ function IncidentSheet({
 
   return (
     <Modal transparent animationType="slide" visible onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} />
-      <View style={styles.modal}>
+      <Pressable style={[styles.backdrop, fenetre.fond]} onPress={close} />
+      <View style={[styles.modal, fenetre.feuille]}>
         <Text style={styles.modalTitle}>Signaler un incident</Text>
         <View style={styles.chips}>
           {INCIDENTS.map((item) => (

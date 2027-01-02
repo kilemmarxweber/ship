@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { PressableScale } from "@/components/motion/PressableScale";
 import { Modal } from "@/components/ui/Modal";
 import { groupCode } from "@/src/calls/store";
@@ -23,6 +24,7 @@ export function SecuritySheet({
   name: string;
   code: string | null;
 }) {
+  const fenetre = useFenetre();
   const t = useT();
   const insets = useSafeAreaInsets();
 
@@ -35,12 +37,12 @@ export function SecuritySheet({
       statusBarTranslucent
     >
       <Pressable
-        style={styles.backdrop}
+        style={[styles.backdrop, fenetre.fond]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel={t("callClose")}
       />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
         <View style={styles.handle} />
         <View style={styles.badge}>
           <Ionicons name="lock-closed" size={24} color={BRAND.green} />

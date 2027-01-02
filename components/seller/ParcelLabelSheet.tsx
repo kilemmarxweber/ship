@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { QrCode } from "@/components/ui/QrCode";
 import { SheetReduce } from "@/components/ui/SheetReduce";
@@ -65,6 +66,7 @@ export function ParcelLabelSheet({
   order: ParcelLabelOrder | null;
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const t = useT();
@@ -183,7 +185,7 @@ export function ParcelLabelSheet({
     <Modal visible={Boolean(order)} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.wrap}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
           <SheetReduce onPress={onClose} />
           <ScrollView contentContainerStyle={{ gap: 12 }}>
             <Text style={[styles.title, { color: c.text }]}>{t("parcelLabelTitle")}</Text>

@@ -1349,6 +1349,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(10,10,15,0.55)",
   },
   logoutCard: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
     borderRadius: 20,
     borderWidth: 1,
     padding: 20,

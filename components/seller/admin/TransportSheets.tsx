@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { LabeledInput } from "@/components/shipments/parts";
 import { CityPicker } from "@/components/ui/CityPicker";
 import { Modal } from "@/components/ui/Modal";
@@ -63,14 +64,15 @@ function FormSheet({
   onSubmit: () => void;
   children: ReactNode;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const close = useGuardedClose(onClose, { dirty, busy });
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Fermer" />
-        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={close} accessibilityLabel="Fermer" />
+        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
           <View style={styles.head}>
             <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
               {title}

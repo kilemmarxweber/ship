@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import type { Country } from "@/src/cities";
@@ -42,6 +43,7 @@ function Sheet({
   onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
+  const fenetre = useFenetre();
   const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -62,8 +64,8 @@ function Sheet({
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Fermer" />
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          <Pressable style={[styles.backdrop, fenetre.fond]} onPress={close} accessibilityLabel="Fermer" />
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
             <View style={styles.head}>
               <Text style={styles.title}>{title}</Text>
               <Pressable onPress={close} hitSlop={10} accessibilityLabel="Fermer">

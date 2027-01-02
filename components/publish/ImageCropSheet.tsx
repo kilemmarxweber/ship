@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { friendlyError } from "@/src/errors";
 import { BRAND } from "@/src/theme";
@@ -85,6 +86,7 @@ export function ImageCropSheet({
   /** Photo recadrée (fichier local). Renvoie true si elle a été enregistrée. */
   onApplied: (localUri: string) => Promise<boolean>;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const { width: windowW, height: windowH } = useWindowDimensions();
   const [rotation, setRotation] = useState(0);
@@ -221,7 +223,7 @@ export function ImageCropSheet({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }, fenetre.feuille]}>
           <View style={styles.header}>
             <Pressable
               onPress={onClose}

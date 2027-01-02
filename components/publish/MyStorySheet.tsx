@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShopStoryViewer } from "@/components/discover/ShopStoryViewer";
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { friendlyError } from "@/src/errors";
 import {
@@ -44,6 +45,7 @@ export function MyStorySheet({
   media: string[];
   mediaBusy: boolean;
 }) {
+  const fenetre = useFenetre();
   const styles = useStyles();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -91,11 +93,12 @@ export function MyStorySheet({
         onRequestClose={onClose}
         statusBarTranslucent
       >
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={onClose} />
         <View
           style={[
             styles.sheet,
             { paddingBottom: Math.max(insets.bottom, 16) + 8 },
+            fenetre.feuille,
           ]}
         >
           <View style={styles.grab} />

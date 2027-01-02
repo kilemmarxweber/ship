@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { searchKey } from "@/src/cities";
 import { colors, darkColors, type ThemeColors } from "@/src/theme";
@@ -54,6 +55,7 @@ export function SearchPicker({
   /** Écran qui suit le thème clair / sombre (sinon : style sombre). */
   palette?: ThemeColors;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -99,8 +101,8 @@ export function SearchPicker({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Fermer" />
-        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={() => setOpen(false)} accessibilityLabel="Fermer" />
+        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }, fenetre.feuille]}>
           <View style={styles.head}>
             <Text style={[styles.title, { color: p.text }]}>{title}</Text>
             <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityLabel="Fermer">

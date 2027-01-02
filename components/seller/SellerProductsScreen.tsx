@@ -1,3 +1,4 @@
+import { useFenetre } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -120,6 +121,7 @@ function parseCurrency(value?: string): AppCurrency {
 }
 
 export function SellerProductsScreen() {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const token = useSession((state) => state.token);
@@ -946,6 +948,7 @@ export function SellerProductsScreen() {
                 backgroundColor: c.sheet,
                 paddingBottom: insets.bottom + 16,
               },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={closeEdit} />
@@ -1304,6 +1307,7 @@ export function SellerProductsScreen() {
                 paddingBottom: insets.bottom + 16,
                 maxHeight: "80%",
               },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={() => setRepublishOpen(false)} />

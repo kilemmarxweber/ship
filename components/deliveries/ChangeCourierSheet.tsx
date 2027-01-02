@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -54,6 +55,7 @@ export function ChangeCourierSheet({
   onClose: () => void;
   onDone?: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const token = useSession((s) => s.token);
@@ -95,8 +97,8 @@ export function ChangeCourierSheet({
 
   return (
     <Modal visible={Boolean(orderId)} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
+      <Pressable style={[styles.backdrop, fenetre.fond]} onPress={busy ? undefined : onClose} accessibilityLabel="Fermer" />
+      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
         <View style={styles.head}>
           <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
             Changer de livreur

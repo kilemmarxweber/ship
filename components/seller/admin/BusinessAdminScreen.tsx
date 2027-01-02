@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { AssignTypeSheet } from "@/components/seller/admin/AssignTypeSheet";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Modal } from "@/components/ui/Modal";
@@ -304,6 +305,7 @@ const draftOf = (type: AdminType | null): TypeDraft => ({
 });
 
 function TypesPane() {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -475,7 +477,7 @@ function TypesPane() {
         {editing ? (
           <View style={[styles.flex, { backgroundColor: c.background }]}>
             <ScrollView
-              contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }}
+              contentContainerStyle={[{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }, fenetre.marge(16)]}
               keyboardShouldPersistTaps="handled"
             >
               <IconBackButton color={c.text} onPress={() => setEditing(null)} />

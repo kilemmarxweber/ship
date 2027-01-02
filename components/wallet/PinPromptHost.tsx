@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { PinFlow, type PinFlowEnd } from "@/components/wallet/PinFlow";
@@ -39,6 +40,7 @@ export function PinPromptHost() {
 }
 
 function PinSheet({ ask }: { ask: PinAsk }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [pin, setPin] = useState("");
@@ -115,7 +117,7 @@ function PinSheet({ ask }: { ask: PinAsk }) {
   const content = flow ? (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={cancel} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }]}>
+      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }, fenetre.feuille]}>
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollBody}
@@ -149,7 +151,7 @@ function PinSheet({ ask }: { ask: PinAsk }) {
   ) : (
     <View style={styles.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={cancel} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }]}>
+      <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 14 }, fenetre.feuille]}>
         <Text style={[styles.title, { color: c.text }]}>{ask.title ?? "Confirme avec ton code PIN"}</Text>
         {amount ? <Text style={[styles.amount, { color: c.text }]}>{amount}</Text> : null}
         <Text

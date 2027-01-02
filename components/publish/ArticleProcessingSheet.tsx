@@ -10,6 +10,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { BRAND } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -36,6 +37,7 @@ export function ArticleProcessingSheet({
   title?: string;
   subtitle?: string;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const pct = Math.max(0, Math.min(100, Math.round(progress)));
@@ -69,6 +71,7 @@ export function ArticleProcessingSheet({
               backgroundColor: c.sheet,
               paddingBottom: Math.max(insets.bottom, 24) + 28,
             },
+            fenetre.feuille,
           ]}
         >
           {onClose ? (

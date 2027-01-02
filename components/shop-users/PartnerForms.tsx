@@ -1,4 +1,5 @@
 /** Formulaires de l'espace partenaire (feuilles modales). */
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { useChanged, useGuardedClose } from "@/src/nav/back";
 import { MAX_WEIGHT_GRAMS, VEHICLE_LABEL } from "@/src/vehicle";
@@ -72,6 +73,7 @@ export function FormSheet({
   onSubmit: () => void;
   children?: ReactNode;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const close = useGuardedClose(onClose, { dirty, busy });
@@ -79,7 +81,7 @@ export function FormSheet({
     <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={local.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : close} accessibilityLabel="Fermer" />
-        <View style={[local.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[local.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }, fenetre.feuille]}>
           <View style={local.head}>
             <Text accessibilityRole="header" style={[local.title, { color: c.text }]}>
               {title}

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { IssueRunCard, type OpenRun } from "@/components/orders/IssueRunCard";
 import { Modal } from "@/components/ui/Modal";
 import { PhotoInput, PhotoRow } from "@/components/ui/PhotoInput";
@@ -227,6 +228,7 @@ function IssueSheet({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [type, setType] = useState("DEFECT");
@@ -277,6 +279,7 @@ function IssueSheet({
           style={[
             styles.sheet,
             { backgroundColor: c.card, paddingBottom: insets.bottom + 16 },
+            fenetre.feuille,
           ]}
         >
           <ScrollView

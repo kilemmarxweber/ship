@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { countries, digitsOnly, type CountryDial } from "@/src/countries";
 import { useDeviceCountry } from "@/src/device-country";
@@ -52,6 +53,7 @@ export function PhoneField({
   /** Écran qui suit le thème clair / sombre (sinon : style sombre). */
   palette?: ThemeColors;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   // La liste des pays suit le même thème que le champ.
   const p = palette ?? darkColors;
@@ -187,8 +189,8 @@ export function PhoneField({
         animationType="slide"
         onRequestClose={() => setOpen(false)}
       >
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={() => setOpen(false)} />
+        <View style={[styles.sheet, { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12 }, fenetre.feuille]}>
           <View style={[styles.grabber, { backgroundColor: p.fieldBorder }]} />
           <View style={styles.sheetHead}>
             <Text style={[styles.sheetTitle, { color: p.text }]}>Indicatif du pays</Text>

@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ToastHost } from "@/components/Toast";
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { askConfirm } from "@/src/confirm";
@@ -232,6 +233,7 @@ export function TransactionDetailSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   // Android ne réduit pas la fenêtre : on dégage le motif au-dessus du clavier.
@@ -283,12 +285,12 @@ export function TransactionDetailSheet({
         style={{ flex: 1, backgroundColor: c.background, marginBottom: keyboard }}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
+        contentContainerStyle={[{
           paddingTop: insets.top + 12,
           paddingBottom: insets.bottom + 32,
           paddingHorizontal: 16,
           gap: 12,
-        }}
+        }, fenetre.marge(16)]}
       >
         <Pressable accessibilityLabel="Fermer" hitSlop={12} onPress={onClose} style={styles.close}>
           <Ionicons name="close" size={24} color={c.text} />

@@ -1,3 +1,4 @@
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { askConfirm } from "@/src/confirm";
 import { coverOf } from "@/src/media";
@@ -131,6 +132,7 @@ type VendorOrder = {
 };
 
 export function SellerOrdersScreen() {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const token = useSession((state) => state.token);
@@ -840,6 +842,7 @@ export function SellerOrdersScreen() {
                 backgroundColor: c.sheet,
                 paddingBottom: insets.bottom + 16,
               },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={() => setCancelOrderId(null)} />

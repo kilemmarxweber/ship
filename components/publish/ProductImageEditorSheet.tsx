@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ViewShot, { type ViewShotRef } from "react-native-view-shot";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { HAIRLINE } from "@/src/theme";
@@ -322,6 +323,7 @@ export function ProductImageEditorSheet({
   onClose: () => void;
   onSave: (result: MontageSave) => Promise<boolean>;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
@@ -521,6 +523,7 @@ export function ProductImageEditorSheet({
               backgroundColor: c.sheet,
               paddingBottom: insets.bottom + 12,
             },
+            fenetre.feuille,
           ]}
         >
           <SheetReduce onPress={onClose} />

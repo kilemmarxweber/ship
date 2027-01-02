@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { darkColors, HAIRLINE } from "@/src/theme";
 import { useColors } from "@/src/use-colors";
@@ -36,6 +37,7 @@ export function ActionSheet<K extends string>({
   onClose: () => void;
   dark?: boolean;
 }) {
+  const fenetre = useFenetre();
   const theme = useColors();
   const c = dark ? darkColors : theme;
   const insets = useSafeAreaInsets();
@@ -50,7 +52,7 @@ export function ActionSheet<K extends string>({
       statusBarTranslucent
     >
       <Pressable
-        style={styles.backdrop}
+        style={[styles.backdrop, fenetre.fond]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel="Fermer"
@@ -62,6 +64,7 @@ export function ActionSheet<K extends string>({
             backgroundColor: dark ? "#161618" : c.card,
             paddingBottom: insets.bottom + 12,
           },
+          fenetre.feuille,
         ]}
       >
         <View style={styles.handle} />

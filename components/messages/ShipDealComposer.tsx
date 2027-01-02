@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
 import { api } from "@/src/api";
@@ -80,6 +81,7 @@ export function ShipDealComposer({
   offerOptions,
   onCreated,
 }: Props) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const colors = offerOptions?.colors ?? [];
@@ -198,7 +200,7 @@ export function ShipDealComposer({
   return (
     <Modal visible={open} animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
-        style={[styles.wrap, { backgroundColor: c.background, paddingTop: insets.top + 8 }]}
+        style={[styles.wrap, { backgroundColor: c.background, paddingTop: insets.top + 8 }, fenetre.marge(0)]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.top}>

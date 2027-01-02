@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { Modal } from "@/components/ui/Modal";
 import { mediaUrl } from "@/src/api";
@@ -41,6 +42,7 @@ export function ReceiptSheet({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const receiptRef = useRef<ViewInstance>(null);
   const data = receiptFromOrder(order);
@@ -55,7 +57,7 @@ export function ReceiptSheet({
     >
       <LinearGradient
         colors={[BRAND.green, BRAND.greenDeep]}
-        style={[styles.root, { paddingTop: insets.top }]}
+        style={[styles.root, { paddingTop: insets.top }, fenetre.marge(0)]}
       >
         <View style={styles.top}>
           <View style={{ width: 44 }} />

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { api, isVideoUrl, mediaUrl } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -98,6 +99,7 @@ export function PhotoFilterSheet({
   /** Titre affiché en haut (par défaut celui des filtres). */
   title?: string;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<FilterId>(initialFilter);
   const [intensity, setIntensity] = useState<Intensity>("normal");
@@ -137,7 +139,7 @@ export function PhotoFilterSheet({
 
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.root, { paddingTop: insets.top + 8 }, fenetre.marge(0)]}>
         <View style={styles.header}>
           <Pressable
             onPress={onClose}

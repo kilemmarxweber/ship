@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { isVideoUrl, mediaUrl } from "@/src/api";
@@ -36,6 +37,7 @@ export function ProductImagePreviewSheet({
   /** Filtres beauté (photo uniquement). */
   onFilter?: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   if (!meta) return null;
@@ -58,6 +60,7 @@ export function ProductImagePreviewSheet({
               backgroundColor: c.sheet,
               paddingBottom: insets.bottom + 16,
             },
+            fenetre.feuille,
           ]}
         >
           <SheetReduce onPress={onClose} />

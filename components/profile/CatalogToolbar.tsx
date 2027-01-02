@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { compactCount } from "@/src/format";
 import {
@@ -50,6 +51,7 @@ export function CatalogToolbar({
   onView: (next: CatalogView) => void;
   onOpenShop: () => void;
 }) {
+  const fenetre = useFenetre();
   const [sortOpen, setSortOpen] = useState(false);
   const sortLabel = CATALOG_SORTS.find((row) => row.id === sort)?.label;
 
@@ -144,7 +146,7 @@ export function CatalogToolbar({
         onRequestClose={() => setSortOpen(false)}
       >
         <Pressable style={styles.backdrop} onPress={() => setSortOpen(false)}>
-          <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
+          <View style={[styles.sheet, { backgroundColor: c.sheet }, fenetre.feuille]}>
             <Text style={[styles.sheetTitle, { color: c.text }]}>
               Trier par
             </Text>

@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/src/api";
 import { friendlyError } from "@/src/errors";
@@ -57,6 +58,7 @@ function ReportBody({
   current: ReportRequest;
   close: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -112,6 +114,7 @@ function ReportBody({
           style={[
             styles.sheet,
             { backgroundColor: c.sheet, paddingBottom: insets.bottom + 14 },
+            fenetre.feuille,
           ]}
         >
           <View style={styles.grab} />

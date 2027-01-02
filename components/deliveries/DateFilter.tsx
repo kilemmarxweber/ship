@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { dayWord, RangeSheet } from "@/components/reports/RangeSheet";
 import { Chips } from "@/components/shop-users/ui";
 import { Modal } from "@/components/ui/Modal";
@@ -101,6 +102,7 @@ function DayPicker({
   onClose: () => void;
   onPick: (day: string) => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [today] = useState(() => new Date());
@@ -118,8 +120,8 @@ function DayPicker({
 
   return (
     <Modal transparent animationType="slide" visible onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer le calendrier" />
-      <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 20 }]}>
+      <Pressable style={[styles.backdrop, fenetre.fond]} onPress={onClose} accessibilityLabel="Fermer le calendrier" />
+      <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 20 }, fenetre.feuille]}>
         <View style={styles.head}>
           <Pressable
             style={styles.nav}

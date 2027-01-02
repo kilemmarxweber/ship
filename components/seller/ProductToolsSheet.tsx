@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CommissionTab } from "@/components/creator/CommissionTab";
+import { useFenetre } from "@/components/layout/Colonne";
 import { BoostProgressCard } from "@/components/seller/boost/BoostProgressCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
@@ -189,6 +190,7 @@ function ToolsBody({
   onChanged?: () => void;
   hide: readonly ProductToolsTab[];
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<ProductToolsTab>(initialTab);
@@ -214,6 +216,7 @@ function ToolsBody({
         style={[
           styles.sheet,
           { backgroundColor: c.sheet, paddingBottom: insets.bottom + 12 },
+          fenetre.feuille,
         ]}
       >
         <View style={styles.grab} />

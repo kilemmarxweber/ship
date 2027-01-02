@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { formatMoney } from "@/src/format";
@@ -34,6 +35,7 @@ export function LiveGiftSheet({
   onClose: () => void;
   onSend: (amountCents: number) => void;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState("1.50");
@@ -48,7 +50,7 @@ export function LiveGiftSheet({
     >
       <View style={styles.frame}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }, fenetre.feuille]}>
           <View style={styles.glow} />
           <SheetReduce onPress={onClose} />
           <View style={styles.head}>

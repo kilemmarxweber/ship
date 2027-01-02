@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ContactProofField } from "@/components/auth/ContactProofField";
+import { useFenetre } from "@/components/layout/Colonne";
 import { CodeCountdown } from "@/components/ui/CodeCountdown";
 import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -51,6 +52,7 @@ export function EmailClaimSheet({
   /** Réseau d'origine du compte (claimProvider du profil). */
   provider?: string | null;
 }) {
+  const fenetre = useFenetre();
   const network = claimProviderLabel(provider);
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -159,7 +161,7 @@ export function EmailClaimSheet({
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={onClose} />
         <View
           style={[
             styles.sheet,
@@ -167,6 +169,7 @@ export function EmailClaimSheet({
               backgroundColor: c.sheet,
               paddingBottom: Math.max(insets.bottom, 16) + 8,
             },
+            fenetre.feuille,
           ]}
         >
           <View style={styles.grab} />

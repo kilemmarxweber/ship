@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BusinessFieldsForm } from "@/components/business/BusinessFieldsForm";
 import { BusinessTypePicker } from "@/components/business/BusinessTypePicker";
 import { CoverPicker } from "@/components/business/CoverPicker";
+import { useFenetre } from "@/components/layout/Colonne";
 import { DrawerActions } from "@/components/ui/Drawer";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Modal } from "@/components/ui/Modal";
@@ -45,6 +46,7 @@ export function ShopBusinessEditor({
   shop: ShopBusiness & { slug: string };
   onSaved: () => void | Promise<void>;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const typesQ = useBusinessTypes();
@@ -200,7 +202,7 @@ export function ShopBusinessEditor({
       />
 
       <Modal visible={picking} animationType="slide" onRequestClose={() => setPicking(false)}>
-        <View style={[styles.sheet, { backgroundColor: c.background, paddingTop: insets.top + 12 }]}>
+        <View style={[styles.sheet, { backgroundColor: c.background, paddingTop: insets.top + 12 }, fenetre.marge(16)]}>
           <View style={styles.sheetHead}>
             <IconBackButton color={c.text} onPress={() => setPicking(false)} />
             <Text style={[styles.sheetTitle, { color: c.text }]}>Type d’établissement</Text>

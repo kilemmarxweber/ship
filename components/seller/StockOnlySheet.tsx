@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import { api } from "@/src/api";
@@ -59,6 +60,7 @@ function StockBody({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const variants = product.variants ?? [];
@@ -107,7 +109,7 @@ function StockBody({
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.wrap}>
       <Pressable style={styles.dim} onPress={close} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + 12 }, fenetre.feuille]}>
         <SheetReduce onPress={close} />
         <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
           Stock · {product.title}

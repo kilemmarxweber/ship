@@ -1,3 +1,4 @@
+import { useFenetre } from "@/components/layout/Colonne";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
@@ -71,6 +72,7 @@ type ShopsPage = {
 };
 
 export function SellerShopsScreen() {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const token = useSession((state) => state.token);
@@ -762,14 +764,17 @@ export function SellerShopsScreen() {
         >
           <Pressable
             onPress={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: c.sheet ?? c.card,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: HAIRLINE,
-              padding: 16,
-              gap: 10,
-            }}
+            style={[
+              {
+                backgroundColor: c.sheet ?? c.card,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: HAIRLINE,
+                padding: 16,
+                gap: 10,
+              },
+              fenetre.feuille,
+            ]}
           >
             <Text style={{ color: c.text, fontSize: 17, fontWeight: "800" }}>
               Modifier nom & rôle

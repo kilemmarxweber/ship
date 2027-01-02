@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { CodeCountdown } from "@/components/ui/CodeCountdown";
 import { Modal } from "@/components/ui/Modal";
 import { ShipButton } from "@/components/ui/ShipButton";
@@ -47,6 +48,7 @@ export function SocialLinkSheet({
   link: SocialLinkTicket;
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const setToken = useSession((state) => state.setToken);
@@ -151,7 +153,7 @@ export function SocialLinkSheet({
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose} />
+        <Pressable style={[styles.backdrop, fenetre.fond]} onPress={busy ? undefined : onClose} />
         <View
           style={[
             styles.sheet,
@@ -159,6 +161,7 @@ export function SocialLinkSheet({
               backgroundColor: c.sheet,
               paddingBottom: Math.max(insets.bottom, 16) + 8,
             },
+            fenetre.feuille,
           ]}
         >
           <View style={styles.grab} />

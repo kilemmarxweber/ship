@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BusinessTypePicker } from "@/components/business/BusinessTypePicker";
+import { useFenetre } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Modal } from "@/components/ui/Modal";
 import { PagedMore } from "@/components/ui/PagedMore";
@@ -44,6 +45,7 @@ export function AssignTypeSheet({
   types: (BusinessType & { shopCount: number })[];
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -152,7 +154,7 @@ export function AssignTypeSheet({
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={[styles.flex, { backgroundColor: c.background }]}>
         <ScrollView
-          contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 24, paddingHorizontal: 16, gap: 10 }}
+          contentContainerStyle={[{ paddingTop: insets.top + 12, paddingBottom: 24, paddingHorizontal: 16, gap: 10 }, fenetre.marge(16)]}
           keyboardShouldPersistTaps="handled"
         >
           <IconBackButton color={c.text} onPress={onClose} />
@@ -264,7 +266,7 @@ export function AssignTypeSheet({
       <Modal visible={choosing} animationType="slide" onRequestClose={() => setChoosing(false)}>
         <View style={[styles.flex, { backgroundColor: c.background }]}>
           <ScrollView
-            contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }}
+            contentContainerStyle={[{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }, fenetre.marge(16)]}
             keyboardShouldPersistTaps="handled"
           >
             <IconBackButton color={c.text} onPress={() => setChoosing(false)} />

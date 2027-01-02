@@ -32,6 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { MusicMixPanel } from "@/components/publish/MusicMixPanel";
 import { OnlineMusicSection } from "@/components/publish/OnlineMusicSection";
 import { Modal } from "@/components/ui/Modal";
@@ -734,6 +735,7 @@ export const MusicStudio = forwardRef<
   },
   ref,
 ) {
+  const fenetre = useFenetre();
   const c = useColors();
   const styles = useStudioStyles();
   const insets = useSafeAreaInsets();
@@ -1428,6 +1430,7 @@ export const MusicStudio = forwardRef<
               styles.sheet,
               storyChrome && styles.storySheet,
               { paddingBottom: insets.bottom + 16 },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={closeStudio} />

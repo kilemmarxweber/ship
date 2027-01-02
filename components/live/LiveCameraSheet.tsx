@@ -3,6 +3,7 @@ import { type ComponentProps } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { Modal } from "@/components/ui/Modal";
 import { SheetReduce } from "@/components/ui/SheetReduce";
 import {
@@ -67,6 +68,7 @@ export function LiveCameraSheet({
   onSound: (sound: LiveSoundMode) => void;
   onClose: () => void;
 }) {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const filmed = stats?.captureWidth && stats.captureHeight ? Math.min(stats.captureWidth, stats.captureHeight) : null;
@@ -76,7 +78,7 @@ export function LiveCameraSheet({
     <Modal visible={open} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.frame}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer" />
-        <View style={[styles.sheet, { maxHeight: height * 0.86 }]}>
+        <View style={[styles.sheet, { maxHeight: height * 0.86 }, fenetre.feuille]}>
           <SheetReduce onPress={onClose} />
           <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 16 }]}>
             <View style={styles.head}>

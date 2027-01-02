@@ -1,4 +1,4 @@
-import { useLargeurPage } from "@/components/layout/Colonne";
+import { useFenetre, useLargeurPage } from "@/components/layout/Colonne";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
@@ -95,6 +95,7 @@ function offerStatusLabel(status: string) {
 }
 
 export function WantedDetailScreen({ requestId }: { requestId: string }) {
+  const fenetre = useFenetre();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const width = useLargeurPage();
@@ -683,6 +684,7 @@ export function WantedDetailScreen({ requestId }: { requestId: string }) {
                 backgroundColor: c.sheet,
                 paddingBottom: Math.max(16, insets.bottom),
               },
+              fenetre.feuille,
             ]}
           >
             <SheetReduce onPress={closeOffer} />

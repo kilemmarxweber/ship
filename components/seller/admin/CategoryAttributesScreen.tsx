@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFenetre } from "@/components/layout/Colonne";
 import { AttributeFields, type AttributeLook } from "@/components/publish/AttributeFields";
 import { IconBackButton } from "@/components/ui/IconBackButton";
 import { Modal } from "@/components/ui/Modal";
@@ -68,6 +69,7 @@ function parseFields(text: string): AttributeField[] | null {
  * déjà remplis gardent la leur.
  */
 export function CategoryAttributesScreen() {
+  const fenetre = useFenetre();
   const insets = useSafeAreaInsets();
   const c = useColors();
   const queryClient = useQueryClient();
@@ -202,7 +204,7 @@ export function CategoryAttributesScreen() {
         {editing ? (
           <View style={[styles.fill, { backgroundColor: c.background }]}>
             <ScrollView
-              contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }}
+              contentContainerStyle={[{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 12 }, fenetre.marge(16)]}
               keyboardShouldPersistTaps="handled"
             >
               <IconBackButton color={c.text} onPress={() => setEditing(null)} />
